@@ -12,6 +12,7 @@ import { mcpToolSession, runAcpMcpCliFastPath, runAcpMcpStdioBridge } from "./Ac
 function makeHarness(
   responder: (request: Request) => Promise<Response> | Response,
   input = new NodeStream.PassThrough(),
+  onWrite?: () => void,
 ) {
   const written: Array<string> = [];
   const requests: Array<{ readonly headers: Headers; readonly body: string }> = [];
@@ -22,6 +23,7 @@ function makeHarness(
     output: {
       write: (chunk: string) => {
         written.push(chunk);
+        onWrite?.();
       },
     },
     fetchImplementation: async (_url, init) => {
@@ -164,6 +166,133 @@ describe("AcpMcpStdioBridge", () => {
       expect(requests[0]?.headers.get("authorization")).toBe("Bearer bridge-test");
       expect(requests[1]?.headers.get("mcp-session-id")).toBe("session-42");
       expect(requests[1]?.headers.get("mcp-protocol-version")).toBe("2025-06-18");
+    }),
+  );
+
+  const statelessMeta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": { name: "antigravity-client", version: "v1.0.0" },
+  };
+
+  it.effect("routes stateless discovery, notifications and tool calls over HTTP", () =>
+    Effect.gen(function* () {
+      const discoveryWritten = yield* Deferred.make<void>();
+      const { input, requests, written, bridge } = makeHarness(
+        async (request) => {
+          const { id, method } = (await request.json()) as { id?: number; method: string };
+          if (
+            request.headers.get("mcp-protocol-version") !== "2026-07-28" ||
+            request.headers.get("mcp-method") !== method ||
+            request.headers.has("mcp-session-id")
+          ) {
+            return new Response(null, { status: 400 });
+          }
+          if (id === undefined) return new Response(null, { status: 202 });
+          return Response.json({ jsonrpc: "2.0", id, result: {} });
+        },
+        new NodeStream.PassThrough(),
+        () => Deferred.doneUnsafe(discoveryWritten, Effect.void),
+      );
+      const fiber = yield* Effect.forkChild(bridge);
+      const discovery = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "server/discover",
+        params: { _meta: statelessMeta },
+      });
+      input.write(discovery + "\n");
+      yield* Deferred.await(discoveryWritten);
+
+      const notification = JSON.stringify({
+        jsonrpc: "2.0",
+        method: "notifications/roots/list_changed",
+      });
+      const call = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { _meta: statelessMeta, name: "create_doc", arguments: { path: "draft.md" } },
+      });
+      input.end([notification, call, ""].join("\n"));
+      yield* Fiber.join(fiber);
+
+      expect(written.map((chunk) => JSON.parse(chunk))).toEqual([
+        { jsonrpc: "2.0", id: 1, result: {} },
+        { jsonrpc: "2.0", id: 2, result: {} },
+      ]);
+      expect(
+        requests.map(({ body, headers }) => [
+          body,
+          headers.get("mcp-method"),
+          headers.get("mcp-name"),
+        ]),
+      ).toEqual([
+        [discovery, "server/discover", null],
+        [notification, "notifications/roots/list_changed", null],
+        [call, "tools/call", "create_doc"],
+      ]);
+      expect(requests[1]?.headers.get("mcp-protocol-version")).toBe("2026-07-28");
+    }),
+  );
+
+  it.effect("starts legacy fallback without the rejected discovery session id", () =>
+    Effect.gen(function* () {
+      const discoveryWritten = yield* Deferred.make<void>();
+      const { input, requests, written, bridge } = makeHarness(
+        async (request) => {
+          const { id, method } = (await request.json()) as { id: number; method: string };
+          if (method === "server/discover") {
+            return new Response(null, {
+              status: 400,
+              headers: { "mcp-session-id": "rejected-session" },
+            });
+          }
+          if (method === "initialize") {
+            if (request.headers.has("mcp-session-id")) return new Response(null, { status: 404 });
+            return Response.json(
+              { jsonrpc: "2.0", id, result: { protocolVersion: "2025-11-25" } },
+              { headers: { "mcp-session-id": "legacy-session" } },
+            );
+          }
+          return Response.json({ jsonrpc: "2.0", id, result: { tools: [] } });
+        },
+        new NodeStream.PassThrough(),
+        () => Deferred.doneUnsafe(discoveryWritten, Effect.void),
+      );
+      const fiber = yield* Effect.forkChild(bridge);
+      input.write(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "server/discover",
+          params: { _meta: statelessMeta },
+        }) + "\n",
+      );
+      yield* Deferred.await(discoveryWritten);
+
+      input.end(
+        [
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 2,
+            method: "initialize",
+            params: { protocolVersion: "2025-11-25" },
+          }),
+          JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+          "",
+        ].join("\n"),
+      );
+      yield* Fiber.join(fiber);
+
+      expect(written.map((chunk) => JSON.parse(chunk))).toEqual([
+        { jsonrpc: "2.0", id: 1, error: { code: -32603, message: expect.stringContaining("400") } },
+        { jsonrpc: "2.0", id: 2, result: { protocolVersion: "2025-11-25" } },
+        { jsonrpc: "2.0", id: 3, result: { tools: [] } },
+      ]);
+      expect(requests[1]?.headers.get("mcp-session-id")).toBeNull();
+      expect(requests[2]?.headers.get("mcp-session-id")).toBe("legacy-session");
+      expect(requests[2]?.headers.get("mcp-protocol-version")).toBe("2025-11-25");
     }),
   );
 

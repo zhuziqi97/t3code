@@ -40,11 +40,14 @@ const decodeJsonLine = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.U
 interface JsonRpcEnvelope {
   readonly id?: unknown;
   readonly method?: unknown;
+  readonly params?: unknown;
   readonly error?: unknown;
   readonly result?: unknown;
 }
 
 const MCP_PROTOCOL_VERSION = "2025-06-18";
+const STATELESS_MCP_PROTOCOL_VERSION = "2026-07-28";
+const MCP_PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
 
 export interface AcpMcpStdioBridgeOptions {
   readonly endpoint: string;
@@ -56,6 +59,38 @@ export interface AcpMcpStdioBridgeOptions {
 
 function asEnvelope(value: unknown): JsonRpcEnvelope | null {
   return typeof value === "object" && value !== null ? (value as JsonRpcEnvelope) : null;
+}
+
+function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null
+    ? (value as Readonly<Record<string, unknown>>)
+    : undefined;
+}
+
+function statelessMcpHeaders(
+  method: string,
+  params: Readonly<Record<string, unknown>> | undefined,
+) {
+  const name =
+    method === "tools/call" || method === "prompts/get"
+      ? params?.name
+      : method === "resources/read"
+        ? params?.uri
+        : undefined;
+  const headers: Record<string, string> = {
+    "mcp-protocol-version": STATELESS_MCP_PROTOCOL_VERSION,
+    "mcp-method": method,
+  };
+  if (typeof name === "string") {
+    const isPlainHeaderValue =
+      /^[ -~]*$/.test(name) &&
+      name.trim() === name &&
+      !(name.startsWith("=?base64?") && name.endsWith("?="));
+    headers["mcp-name"] = isPlainHeaderValue
+      ? name
+      : `=?base64?${Buffer.from(name).toString("base64")}?=`;
+  }
+  return headers;
 }
 
 function protocolVersionOf(entry: unknown): string | null {
@@ -208,21 +243,13 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
   return Effect.gen(function* () {
     let sessionId: string | null = null;
     let protocolVersion: string | null = null;
+    let statelessDiscoverySucceeded = false;
     const running = new Set<Fiber.Fiber<void>>();
 
     const writeMessage = (message: unknown): Effect.Effect<void> =>
       Effect.sync(() => {
         options.output.write(`${JSON.stringify(message)}\n`);
       });
-
-    const handleServerPayload = Effect.fn("AcpMcpStdioBridge.handleServerPayload")(function* (
-      payload: unknown,
-    ): Effect.fn.Return<void> {
-      for (const entry of Array.isArray(payload) ? payload : [payload]) {
-        protocolVersion = protocolVersionOf(entry) ?? protocolVersion;
-        yield* writeMessage(entry);
-      }
-    });
 
     const respondWithError = (
       requestId: unknown,
@@ -239,6 +266,29 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
       "AcpMcpStdioBridge.forward",
     )(
       function* (line: string, envelope: JsonRpcEnvelope) {
+        const { method } = envelope;
+        const params = asRecord(envelope.params);
+        const version = asRecord(params?._meta)?.[MCP_PROTOCOL_VERSION_META_KEY];
+        const isInitialize = method === "initialize";
+        if (isInitialize) {
+          sessionId = null;
+          protocolVersion = null;
+          statelessDiscoverySucceeded = false;
+        }
+        const stateless =
+          typeof method === "string" &&
+          (version === STATELESS_MCP_PROTOCOL_VERSION ||
+            // The Go MCP client can send notifications without metadata after discovery.
+            (version === undefined &&
+              statelessDiscoverySucceeded &&
+              envelope.id === undefined &&
+              method.startsWith("notifications/")));
+        const routingHeaders = stateless
+          ? statelessMcpHeaders(method, params)
+          : {
+              ...(sessionId === null ? {} : { "mcp-session-id": sessionId }),
+              ...(protocolVersion === null ? {} : { "mcp-protocol-version": protocolVersion }),
+            };
         const response = yield* Effect.tryPromise({
           try: (signal) =>
             fetchImplementation(options.endpoint, {
@@ -247,15 +297,13 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
                 "content-type": "application/json",
                 accept: "application/json, text/event-stream",
                 authorization: options.authorization,
-                ...(sessionId === null ? {} : { "mcp-session-id": sessionId }),
-                ...(protocolVersion === null ? {} : { "mcp-protocol-version": protocolVersion }),
+                ...routingHeaders,
               },
               body: line,
               signal,
             }),
           catch: bridgeError,
         });
-        sessionId = response.headers.get("mcp-session-id") ?? sessionId;
         if (!response.ok) {
           if (envelope.id !== undefined) {
             yield* respondWithError(
@@ -265,7 +313,30 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
           }
           return yield* discardResponseBody(response);
         }
-        yield* Stream.runForEach(responsePayloads(response, bridgeError), handleServerPayload);
+        yield* Stream.runForEach(responsePayloads(response, bridgeError), (payload) =>
+          Effect.gen(function* () {
+            for (const entry of Array.isArray(payload) ? payload : [payload]) {
+              const reply = asEnvelope(entry);
+              if (
+                envelope.id !== undefined &&
+                reply?.id === envelope.id &&
+                reply.error === undefined &&
+                reply.result !== undefined
+              ) {
+                if (isInitialize && !stateless) {
+                  const negotiatedVersion = protocolVersionOf(reply);
+                  if (negotiatedVersion !== null) {
+                    protocolVersion = negotiatedVersion;
+                    sessionId = response.headers.get("mcp-session-id");
+                  }
+                } else if (method === "server/discover" && stateless) {
+                  statelessDiscoverySucceeded = true;
+                }
+              }
+              yield* writeMessage(entry);
+            }
+          }),
+        );
       },
       (effect, _line, envelope) =>
         effect.pipe(
