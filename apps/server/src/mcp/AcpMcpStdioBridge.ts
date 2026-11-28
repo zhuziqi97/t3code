@@ -313,30 +313,40 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
           }
           return yield* discardResponseBody(response);
         }
-        yield* Stream.runForEach(responsePayloads(response, bridgeError), (payload) =>
-          Effect.gen(function* () {
-            for (const entry of Array.isArray(payload) ? payload : [payload]) {
-              const reply = asEnvelope(entry);
-              if (
-                envelope.id !== undefined &&
-                reply?.id === envelope.id &&
-                reply.error === undefined &&
-                reply.result !== undefined
-              ) {
-                if (isInitialize && !stateless) {
-                  const negotiatedVersion = protocolVersionOf(reply);
-                  if (negotiatedVersion !== null) {
-                    protocolVersion = negotiatedVersion;
-                    sessionId = response.headers.get("mcp-session-id");
+        const legacyInitialize = isInitialize && !stateless;
+        // A ping can arrive on the initialize stream before its result.
+        if (legacyInitialize) sessionId = response.headers.get("mcp-session-id");
+        const relayResponse = Stream.runForEach(
+          responsePayloads(response, bridgeError),
+          (payload) =>
+            Effect.gen(function* () {
+              for (const entry of Array.isArray(payload) ? payload : [payload]) {
+                const reply = asEnvelope(entry);
+                if (
+                  envelope.id !== undefined &&
+                  reply?.id === envelope.id &&
+                  reply.error === undefined &&
+                  reply.result !== undefined
+                ) {
+                  if (legacyInitialize) {
+                    protocolVersion = protocolVersionOf(reply);
+                  } else if (method === "server/discover" && stateless) {
+                    statelessDiscoverySucceeded = true;
                   }
-                } else if (method === "server/discover" && stateless) {
-                  statelessDiscoverySucceeded = true;
                 }
+                yield* writeMessage(entry);
               }
-              yield* writeMessage(entry);
-            }
-          }),
+            }),
         );
+        yield* legacyInitialize
+          ? relayResponse.pipe(
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (protocolVersion === null) sessionId = null;
+                }),
+              ),
+            )
+          : relayResponse;
       },
       (effect, _line, envelope) =>
         effect.pipe(

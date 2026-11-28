@@ -428,67 +428,88 @@ describe("AcpMcpStdioBridge", () => {
     }),
   );
 
-  it.effect("forwards client responses while an SSE request is still open", () =>
-    Effect.gen(function* () {
-      let responseController: ReadableStreamDefaultController<Uint8Array> | undefined;
-      let serverRequestWritten: (() => void) | undefined;
-      const serverRequestReachedClient = new Promise<void>((resolve) => {
-        serverRequestWritten = resolve;
-      });
-      const input = new NodeStream.PassThrough();
-      const written: Array<string> = [];
-      const fiber = yield* Effect.forkChild(
-        runAcpMcpStdioBridge({
-          endpoint: "http://127.0.0.1:1/mcp",
-          authorization: "Bearer bridge-test",
-          input,
-          output: {
-            write: (chunk) => {
-              written.push(chunk);
-              if (JSON.parse(chunk).id === "server-request-1") serverRequestWritten?.();
+  it.effect.each(["tools/call", "initialize"] as const)(
+    "forwards client responses while an SSE %s request is open",
+    (method) =>
+      Effect.gen(function* () {
+        let responseController: ReadableStreamDefaultController<Uint8Array> | undefined;
+        let serverRequestWritten: (() => void) | undefined;
+        const serverRequestReachedClient = new Promise<void>((resolve) => {
+          serverRequestWritten = resolve;
+        });
+        const serverMethod = method === "initialize" ? "ping" : "elicitation/create";
+        const clientResult = method === "initialize" ? {} : { action: "accept" };
+        let replySessionId: string | null = null;
+        const input = new NodeStream.PassThrough();
+        const written: Array<string> = [];
+        const fiber = yield* Effect.forkChild(
+          runAcpMcpStdioBridge({
+            endpoint: "http://127.0.0.1:1/mcp",
+            authorization: "Bearer bridge-test",
+            input,
+            output: {
+              write: (chunk) => {
+                written.push(chunk);
+                if (JSON.parse(chunk).id === "server-request-1") serverRequestWritten?.();
+              },
             },
-          },
-          fetchImplementation: async (_url, init) => {
-            const body = JSON.parse(String(init?.body ?? "{}")) as {
-              readonly id?: unknown;
-              readonly method?: unknown;
-              readonly result?: unknown;
-            };
-            if (body.method === "tools/call") {
-              return new Response(
-                new ReadableStream<Uint8Array>({
-                  start: (controller) => {
-                    responseController = controller;
-                    controller.enqueue(
-                      new TextEncoder().encode(
-                        'data: {"jsonrpc":"2.0","id":"server-request-1","method":"elicitation/create","params":{}}\n\n',
-                      ),
-                    );
+            fetchImplementation: async (_url, init) => {
+              const body = JSON.parse(String(init?.body ?? "{}")) as {
+                readonly id?: unknown;
+                readonly method?: unknown;
+                readonly result?: unknown;
+              };
+              if (body.method === method) {
+                return new Response(
+                  new ReadableStream<Uint8Array>({
+                    start: (controller) => {
+                      responseController = controller;
+                      controller.enqueue(
+                        new TextEncoder().encode(
+                          "data: " +
+                            JSON.stringify({
+                              jsonrpc: "2.0",
+                              id: "server-request-1",
+                              method: serverMethod,
+                            }) +
+                            "\n\n",
+                        ),
+                      );
+                    },
+                  }),
+                  {
+                    headers: {
+                      "content-type": "text/event-stream",
+                      ...(method === "initialize" ? { "mcp-session-id": "legacy-session" } : {}),
+                    },
                   },
-                }),
-                { headers: { "content-type": "text/event-stream" } },
+                );
+              }
+              expect(body).toMatchObject({ id: "server-request-1", result: clientResult });
+              replySessionId = new Headers(init?.headers).get("mcp-session-id");
+              const result = method === "initialize" ? { protocolVersion: "2025-11-25" } : {};
+              responseController?.enqueue(
+                new TextEncoder().encode(
+                  "data: " + JSON.stringify({ jsonrpc: "2.0", id: 7, result }) + "\n\n",
+                ),
               );
-            }
-            expect(body).toMatchObject({ id: "server-request-1", result: { action: "accept" } });
-            responseController?.enqueue(
-              new TextEncoder().encode('data: {"jsonrpc":"2.0","id":7,"result":{}}\n\n'),
-            );
-            responseController?.close();
-            return new Response(null, { status: 202 });
-          },
-        }),
-      );
+              responseController?.close();
+              return new Response(null, { status: 202 });
+            },
+          }),
+        );
 
-      input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call" })}\n`);
-      yield* Effect.promise(() => serverRequestReachedClient);
-      input.write(
-        `${JSON.stringify({ jsonrpc: "2.0", id: "server-request-1", result: { action: "accept" } })}\n`,
-      );
-      input.end();
-      yield* Fiber.join(fiber);
+        input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 7, method })}\n`);
+        yield* Effect.promise(() => serverRequestReachedClient);
+        input.write(
+          `${JSON.stringify({ jsonrpc: "2.0", id: "server-request-1", result: clientResult })}\n`,
+        );
+        input.end();
+        yield* Fiber.join(fiber);
 
-      expect(written.map((line) => JSON.parse(line).id)).toEqual(["server-request-1", 7]);
-    }),
+        expect(replySessionId).toBe(method === "initialize" ? "legacy-session" : null);
+        expect(written.map((line) => JSON.parse(line).id)).toEqual(["server-request-1", 7]);
+      }),
   );
 
   it.effect("forwards cancellation while a tool SSE response is still open", () =>
