@@ -1519,6 +1519,63 @@ describe("AcpSessionRuntime", () => {
     ),
   );
 
+  it.effect.each(["before", "after"] as const)(
+    "uses the configuration snapshot that arrived last with an update %s the write reply",
+    (updateOrder) =>
+      Effect.gen(function* () {
+        const replyLogged = yield* Deferred.make<void>();
+        const allowReply = yield* Deferred.make<void>();
+        const sessionId = "mock-session-1";
+        const runtime = yield* AcpSessionRuntime.make({
+          ...mockRuntimeOptions,
+          resumeSessionId: sessionId,
+          resumeMethod: "resume",
+          spawn: {
+            ...mockRuntimeOptions.spawn,
+            env: {
+              T3_ACP_ANTIGRAVITY: "1",
+              T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL: "1",
+              T3_ACP_RESUME_THOUGHT_LEVEL: "high",
+              T3_ACP_PREVIOUS_THOUGHT_LEVEL_UPDATE: "1",
+              T3_ACP_SESSION_LIFECYCLE: "1",
+            },
+          },
+          requestLogger: (event) =>
+            event.method === "session/set_config_option" && event.status === "succeeded"
+              ? Deferred.succeed(replyLogged, undefined).pipe(
+                  Effect.andThen(Deferred.await(allowReply)),
+                )
+              : Effect.void,
+        });
+        yield* runtime.start();
+        const before = yield* runtime.getConfigOptions;
+        const setting = yield* runtime
+          .setConfigOption("thought_level", "low")
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(replyLogged);
+
+        if (updateOrder === "after") {
+          yield* runtime.request("_test/emit-update", {
+            sessionId,
+            update: {
+              sessionUpdate: "config_option_update",
+              configOptions: before.map(({ id, ...option }) => ({ ...option, configId: id })),
+            },
+          });
+        }
+
+        yield* Deferred.succeed(allowReply, undefined);
+        const reply = yield* Fiber.join(setting);
+        expect(
+          reply.configOptions.find((option) => option.id === "thought_level")?.currentValue,
+        ).toBe("low");
+        expect(
+          (yield* runtime.getConfigOptions).find((option) => option.id === "thought_level")
+            ?.currentValue,
+        ).toBe(updateOrder === "before" ? "low" : "high");
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
   it.effect("rejects invalid config option values before sending session/set_config_option", () => {
     const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "acp-runtime-"));
     const requestLogPath = NodePath.join(tempDir, "requests.ndjson");

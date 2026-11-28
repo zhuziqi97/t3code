@@ -2300,26 +2300,34 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
                     configId,
                     value: String(value),
                   } satisfies EffectAcpSchema.SetSessionConfigOptionRequest);
-            // An update the agent pushed while the write was in flight is
-            // newer than its result: Kiro 2.32 answers a `model` write
-            // without `model`, then advertises it, and that update can be
-            // handled before this fiber resumes. The result then stays out.
-            return Ref.get(configOptionUpdates).pipe(
-              Effect.flatMap((updatesBefore) =>
-                runLoggedSessionWrite(
+            return Effect.scoped(
+              Effect.gen(function* () {
+                const scope = yield* Scope.Scope;
+                let revisionAtReply: number | undefined;
+                const response = yield* runLoggedSessionWrite(
                   "session/set_config_option",
                   requestPayload,
-                  acp.agent.setSessionConfigOption(requestPayload),
-                ).pipe(
-                  Effect.tap((response) =>
-                    Ref.get(configOptionUpdates).pipe(
-                      Effect.flatMap((updatesNow) =>
-                        updatesNow === updatesBefore ? updateConfigOptions(response) : Effect.void,
+                  acp.agent.setSessionConfigOption(requestPayload).pipe(
+                    Effect.provideService(EffectAcpProtocol.AcpIncomingReply, {
+                      scope,
+                      observe: Ref.get(configOptionUpdates).pipe(
+                        Effect.map((revision) => {
+                          revisionAtReply = revision;
+                        }),
                       ),
+                    }),
+                  ),
+                );
+                // A notification received after the reply can reach the runtime before this fiber.
+                yield* notificationSemaphore.withPermit(
+                  Ref.get(configOptionUpdates).pipe(
+                    Effect.flatMap((revision) =>
+                      revision === revisionAtReply ? updateConfigOptions(response) : Effect.void,
                     ),
                   ),
-                ),
-              ),
+                );
+                return response;
+              }),
             );
           }),
         ),

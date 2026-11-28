@@ -133,6 +133,11 @@ export const AcpOutgoingQueued = Context.Reference<Deferred.Deferred<void> | und
   { defaultValue: () => undefined },
 );
 
+/** Observes this request's reply in the reader, in order with notifications. */
+export const AcpIncomingReply = Context.Reference<
+  { readonly scope: Scope.Scope; readonly observe: Effect.Effect<void> } | undefined
+>("effect-acp/protocol/AcpIncomingReply", { defaultValue: () => undefined });
+
 export interface AcpPatchedProtocol {
   readonly clientProtocol: RpcClient.Protocol["Service"];
   readonly serverProtocol: RpcServer.Protocol["Service"];
@@ -357,6 +362,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
   const terminationHandled = yield* Ref.make(false);
   const terminationFailure = yield* Deferred.make<never, AcpError.AcpError>();
   const extPending = yield* Ref.make(new Map<string, AcpPendingRequest>());
+  const replyObservers = new Map<string, Effect.Effect<void>>();
 
   const ensureActive = Ref.get(terminationHandled).pipe(
     Effect.flatMap((terminated) => (terminated ? Deferred.await(terminationFailure) : Effect.void)),
@@ -435,6 +441,19 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       }
       if (options.testHooks?.onOutgoingWriteAdmitted !== undefined) {
         yield* options.testHooks.onOutgoingWriteAdmitted();
+      }
+      if (message._tag === "Request" && requestId !== undefined) {
+        const reply = yield* AcpIncomingReply;
+        if (reply !== undefined) {
+          const key = acpRequestIdentity(requestId);
+          replyObservers.set(key, reply.observe);
+          yield* Scope.addFinalizer(
+            reply.scope,
+            Effect.sync(() => {
+              replyObservers.delete(key);
+            }),
+          );
+        }
       }
       yield* Queue.offer(outgoing, {
         payload: encoded,
@@ -800,8 +819,13 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
     switch (message._tag) {
       case "Request":
         return handleRequestEncoded(message, lineLength);
-      case "Exit":
-        return handleExitEncoded(message);
+      case "Exit": {
+        const key = acpRequestIdentity(message.requestId);
+        const observe = replyObservers.get(key);
+        if (observe === undefined) return handleExitEncoded(message);
+        replyObservers.delete(key);
+        return observe.pipe(Effect.andThen(handleExitEncoded(message)));
+      }
       case "Chunk":
         return Ref.get(extPending).pipe(
           Effect.flatMap((pending) => {

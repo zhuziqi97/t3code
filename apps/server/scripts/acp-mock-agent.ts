@@ -20,6 +20,7 @@ const requestLogPath = process.env.T3_ACP_REQUEST_LOG_PATH;
 const antigravityProfile = process.env.T3_ACP_ANTIGRAVITY === "1";
 const antigravityThoughtLevel = process.env.T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL === "1";
 const antigravityResumeThoughtLevel = process.env.T3_ACP_RESUME_THOUGHT_LEVEL;
+const emitPreviousThoughtLevel = process.env.T3_ACP_PREVIOUS_THOUGHT_LEVEL_UPDATE === "1";
 // GitHub Copilot CLI advertises URL-shaped session mode ids.
 const copilotModesProfile = process.env.T3_ACP_COPILOT_MODES === "1";
 const copilotModeId = (name: string) =>
@@ -947,6 +948,12 @@ const program = Effect.gen(function* () {
         }
       }
       if (request.configId === "thought_level" && typeof request.value === "string") {
+        if (emitPreviousThoughtLevel) {
+          yield* agent.client.sessionUpdate({
+            sessionId: request.sessionId,
+            update: { sessionUpdate: "config_option_update", configOptions: configOptions() },
+          });
+        }
         currentAntigravityThoughtLevel = request.value;
       }
       if (request.configId === "agent" && typeof request.value === "string") {
