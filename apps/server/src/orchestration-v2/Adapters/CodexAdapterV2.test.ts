@@ -4305,6 +4305,20 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               },
             },
           },
+          ...["t3-code", "t3-code-direct"].map((name): CodexReplay.CodexAppServerReplayEntry => ({
+            type: "emit_inbound",
+            label: `${name}-not-logged-in`,
+            frame: {
+              method: "mcpServer/startupStatus/updated",
+              params: {
+                threadId: nativeThreadId,
+                name,
+                status: "failed",
+                error: `Run \`codex mcp login ${name}\`.`,
+                failureReason: null,
+              },
+            },
+          })),
         ];
         const preamble = codexReplayPreamble({
           nativeThreadId,
@@ -4346,13 +4360,21 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.firstTerminal;
         const notices = harness.events.flatMap((event) =>
           event.type === "turn_item.updated" && event.turnItem.type === "system_notice"
-            ? [[event.turnItem.title, event.turnItem.mcpSignIn?.server ?? null]]
+            ? [event.turnItem]
             : [],
         );
-        assert.deepEqual(notices, [
-          ["MCP server example_mcp failed to start", null],
-          ["MCP server login_mcp failed to start", "login_mcp"],
-        ]);
+        assert.deepEqual(
+          notices.map((notice) => [notice.title, notice.mcpSignIn?.server ?? null]),
+          [
+            ["MCP server example_mcp failed to start", null],
+            ["MCP server login_mcp failed to start", "login_mcp"],
+            ["MCP server t3-code failed to start", null],
+            ["MCP server t3-code-direct failed to start", null],
+          ],
+        );
+        for (const notice of notices.slice(2)) {
+          assert.include(notice.message, "T3 manages this connection");
+        }
       }).pipe(
         Effect.provide(
           Layer.mergeAll(

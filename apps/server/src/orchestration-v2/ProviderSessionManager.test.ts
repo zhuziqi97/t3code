@@ -6721,11 +6721,14 @@ it.effect("resumes with the registered MCP credential after switching away and b
     const otherState = yield* Ref.make(emptyState);
     const consumed: Array<McpProviderSession.McpProviderSessionConfig> = [];
     let configs: McpProviderSessions.McpProviderSessions["Service"];
+    let registry: McpSessionRegistry.McpSessionRegistry["Service"];
+    const tokenOf = (config: McpProviderSession.McpProviderSessionConfig) =>
+      config.authorizationHeader.replace(/^Bearer\s+/, "");
     yield* Effect.gen(function* () {
       const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const sink = yield* EventSink.EventSinkV2;
       const ids = yield* IdAllocator.IdAllocatorV2;
-      const registry = yield* McpSessionRegistry.McpSessionRegistry;
+      registry = yield* McpSessionRegistry.McpSessionRegistry;
       configs = yield* McpProviderSessions.McpProviderSessions;
       const threadId = ThreadId.make("thread-resume-mcp-switch");
       const now = yield* DateTime.now;
@@ -6746,8 +6749,6 @@ it.effect("resumes with the registered MCP credential after switching away and b
         }),
         providerInstanceId: session.instanceId,
       }));
-      const tokenOf = (config: McpProviderSession.McpProviderSessionConfig) =>
-        config.authorizationHeader.replace(/^Bearer\s+/, "");
       const runtimes: Array<ProviderAdapter.ProviderAdapterV2SessionRuntime> = [];
       for (const index of [0, 1, 0]) {
         const session = sessions[index]!;
@@ -6777,7 +6778,24 @@ it.effect("resumes with the registered MCP credential after switching away and b
           modelSelection: selection,
           runtimePolicy,
         });
-        yield* resume;
+        if (runtimes.length === 1) {
+          const attached = yield* configs.read(threadId);
+          assert.isDefined(attached);
+          const other = yield* registry.issue({
+            threadId,
+            providerInstanceId: otherLifecycleInstance,
+            capabilities: new Set(),
+          });
+          yield* TestClock.adjust("25 hours");
+          assert.isUndefined(yield* registry.resolve(tokenOf(attached)));
+          assert.isUndefined(yield* registry.resolve(tokenOf(other.config)));
+          yield* resume;
+          assert.strictEqual(consumed.at(-1), attached, "resume preserves the attached credential");
+          assert.isUndefined(yield* registry.resolve(tokenOf(other.config)));
+          yield* registry.revokeProviderSession(other.config.providerSessionId);
+        } else {
+          yield* resume;
+        }
         yield* resume;
         assert.lengthOf(consumed, runtimes.length, "only an already loaded thread skips resume");
         const current = consumed.at(-1)!;
@@ -6815,17 +6833,26 @@ it.effect("resumes with the registered MCP credential after switching away and b
       Effect.provide(
         layerTest({
           state,
-          idleTimeoutMs: 60_000,
+          idleTimeoutMs: 48 * 60 * 60 * 1_000,
           instanceRegistryLayer: instanceLifecycleRegistry({
             state,
             otherState,
             runtimeMethods: {
               resumeThread: (input) =>
                 configs.read(input.threadId!).pipe(
-                  Effect.flatMap((config) =>
-                    config === undefined
-                      ? Effect.die("MCP must be registered before native resume")
-                      : Effect.sync(() => consumed.push(config)),
+                  Effect.tap((config) =>
+                    Effect.gen(function* () {
+                      assert.isDefined(config, "MCP must be registered before native resume");
+                      for (const server of ["t3-code", "t3-code-direct"]) {
+                        const scope = yield* registry.resolve(tokenOf(config));
+                        assert.equal(
+                          scope?.thread.providerSessionId,
+                          config.providerSessionId,
+                          server,
+                        );
+                      }
+                      consumed.push(config);
+                    }),
                   ),
                   Effect.as(input.providerThread),
                 ),

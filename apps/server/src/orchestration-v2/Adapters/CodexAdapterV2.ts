@@ -5583,9 +5583,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const failures =
               mcpStartupFailures.get(payload.threadId) ?? new Map<string, CodexMcpStartupFailure>();
             if (payload.status === "failed") {
+              const needsSignIn = codexMcpStartupNeedsSignIn(payload);
+              const builtIn = CODEX_T3_MCP_SERVERS.has(payload.name);
               failures.set(payload.name, {
-                message: payload.error?.trim() || `MCP server ${payload.name} failed to start.`,
-                signIn: codexMcpStartupNeedsSignIn(payload),
+                message:
+                  builtIn && needsSignIn
+                    ? "T3 manages this connection. Reconnect this T3 conversation and try again."
+                    : payload.error?.trim() || `MCP server ${payload.name} failed to start.`,
+                signIn: needsSignIn && !builtIn,
               });
               mcpStartupFailures.set(payload.threadId, failures);
             } else {

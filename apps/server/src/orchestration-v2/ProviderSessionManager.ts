@@ -2718,7 +2718,19 @@ export const layerWithOptions = (
                           loaded: input.providerThread,
                           linkedEnvironments: undefined,
                         })
-                      : loadNatively(runtime.resumeThread(input)),
+                      : Effect.gen(function* () {
+                          const entry = (yield* Ref.get(sessions)).get(
+                            sessionKey(providerSessionId),
+                          );
+                          const credentialId =
+                            entry?.runtime === runtime
+                              ? entry.mcpCredentialIdByThread.get(threadId)
+                              : undefined;
+                          // Codex initializes both built-in MCP clients inside native resume.
+                          if (credentialId !== undefined)
+                            yield* mcpSessionRegistry.touch(threadId, credentialId);
+                          return yield* loadNatively(runtime.resumeThread(input));
+                        }),
                   ),
                 ),
               ),
