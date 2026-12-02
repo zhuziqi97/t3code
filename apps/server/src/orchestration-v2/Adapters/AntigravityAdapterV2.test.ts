@@ -538,12 +538,17 @@ describe("AntigravityAdapterV2 client file system", () => {
         const fork = (yield* readRequests()).find((request) => request.method === "session/fork");
         const forkServers = fork?.params?.mcpServers as Array<{
           name: string;
+          args?: ReadonlyArray<string>;
           env?: Array<{ name: string; value: string }>;
         }>;
         assert.deepEqual(
           forkServers.map((server) => server.name),
           ["updated", "convene", "t3-code", "convene"],
         );
+        assert.notInclude(forkServers[0]?.args ?? [], "--antigravity-tools=convene");
+        assert.isUndefined(forkServers[1]?.args);
+        assert.equal(forkServers[2]?.args?.at(-1), "--antigravity-tools=t3-code");
+        assert.equal(forkServers[3]?.args?.at(-1), "--antigravity-tools=convene");
         assert.deepInclude(forkServers.at(-1)?.env ?? [], {
           name: "T3_ACP_MCP_AUTHORIZATION",
           value: "Bearer project",
@@ -1692,8 +1697,9 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
         Effect.provideService(SecureRandom.SecureRandom, crypto),
         Effect.map((runtime): RuntimeService => ({
           ...runtime,
-          cancel: Effect.sync(() => {
+          cancel: Effect.gen(function* () {
             cancels += 1;
+            yield* Deferred.succeed(releaseSteer, undefined);
           }),
           handleSessionUpdate: (handler) =>
             Effect.sync(() => {
@@ -2505,70 +2511,101 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   );
 
   // A wake run has no prompt of its own, yet agy can keep working in it for minutes.
-  it.effect("steers a continuation run that keeps working after its wake", () =>
-    Effect.gen(function* () {
-      const opened = yield* openSessionWithRunningCommand(
-        { IsDaemon: true, WaitMsBeforeAsync: 500 },
-        undefined,
-        { agentVersion: "1.5.11", holdsFirstPrompt: false },
-      );
-      const { session, providerThread, command, offers, send, startTurn, until, throughTerminal } =
-        opened;
-      yield* startTurn(1, false);
-      yield* throughTerminal;
-      yield* send({
-        sessionUpdate: "tool_call_update",
-        ...command,
-        status: "completed",
-        rawOutput: { output: "Command exited with code 0.", exit_code: 0 },
-      });
-      assert.lengthOf(offers, 1, "the finished daemon must wake the thread");
-      yield* offers[0]!.dispatchIfCurrent!(Effect.void);
-      yield* startTurn(2, true);
-      const followUp = { toolCallId: "call_build", kind: "execute", title: "vp run build" };
-      yield* send({ sessionUpdate: "tool_call", ...followUp, status: "in_progress" });
-      const continued = yield* until(
-        (event) =>
-          event.type === "turn_item.updated" &&
-          event.turnItem.nativeItemRef?.nativeId === followUp.toolCallId,
-      );
-      const providerTurnId = continued.flatMap((event) =>
-        event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
-      )[0]!;
-
-      const steer = yield* session
-        .steerTurn({
-          threadId: ThreadId.make("thread-antigravity-wake"),
-          runId: RunId.make("run-antigravity-wake-2"),
+  it.effect.each([
+    { outcome: "recovery", expectedStatus: "completed" },
+    { outcome: "stop", expectedStatus: "interrupted" },
+    { outcome: "timeout", expectedStatus: "failed" },
+  ] as const)(
+    "settles a silent AGY steer after 15 minutes on $outcome",
+    ({ outcome, expectedStatus }) =>
+      Effect.gen(function* () {
+        const opened = yield* openSessionWithRunningCommand(
+          { IsDaemon: true, WaitMsBeforeAsync: 500 },
+          undefined,
+          { agentVersion: "1.5.11", holdsFirstPrompt: false },
+        );
+        const {
+          session,
           providerThread,
-          providerTurnId,
-          message: {
-            messageId: MessageId.make("message-antigravity-steer"),
-            text: "Skip the build",
-            attachments: [],
-            createdBy: "user",
-            creationSource: "web",
-          },
-        })
-        .pipe(Effect.exit);
-      assert.isTrue(
-        Exit.isSuccess(steer),
-        `a working wake run must accept a steer: ${String(Exit.isFailure(steer) && steer.cause)}`,
-      );
-      assert.equal(opened.cancels(), 0, "a steer must not cancel the agent's work");
-      assert.lengthOf(opened.prompts, 2);
-      assert.deepEqual(opened.prompts[1]!.prompt, [{ type: "text", text: "Skip the build" }]);
+          command,
+          offers,
+          send,
+          startTurn,
+          until,
+          throughTerminal,
+        } = opened;
+        yield* startTurn(1, false);
+        yield* throughTerminal;
+        yield* send({
+          sessionUpdate: "tool_call_update",
+          ...command,
+          status: "completed",
+          rawOutput: { output: "Command exited with code 0.", exit_code: 0 },
+        });
+        assert.lengthOf(offers, 1, "the finished daemon must wake the thread");
+        yield* offers[0]!.dispatchIfCurrent!(Effect.void);
+        yield* startTurn(2, true);
+        const followUp = { toolCallId: "call_build", kind: "execute", title: "vp run build" };
+        yield* send({ sessionUpdate: "tool_call", ...followUp, status: "in_progress" });
+        const continued = yield* until(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.nativeItemRef?.nativeId === followUp.toolCallId,
+        );
+        const providerTurnId = continued.flatMap((event) =>
+          event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+        )[0]!;
 
-      yield* send({ sessionUpdate: "tool_call_update", ...followUp, status: "completed" });
-      yield* TestClock.adjust("16 minutes");
-      const silent = yield* until((event) => event.type === "turn.terminal");
-      const terminal = silent.at(-1);
-      assert.equal(
-        terminal?.type === "turn.terminal" && terminal.status,
-        "failed",
-        "a silent steer prompt must still hit the inactivity timeout",
-      );
-    }).pipe(Effect.provide(layerSession)),
+        const steer = yield* session
+          .steerTurn({
+            threadId: ThreadId.make("thread-antigravity-wake"),
+            runId: RunId.make("run-antigravity-wake-2"),
+            providerThread,
+            providerTurnId,
+            message: {
+              messageId: MessageId.make("message-antigravity-steer"),
+              text: "Skip the build",
+              attachments: [],
+              createdBy: "user",
+              creationSource: "web",
+            },
+          })
+          .pipe(Effect.exit);
+        assert.isTrue(
+          Exit.isSuccess(steer),
+          `a working wake run must accept a steer: ${String(Exit.isFailure(steer) && steer.cause)}`,
+        );
+        assert.equal(opened.cancels(), 0, "a steer must not cancel the agent's work");
+        assert.lengthOf(opened.prompts, 2);
+        assert.deepEqual(opened.prompts[1]!.prompt, [{ type: "text", text: "Skip the build" }]);
+
+        yield* send({ sessionUpdate: "tool_call_update", ...followUp, status: "completed" });
+        yield* TestClock.adjust("16 minutes");
+        if (outcome === "recovery") {
+          yield* send({
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "The original prompt recovered." },
+          });
+          yield* opened.releaseSteer;
+        } else if (outcome === "stop") {
+          yield* session.interruptTurn({
+            providerThread,
+            providerTurnId,
+            requestRuntimeRestart: true,
+          });
+        } else {
+          yield* TestClock.adjust("9 minutes");
+        }
+
+        const events = yield* until((event) => event.type === "turn.terminal");
+        const terminal = events.at(-1);
+        if (terminal?.type !== "turn.terminal") return assert.fail("expected a terminal event");
+        assert.equal(terminal.status, expectedStatus);
+        assert.equal(opened.cancels(), outcome === "stop" ? 1 : 0);
+        if (outcome === "recovery")
+          assert.include(JSON.stringify(events), "The original prompt recovered.");
+        if (outcome === "timeout") assert.include(terminal.failure?.message, "25 minutes");
+      }).pipe(Effect.provide(layerSession)),
   );
 
   it.effect("steers a run held open by a detached subagent without stopping it", () =>

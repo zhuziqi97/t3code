@@ -49,9 +49,12 @@ const MCP_PROTOCOL_VERSION = "2025-06-18";
 const STATELESS_MCP_PROTOCOL_VERSION = "2026-07-28";
 const MCP_PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
 
+type AntigravityToolList = "convene" | "t3-code";
+
 export interface AcpMcpStdioBridgeOptions {
   readonly endpoint: string;
   readonly authorization: string;
+  readonly antigravityToolList?: AntigravityToolList;
   readonly input: NodeJS.ReadableStream;
   readonly output: { write(chunk: string): unknown };
   readonly fetchImplementation?: (url: string, init?: RequestInit) => Promise<Response>;
@@ -65,6 +68,56 @@ function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined
   return typeof value === "object" && value !== null
     ? (value as Readonly<Record<string, unknown>>)
     : undefined;
+}
+
+const compactAntigravityDescriptions = {
+  convene: new Map([
+    [
+      "create_doc",
+      "创建 Markdown 文档并自动建父目录。path 为 owner/project/module/<relative_path>。ATOMIC 提交全文；STAGED 写首块，append_doc_create 追加、commit_doc_create 提交。需要 WRITE 权限。",
+    ],
+    [
+      "update_doc",
+      "读文档后精确替换 Markdown。path 为 owner/project/module/<relative_path>。默认唯一匹配；替换全部需 replace_all=true。需要 WRITE 权限。",
+    ],
+  ]),
+  "t3-code": new Map([
+    [
+      "html_render",
+      "Show finished HTML inline above your reply. Use fluid width, no outer border or background, theme CSS variables and fixed chart heights. Avoid vh and height:100% on html/body. Use html_preview contentHeight.",
+    ],
+  ]),
+};
+
+function compactAntigravityToolList(result: unknown, catalog: AntigravityToolList) {
+  const listing = asRecord(result);
+  if (!Array.isArray(listing?.tools)) return result;
+  return {
+    ...listing,
+    tools: listing.tools.map((entry: unknown) => {
+      const tool = asRecord(entry);
+      if (tool === undefined || typeof tool.name !== "string") return entry;
+      const description = compactAntigravityDescriptions[catalog].get(tool.name);
+      if (description === undefined) return entry;
+      const inputSchema = asRecord(tool.inputSchema);
+      const properties = asRecord(inputSchema?.properties);
+      if (catalog !== "convene" || properties === undefined) return { ...tool, description };
+
+      const compactProperties = Object.fromEntries(
+        Object.entries(properties).map(([name, spec]) => {
+          const property = asRecord(spec);
+          if (property === undefined) return [name, spec];
+          const { description: _description, ...constraints } = property;
+          return [name, constraints];
+        }),
+      );
+      return {
+        ...tool,
+        description,
+        inputSchema: { ...inputSchema, properties: compactProperties },
+      };
+    }),
+  };
 }
 
 function statelessMcpHeaders(
@@ -332,6 +385,12 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
                     protocolVersion = protocolVersionOf(reply);
                   } else if (method === "server/discover" && stateless) {
                     statelessDiscoverySucceeded = true;
+                  } else if (method === "tools/list" && options.antigravityToolList !== undefined) {
+                    yield* writeMessage({
+                      ...reply,
+                      result: compactAntigravityToolList(reply.result, options.antigravityToolList),
+                    });
+                    continue;
                   }
                 }
                 yield* writeMessage(entry);
@@ -455,10 +514,18 @@ export async function runAcpMcpCliFastPath(
     return;
   }
   if (command === "acp-mcp-bridge") {
+    const catalog = args[0];
+    const antigravityToolList =
+      catalog === "--antigravity-tools=convene"
+        ? "convene"
+        : catalog === "--antigravity-tools=t3-code"
+          ? "t3-code"
+          : undefined;
     await Effect.runPromise(
       runAcpMcpStdioBridge({
         endpoint,
         authorization,
+        ...(antigravityToolList === undefined ? {} : { antigravityToolList }),
         input: process.stdin,
         output: process.stdout,
       }),

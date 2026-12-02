@@ -151,6 +151,18 @@ interface AntigravityFlavorServices {
   readonly host: ProviderHost.ProviderHost["Service"];
 }
 
+function compactProjectToolDeclarations(servers: ReadonlyArray<EffectAcpSchema.McpServer>) {
+  const isBridge = (server: EffectAcpSchema.McpServer) =>
+    "args" in server && server.args.at(-1) === "acp-mcp-bridge";
+  if (!servers.some((server) => server.name === "convene" && isBridge(server))) return servers;
+  // With both catalogs, agy can omit large tools before making a model request.
+  return servers.map((server) =>
+    "args" in server && isBridge(server) && (server.name === "convene" || server.name === "t3-code")
+      ? { ...server, args: [...server.args, `--antigravity-tools=${server.name}`] }
+      : server,
+  );
+}
+
 export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterV2Options & AntigravityFlavorServices,
 ): AcpAdapterV2Flavor {
@@ -166,8 +178,11 @@ export function makeAntigravityAcpAdapterFlavor(
           Scope.close(scope, Exit.void),
           options.makeRuntime({
             ...input,
-            mcpServers: [...systemServers, ...input.mcpServers],
-            acpMcpServers: [...systemServers, ...(input.acpMcpServers ?? input.mcpServers)],
+            mcpServers: [...systemServers, ...compactProjectToolDeclarations(input.mcpServers)],
+            acpMcpServers: [
+              ...systemServers,
+              ...compactProjectToolDeclarations(input.acpMcpServers ?? input.mcpServers),
+            ],
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
           }),
@@ -180,10 +195,15 @@ export function makeAntigravityAcpAdapterFlavor(
       ) =>
         options.userMcpServers(input.cwd).pipe(
           Effect.map((servers) => ({
-            mcpServers: [...servers, ...(activation?.mcpServers ?? input.mcpServers)],
+            mcpServers: [
+              ...servers,
+              ...compactProjectToolDeclarations(activation?.mcpServers ?? input.mcpServers),
+            ],
             acpMcpServers: [
               ...servers,
-              ...(activation?.acpMcpServers ?? input.acpMcpServers ?? input.mcpServers),
+              ...compactProjectToolDeclarations(
+                activation?.acpMcpServers ?? input.acpMcpServers ?? input.mcpServers,
+              ),
             ],
           })),
         );
@@ -343,7 +363,8 @@ export function makeAntigravityAcpAdapterFlavor(
     requiresSignIn: isAntigravitySignInRequiredError,
     checksVersionAtHandshake: true,
     // Antigravity can leave a prompt open without updates; long tools and approvals pause this.
-    promptInactivityTimeout: "15 minutes",
+    // agy silently retries model streams that can each wait ten minutes.
+    promptInactivityTimeout: "25 minutes",
     reportsPerTurnPromptUsage: true,
     geminiPromptUsage: true,
     ...(profileDirectory === undefined

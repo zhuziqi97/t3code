@@ -13,6 +13,7 @@ function makeHarness(
   responder: (request: Request) => Promise<Response> | Response,
   input = new NodeStream.PassThrough(),
   onWrite?: () => void,
+  antigravityToolList?: "convene" | "t3-code",
 ) {
   const written: Array<string> = [];
   const requests: Array<{ readonly headers: Headers; readonly body: string }> = [];
@@ -20,6 +21,7 @@ function makeHarness(
     endpoint: "http://127.0.0.1:1/mcp",
     authorization: "Bearer bridge-test",
     input,
+    ...(antigravityToolList === undefined ? {} : { antigravityToolList }),
     output: {
       write: (chunk: string) => {
         written.push(chunk);
@@ -167,6 +169,87 @@ describe("AcpMcpStdioBridge", () => {
       expect(requests[1]?.headers.get("mcp-session-id")).toBe("session-42");
       expect(requests[1]?.headers.get("mcp-protocol-version")).toBe("2025-06-18");
     }),
+  );
+
+  it.effect.each(["convene", "t3-code", undefined] as const)(
+    "compacts only the combined AGY catalog selected by %s",
+    (catalog) =>
+      Effect.gen(function* () {
+        const inputSchema = {
+          type: "object",
+          properties: {
+            path: { type: "string", pattern: "^root/fixture/", description: "full path guidance" },
+            content: { type: "string", description: "full content guidance" },
+          },
+          required: ["path", "content"],
+          additionalProperties: false,
+        };
+        const tools = ["create_doc", "update_doc", "html_render", "read_resource"].map((name) => ({
+          name,
+          description: "original " + name,
+          inputSchema,
+        }));
+        const { input, written, requests, bridge } = makeHarness(
+          async (request) => {
+            const { id, method } = (await request.json()) as { id: number; method: string };
+            return Response.json({
+              jsonrpc: "2.0",
+              id,
+              result: method === "tools/list" ? { tools, nextCursor: "more" } : { tools },
+            });
+          },
+          undefined,
+          undefined,
+          catalog,
+        );
+        const fiber = yield* Effect.forkChild(bridge);
+        const args = { path: "root/fixture/docs/probe.md", content: "temporary" };
+        for (const request of [
+          { id: 1, method: "tools/list" },
+          { id: 2, method: "tools/call", params: { name: "create_doc", arguments: args } },
+        ]) {
+          input.write(JSON.stringify({ jsonrpc: "2.0", ...request }) + "\n");
+        }
+        input.end();
+        yield* Fiber.join(fiber);
+
+        const replies = new Map(
+          written.map((line) => {
+            const reply = JSON.parse(line) as {
+              id: number;
+              result: { tools: typeof tools; nextCursor?: string };
+            };
+            return [reply.id, reply.result];
+          }),
+        );
+        const listing = replies.get(1);
+        expect(listing?.nextCursor).toBe("more");
+        expect(listing?.tools.map((tool) => tool.name)).toEqual(tools.map((tool) => tool.name));
+        listing?.tools.forEach((tool, i) => {
+          if (catalog === "convene" && (tool.name === "create_doc" || tool.name === "update_doc")) {
+            expect(tool.description).toContain("owner/project/module");
+            expect(tool.inputSchema).toEqual({
+              ...inputSchema,
+              properties: {
+                path: { type: "string", pattern: "^root/fixture/" },
+                content: { type: "string" },
+              },
+            });
+          } else if (catalog === "t3-code" && tool.name === "html_render") {
+            expect(tool.description).toContain("html_preview");
+            expect(tool.inputSchema).toEqual(inputSchema);
+          } else {
+            expect(tool).toEqual(tools[i]);
+          }
+        });
+        expect(replies.get(2)?.tools).toEqual(tools);
+        expect(
+          JSON.parse(requests.find(({ body }) => JSON.parse(body).id === 2)!.body).params,
+        ).toEqual({
+          name: "create_doc",
+          arguments: args,
+        });
+      }),
   );
 
   const statelessMeta = {
