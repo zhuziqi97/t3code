@@ -155,7 +155,11 @@ function compactProjectToolDeclarations(servers: ReadonlyArray<EffectAcpSchema.M
   const isBridge = (
     server: EffectAcpSchema.McpServer,
   ): server is EffectAcpSchema.McpServer & { readonly args: ReadonlyArray<string> } =>
-    "args" in server && server.args?.at(-1) === "acp-mcp-bridge";
+    "command" in server &&
+    typeof server.command === "string" &&
+    "args" in server &&
+    Array.isArray(server.args) &&
+    server.args.at(-1) === "acp-mcp-bridge";
   if (!servers.some((server) => server.name === "convene" && isBridge(server))) return servers;
   // With both catalogs, agy can omit large tools before making a model request.
   return servers.map((server) =>
