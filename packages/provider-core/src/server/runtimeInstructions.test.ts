@@ -30,14 +30,16 @@ describe("buildRuntimeInstructions", () => {
     assert.notInclude(instructions, "list_thread_pull_requests");
   });
 
-  it("prompts the agent to link external issues it takes on or files", () => {
+  it("limits Issue linking to explicit requests and preserves Convene resource links", () => {
     const instructions = buildRuntimeInstructions({ harness: "Codex" });
 
+    assert.include(instructions, "Use link_issue only when the user asks to link an issue");
+    assert.include(instructions, "supported external tracker");
     assert.include(
       instructions,
-      "If link_issue is available, call it for each issue you take on or file in a supported external tracker, even via CLI.",
+      "Share Convene issues using their convene://issues/ resource links",
     );
-    assert.include(instructions, "Skip issues you only read.");
+    assert.notInclude(instructions, "for each issue you take on or file");
   });
 
   it("waits on a PR only with the watch, never with a poll loop", () => {
