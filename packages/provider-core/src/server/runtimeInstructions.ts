@@ -11,7 +11,7 @@ export const AGENT_FEEDBACK_INSTRUCTIONS = {
 
 export const PULL_REQUEST_LINKING_INSTRUCTIONS = `<pull_request_linking>
 Link each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, promptly. Host tools do not link for you. If linking fails, say so. Skip PRs you only read or review, and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first. Continue independent work while watching; when only checks or reviews remain, watch and end your turn for the next event. Otherwise act now or hand back. Delegated children cannot watch: the product does not support child watches. Report the PR URL, head SHA and checks/reviews state to the parent so it can take over monitoring. Follow the user's explicit delivery format instead of a fixed last line. Links and watches persist across pushes. Never wait for a PR with sleep, loops, gh --watch, Monitor, or ScheduleWakeup. A progress report is not a final handback: keep the watch active while monitoring is still needed. When monitoring is finished or cancelled and you hand back, call unwatch_pull_request on the PRs you no longer need to watch.
-Use link_issue only when the user asks to link an issue from a supported external tracker. Share Convene issues using their convene://issues/ resource links.
+Use link_issue for supported external issues only on request. Share Convene issues as convene://issues/ links.
 </pull_request_linking>`;
 
 /** Omit model and effort when the harness manages them dynamically. */

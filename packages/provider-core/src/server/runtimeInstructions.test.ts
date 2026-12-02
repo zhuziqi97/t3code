@@ -33,12 +33,8 @@ describe("buildRuntimeInstructions", () => {
   it("limits Issue linking to explicit requests and preserves Convene resource links", () => {
     const instructions = buildRuntimeInstructions({ harness: "Codex" });
 
-    assert.include(instructions, "Use link_issue only when the user asks to link an issue");
-    assert.include(instructions, "supported external tracker");
-    assert.include(
-      instructions,
-      "Share Convene issues using their convene://issues/ resource links",
-    );
+    assert.include(instructions, "Use link_issue for supported external issues only on request");
+    assert.include(instructions, "Share Convene issues as convene://issues/ links");
     assert.notInclude(instructions, "for each issue you take on or file");
   });
 
