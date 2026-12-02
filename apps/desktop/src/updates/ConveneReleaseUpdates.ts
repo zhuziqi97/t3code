@@ -129,7 +129,7 @@ export const make = Effect.gen(function* () {
       ),
       Effect.timeoutOrElse({
         duration: "15 seconds",
-        onTimeout: () => Effect.fail("timeout" as const),
+        orElse: () => Effect.fail("timeout" as const),
       }),
       Effect.exit,
     );

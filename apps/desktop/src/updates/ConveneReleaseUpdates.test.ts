@@ -236,17 +236,21 @@ it.effect(
 it.effect("keeps the available release usable across a same-platform check failure", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const failures = yield* Ref.make(false);
+      const response = yield* Ref.make<"available" | "unavailable" | "stalled">("available");
       const h = yield* harness({
         http: HttpClient.make((request) =>
-          Ref.get(failures).pipe(
-            Effect.map((fail) =>
-              HttpClientResponse.fromWeb(
-                request,
-                fail
-                  ? new Response(null, { status: 503 })
-                  : Response.json(release("0.1.0-convene.10")),
-              ),
+          Ref.get(response).pipe(
+            Effect.flatMap((status) =>
+              status === "stalled"
+                ? Effect.never
+                : Effect.succeed(
+                    HttpClientResponse.fromWeb(
+                      request,
+                      status === "unavailable"
+                        ? new Response(null, { status: 503 })
+                        : Response.json(release("0.1.0-convene.10")),
+                    ),
+                  ),
             ),
           ),
         ),
@@ -261,7 +265,7 @@ it.effect("keeps the available release usable across a same-platform check failu
       yield* SubscriptionRef.set(h.source, "https://platform.example/b");
       const available = Option.getOrThrow(yield* Fiber.join(ready));
 
-      yield* Ref.set(failures, true);
+      yield* Ref.set(response, "unavailable");
       const result = yield* h.updates.check("manual");
       assert.isTrue(result.checked);
       assert.equal(result.state.errorContext, "check");
@@ -270,7 +274,15 @@ it.effect("keeps the available release usable across a same-platform check failu
       assert.isTrue((yield* h.updates.download).completed);
       assert.deepEqual(h.opened, [available.convene!.downloadUrl]);
 
-      yield* Ref.set(failures, false);
+      yield* Ref.set(response, "stalled");
+      const pending = yield* h.updates.check("manual").pipe(Effect.forkChild);
+      yield* TestClock.adjust("15 seconds");
+      const timedOut = yield* Fiber.join(pending);
+      assert.isTrue(timedOut.checked);
+      assert.equal(timedOut.state.errorContext, "check");
+      assert.equal(timedOut.state.availableVersion, available.availableVersion);
+
+      yield* Ref.set(response, "available");
       const recovered = yield* h.updates.check("manual");
       assert.equal(recovered.state.status, "available");
       assert.deepEqual(recovered.state.convene, available.convene);
