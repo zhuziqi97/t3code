@@ -246,6 +246,24 @@ it("retranslates checking and progress states while keeping them disabled and fo
   expect(testState.check).toHaveBeenCalledTimes(1);
 });
 
+it("shows a Convene update check failure even when the attempt ran", async () => {
+  await using _lifecycle = await setupLifecycle();
+
+  const failure = "Could not check the Convene release. Please try again.";
+  await update(baseState);
+  await act(async () => {
+    await changeLanguage("en");
+  });
+  testState.check.mockResolvedValue({
+    checked: true,
+    state: { ...baseState, status: "error", errorContext: "check", message: failure },
+  });
+
+  await act(async () => button().click());
+  expect(testState.check).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain(failure);
+});
+
 it("retranslates the architecture warning and its action guidance without changing native state", async () => {
   await using _lifecycle = await setupLifecycle();
 

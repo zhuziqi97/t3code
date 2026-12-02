@@ -4,7 +4,7 @@ import {
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { claimDesktopUpdateNotice } from "../desktopUpdate.logic";
+import { claimDesktopUpdateNotice, getDesktopUpdateNoticeIdentity } from "../desktopUpdate.logic";
 import { i18n } from "../../i18n";
 import { resolveChineseMessage } from "../../../test/gtCatalog";
 
@@ -126,7 +126,7 @@ describe("sidebar client update discovery", () => {
     ).toBe(true);
   });
 
-  it("restores the download without renotifying after an offline check", () => {
+  it("preserves the download and notice identity across a failed check", () => {
     const notified = new Set<string>();
     const original = structuredClone(clientUpdate);
     expect(claimDesktopUpdateNotice(clientUpdate, notified)).toBe(true);
@@ -134,18 +134,13 @@ describe("sidebar client update discovery", () => {
     const failed: DesktopUpdateState = {
       ...clientUpdate,
       status: "error",
-      availableVersion: null,
       errorContext: "check",
-      convene: {
-        ...clientUpdate.convene!,
-        releaseVersion: null,
-        releaseBuildId: null,
-        relation: null,
-        downloadUrl: null,
-      },
     };
     expect(claimDesktopUpdateNotice(failed, notified)).toBe(false);
-    expect(resolveSidebarUpdateActions(failed, false).clientAction).toBe("none");
+    expect(getDesktopUpdateNoticeIdentity(failed)).toBe(
+      getDesktopUpdateNoticeIdentity(clientUpdate),
+    );
+    expect(resolveSidebarUpdateActions(failed, false).clientAction).toBe("open-download");
     expect(claimDesktopUpdateNotice(clientUpdate, notified)).toBe(false);
     expect(resolveSidebarUpdateActions(clientUpdate, true)).toEqual({
       clientAction: "open-download",

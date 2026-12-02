@@ -5,7 +5,7 @@ import {
   isLanguagePreference,
 } from "@t3tools/client-runtime/i18n";
 import { AboutVersionTitle } from "./AboutVersionTitle";
-import { showDesktopUpdateErrorToast } from "../desktopUpdate.toast";
+import { showDesktopUpdateCheckError, showDesktopUpdateErrorToast } from "../desktopUpdate.toast";
 import { shouldToastDesktopUpdateActionResult } from "../desktopUpdate.logic";
 import { i18n, useTranslate } from "../../i18n";
 import { useAtomValue } from "@effect/atom-react";
@@ -306,15 +306,7 @@ function AboutVersionSection() {
     void checkProviderUpdates();
     void bridge
       .checkForUpdate()
-      .then((result) => {
-        if (!result.checked) {
-          showDesktopUpdateErrorToast(
-            "about.updateCheck.error",
-            updatesDenial ?? result.state.message,
-            "about.updateUnsupported",
-          );
-        }
-      })
+      .then((result) => showDesktopUpdateCheckError(result, updatesDenial))
       .catch((error: unknown) => {
         showDesktopUpdateErrorToast(
           "about.updateCheck.error",

@@ -27,6 +27,7 @@ import {
 import {
   openDesktopUpdateDownload,
   showDesktopUpdateDownloadedToast,
+  showDesktopUpdateCheckError,
   showDesktopUpdateErrorToast,
 } from "../desktopUpdate.toast";
 import { Button } from "../ui/button";
@@ -322,14 +323,7 @@ function SidebarUpdateControl() {
     }
     const appCheck = bridge
       .checkForUpdate()
-      .then((result) => {
-        if (result.checked) return;
-        showDesktopUpdateErrorToast(
-          "about.updateCheck.error",
-          updatesDenial ?? result.state.message,
-          "about.updateUnsupported",
-        );
-      })
+      .then((result) => showDesktopUpdateCheckError(result, updatesDenial))
       .catch((error) => {
         showDesktopUpdateErrorToast(
           "about.updateCheck.error",

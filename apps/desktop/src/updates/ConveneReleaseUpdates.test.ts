@@ -233,6 +233,51 @@ it.effect(
     ),
 );
 
+it.effect("keeps the available release usable across a same-platform check failure", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const failures = yield* Ref.make(false);
+      const h = yield* harness({
+        http: HttpClient.make((request) =>
+          Ref.get(failures).pipe(
+            Effect.map((fail) =>
+              HttpClientResponse.fromWeb(
+                request,
+                fail
+                  ? new Response(null, { status: 503 })
+                  : Response.json(release("0.1.0-convene.10")),
+              ),
+            ),
+          ),
+        ),
+      });
+      yield* h.updates.configure;
+      const { changes } = yield* h.updates.subscribe;
+      const ready = yield* changes.pipe(
+        Stream.filter((state) => state.status === "available"),
+        Stream.runHead,
+        Effect.forkChild,
+      );
+      yield* SubscriptionRef.set(h.source, "https://platform.example/b");
+      const available = Option.getOrThrow(yield* Fiber.join(ready));
+
+      yield* Ref.set(failures, true);
+      const result = yield* h.updates.check("manual");
+      assert.isTrue(result.checked);
+      assert.equal(result.state.errorContext, "check");
+      assert.equal(result.state.availableVersion, available.availableVersion);
+      assert.deepEqual(result.state.convene, available.convene);
+      assert.isTrue((yield* h.updates.download).completed);
+      assert.deepEqual(h.opened, [available.convene!.downloadUrl]);
+
+      yield* Ref.set(failures, false);
+      const recovered = yield* h.updates.check("manual");
+      assert.equal(recovered.state.status, "available");
+      assert.deepEqual(recovered.state.convene, available.convene);
+    }),
+  ),
+);
+
 it.effect.each([
   ["same build", release("0.1.0-convene.2", "local"), "up-to-date", "same", "local"],
   [

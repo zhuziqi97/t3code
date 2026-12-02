@@ -106,7 +106,12 @@ export const make = Effect.gen(function* () {
     const previous = yield* getState;
     yield* setState({ ...previous, status: "checking", message: null, errorContext: null });
     const result = yield* http.get(conveneUrl(source, "downloads/release.json")).pipe(
-      Effect.flatMap(HttpClientResponse.schemaBodyJson(ConveneRelease)),
+      Effect.mapError(() => "request" as const),
+      Effect.flatMap((response) =>
+        HttpClientResponse.schemaBodyJson(ConveneRelease)(response).pipe(
+          Effect.mapError(() => "manifest" as const),
+        ),
+      ),
       Effect.flatMap((release) =>
         Effect.try({
           try: () =>
@@ -119,25 +124,30 @@ export const make = Effect.gen(function* () {
               packageType,
               appImage: Option.isSome(config.appImagePath),
             }),
-          catch: (cause) => new Cause.UnknownError(cause),
+          catch: () => "version" as const,
         }),
       ),
-      Effect.timeout("15 seconds"),
+      Effect.timeoutOrElse({
+        duration: "15 seconds",
+        onTimeout: () => Effect.fail("timeout" as const),
+      }),
       Effect.exit,
     );
     if (checking === epoch) checking = undefined;
     if (epoch !== generation) return { checked: false, state: yield* getState };
     const timestamp = yield* checkedAt;
     if (result._tag === "Failure") {
+      const reason = Cause.squash(result.cause);
+      yield* Effect.logWarning("Convene release check failed", {
+        stage: typeof reason === "string" ? reason : "unexpected",
+      });
       yield* setState({
         ...previous,
         status: "error",
-        availableVersion: null,
         message: CHECK_FAILED,
         errorContext: "check",
         canRetry: true,
         checkedAt: timestamp,
-        convene: emptySource(source),
       });
     } else {
       const release = result.value;
@@ -221,7 +231,8 @@ export const make = Effect.gen(function* () {
       const url = release?.downloadUrl ?? release?.downloadsUrl;
       if (
         !release ||
-        (current.status !== "available" && current.errorContext !== "download") ||
+        current.availableVersion === null ||
+        (current.status !== "available" && current.status !== "error") ||
         !url ||
         release.baseUrl !== baseUrl
       ) {

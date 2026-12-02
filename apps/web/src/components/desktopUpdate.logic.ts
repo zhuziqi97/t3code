@@ -65,7 +65,8 @@ export function resolveDesktopUpdateButtonAction(
   state: DesktopUpdateState,
 ): DesktopUpdateButtonAction {
   if (state.convene) {
-    return (state.status === "available" || state.errorContext === "download") &&
+    return state.availableVersion !== null &&
+      (state.status === "available" || state.status === "error") &&
       (state.convene.downloadUrl !== null || state.convene.downloadsUrl !== null)
       ? "open-download"
       : "none";

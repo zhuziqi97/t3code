@@ -1,5 +1,9 @@
 import { formatDesktopUpdateMessage } from "@t3tools/client-runtime/i18n";
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import type {
+  DesktopBridge,
+  DesktopUpdateCheckResult,
+  DesktopUpdateState,
+} from "@t3tools/contracts";
 import { ArrowRightIcon } from "lucide-react";
 
 import {
@@ -11,6 +15,19 @@ import { DesktopUpdateText } from "./DesktopUpdateText";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 type DesktopUpdateShell = Pick<DesktopBridge, "openExternal">;
+
+export function showDesktopUpdateCheckError(
+  result: DesktopUpdateCheckResult,
+  updatesDenial?: string,
+): void {
+  const failed = result.state.status === "error" && result.state.errorContext === "check";
+  if (result.checked && !failed) return;
+  showDesktopUpdateErrorToast(
+    "about.updateCheck.error",
+    updatesDenial ?? result.state.message,
+    failed ? "about.updateCheck.failed" : "about.updateUnsupported",
+  );
+}
 
 export async function openDesktopUpdateDownload(
   bridge: Pick<DesktopBridge, "downloadUpdate">,
