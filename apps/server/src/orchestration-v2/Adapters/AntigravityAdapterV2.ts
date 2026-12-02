@@ -152,12 +152,14 @@ interface AntigravityFlavorServices {
 }
 
 function compactProjectToolDeclarations(servers: ReadonlyArray<EffectAcpSchema.McpServer>) {
-  const isBridge = (server: EffectAcpSchema.McpServer) =>
-    "args" in server && server.args.at(-1) === "acp-mcp-bridge";
+  const isBridge = (
+    server: EffectAcpSchema.McpServer,
+  ): server is EffectAcpSchema.McpServer & { readonly args: ReadonlyArray<string> } =>
+    "args" in server && server.args?.at(-1) === "acp-mcp-bridge";
   if (!servers.some((server) => server.name === "convene" && isBridge(server))) return servers;
   // With both catalogs, agy can omit large tools before making a model request.
   return servers.map((server) =>
-    "args" in server && isBridge(server) && (server.name === "convene" || server.name === "t3-code")
+    isBridge(server) && (server.name === "convene" || server.name === "t3-code")
       ? { ...server, args: [...server.args, `--antigravity-tools=${server.name}`] }
       : server,
   );
