@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import type { Link, Root, RootContent } from "mdast";
+import { chatMarkdownImageSource } from "./markdownHast.ts";
 import {
   CHAT_MARKDOWN_REHYPE_PLUGINS,
   CHAT_MARKDOWN_REMARK_PLUGINS,
@@ -1035,4 +1036,7 @@ it("keeps only supported inline data URLs on image sources", () => {
   const [link, , , , unsupported] = paragraph.children;
   expect(link?.type === "element" && link.properties.href).toBeUndefined();
   expect(unsupported?.type === "element" && unsupported.properties.src).toBeUndefined();
+  expect(chatMarkdownImageSource({ src: "preview.png", dataLocalSrc: raster })?.classifiedSrc).toBe(
+    "preview.png",
+  );
 });

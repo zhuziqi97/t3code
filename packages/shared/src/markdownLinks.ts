@@ -330,9 +330,6 @@ export function classifyMarkdownImageSource(
   if (source.length === 0 || source.startsWith("#") || source.startsWith("?")) {
     return { _tag: "Blocked" };
   }
-  if (/^data:/i.test(source) && !isInlineMarkdownRasterImage(source)) {
-    return { _tag: "Blocked" };
-  }
   if (DIRECT_IMAGE_SOURCE_PATTERN.test(source)) {
     return { _tag: "Direct", uri: source };
   }
