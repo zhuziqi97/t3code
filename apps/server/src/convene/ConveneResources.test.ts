@@ -210,6 +210,9 @@ it.effect(
       Effect.gen(function* () {
         const server = yield* HttpServer.HttpServer;
         const updates = yield* Queue.unbounded<ProjectId, Cause.Done>();
+        const imageBytes = Uint8Array.of(137, 80, 78, 71);
+        const rawPath = "/api/v1/document-assets/raw?token=fixture-image-ticket";
+        let rawReads = 0;
         const requests: Array<{ body: unknown; authorization: string | undefined }> = [];
         let reply: { status: number; body: object } = {
           status: 200,
@@ -249,6 +252,12 @@ it.effect(
                 success: true,
                 data: { access_token: "runner-access", expires_in: 600 },
               });
+            if (request.url === rawPath) {
+              assert.equal(request.method, "GET");
+              assert.isUndefined(request.headers.authorization);
+              rawReads++;
+              return HttpServerResponse.uint8Array(imageBytes, { contentType: "image/png" });
+            }
             requests.push({
               body: yield* request.json,
               authorization: request.headers.authorization,
@@ -406,6 +415,26 @@ it.effect(
           assert.equal((yield* service.read(input)).status, "notFound");
           reply = { status: 404, body: { detail: "Not Found" } };
           assert.equal((yield* service.read(input)).status, "unavailable");
+          const imageInput = {
+            runnerId: yield* service.imageRunnerId,
+            threadId: thread.id,
+            uri: "convene://assets/e26471ca-5459-45d7-bbf1-abe794ed4531",
+          };
+          reply = { status: 200, body: { success: true, data: { url: rawPath } } };
+          const image = yield* service.readImage(imageInput);
+          if (typeof image === "number") assert.fail("Expected a signed image response");
+          assert.deepEqual(new Uint8Array(yield* image.arrayBuffer), imageBytes);
+          assert.deepEqual(requests.at(-1), {
+            body: { client_project_id: "actual-client-project", uri: imageInput.uri },
+            authorization: "Bearer runner-access",
+          });
+          assert.equal(rawReads, 1);
+          reply = { status: 403, body: { error: { code: "PERMISSION_DENIED" } } };
+          assert.equal(yield* service.readImage(imageInput), 403);
+          assert.equal(rawReads, 1);
+          const beforeOldTicket = requests.length;
+          assert.equal(yield* service.readImage({ ...imageInput, runnerId: "old-runner" }), 404);
+          assert.equal(requests.length, beforeOldTicket);
           const beforeDisconnect = requests.length;
           paired = false;
           assert.equal((yield* service.read(input)).status, "disconnected");

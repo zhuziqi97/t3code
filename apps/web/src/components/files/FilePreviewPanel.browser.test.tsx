@@ -829,6 +829,34 @@ describe("rendered Markdown select all", () => {
 });
 
 describe("rendered Markdown relative images", () => {
+  it("decodes inline PNGs in short and oversized Markdown image blocks", async () => {
+    using _settings = setup();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const context = canvas.getContext("2d") ?? expect.unreachable();
+    const pixels = context.createImageData(256, 256);
+    let seed = 1;
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data[index] = seed >>> 24;
+      pixels.data[index + 1] = (seed >>> 16) & 255;
+      pixels.data[index + 2] = (seed >>> 8) & 255;
+      pixels.data[index + 3] = 255;
+    }
+    context.putImageData(pixels, 0, 0);
+    const large = canvas.toDataURL();
+    expect(large.length).toBeGreaterThan(128 * 1024);
+    canvas.width = canvas.height = 1;
+    const small = canvas.toDataURL();
+    const markdown = `# Report\n\n![Large chart](${large})\n\n![Small chart](${small})\n`;
+    await using screen = await render(markdownPreview(false, markdown, "images.md"));
+    for (const name of ["Large chart", "Small chart"]) {
+      await expect.element(screen.getByAltText(name)).toBeVisible();
+      const image = screen.getByAltText(name).element() as HTMLImageElement;
+      await vi.waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
+    }
+  });
+
   it.each([
     ["2026-11-23T14:05/README.md", "/workspace/2026-11-23T14:05/diagram.png"],
     ["/README.md", "/diagram.png"],

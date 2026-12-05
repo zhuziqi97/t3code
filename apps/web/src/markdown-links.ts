@@ -1,3 +1,4 @@
+import type { Element } from "hast";
 import { defaultUrlTransform } from "react-markdown";
 import { isConveneResourceLink } from "@t3tools/client-runtime/convene-resource-reader";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
@@ -6,6 +7,7 @@ import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { isLocalEditorFileUrl } from "@t3tools/contracts";
 import { fileBasename, isAbsolutePath, workspaceRelativeFilePath } from "@t3tools/shared/path";
 import {
+  isInlineMarkdownRasterImage,
   isWindowsDrivePathHref,
   inlineCodeFilePathCandidate,
   isRelativeFilePath,
@@ -17,7 +19,8 @@ import { parseFileUrlHref, splitFilePathPosition } from "@t3tools/shared/fileLin
 import { formatWorkspaceRelativePath } from "./filePathDisplay";
 import { isTerminalLinkActivation } from "./terminal-links";
 
-export function markdownUrlTransform(href: string) {
+export function markdownUrlTransform(href: string, key: string, node: Element) {
+  if (key === "src" && node.tagName === "img" && isInlineMarkdownRasterImage(href)) return href;
   if (isConveneResourceLink(href)) return href;
   if (parseAssistantCitationHref(href)) return href;
   if (parseComposerContextHref(href)) return href;

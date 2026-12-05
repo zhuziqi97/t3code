@@ -3267,6 +3267,12 @@ const makeWsRpcLayer = (
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(function* (input) {
             const path = yield* Path.Path;
+            if (input.resource._tag === "convene-image") {
+              return yield* issueAssetUrl({
+                resource: input.resource,
+                conveneRunnerId: yield* conveneResources.imageRunnerId,
+              });
+            }
             if (
               input.resource._tag === "attachment" ||
               input.resource._tag === "native-app-icon" ||

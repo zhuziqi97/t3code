@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import type { HttpClientResponse } from "effect/http";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
 import * as ConveneConfiguration from "./ConveneConfiguration.ts";
@@ -28,6 +29,12 @@ export class ConveneResources extends Context.Service<
     readonly read: (
       input: typeof ConveneResourceReadInput.Type,
     ) => Effect.Effect<ConveneResourceReadResult>;
+    readonly imageRunnerId: Effect.Effect<string | null>;
+    readonly readImage: (input: {
+      readonly runnerId: string | null;
+      readonly threadId: ThreadId;
+      readonly uri: string;
+    }) => Effect.Effect<HttpClientResponse.HttpClientResponse | 403 | 404 | 502>;
     readonly changes: (threadId: ThreadId) => Stream.Stream<number>;
   }
 >()("t3/convene/ConveneResources") {}
@@ -129,6 +136,38 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => failure("unavailable")),
     );
   });
+  const readImage = Effect.fn("ConveneResources.readImage")(function* (input: {
+    readonly runnerId: string | null;
+    readonly threadId: ThreadId;
+    readonly uri: string;
+  }) {
+    return yield* Effect.gen(function* () {
+      const thread = yield* projections.getThread(input.threadId);
+      const clientProjectId = yield* configuration.clientProjectId(thread.projectId);
+      if (clientProjectId === null || input.runnerId === null) return 404 as const;
+      const response = yield* platform.fetchDocumentImage(
+        input.runnerId,
+        clientProjectId,
+        input.uri,
+      );
+      if (response.status === 200) return response;
+      if (response.status === 403 || response.status === 404) return response.status;
+      return 502 as const;
+    }).pipe(
+      Effect.catchTags({
+        ConvenePlatformError: (error) =>
+          Effect.succeed(
+            error.status === 401 || error.status === 403
+              ? (403 as const)
+              : error.status === 404 || error.code === "NOT_PAIRED"
+                ? (404 as const)
+                : (502 as const),
+          ),
+        ProjectionStoreThreadNotFoundError: () => Effect.succeed(404 as const),
+      }),
+      Effect.orElseSucceed(() => 502 as const),
+    );
+  });
   const changes = (threadId: ThreadId) =>
     Stream.fromEffect(projections.getThread(threadId)).pipe(
       Stream.flatMap((thread) =>
@@ -142,7 +181,16 @@ const make = Effect.gen(function* () {
       ),
       Stream.catch(() => Stream.empty),
     );
-  return ConveneResources.of({ read, changes, search });
+  return ConveneResources.of({
+    read,
+    readImage,
+    imageRunnerId: platform.readConnection.pipe(
+      Effect.map((paired) => Option.getOrNull(paired)?.runnerId ?? null),
+      Effect.orElseSucceed(() => null),
+    ),
+    changes,
+    search,
+  });
 });
 
 export const layer = Layer.effect(ConveneResources, make);

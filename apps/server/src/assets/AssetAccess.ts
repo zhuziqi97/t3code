@@ -2,6 +2,7 @@ import type { AssetResource } from "@t3tools/contracts";
 import {
   AssetAttachmentNotFoundError,
   AssetSourceControlMediaUrlValidationError,
+  ConveneAssetUri,
   AssetPreviewTypeValidationError,
   AssetProjectFaviconInspectionError,
   AssetProjectFaviconNotFoundError,
@@ -201,6 +202,14 @@ const AssetClaimsSchema = Schema.Union([
   }),
   Schema.Struct({
     version: Schema.Literal(1),
+    kind: Schema.Literal("convene-image"),
+    runnerId: Schema.NullOr(Schema.String),
+    threadId: ThreadId,
+    uri: ConveneAssetUri,
+    expiresAt: Schema.Number,
+  }),
+  Schema.Struct({
+    version: Schema.Literal(1),
     kind: Schema.Literal(SOURCE_CONTROL_MEDIA_ASSET),
     /** A host's `fetchUrl`, narrowed at mint time; the signature is what keeps it there. */
     url: Schema.String,
@@ -229,6 +238,12 @@ export type ResolvedAsset =
       readonly kind: "bytes";
       readonly bytes: Uint8Array;
       readonly mimeType: string;
+    }
+  | {
+      readonly kind: "convene-image";
+      readonly runnerId: string | null;
+      readonly threadId: ThreadId;
+      readonly uri: string;
     }
   | {
       readonly kind: "source-control-media";
@@ -618,6 +633,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   readonly resource: AssetResource;
   readonly workspaceRoot?: string;
   readonly projectFaviconPath?: string;
+  readonly conveneRunnerId?: string | null;
   /** Where a cloned project's checkout stands, while the clone tracker still knows it. */
   readonly projectCheckout?: "pending" | "cloned";
 }) {
@@ -931,6 +947,18 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       fileName = "native-app-icon.png";
       break;
     }
+    case "convene-image": {
+      claims = {
+        version: 1,
+        kind: "convene-image",
+        runnerId: input.conveneRunnerId ?? null,
+        threadId: input.resource.threadId,
+        uri: input.resource.uri,
+        expiresAt,
+      };
+      fileName = "convene-image";
+      break;
+    }
     case SOURCE_CONTROL_MEDIA_ASSET: {
       const media = sourceControlDefinitions.mediaUrl(input.resource.url);
       if (media === null) {
@@ -1048,6 +1076,15 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       Effect.orElseSucceed(() => null),
     );
     return faviconPath === claims.filePath ? yield* projectFaviconAsset(faviconPath) : null;
+  }
+
+  if (claims.kind === "convene-image") {
+    return {
+      kind: "convene-image",
+      runnerId: claims.runnerId,
+      threadId: claims.threadId,
+      uri: claims.uri,
+    } satisfies ResolvedAsset;
   }
 
   if (claims.kind === SOURCE_CONTROL_MEDIA_ASSET) {

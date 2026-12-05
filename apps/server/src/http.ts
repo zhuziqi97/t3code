@@ -47,6 +47,7 @@ import { OtlpTracer, OtlpSerialization } from "effect/observability";
 import * as ServerConfig from "./config.ts";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
+import * as ConveneResources from "./convene/ConveneResources.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
 import {
   ATTACHMENT_UPLOAD_ROUTE_PREFIX,
@@ -541,6 +542,22 @@ export const layerAssetRoute = HttpRouter.add(
         contentType: asset.mimeType,
         headers: { "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" },
       });
+    }
+    if (asset.kind === "convene-image") {
+      const resources = yield* ConveneResources.ConveneResources;
+      const response = yield* resources.readImage(asset);
+      const headers = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
+      if (typeof response === "number")
+        return HttpServerResponse.empty({ status: response, headers });
+      const contentType = response.headers["content-type"]?.split(";", 1)[0];
+      if (
+        contentType !== "image/png" &&
+        contentType !== "image/jpeg" &&
+        contentType !== "image/webp"
+      ) {
+        return HttpServerResponse.empty({ status: 415, headers });
+      }
+      return HttpServerResponse.stream(response.stream, { contentType, headers });
     }
     if (asset.kind === "source-control-media") {
       return yield* sourceControlMediaResponse(asset, request.headers).pipe(

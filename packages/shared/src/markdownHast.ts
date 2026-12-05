@@ -1,9 +1,14 @@
-import { isLocalEditorFileUrl, LOCAL_FILE_LINK_SCHEMES } from "@t3tools/contracts";
+import {
+  isConveneAssetUri,
+  isLocalEditorFileUrl,
+  LOCAL_FILE_LINK_SCHEMES,
+} from "@t3tools/contracts";
 import type { Root } from "hast";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 
 import { CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES } from "./codexArtifactTemplates.ts";
 import {
+  isInlineMarkdownRasterImage,
   isWindowsDrivePathHref,
   normalizeMarkdownLinkDestination,
   parseMarkdownSandboxFileLink,
@@ -106,7 +111,16 @@ export function rehypePreserveImageSourceMeta() {
         };
         for (const key of ["src", "dataDarkSrc", "dataLightSrc"]) {
           const value = node.properties[key];
-          if (typeof value === "string") node.properties[key] = normalizeHttpScheme(value);
+          if (typeof value !== "string") continue;
+          if (key === "src" && /^(?:data|convene):/i.test(value)) {
+            if (isInlineMarkdownRasterImage(value) || isConveneAssetUri(value)) {
+              node.properties.src = value.replace(/^data:/i, "data:");
+            } else {
+              delete node.properties.src;
+            }
+          } else {
+            node.properties[key] = normalizeHttpScheme(value);
+          }
         }
       }
       node.children?.forEach(visit);
@@ -186,7 +200,7 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
       // Scheme only: the renderer's URL transform checks the rest of the link shape.
       ...LOCAL_FILE_LINK_SCHEMES,
     ],
-    src: IMAGE_SRC_PROTOCOLS,
+    src: [...IMAGE_SRC_PROTOCOLS, "data", "convene"],
     dataDarkSrc: IMAGE_SRC_PROTOCOLS,
     dataLightSrc: IMAGE_SRC_PROTOCOLS,
   },

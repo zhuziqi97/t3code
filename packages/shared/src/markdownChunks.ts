@@ -1,3 +1,5 @@
+import { isInlineMarkdownRasterImage } from "./markdownLinks.ts";
+
 // About one screen of rendered Markdown; parsing costs up to ~40 ms per KB with tables and math.
 const CHUNK_TARGET_CHARS = 4 * 1024;
 // A chunk past this (one huge fence or HTML block) is too slow to parse at once; show source.
@@ -78,6 +80,7 @@ function blockCloser(line: string): ((line: string) => boolean) | null {
 export interface MarkdownChunk {
   readonly text: string;
   readonly lines: number;
+  readonly inlineRasterImage?: true;
 }
 
 const FRONTMATTER_OPEN = /^\uFEFF?---[ \t]*\r?$/;
@@ -127,7 +130,26 @@ export function splitMarkdown(text: string, targetChars = CHUNK_TARGET_CHARS): S
     heldCut = 0;
   };
   const sourceLines = text.split("\n");
-  for (const line of sourceLines) {
+  for (const [index, line] of sourceLines.entries()) {
+    const nextLine = sourceLines[index + 1];
+    if (
+      closes === null &&
+      openWrappers === 0 &&
+      (first || afterBlankLine || afterHeading) &&
+      line.length > LARGE_MARKDOWN_CHUNK_MAX_CHARS &&
+      (nextLine === undefined || nextLine.trim() === "")
+    ) {
+      const source =
+        /^ {0,3}!\[(?:[^\]\\\r\n]|\\.)*\]\(([^\s)]+)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?\)[ \t]*\r?$/.exec(
+          line,
+        )?.[1];
+      if (source !== undefined && isInlineMarkdownRasterImage(source)) {
+        if (lines.length > 0) flush();
+        chunks.push({ text: line, lines: 1, inlineRasterImage: true });
+        first = afterBlankLine = afterDefinition = afterHeading = false;
+        continue;
+      }
+    }
     if (closes !== null) {
       if (closes(line)) closes = null;
     } else if (first && FRONTMATTER_OPEN.test(line) && hasFrontmatterClose(sourceLines)) {
@@ -173,7 +195,7 @@ export function splitMarkdown(text: string, targetChars = CHUNK_TARGET_CHARS): S
     afterHeading =
       closes === null && (openedFence || ATX_HEADING.test(line) || THEMATIC_BREAK.test(line));
   }
-  flush();
+  if (lines.length > 0) flush();
   return { chunks, definitions: definitions.join("\n") };
 }
 

@@ -287,6 +287,10 @@ export function markdownDestinationHostPath(source: string): string | null {
   );
 }
 
+export function isInlineMarkdownRasterImage(src: string): boolean {
+  return /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(src);
+}
+
 const DIRECT_IMAGE_SOURCE_PATTERN = /^(?:https?:|data:|blob:|\/\/)/i;
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
@@ -324,6 +328,9 @@ export function classifyMarkdownImageSource(
 
   const source = normalizeMarkdownLinkDestination(value);
   if (source.length === 0 || source.startsWith("#") || source.startsWith("?")) {
+    return { _tag: "Blocked" };
+  }
+  if (/^data:/i.test(source) && !isInlineMarkdownRasterImage(source)) {
     return { _tag: "Blocked" };
   }
   if (DIRECT_IMAGE_SOURCE_PATTERN.test(source)) {

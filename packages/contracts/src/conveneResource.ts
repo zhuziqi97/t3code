@@ -1,6 +1,11 @@
 import * as Schema from "effect/Schema";
 import { ProjectId, ThreadId } from "./baseSchemas.ts";
 
+export const ConveneAssetUri = Schema.String.check(
+  Schema.isPattern(/^convene:\/\/assets\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+);
+export const isConveneAssetUri = Schema.is(ConveneAssetUri);
+
 export const ConveneResourceSearchInput = Schema.Struct({
   projectId: ProjectId,
   kind: Schema.Literals(["issue", "document"]),

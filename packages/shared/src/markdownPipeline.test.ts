@@ -1000,3 +1000,39 @@ it("links complete absolute paths in prose and skips shortened ones", () => {
   expect(links(`[notes](${path}) and \`${path}\``)).toEqual([path]);
   expect(links(`\`\`\`\n${path}\n\`\`\``)).toEqual([]);
 });
+
+it("keeps only supported inline data URLs on image sources", () => {
+  const processor = unified()
+    .use(remarkParse)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(CHAT_MARKDOWN_REHYPE_PLUGINS);
+  const raster = "data:image/png;base64,AA==";
+  const tree = processor.runSync(
+    processor.parse(
+      "[link](" +
+        raster +
+        ") ![valid](" +
+        raster +
+        ') <img alt="unsupported" src="data:image/svg+xml;base64,AA==">',
+    ),
+  );
+  expect(tree).toMatchObject({
+    children: [
+      {
+        tagName: "p",
+        children: [
+          { tagName: "a", properties: {} },
+          { type: "text" },
+          { tagName: "img", properties: { src: raster, alt: "valid" } },
+          { type: "text" },
+          { tagName: "img", properties: { alt: "unsupported" } },
+        ],
+      },
+    ],
+  });
+  const paragraph = tree.children[0];
+  if (paragraph?.type !== "element") throw new Error("Expected the Markdown paragraph");
+  const [link, , , , unsupported] = paragraph.children;
+  expect(link?.type === "element" && link.properties.href).toBeUndefined();
+  expect(unsupported?.type === "element" && unsupported.properties.src).toBeUndefined();
+});

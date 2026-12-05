@@ -71,6 +71,11 @@ export class ConvenePlatformError extends Schema.TaggedError<ConvenePlatformErro
 }
 
 const isPlatformError = Schema.is(ConvenePlatformError);
+const DocumentImageReadUrl = Schema.Struct({
+  url: Schema.String.check(
+    Schema.isPattern(/^\/api\/v1\/document-assets\/raw\?token=[A-Za-z0-9._~-]+$/),
+  ),
+});
 
 export class ConvenePlatform extends Context.Service<
   ConvenePlatform,
@@ -91,6 +96,11 @@ export class ConvenePlatform extends Context.Service<
       projectId: string,
       targetId: string,
     ) => Effect.Effect<Credential, ConvenePlatformError>;
+    readonly fetchDocumentImage: (
+      runnerId: string,
+      clientProjectId: string,
+      uri: string,
+    ) => Effect.Effect<HttpClientResponse.HttpClientResponse, ConvenePlatformError>;
     readonly changes: PubSub.PubSub<void>;
     readonly reconnect: Effect.Effect<void>;
     readonly request: <A, I>(
@@ -235,6 +245,28 @@ const make = Effect.gen(function* () {
       const current = yield* connection;
       return yield* post(current.baseUrl, path, body, schema, yield* tokenFor(current));
     }),
+    fetchDocumentImage: Effect.fn("ConvenePlatform.fetchDocumentImage")(
+      function* (runnerId, clientProjectId, uri) {
+        const current = yield* connection;
+        if (runnerId !== current.runnerId) {
+          return yield* new ConvenePlatformError({
+            operation: "document-image",
+            code: "NOT_PAIRED",
+          });
+        }
+        const { url } = yield* post(
+          current.baseUrl,
+          "execution-runner-resources/assets/read-url",
+          { client_project_id: clientProjectId, uri },
+          DocumentImageReadUrl,
+          yield* tokenFor(current),
+        );
+        return yield* http.get(current.baseUrl.replace(/\/$/, "") + url).pipe(
+          Effect.withTracerEnabled(false),
+          Effect.mapError(() => new ConvenePlatformError({ operation: "document-image" })),
+        );
+      },
+    ),
     beginPairing: Effect.fn("ConvenePlatform.beginPairing")((baseUrl) =>
       post(baseUrl, "execution-runner-pairings/create", { client_type: "t3" }, Pairing),
     ),
