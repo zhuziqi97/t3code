@@ -1483,6 +1483,7 @@ it.effect("falls back to the unshrunk still when isolated-world shrinking stalls
     Effect.gen(function* () {
       const { browser, tabId } = yield* ready;
       const oversized = makeJpeg(2560, 1600);
+      const shrinking = Promise.withResolvers<void>();
       const context = contexts[0]!;
       const originalNewCdp = context.newCDPSession.bind(context);
       context.newCDPSession = async (target) => {
@@ -1496,6 +1497,7 @@ it.effect("falls back to the unshrunk still when isolated-world shrinking stalls
             return { data: oversized };
           }
           if (method === "Runtime.callFunctionOn") {
+            shrinking.resolve();
             return await new Promise<never>(() => {});
           }
           return baseSend(method, input);
@@ -1506,19 +1508,22 @@ it.effect("falls back to the unshrunk still when isolated-world shrinking stalls
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
 
-      const viewer = yield* browser.attachViewer({
-        ...viewerInput(tabId, false),
-        maxWidth: 1280,
-        maxHeight: 800,
-        quality: 70,
-      });
+      const preparing = yield* browser
+        .attachViewer({
+          ...viewerInput(tabId, false),
+          maxWidth: 1280,
+          maxHeight: 800,
+          quality: 70,
+        })
+        .pipe(Effect.forkScoped);
+      yield* Effect.promise(() => shrinking.promise);
+      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(505));
+      const viewer = yield* Fiber.join(preparing);
       const frameFiber = yield* Stream.fromQueue(viewer.output).pipe(
         Stream.filter((item) => item._tag === "frame"),
         Stream.runHead,
         Effect.forkScoped,
       );
-      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(1));
-      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(505));
       const frame = yield* Fiber.join(frameFiber);
       expect(Option.isSome(frame)).toBe(true);
       if (Option.isSome(frame)) {
@@ -1618,17 +1623,14 @@ it.effect(
         vi.setSystemTime(100_000);
         yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
 
-        const viewer = yield* browser.attachViewer({
-          ...viewerInput(tabId, false),
-          maxWidth: 1280,
-          maxHeight: 800,
-          quality: 70,
-        });
-        const frameFiber = yield* Stream.fromQueue(viewer.output).pipe(
-          Stream.filter((item) => item._tag === "frame"),
-          Stream.runHead,
-          Effect.forkScoped,
-        );
+        const preparing = yield* browser
+          .attachViewer({
+            ...viewerInput(tabId, false),
+            maxWidth: 1280,
+            maxHeight: 800,
+            quality: 70,
+          })
+          .pipe(Effect.forkScoped);
         yield* Effect.promise(() => captureEntered.promise);
         // Capture completes at 1700ms; only 300ms remain before the 2000ms viewer deadline.
         yield* Effect.promise(() => vi.advanceTimersByTimeAsync(1_700));
@@ -1636,10 +1638,14 @@ it.effect(
         vi.setSystemTime(95_000);
         finishCapture.resolve();
         yield* Effect.promise(() => vi.advanceTimersByTimeAsync(299));
-        expect(frameFiber.pollUnsafe()).toBeUndefined();
+        expect(preparing.pollUnsafe()).toBeUndefined();
         // At 2000ms the shrink fallback resolves with the original JPEG instead of dropping the frame.
         yield* Effect.promise(() => vi.advanceTimersByTimeAsync(1));
-        const frame = yield* Fiber.join(frameFiber);
+        const viewer = yield* Fiber.join(preparing);
+        const frame = yield* Stream.fromQueue(viewer.output).pipe(
+          Stream.filter((item) => item._tag === "frame"),
+          Stream.runHead,
+        );
         expect(Option.isSome(frame)).toBe(true);
         if (Option.isSome(frame)) {
           expect(Buffer.from(frame.value.data).equals(Buffer.from(oversized, "base64"))).toBe(true);
@@ -1697,15 +1703,18 @@ it.effect("discards a stale initial still that finishes after a newer live scree
         return cdp;
       };
 
-      const viewer = yield* browser.attachViewer({
-        ...viewerInput(tabId, false),
-        maxWidth: 1280,
-        maxHeight: 800,
-        quality: 70,
-      });
+      const preparing = yield* browser
+        .attachViewer({
+          ...viewerInput(tabId, false),
+          maxWidth: 1280,
+          maxHeight: 800,
+          quality: 70,
+        })
+        .pipe(Effect.forkScoped);
       yield* Effect.promise(() => shrinkEntered.promise);
 
       viewerCdp!.emit("Page.screencastFrame", { data: liveFrame, sessionId: 1, metadata: {} });
+      const viewer = yield* Fiber.join(preparing);
       const firstFrame = yield* Stream.fromQueue(viewer.output).pipe(
         Stream.filter((item) => item._tag === "frame"),
         Stream.runHead,
@@ -1729,7 +1738,7 @@ it.effect("discards a stale initial still that finishes after a newer live scree
 );
 
 it.effect.each(["offer-failure", "compaction"] as const)(
-  "recovers with a current still when the first live frame is dropped during initial still capture (%s)",
+  "recovers with a current still when the first live frame is dropped during resumed still capture (%s)",
   (dropMode) =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1776,7 +1785,9 @@ it.effect.each(["offer-failure", "compaction"] as const)(
           maxWidth: 1280,
           maxHeight: 800,
           quality: 70,
+          paused: true,
         });
+        yield* viewer.setPaused(false);
         yield* Effect.promise(() => shrinkEntered.promise);
         yield* Queue.clear(viewer.output);
         const output = viewer.output as Queue.Queue<ServerBrowser.ServerBrowserViewerOutput>;

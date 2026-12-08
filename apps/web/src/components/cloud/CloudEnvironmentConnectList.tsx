@@ -226,6 +226,33 @@ export function CloudEnvironmentConnectRows({
   const visibleEnvironments = [...discovered.values()].filter(({ environment }) =>
     isVisibleEnvironment(environment.environmentId),
   );
+  const clearIncompatibleSelection = useEffectEvent(
+    (environments: typeof discovered, saved: ReadonlyArray<SavedCloudEnvironmentConnection>) => {
+      if (!selection) return;
+      for (const { environment, availability, status } of environments.values()) {
+        const id = environment.environmentId;
+        if (
+          isVisibleEnvironment(id) &&
+          availability !== "checking" &&
+          selection.selectedIds.has(id) &&
+          (discoveredCompatibilityError(status) !== null ||
+            saved.some(
+              (entry) =>
+                entry.environmentId === id &&
+                entry.relayManaged &&
+                entry.connection.phase === "unsupported",
+            ))
+        ) {
+          selection.onChange(id, false);
+        }
+      }
+    },
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears invalid selections when a discovered host's compatibility changes
+  useEffect(() => {
+    clearIncompatibleSelection(discovered, savedEnvironments);
+  }, [discovered, savedEnvironments]);
+
   // Discovery clears its list on refresh, so poll only until a machine appears.
   const shouldRefreshWhileEmpty =
     refreshWhileEmpty && visibleEnvironments.length === 0 && !environmentsState.offline;

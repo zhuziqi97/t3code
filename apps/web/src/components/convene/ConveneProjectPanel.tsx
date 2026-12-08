@@ -15,11 +15,6 @@ import { useConveneProjectConfiguration } from "./useConveneProjectConfiguration
 type ProjectProps = { environmentId: EnvironmentId; projectId: ProjectId };
 type ProjectState = ReturnType<typeof useConveneProjectConfiguration>;
 
-export function ConveneProjectPanel(props: ProjectProps) {
-  const state = useConveneProjectConfiguration(props.environmentId, props.projectId);
-  return <ProjectConfigurationContent {...props} state={state} />;
-}
-
 export function ConveneProjectSetup({
   onDone,
   onLater,

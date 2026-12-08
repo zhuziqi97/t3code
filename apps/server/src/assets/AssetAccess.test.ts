@@ -139,7 +139,6 @@ const gitHubMediaDriver = (respond: (url: string) => Response, upstreamMillis = 
   );
 
 const layerTest = Layer.mergeAll(
-  NodeCrypto.layer,
   Layer.mock(ConveneResources)({}),
   NodeHttpPlatform.layer,
   gitHubMediaDriver(() => new Response(null, { status: 404 })),

@@ -303,7 +303,11 @@ it("does not commit running state when inherited background routing cannot be re
   const error = await harness.start;
 
   expect(error._tag).toBe("Failure");
-  expect(harness.readRecovery).toHaveBeenCalledWith(expect.any(String));
+  expect(harness.readRecovery).toHaveBeenCalledWith({
+    threadId: "thread_provider_turn_start_projection_failure",
+    currentProviderThreadId: "provider_thread_provider_turn_start_projection_failure",
+    currentRunOrdinal: 2,
+  });
   expect(harness.pruneWorktrees).toHaveBeenCalledWith({ cwd: "/tmp/provider-turn-start-project" });
   expect(harness.createWorktree).toHaveBeenCalledWith(
     {

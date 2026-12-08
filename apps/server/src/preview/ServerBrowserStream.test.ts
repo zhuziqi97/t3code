@@ -739,8 +739,9 @@ it.effect("pauses and resumes frame streaming over the wire for read-only viewer
     socket.addEventListener("open", () => opened.resolve(), { once: true });
     socket.addEventListener("message", (event) => {
       if (typeof event.data === "string") {
-        receivedControl.push(JSON.parse(event.data).type);
-        nextMessage.resolve();
+        const { type } = JSON.parse(event.data);
+        receivedControl.push(type);
+        if (type !== "status") nextMessage.resolve();
         return;
       }
       const data = new Uint8Array(event.data as ArrayBuffer);
@@ -769,7 +770,7 @@ it.effect("pauses and resumes frame streaming over the wire for read-only viewer
     yield* Effect.promise(() => nextMessage.promise);
     expect(yield* Queue.take(ackedFrames)).toBe(1);
     expect(receivedFrames).toEqual([]);
-    expect(receivedControl).toEqual(["probe"]);
+    expect(receivedControl).toEqual(["status", "status", "probe"]);
 
     // Resuming delivers frames again, even without operate scope.
     socket.send(JSON.stringify({ type: "resume" }));

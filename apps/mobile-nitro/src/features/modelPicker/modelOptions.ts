@@ -37,7 +37,8 @@ export type ProviderGroup = {
 type Provider = ServerConfig["providers"][number];
 
 /** A saved selection can name a model by an alias, such as Antigravity's default. */
-function findSelectedModel(provider: Provider | undefined, model: string) {
+function findSelectedModel(provider: Provider | undefined, model: string | null) {
+  if (model === null) return undefined;
   return (
     provider?.models.find((candidate) => candidate.slug === model) ??
     provider?.models.find((candidate) => candidate.aliases?.includes(model))
@@ -234,6 +235,6 @@ export function isModelSelectionUnavailable(
       !provider.installed ||
       provider.auth.status === "unauthenticated" ||
       provider.availability === "unavailable" ||
-      !findSelectedModel(provider, selection.model))
+      (selection.model !== null && !findSelectedModel(provider, selection.model)))
   );
 }

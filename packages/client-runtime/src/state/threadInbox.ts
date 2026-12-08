@@ -63,7 +63,7 @@ type InboxThreadInput = Pick<
 
 const ORDER_CLOCK_SKEW_MS = 60_000;
 
-export function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {
+function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {
   const returnedAt = Math.max(
     toSortableTimestamp(thread.createdAt) ?? 0,
     toSortableTimestamp(thread.unsettledAt ?? undefined) ?? 0,

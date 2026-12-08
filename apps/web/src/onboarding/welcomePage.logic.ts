@@ -26,7 +26,7 @@ const ACP_REGISTRY_DRIVER = ProviderDriverKind.make("acpRegistry");
 // ready, so it would tell a new machine it is set up; it waits under More agents instead.
 const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");
 
-export function findWelcomeInstallation(
+function findWelcomeInstallation(
   provider: ServerProvider,
   installations: ReadonlyArray<ServerProviderInstallation> | undefined,
 ) {

@@ -85,7 +85,7 @@ function readRepository(value: string): PromptLinkRepository | null {
 }
 
 /** Reads a link's repository and pull request URLs with every built-in source control host. */
-export const promptLinkSourceControl: PromptLinkSourceControl = {
+const promptLinkSourceControl: PromptLinkSourceControl = {
   repository: readRepository,
   pullRequest: (value) => {
     const parsed = sourceControlClients.parseChangeRequestUrl(value);

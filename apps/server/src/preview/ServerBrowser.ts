@@ -3795,7 +3795,7 @@ const make = Effect.gen(function* () {
     let liveFrameGeneration = 0;
     const maxWidth = Math.max(1, Math.round(input.maxWidth));
     const maxHeight = Math.max(1, Math.round(input.maxHeight));
-    const startScreencast = (scale: number) => {
+    const startScreencast = (scale: number, reportFailure = false) => {
       screencastScale = scale;
       const started = screencastParams.then(async () => {
         if (tab.capturing > 0 || streamPaused || viewerClosed) return;
@@ -3808,7 +3808,9 @@ const make = Effect.gen(function* () {
             maxWidth: Math.max(1, Math.round(maxWidth * screencastScale)),
             maxHeight: Math.max(1, Math.round(maxHeight * screencastScale)),
           })
-          .catch(constVoid);
+          .catch((cause: unknown) => {
+            if (reportFailure) throw cause;
+          });
       });
       screencastParams = started.catch(constVoid);
       return started;
@@ -4034,7 +4036,7 @@ const make = Effect.gen(function* () {
       yield* Effect.raceFirst(
         Effect.gen(function* () {
           yield* Effect.tryPromise({
-            try: () => startScreencast(1),
+            try: () => startScreencast(1, true),
             catch: (cause) => new ServerBrowserLaunchError({ cause }),
           }).pipe(Effect.withSpan("ServerBrowser.attachViewer.screencast"));
           if (!viewerClosed && !streamPaused && liveFrameGeneration === generationBeforeStart) {
