@@ -45,7 +45,7 @@ describe("acpMcpContext", () => {
       ]),
     });
     // An agent that takes HTTP gets the gateway address directly.
-    expect(context.httpServers.find((server) => server.name === "notes")).toMatchObject({
+    expect(context.nativeHttpServers.find((server) => server.name === "notes")).toMatchObject({
       type: "http",
       url: `${endpoint}/up/notes`,
     });

@@ -22,6 +22,7 @@ import {
   createChildThreadApprovalsAtom,
   type PendingThreadRequests,
   derivePendingThreadRequests,
+  APPROVAL_TEXT_LIMIT,
   approvalTextParts,
   declinePendingApprovals,
   sendApprovalFeedback,

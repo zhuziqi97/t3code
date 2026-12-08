@@ -246,7 +246,7 @@ function baseSnapshot(
   };
 }
 
-function applyAcpRegistryAvailableCommands(
+export function applyAcpRegistryAvailableCommands(
   provider: ServerProvider,
   commands: Option.Option<AcpRegistryAvailableCommands>,
 ): ServerProvider {
@@ -389,7 +389,7 @@ export function buildCheckedAcpRegistrySnapshot(
   };
 }
 
-const checkAcpRegistryProviderStatus = Effect.fn("AcpRegistryDriver.checkProviderStatus")(
+export const checkAcpRegistryProviderStatus = Effect.fn("AcpRegistryDriver.checkProviderStatus")(
   function* <Requirements>(
     input: SnapshotIdentity & {
       readonly settings: AcpRegistrySettings;

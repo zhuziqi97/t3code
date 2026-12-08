@@ -40,6 +40,12 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as FileSystem from "effect/FileSystem";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -48,6 +54,13 @@ import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import {
   buildDesktopBundles,
+  DesktopBuildManifestRestoreError,
+  InvalidMacPasskeyPublishableKeyError,
+  InvalidMacPasskeyRpDomainError,
+  MacPasskeySigningConfigurationResolutionError,
+  MissingMacPasskeyProvisioningProfileError,
+  WindowsDesktopBuildPrerequisitesMissingError,
+  preflightWindowsDesktopBuild,
   BundleNotSelfContainedError,
   BuildCommandFailedError,
   readWorkspaceConfig,
@@ -81,6 +94,11 @@ import {
 } from "./update-release-package-versions.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+
+const encodeModuleUrl = Schema.encodeEffect(Schema.fromJsonString(Schema.String));
+const decodePackageVersion = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
+);
 
 // Keeps pnpm from auto-installing TypeScript, a types-only peer, into the app.
 
@@ -120,6 +138,24 @@ const makeLinuxCliArchiveFixture = Effect.fn("test.makeLinuxCliArchiveFixture")(
   assert.equal(Number(yield* tar.exitCode), 0);
   return path.join(input.root, archiveName);
 });
+
+function mockProcess(exitCode: number, stdout = "") {
+  const encodedStdout = new TextEncoder().encode(stdout);
+  return ChildProcessSpawner.makeHandle({
+    pid: ChildProcessSpawner.ProcessId(1),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+    exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(exitCode) }),
+    isRunning: Effect.succeed(false),
+    kill: () => Effect.void,
+    unref: Effect.succeed(Effect.void),
+    stdin: Sink.drain,
+    stdout: stdout ? Stream.make(encodedStdout) : Stream.empty,
+    stderr: Stream.empty,
+    all: Stream.empty,
+    getInputFd: () => Sink.drain,
+    getOutputFd: () => Stream.empty,
+  });
+}
 
 const WINDOWS_PAYLOAD_FIXTURE_VERSION = "1.2.3";
 
@@ -497,9 +533,11 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             ChildProcessSpawner.ChildProcessSpawner,
             ChildProcessSpawner.make(() =>
               Effect.acquireRelease(
-                Effect.succeed({ ...mockProcess(0), exitCode: Effect.never }).pipe(
-                  Effect.tap(() => Deferred.succeed(started, undefined)),
-                ),
+                Effect.succeed({
+                  ...mockProcess(0),
+                  exitCode: Effect.never,
+                  exitStatus: Effect.never,
+                }).pipe(Effect.tap(() => Deferred.succeed(started, undefined))),
                 () =>
                   Effect.gen(function* () {
                     const lockExists = yield* fs.exists(path.join(root, ".desktop-build.lock"));
@@ -1029,7 +1067,10 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       assert.notProperty(mac, "asar");
       assert.notProperty(linux, "asar");
       const nativeUnpack = ["**/node_modules/@transcribe-cpp/**/*.{dylib,so,so.*}"];
-      assert.deepStrictEqual(mac.asarUnpack, nativeUnpack);
+      assert.deepStrictEqual(mac.asarUnpack, [
+        ...nativeUnpack,
+        "apps/server/dist/client/assets/*.{otf,ttf,woff,woff2,glb}",
+      ]);
       assert.deepStrictEqual(linux.asarUnpack, nativeUnpack);
       assert.deepStrictEqual(win.asar, { smartUnpack: false });
       assert.deepStrictEqual(win.asarUnpack, [WINDOWS_NATIVE_ASAR_UNPACK_GLOB]);

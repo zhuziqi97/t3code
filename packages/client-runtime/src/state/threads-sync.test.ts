@@ -49,6 +49,7 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as Persistence from "../platform/persistence.ts";
 import {
   ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
+  decodeOrDiscardOrchestrationCache,
   StoredOrchestrationThreadSnapshot,
 } from "../platform/orchestrationCache.ts";
 import * as RpcSession from "../rpc/session.ts";

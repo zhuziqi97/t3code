@@ -381,9 +381,9 @@
       }
     ]
   ],
-  "43bb336bc6946ff7": "Used workflow runs",
+  "43bb336bc6946ff7": "已操作工作流",
   "e88d6c20e79c7247": "Tried to use workflow runs",
-  "e3190a2b066b1c9b": "Submitted results",
+  "e3190a2b066b1c9b": "已提交结果",
   "648f14dacfd1c454": "Tried to submit results",
   "b86eb469cfb03009": [
     [
@@ -3428,6 +3428,34 @@
       }
     ]
   ],
+  "6651a8d80c5a4f60": [
+    [
+      "status",
+      "select",
+      {
+        "inProgress": "正在请求将当前会话移交到另一环境",
+        "completed": "已请求将当前会话移交到另一环境",
+        "failed": "请求移交当前会话失败",
+        "declined": "已拒绝请求移交当前会话",
+        "stopped": "已停止请求移交当前会话",
+        "other": "正在请求将当前会话移交到另一环境"
+      }
+    ]
+  ],
+  "6355539608a0cfee": [
+    [
+      "status",
+      "select",
+      {
+        "inProgress": "正在从另一环境导入会话",
+        "completed": "已从另一环境导入会话",
+        "failed": "从另一环境导入会话失败",
+        "declined": "已拒绝从另一环境导入会话",
+        "stopped": "已停止从另一环境导入会话",
+        "other": "正在从另一环境导入会话"
+      }
+    ]
+  ],
   "e8f8c6d9d4065968": [
     [
       "status",
@@ -4399,12 +4427,12 @@
       "status",
       "select",
       {
-        "completed": "Used workflow runs",
-        "declined": "Declined to use workflow runs",
-        "failed": "Failed to use workflow runs",
-        "inProgress": "Using workflow runs",
-        "other": "Using workflow runs",
-        "stopped": "Stopped using workflow runs"
+        "completed": "已操作工作流",
+        "declined": "已拒绝操作工作流",
+        "failed": "操作工作流失败",
+        "inProgress": "正在操作工作流",
+        "other": "正在操作工作流",
+        "stopped": "已停止操作工作流"
       }
     ]
   ],
@@ -4413,12 +4441,12 @@
       "status",
       "select",
       {
-        "completed": "Submitted the result",
-        "declined": "Declined to submit the result",
-        "failed": "Failed to submit the result",
-        "inProgress": "Submitting the result",
-        "other": "Submitting the result",
-        "stopped": "Stopped submitting the result"
+        "completed": "已提交结果",
+        "declined": "已拒绝提交结果",
+        "failed": "提交结果失败",
+        "inProgress": "正在提交结果",
+        "other": "正在提交结果",
+        "stopped": "已停止提交结果"
       }
     ]
   ],
@@ -4595,7 +4623,7 @@
       "status",
       "select",
       {
-        "completed": "已请求分叉此会话",
+        "completed": "已请求派生当前会话",
         "declined": "已拒绝分叉此会话",
         "failed": "分叉此会话失败",
         "inProgress": "正在分叉此会话",
@@ -5043,12 +5071,12 @@
       "status",
       "select",
       {
-        "completed": "Read a pull request",
-        "declined": "Declined to read a pull request",
-        "failed": "Failed to read a pull request",
-        "inProgress": "Reading a pull request",
-        "other": "Reading a pull request",
-        "stopped": "Stopped reading a pull request"
+        "completed": "已读取 PR",
+        "declined": "已拒绝读取 PR",
+        "failed": "读取 PR失败",
+        "inProgress": "正在读取 PR",
+        "other": "正在读取 PR",
+        "stopped": "已停止读取 PR"
       }
     ]
   ],
@@ -5057,12 +5085,12 @@
       "status",
       "select",
       {
-        "completed": "Listed pull requests",
-        "declined": "Declined to list pull requests",
-        "failed": "Failed to list pull requests",
-        "inProgress": "Listing pull requests",
-        "other": "Listing pull requests",
-        "stopped": "Stopped listing pull requests"
+        "completed": "已列出 PR",
+        "declined": "已拒绝列出 PR",
+        "failed": "列出 PR失败",
+        "inProgress": "正在列出 PR",
+        "other": "正在列出 PR",
+        "stopped": "已停止列出 PR"
       }
     ]
   ],
@@ -5071,12 +5099,12 @@
       "status",
       "select",
       {
-        "completed": "Opened a pull request",
-        "declined": "Declined to open a pull request",
-        "failed": "Failed to open a pull request",
-        "inProgress": "Opening a pull request",
-        "other": "Opening a pull request",
-        "stopped": "Stopped opening a pull request"
+        "completed": "已创建 PR",
+        "declined": "已拒绝创建 PR",
+        "failed": "创建 PR失败",
+        "inProgress": "正在创建 PR",
+        "other": "正在创建 PR",
+        "stopped": "已停止创建 PR"
       }
     ]
   ],
@@ -5085,12 +5113,12 @@
       "status",
       "select",
       {
-        "completed": "Updated a pull request",
-        "declined": "Declined to update a pull request",
-        "failed": "Failed to update a pull request",
-        "inProgress": "Updating a pull request",
-        "other": "Updating a pull request",
-        "stopped": "Stopped updating a pull request"
+        "completed": "已更新 PR",
+        "declined": "已拒绝更新 PR",
+        "failed": "更新 PR失败",
+        "inProgress": "正在更新 PR",
+        "other": "正在更新 PR",
+        "stopped": "已停止更新 PR"
       }
     ]
   ],
@@ -5099,12 +5127,12 @@
       "status",
       "select",
       {
-        "completed": "Responded on a pull request",
-        "declined": "Declined to respond on a pull request",
-        "failed": "Failed to respond on a pull request",
-        "inProgress": "Responding on a pull request",
-        "other": "Responding on a pull request",
-        "stopped": "Stopped responding on a pull request"
+        "completed": "已回复 PR",
+        "declined": "已拒绝回复 PR",
+        "failed": "回复 PR失败",
+        "inProgress": "正在回复 PR",
+        "other": "正在回复 PR",
+        "stopped": "已停止回复 PR"
       }
     ]
   ],
@@ -5113,12 +5141,12 @@
       "status",
       "select",
       {
-        "completed": "Reviewed a pull request",
-        "declined": "Declined to review a pull request",
-        "failed": "Failed to review a pull request",
-        "inProgress": "Reviewing a pull request",
-        "other": "Reviewing a pull request",
-        "stopped": "Stopped reviewing a pull request"
+        "completed": "已审阅 PR",
+        "declined": "已拒绝审阅 PR",
+        "failed": "审阅 PR失败",
+        "inProgress": "正在审阅 PR",
+        "other": "正在审阅 PR",
+        "stopped": "已停止审阅 PR"
       }
     ]
   ],
@@ -5127,12 +5155,12 @@
       "status",
       "select",
       {
-        "completed": "Read CI logs",
-        "declined": "Declined to read CI logs",
-        "failed": "Failed to read CI logs",
-        "inProgress": "Reading CI logs",
-        "other": "Reading CI logs",
-        "stopped": "Stopped reading CI logs"
+        "completed": "已读取 CI 日志",
+        "declined": "已拒绝读取 CI 日志",
+        "failed": "读取 CI 日志失败",
+        "inProgress": "正在读取 CI 日志",
+        "other": "正在读取 CI 日志",
+        "stopped": "已停止读取 CI 日志"
       }
     ]
   ],
@@ -5141,12 +5169,12 @@
       "status",
       "select",
       {
-        "completed": "Re-ran CI",
-        "declined": "Declined to re-run CI",
-        "failed": "Failed to re-run CI",
-        "inProgress": "Re-running CI",
-        "other": "Re-running CI",
-        "stopped": "Stopped re-running CI"
+        "completed": "已重跑 CI",
+        "declined": "已拒绝重跑 CI",
+        "failed": "重跑 CI失败",
+        "inProgress": "正在重跑 CI",
+        "other": "正在重跑 CI",
+        "stopped": "已停止重跑 CI"
       }
     ]
   ],
@@ -5155,12 +5183,12 @@
       "status",
       "select",
       {
-        "completed": "Merged a pull request",
-        "declined": "Declined to merge a pull request",
-        "failed": "Failed to merge a pull request",
-        "inProgress": "Merging a pull request",
-        "other": "Merging a pull request",
-        "stopped": "Stopped merging a pull request"
+        "completed": "已合并 PR",
+        "declined": "已拒绝合并 PR",
+        "failed": "合并 PR失败",
+        "inProgress": "正在合并 PR",
+        "other": "正在合并 PR",
+        "stopped": "已停止合并 PR"
       }
     ]
   ],

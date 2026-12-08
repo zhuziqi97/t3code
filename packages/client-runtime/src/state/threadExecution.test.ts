@@ -3,6 +3,7 @@ import {
   TurnItemId,
   NodeId,
   MessageId,
+  ProviderInstanceId,
   ProviderThreadId,
   ProviderSessionId,
   ProviderDriverKind,
@@ -10,6 +11,8 @@ import {
   RunAttemptId,
   RunId,
   RuntimeRequestId,
+  ThreadId,
+  type OrchestrationV2ExecutionNode,
   type OrchestrationV2RunStatus,
   type ServerProvider,
   type ProviderOptionDescriptor,
@@ -18,6 +21,7 @@ import {
 } from "@t3tools/contracts";
 
 import * as DateTime from "effect/DateTime";
+import { createModelCapabilities, createModelSelection } from "@t3tools/shared/model";
 import { usageLimitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 
 import { describe, expect, it } from "vite-plus/test";
@@ -27,6 +31,12 @@ import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 import {
   canResumeThread,
   deriveLatestThreadRun,
+  deriveReportedModelSelection,
+  deriveProviderSubagentStatus,
+  deriveRunlessWorkStartedAt,
+  presentPendingBackgroundWork,
+  presentProviderGoal,
+  readSelectedEffortValue,
   deriveResumableRunId,
   deriveThreadActivityRun,
   deriveThreadRuntime,
@@ -901,6 +911,7 @@ describe("formatModelSelectionEffort", () => {
 describe("isBackgroundWorkStopPending", () => {
   const sent = { threadKey: "env:thread", taskIds: ["dev-server"], retryAt: null };
   const accepted = { ...sent, retryAt: 10_000 };
+  const tasks = [{ taskId: "dev-server" }];
 
   it("ends once the stopped tasks leave, even if new work starts", () => {
     expect(isBackgroundWorkStopPending(accepted, "env:thread", [], false)).toBe(false);
@@ -1239,7 +1250,7 @@ it("localizes execution summaries without changing goals, task identity or provi
       0,
       resolveChineseMessage,
     ),
-  ).toBe("已完成，用时 34s");
+  ).toBe("已完成，用时 34 秒");
   expect(presentProviderGoal(goal, false).title).toBe("Goal paused");
   expect(presentPendingBackgroundWork(tasks, resolveChineseMessage)?.items[0]?.label).toBe(
     "Review src/math.ts 原文",

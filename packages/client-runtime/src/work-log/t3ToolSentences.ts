@@ -19,6 +19,40 @@ export function t3ToolSentence(labels: ReadonlyArray<string>): T3ToolSentence | 
 
 const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T3ToolSentence>([
   [
+    "Ask\nAsking\nAsked\nto move this thread to another environment",
+    {
+      detail: ({ status }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Asking to move this thread to another environment",
+            completed: "Asked to move this thread to another environment",
+            failed: "Failed to ask to move this thread to another environment",
+            declined: "Declined to ask to move this thread to another environment",
+            stopped: "Stopped asking to move this thread to another environment",
+            other: "Asking to move this thread to another environment",
+          },
+        )}`,
+    },
+  ],
+  [
+    "Import\nImporting\nImported\na thread from another environment",
+    {
+      detail: ({ status }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Importing a thread from another environment",
+            completed: "Imported a thread from another environment",
+            failed: "Failed to import a thread from another environment",
+            declined: "Declined to import a thread from another environment",
+            stopped: "Stopped importing a thread from another environment",
+            other: "Importing a thread from another environment",
+          },
+        )}`,
+    },
+  ],
+  [
     "Link\nLinking\nLinked\na pull request",
     {
       detail: ({ status }: { status: string }) =>

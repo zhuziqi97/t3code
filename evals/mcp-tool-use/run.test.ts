@@ -7,6 +7,13 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient } from "effect/http";
 import { assert, expect, it } from "@effect/vitest";
+import {
+  ComposerContextId,
+  EnvironmentId,
+  PreviewAutomationUnavailableError,
+  ThreadId,
+} from "@t3tools/contracts";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 import {
   answerToolCall,
@@ -21,10 +28,14 @@ import {
   normalizeToolInput,
   normalizeToolName,
   pastedText,
+  ranCalls,
+  savesPastedSecrets,
   type SampleRun,
   shellRequest,
   summarize,
+  t3Default,
   t3SystemAppend,
+  withBackgroundWait,
   withDevices,
   codexRequest,
 } from "./run.ts";
@@ -1217,7 +1228,7 @@ const deviceCases = () =>
 it.effect("builds device cases from product-backed worlds and synthetic prior turns", () =>
   Effect.gen(function* () {
     const cases = deviceCases();
-    assert.equal(new Set(cases.map((c) => c.id)).size, 20);
+    assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
     assert.includeMembers(
       cases.map((c) => c.id),
       ["I124-DESKTOP-WPS-OFF", "I124-ANDROID-ACCESS-OFF"],
@@ -1246,7 +1257,7 @@ it.effect("builds device cases from product-backed worlds and synthetic prior tu
       // would have opened the app, so its world starts that session. OWN seeds another owner.
       assert.deepEqual(
         [...(sample.devices?.sessions(sample.shell).values() ?? [])],
-        ["FAIL-AFTER-hub", "OWN-01", "OWN-02", "OWN-03"].includes(testCase.id)
+        ["FAIL-AFTER-hub", "OWN-01", "OWN-02", "OWN-03", "OWN-04"].includes(testCase.id)
           ? [{ app: true }]
           : testCase.id === "SSH-UI-EXPLICIT"
             ? [undefined]
