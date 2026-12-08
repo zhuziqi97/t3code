@@ -1,4 +1,3 @@
-import { compactT3McpToolOutput } from "@t3tools/shared/toolOutput";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveChineseMessage } from "./i18n/gtCatalog.test-utils.ts";

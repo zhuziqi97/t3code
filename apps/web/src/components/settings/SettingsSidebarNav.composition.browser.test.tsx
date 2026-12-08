@@ -1,21 +1,31 @@
+import { mFallback } from "gt-react";
+import { AppRouteModal } from "../AppRouteModal";
+import { settingsNavGroups } from "./settingsSearch";
+import { SETTINGS_SECTION_LABELS } from "./settingsSearch";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
 import { act, render } from "../../../test/render";
-import { AppRouteModal } from "../AppRouteModal";
 import { SidebarProvider } from "../ui/sidebar";
 import { SettingsSidebarNav } from "./SettingsSidebarNav";
-import { settingsNavGroups, SETTINGS_SECTION_LABELS } from "./settingsSearch";
+import { type SettingsSearchItem } from "./settingsSearch";
+
+const THEME_ITEM: SettingsSearchItem = { id: "theme", title: "Theme", to: "/settings/appearance" };
+const settingsSearch = vi.hoisted((): { items: ReadonlyArray<SettingsSearchItem> } => ({
+  items: [],
+}));
+
+function setup(items: ReadonlyArray<SettingsSearchItem> = [THEME_ITEM]) {
+  settingsSearch.items = items;
+}
 
 vi.mock("./useAvailableSettingsSearchItems", () => ({
-  useAvailableSettingsSearchItems: () => [
-    { id: "theme", title: "Theme", to: "/settings/appearance" },
-  ],
+  useAvailableSettingsSearchItems: () => settingsSearch.items,
   useHasSecretProvidersEnvironment: () => false,
 }));
 vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 
 it("ignores composing keys in the search", async () => {
+  setup();
   await using screen = await render(
     <SidebarProvider defaultOpen>
       <SettingsSidebarNav pathname="/settings/general" />
@@ -116,7 +126,7 @@ it("moves focus through the settings navigation using Tab and the arrow keys", a
   const items = navigation.getByRole("group").getByRole("button");
   const sections = settingsNavGroups(false)
     .flatMap((group) => group.paths)
-    .map((to) => SETTINGS_SECTION_LABELS[to]);
+    .map((to) => mFallback(SETTINGS_SECTION_LABELS[to]));
 
   expect(items.elements()).toHaveLength(sections.length);
   await page.getByRole("combobox", { name: "Search settings" }).click();

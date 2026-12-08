@@ -95,7 +95,7 @@ export function SettingsScopeNotice({
         ? projectGroups.map((group) => ({
             label: group.displayName,
             secondary: [
-              ...(group.archived ? [gt("Archived", { $context: "project state" })] : []),
+              ...(group.archived ? [gt({ context: "project state" })`Archived`] : []),
               ...(projectGroups.some(
                 (other) =>
                   other.projectKey !== group.projectKey && other.displayName === group.displayName,

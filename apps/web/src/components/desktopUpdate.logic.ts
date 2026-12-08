@@ -14,7 +14,6 @@ import { m, type MessageResolver } from "../i18n/messages";
 
 export type DesktopUpdateButtonAction = "download" | "open-download" | "install" | "none";
 
-const DEFAULT_DESKTOP_RELEASE_REPOSITORY = "pingdotgg/t3code";
 const GITHUB_REPOSITORY_SEGMENT = /^[A-Za-z0-9._-]+$/u;
 
 function isValidRepositorySegment(value: string | undefined): value is string {
@@ -23,14 +22,12 @@ function isValidRepositorySegment(value: string | undefined): value is string {
   );
 }
 
-function desktopReleaseRepositoryUrl(repository: string | undefined): string {
+function desktopReleaseRepositoryUrl(repository: string | undefined): string | null {
   const configuredRepository = repository?.trim() ?? "";
   const [owner, name, ...extra] = configuredRepository.split("/");
-  const releaseRepository =
-    isValidRepositorySegment(owner) && isValidRepositorySegment(name) && extra.length === 0
-      ? configuredRepository
-      : DEFAULT_DESKTOP_RELEASE_REPOSITORY;
-  return `https://github.com/${releaseRepository}/releases`;
+  return isValidRepositorySegment(owner) && isValidRepositorySegment(name) && extra.length === 0
+    ? `https://github.com/${configuredRepository}/releases`
+    : null;
 }
 
 /** The download RPC can beat the updater's downloadedVersion event; fall back to the requested version. */
@@ -46,8 +43,10 @@ export function getDesktopUpdateReleaseUrl(
 ): string | null {
   if (state?.convene) return state.convene.helpUrl;
   const normalizedVersion = version?.trim();
-  if (!normalizedVersion) return null;
-  return `${desktopReleaseRepositoryUrl(repository)}/tag/v${encodeURIComponent(normalizedVersion)}`;
+  const releases = desktopReleaseRepositoryUrl(repository);
+  return normalizedVersion && releases
+    ? `${releases}/tag/v${encodeURIComponent(normalizedVersion)}`
+    : null;
 }
 
 export function getDesktopUpdateReleaseHistoryUrl(
@@ -177,14 +176,12 @@ export function getDesktopUpdateButtonTooltip(
   }
   if (state.status === "downloaded") {
     if (state.errorContext === "install" && state.downloadedVersion) {
-      return m(
-        msg("Install failed for {version}. Click to retry.", { version: state.downloadedVersion }),
-      );
+      return m(msg`Install failed for ${{ version: state.downloadedVersion }}. Click to retry.`);
     }
     const version = state.downloadedVersion ?? state.availableVersion;
     return version === null
       ? m(msg("Update ready downloaded. Click to restart and install."))
-      : m(msg("Update {version} downloaded. Click to restart and install.", { version }));
+      : m(msg`Update ${{ version }} downloaded. Click to restart and install.`);
   }
   if (state.status === "error") {
     if (state.errorContext === "install" && state.downloadedVersion) {
@@ -208,16 +205,25 @@ export function getDesktopUpdateButtonTooltip(
   const build = desktopUpdateChannelOf(state.currentVersion);
   if (state.status === "up-to-date" && build !== state.channel) {
     return m(
-      msg(
-        "This {build} build ignores {track} releases. Review the update track in Settings to finish the switch.",
-        {
-          build: translate(build === "nightly" ? "about.nightly" : "about.stable"),
-          track: translate(state.channel === "nightly" ? "about.nightly" : "about.stable"),
-        },
-      ),
+      msg`This ${{ build: translate(build === "nightly" ? "about.nightly" : "about.stable") }} build ignores ${{ track: translate(state.channel === "nightly" ? "about.nightly" : "about.stable") }} releases. Review the update track in Settings to finish the switch.`,
     );
   }
   return translate("update.current");
+}
+
+/** The hover card prints the version on its own line, so the plain titles leave it out. */
+export function getDesktopUpdateCardTitle(
+  state: DesktopUpdateState,
+  translate: TFunction = i18n.t,
+): string {
+  if (
+    state.errorContext === null &&
+    state.notAppliedVersion !== getDesktopUpdateDownloadedVersion(state)
+  ) {
+    if (state.status === "available") return translate("update.card.readyToDownload");
+    if (state.status === "downloaded") return translate("update.card.readyToInstall");
+  }
+  return getDesktopUpdateButtonTooltip(state, translate);
 }
 
 export function getDesktopUpdateInstallConfirmationMessage(
@@ -290,7 +296,7 @@ export function getDesktopUpdateDisabledReason(
 }
 
 export function getDesktopUpdateIdleTooltip(
-  state: Pick<DesktopUpdateState, "enabled" | "status" | "message"> | null,
+  state: DesktopUpdateState | null,
   translate: TFunction = i18n.t,
   managedDenial?: string,
   _resolve: MessageResolver = m,
@@ -298,5 +304,8 @@ export function getDesktopUpdateIdleTooltip(
   const disabledReason = getDesktopUpdateDisabledReason(state, translate, managedDenial);
   return disabledReason
     ? { title: translate("update.unavailable"), detail: disabledReason }
-    : { title: translate("update.check"), detail: null };
+    : {
+        title: translate("update.check"),
+        detail: state?.status === "error" ? getDesktopUpdateButtonTooltip(state, translate) : null,
+      };
 }

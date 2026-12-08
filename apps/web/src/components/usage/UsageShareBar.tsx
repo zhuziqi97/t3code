@@ -1,4 +1,5 @@
 import { formatPercent } from "@t3tools/shared/usageFormat";
+import { useLocale, type Msg } from "gt-react";
 import type { ReactNode } from "react";
 import { m } from "../../i18n/messages";
 import { useTranslate } from "~/i18n";
@@ -6,7 +7,7 @@ import { useTranslate } from "~/i18n";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface ShareSegment {
-  readonly label: string;
+  readonly label: string | Msg;
   readonly value: number;
   readonly color: string;
 }
@@ -27,8 +28,12 @@ export function UsageShareBar({
     .filter((segment) => segment.value > 0)
     .map((segment) => ({
       ...segment,
-      label: t(`usage.segment.${segment.label}`, { defaultValue: segment.label }),
+      label:
+        typeof segment.label === "string"
+          ? t(`usage.segment.${segment.label}`, { defaultValue: segment.label })
+          : m(segment.label),
     }));
+  const locale = useLocale();
   const total = visible.reduce((sum, segment) => sum + segment.value, 0);
   if (total <= 0) return null;
 
@@ -51,8 +56,8 @@ export function UsageShareBar({
             }
             label={
               <>
-                {m(segment.label)} · {format(segment.value)} ·{" "}
-                {formatPercent(segment.value / total)}
+                {segment.label} · {format(segment.value)} ·{" "}
+                {formatPercent(segment.value / total, undefined, locale)}
               </>
             }
           />
@@ -66,9 +71,11 @@ export function UsageShareBar({
               className="size-2 rounded-xs"
               style={{ backgroundColor: segment.color }}
             />
-            <span className="text-muted-foreground">{m(segment.label)}</span>{" "}
+            <span className="text-muted-foreground">{segment.label}</span>{" "}
             <span className="text-foreground tabular-nums">{format(segment.value)}</span>
-            <span className="sr-only">, {formatPercent(segment.value / total)}</span>
+            <span className="sr-only">
+              , {formatPercent(segment.value / total, undefined, locale)}
+            </span>
           </li>
         ))}
       </ul>

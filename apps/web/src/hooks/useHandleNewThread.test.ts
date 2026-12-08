@@ -30,6 +30,7 @@ const testState = vi.hoisted(() => {
   } | null = null;
   let openDraftRoute: { readonly kind: "draft"; readonly draftId: string } | null = null;
   let draftsWithUserText = new Set<string>();
+  let draftHasExplicitModelPick = false;
   const router = {
     latestLoadPromise: undefined as Promise<void> | undefined,
     state: {
@@ -127,6 +128,12 @@ const testState = vi.hoisted(() => {
     giveUserText(draftId: string) {
       draftsWithUserText = new Set([...draftsWithUserText, draftId]);
     },
+    get draftHasExplicitModelPick() {
+      return draftHasExplicitModelPick;
+    },
+    pickModelInDraft() {
+      draftHasExplicitModelPick = true;
+    },
     get openDraftRoute() {
       return openDraftRoute;
     },
@@ -151,6 +158,7 @@ const testState = vi.hoisted(() => {
       openDraftRoute = null;
       draftsWithUserText = new Set();
       projectRemoved = false;
+      draftHasExplicitModelPick = false;
       connectedEnvironmentIds = ["environment-primary", "environment-ssh"];
       targetSettings = {
         defaultThreadEnvMode: workspaceDefaults.envMode,
@@ -170,6 +178,8 @@ const testState = vi.hoisted(() => {
       draftStore.setDraftThreadContext.mockClear();
       draftStore.setLogicalProjectDraftThreadId.mockClear();
       draftStore.setPrompt.mockClear();
+      draftStore.applyStickyState.mockClear();
+      draftStore.setModelSelection.mockClear();
       projectFileRead = new Promise<ProjectFile>((resolve) => {
         completeProjectFileRead = resolve;
       });
@@ -263,8 +273,8 @@ vi.mock("../composerDraftStore", () => {
 });
 vi.mock("../lib/chatThreadActions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/chatThreadActions")>()),
-  hasExplicitComposerModelSelection: () => false,
-  resolveNewThreadModelSelectionOverride: () => null,
+  hasExplicitComposerModelSelection: () => testState.draftHasExplicitModelPick,
+  resolveNewThreadModelSelectionOverride: () => ({ instanceId: "codex", model: "project-model" }),
 }));
 vi.mock("../providerInstances", () => ({ resolveDefaultProviderModelSelection: () => null }));
 vi.mock("../lib/t3ProjectFileDefaults", () => ({
@@ -636,19 +646,6 @@ describe("useNewThreadHandler", () => {
       "draft-open",
       "Read the playbook. ",
     );
-  });
-
-  it("opens the draft without waiting on a project file from an offline machine", async () => {
-    testState.reset(null, { envMode: null, startFromOrigin: false });
-    testState.disconnect("environment-ssh");
-
-    const opened = await useNewThreadHandler()({
-      environmentId: "environment-ssh",
-      projectId: "project-remote",
-    } as never);
-
-    expect(opened).toEqual({ draftId: "draft-delayed", threadId: "thread-delayed" });
-    expect(testState.router.navigate).toHaveBeenCalledOnce();
   });
 });
 

@@ -1,3 +1,11 @@
+import type { ComposerHandleRef } from "../../composerHandleContext";
+import { ComposerHandleContext } from "../../composerHandleContext";
+import { Popover } from "../ui/popover";
+import { PopoverTrigger } from "../ui/popover";
+import { PopoverPopup } from "../ui/popover";
+import { ComposerPickerFooter } from "./ComposerModelEffort";
+import { markOpenToPermissions } from "./composerEventScope";
+import { ComposerFooterModeControls } from "./ComposerFooterControls";
 import { useMessages } from "gt-react";
 import type { RuntimeMode } from "@t3tools/contracts";
 import { type ReactNode, useRef, useState } from "react";
@@ -6,17 +14,10 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
 import { changeLanguage } from "../../i18n";
-import { ComposerHandleContext, type ComposerHandleRef } from "../../composerHandleContext";
 import { ComposerContextPermissions } from "../ComposerContextPermissions";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import {
-  focusRequestedPermission,
-  markOpenToPermissions,
-  useComposerMenuProps,
-} from "./composerEventScope";
-import { ComposerFooterModeControls, ComposerPermissionsSection } from "./ComposerFooterControls";
-import { ComposerPickerFooter } from "./ComposerModelEffort";
+import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
+import { ComposerPermissionsSection } from "./ComposerFooterControls";
 import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
 
 function useRuntimeModeOptions() {

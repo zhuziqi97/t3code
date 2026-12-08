@@ -148,30 +148,32 @@ function ProviderSetupActions({
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const installationStatusMessageFor = (translate: TFunction) =>
-    installation?.phase === "downloading"
-      ? installation.totalBytes === null
-        ? translate("provider.setup.downloading", {
-            downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1),
-          })
-        : translate("provider.setup.downloadingTotal", {
-            downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1),
-            total: (installation.totalBytes / 1_000_000).toFixed(1),
-          })
-      : installation?.phase === "extracting"
-        ? translate("provider.setup.extracting")
-        : installation?.phase === "verifying"
-          ? translate("provider.setup.verifying")
-          : installed
-            ? translate("provider.setup.installed")
-            : usesCustomBinary
-              ? enabled
-                ? translate("provider.setup.customUnavailable")
-                : translate("provider.setup.customUnchecked")
-              : installation?.totalBytes
-                ? translate("provider.setup.downloadSize", {
-                    size: Math.ceil(installation.totalBytes / 1_000_000),
-                  })
-                : translate("provider.setup.notInstalled");
+    installation === null
+      ? translate("provider.setup.checkingRuntime")
+      : installation.phase === "downloading"
+        ? installation.totalBytes === null
+          ? translate("provider.setup.downloading", {
+              downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1),
+            })
+          : translate("provider.setup.downloadingTotal", {
+              downloaded: (installation.downloadedBytes / 1_000_000).toFixed(1),
+              total: (installation.totalBytes / 1_000_000).toFixed(1),
+            })
+        : installation?.phase === "extracting"
+          ? translate("provider.setup.extracting")
+          : installation?.phase === "verifying"
+            ? translate("provider.setup.verifying")
+            : installed
+              ? translate("provider.setup.installed")
+              : usesCustomBinary
+                ? enabled
+                  ? translate("provider.setup.customUnavailable")
+                  : translate("provider.setup.customUnchecked")
+                : installation?.totalBytes
+                  ? translate("provider.setup.downloadSize", {
+                      size: Math.ceil(installation.totalBytes / 1_000_000),
+                    })
+                  : translate("provider.setup.notInstalled");
   const installationStatusMessage = installationStatusMessageFor(t);
   const sourceInstallationStatusMessage = installationStatusMessageFor(i18n.getFixedT("en"));
 
@@ -187,7 +189,7 @@ function ProviderSetupActions({
     pendingRef.current = false;
     setPendingLabel(null);
     if (settled._tag === "Failure") {
-      setError(gt("Provider setup failed. Try again."));
+      setError(gt`Provider setup failed. Try again.`);
       return false;
     }
     const result = settled.value;
@@ -197,7 +199,7 @@ function ProviderSetupActions({
         setError(
           failure instanceof Error
             ? (thrownErrorMessage(failure, m) ?? failure.message)
-            : gt("Provider setup failed."),
+            : gt`Provider setup failed.`,
         );
       }
       return false;

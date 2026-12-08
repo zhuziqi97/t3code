@@ -16,7 +16,7 @@ import { EyeIcon, type LucideIcon } from "lucide-react";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { type MessageResolver } from "../../i18n/messages";
@@ -39,7 +39,7 @@ import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 
 export const accessConfig: Record<
   AuthMcpClientAccess,
-  { readonly label: string; readonly description: string; readonly icon: LucideIcon }
+  { readonly label: string | Msg; readonly description: string; readonly icon: LucideIcon }
 > = {
   "read-only": {
     label: msg("Read only"),
@@ -385,10 +385,10 @@ export function McpConsent({
         <div className="flex flex-wrap gap-2">
           <Button disabled={!canApprove} type="submit">
             {pending === "approve"
-              ? gt("Approving…")
+              ? gt`Approving…`
               : access === null
-                ? gt("Choose what it may do")
-                : gt("Approve {level}", { level: messages(accessConfig[access].label) })}
+                ? gt`Choose what it may do`
+                : gt`Approve ${{ level: messages(accessConfig[access].label) }}`}
           </Button>
           <Button
             disabled={pending !== null}

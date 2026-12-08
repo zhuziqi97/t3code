@@ -46,6 +46,7 @@ import {
   ProviderInstanceId,
   resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
+  trimAsciiWhitespace,
 } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
@@ -373,7 +374,7 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
 }
 
 export function ScheduledTasksSettings(target: {
-  readonly environmentId?: EnvironmentId;
+  readonly environmentId?: EnvironmentId | undefined;
   readonly taskId?: ScheduledTaskId | undefined;
 }) {
   const t = useTranslate();
@@ -749,7 +750,7 @@ function ScheduledTaskRowsSkeleton() {
   return (
     <div
       role="status"
-      aria-label={gt("Loading scheduled tasks…")}
+      aria-label={gt`Loading scheduled tasks…`}
       className="divide-y divide-border/50"
     >
       {SKELETON_ROWS.map((row) => (
@@ -805,7 +806,7 @@ function ScheduledTaskRow({
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
-      const message = `${gt('Delete "{title}"?', { title: task.title })}\n${gt("This cannot be undone.")}`;
+      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
       const confirmed =
         (await requestConfirmDialog(message, { variant: "destructive" })) ??
         window.confirm(message);
@@ -935,7 +936,7 @@ function ScheduledTaskThreadLink({
       params={buildThreadRouteParams(ref)}
       className="max-w-64 truncate underline underline-offset-2 hover:text-foreground"
     >
-      {title || gt("Open thread")}
+      {title || gt`Open thread`}
     </Link>
   );
 }
@@ -1299,15 +1300,17 @@ function ScheduledTaskDestination({
   const thread = useScheduledTaskThread(environmentId, threadId);
   const currentLabel =
     ref !== null
-      ? thread?.title.trim() || gt("Thread {id}", { id: ref.threadId })
+      ? thread?.title.trim() || gt`Thread ${{ id: ref.threadId }}`
       : threadMode === "new_thread"
-        ? gt("New thread each run")
-        : gt("Started by the first run");
+        ? gt`New thread each run`
+        : gt`Started by the first run`;
   const shells = useVisibleThreadShells(open);
   // Mounts older settled threads matching the query, which shells may leave out.
   useThreadSearch(open && projectId ? [environmentId] : [], query, {
     titlesOnly: true,
-    projectIds: [projectId as ProjectId],
+    ...(projectId
+      ? { projectIdsByEnvironment: { [environmentId]: [projectId as ProjectId] } }
+      : {}),
   });
   const threads = scheduledTaskDestinationThreads(shells, {
     environmentId,
@@ -1327,20 +1330,16 @@ function ScheduledTaskDestination({
   };
   const detail =
     threadMode === "new_thread"
-      ? gt("Each run starts a new thread with the workspace and model below.")
+      ? gt`Each run starts a new thread with the workspace and model below.`
       : ref === null
         ? threadMode === "continue"
-          ? gt(
-              "The first run starts a thread with the workspace and model below. Later runs continue that conversation.",
-            )
-          : gt(
-              "The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.",
-            )
+          ? gt`The first run starts a thread with the workspace and model below. Later runs continue that conversation.`
+          : gt`The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.`
         : threadMode === "continue"
-          ? gt("Each run continues this conversation, in its workspace and with its current model.")
-          : gt("Each run starts a fresh session in this thread, without earlier runs' context.");
+          ? gt`Each run continues this conversation, in its workspace and with its current model.`
+          : gt`Each run starts a fresh session in this thread, without earlier runs' context.`;
   return (
-    <Field label={gt("Destination")} htmlFor="scheduled-task-destination">
+    <Field label={gt`Destination`} htmlFor="scheduled-task-destination">
       {onThreadModeChange ? (
         <Select
           value={threadMode}
@@ -1384,7 +1383,7 @@ function ScheduledTaskDestination({
                 ? "scheduled-task-destination-thread"
                 : "scheduled-task-destination"
             }
-            aria-label={onThreadModeChange ? gt("Destination thread") : undefined}
+            aria-label={onThreadModeChange ? gt`Destination thread` : undefined}
             disabled={disabled}
             render={<Button variant="outline" size="sm" />}
             className="w-full justify-between"
@@ -1395,8 +1394,8 @@ function ScheduledTaskDestination({
           </ComboboxTrigger>
           <ComboboxPopup align="start" side="bottom" className="w-80">
             <ComboboxSearchInput
-              aria-label={gt("Search threads")}
-              placeholder={gt("Search all threads...")}
+              aria-label={gt`Search threads`}
+              placeholder={gt`Search all threads...`}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -1408,10 +1407,10 @@ function ScheduledTaskDestination({
                 <ComboboxItem key={value} index={index} value={value}>
                   <span className="block truncate">
                     {value === NEW_THREAD_DESTINATION
-                      ? gt("New thread each run")
+                      ? gt`New thread each run`
                       : value === threadId
                         ? currentLabel
-                        : threads.find((row) => row.id === value)?.title || gt("Untitled thread")}
+                        : threads.find((row) => row.id === value)?.title || gt`Untitled thread`}
                   </span>
                 </ComboboxItem>
               ))}
@@ -1510,7 +1509,8 @@ function ScheduledTaskEditorForm({
     : task;
   const selectedProjectId = draft.projectId || projects[0]?.id || "";
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
-  const automaticBaseRef = draft.workspaceMode === "worktree" && !draft.baseRef.trim();
+  const automaticBaseRef =
+    draft.workspaceMode === "worktree" && !trimAsciiWhitespace(draft.baseRef);
   const automaticBaseRefs = usePaginatedBranches({
     environmentId,
     cwd: automaticBaseRef ? (selectedProject?.workspaceRoot ?? null) : null,
@@ -2058,8 +2058,8 @@ function ScheduledTaskEditorForm({
                   onChange={(filters) => setDraft((current) => ({ ...current, filters }))}
                 />
                 <Field
-                  label={gt("Duplicate request key")}
-                  hint={gt("template, optional")}
+                  label={gt`Duplicate request key`}
+                  hint={gt`template, optional`}
                   htmlFor="scheduled-task-replay-key"
                 >
                   <Input

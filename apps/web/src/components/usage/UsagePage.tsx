@@ -20,6 +20,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import {
   cursorKeychainAccessEnvironments,
+  environmentIdsKey,
   refreshUsageLimits,
 } from "@t3tools/client-runtime/state/usage";
 import {
@@ -52,7 +53,6 @@ import {
   formatCount,
   formatDateTimeShort,
   formatDayShort,
-  formatHourShort,
   formatPercent,
   formatTokens,
   formatUsd,
@@ -83,12 +83,14 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
+import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
 import {
+  breakdownHourLabel,
   costTypeSegments,
   modelShare,
   sortModelsByTokens,
@@ -182,6 +184,7 @@ function UsageModelDialogHost({
 
 export function UsagePage() {
   const t = useTranslate();
+  const locale = useLocale();
   const [preferences, setPreferences] = useState(readUsagePagePreferences);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const hour12 = usePrimarySettings((settings) => resolveHour12(settings.timestampFormat));
@@ -239,6 +242,15 @@ export function UsagePage() {
     reportFailure: false,
   });
 
+  const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>
+    environment.accessRequests.map((request) => ({
+      environmentId: environment.environmentId,
+      environmentLabel: environment.label,
+      instanceId: request.instanceId,
+      driver: request.driver,
+    })),
+  );
+
   const canReadDiagnostics = selectedEnvironments.some(
     (environment) => environment.canReadDiagnostics,
   );
@@ -269,7 +281,7 @@ export function UsagePage() {
           if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
             return refreshUsageLimits(
               environmentId,
-              () => refreshProviders({ environmentId, input: {} }),
+              () => refreshProviders({ environmentId, input: { limitsOnly: true } }),
               automatic,
               afterPending,
             );
@@ -341,16 +353,16 @@ export function UsagePage() {
       setIsRefreshing(false);
     });
   };
-  const connectedLimitsEnvironments = [...presentations]
-    .filter(
-      ([environmentId, presentation]) =>
-        presentation.connection.phase === "connected" &&
-        presentation.serverConfig !== null &&
-        (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
-    )
-    .map(([environmentId]) => environmentId)
-    .sort()
-    .join(",");
+  const connectedLimitsEnvironments = environmentIdsKey(
+    [...presentations]
+      .filter(
+        ([environmentId, presentation]) =>
+          presentation.connection.phase === "connected" &&
+          presentation.serverConfig !== null &&
+          (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
+      )
+      .map(([environmentId]) => environmentId),
+  );
   const autoRefreshLimits = useEffectEvent(() => {
     void refreshLimits(true);
   });
@@ -375,8 +387,8 @@ export function UsagePage() {
   const windowLabel =
     shownHourly && shownWindow.sinceTime !== undefined && shownWindow.untilTime !== undefined
       ? t("usage.dateRange", {
-          from: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12),
-          to: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12),
+          from: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12, locale),
+          to: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale),
         })
       : t("usage.dateRange", {
           from: formatDayShort(shownWindow.sinceDay),
@@ -528,7 +540,7 @@ export function UsagePage() {
   );
 
   return (
-    <AppRouteModal label={gt("Usage")} actionsRef={modalActionsRef}>
+    <AppRouteModal label={gt`Usage`} actionsRef={modalActionsRef}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="@container/usage-header flex min-h-12 shrink-0 items-center gap-1 border-b ps-5 pe-2">
           {topbarContent}
@@ -537,7 +549,9 @@ export function UsagePage() {
 
         <ScrollArea className="min-h-0 flex-1" observeContent>
           <WorkspacePageContainer width="wide">
-            {selectedEnvironments.length === 0 ? (
+            {accessPrompts.length > 0 ? (
+              <UsageAccessQuestion prompts={accessPrompts} />
+            ) : selectedEnvironments.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
                   ? t(showingLimits ? "usage.connectForLimits" : "usage.connectForUsage")
@@ -567,10 +581,7 @@ export function UsagePage() {
                 {selectedEnvironments.map((environment) => (
                   <p key={environment.environmentId}>
                     {selectedEnvironments.length > 1
-                      ? gt("{environment}: {error}", {
-                          environment: environment.label,
-                          error: environment.error,
-                        })
+                      ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
                       : environment.error}
                   </p>
                 ))}
@@ -602,7 +613,7 @@ export function UsagePage() {
       {showingLimits ? null : (
         <UsageModelDialogHost
           models={merged.models}
-          environments={selectedEnvironments}
+          environments={shown?.environments ?? selectedEnvironments}
           metric={metric === "tokens" ? "tokens" : "cost"}
           chartWindow={{
             days,
@@ -669,6 +680,7 @@ function UsageOverview({
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
   // scope.
   const loadingPartial = loading.partial === true;
+  const unpricedShare = formatPercent(merged.costQuality.unpricedShare, undefined, locale);
   const loadingProviders = new Set(
     PROVIDER_ORDER.filter((provider) => loading.everyProvider || loading.providers.has(provider)),
   );
@@ -739,7 +751,7 @@ function UsageOverview({
                 <span className={figureClass(loadingPartial)}>
                   {t("usage.sessionCount", {
                     count: merged.sessions,
-                    formatted: formatCount(merged.sessions),
+                    formatted: formatCount(merged.sessions, locale),
                   })}
                 </span>
                 {metric === "cost" && <> · {t("usage.apiEstimate")}</>}
@@ -755,7 +767,7 @@ function UsageOverview({
                   </PopoverTrigger>
                   <PopoverPopup side="top" tooltipStyle>
                     {t("usage.unpricedShare", {
-                      percent: formatPercent(merged.costQuality.unpricedShare),
+                      percent: unpricedShare,
                     })}
                   </PopoverPopup>
                 </Popover>
@@ -787,7 +799,7 @@ function UsageOverview({
             const providerSessions = totals?.sessions ?? 0;
             const sessionLabel = t("usage.sessionCount", {
               count: providerSessions,
-              formatted: formatCount(providerSessions),
+              formatted: formatCount(providerSessions, locale),
             });
             const providerLoading = loadingProviders.has(provider);
             const awaitingData = providerLoading && !providersWithData.has(provider);
@@ -1020,7 +1032,7 @@ function UsageOverview({
                         )}
                       </td>
                       <td className={cn("hidden py-2.5 pl-6 sm:table-cell", rowFigures)}>
-                        {share === null ? "" : formatPercent(share)}
+                        {share === null ? "" : formatPercent(share, undefined, locale)}
                       </td>
                       <td className={cn("py-2.5 pr-2 pl-6", rowFigures)}>
                         {formatTokens(model.totalTokens)}
@@ -1076,7 +1088,13 @@ function UsageOverview({
                     >
                       <td className="py-2 pl-2 text-foreground">
                         {"hourStart" in period
-                          ? formatHourShort(period.hourStart, shownWindow.timeZone, hour12, locale)
+                          ? breakdownHourLabel(
+                              period.hourStart,
+                              hours,
+                              shownWindow.timeZone,
+                              hour12,
+                              locale,
+                            )
                           : formatDayShort(period.day, locale)}
                       </td>
                       {activeProviders.map((provider) => (
@@ -1320,10 +1338,7 @@ function UsageCoverageNotice({
     <div className="flex flex-col gap-1 border-t border-border px-2 py-2 text-xs text-muted-foreground">
       {failed.map((environment) => (
         <span key={environment.label}>
-          {gt("{environment}: {error}", {
-            environment: environment.label,
-            error: environment.error,
-          })}
+          {gt`${{ environment: environment.label }}: ${{ error: environment.error }}`}
         </span>
       ))}
       {incompatible.map(({ environment, mismatch }) => (

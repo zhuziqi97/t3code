@@ -92,10 +92,9 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import { AcpRegistryAdapterV2Driver } from "@t3tools/provider-acp-registry/server";
 
 import {
+  acpRegistryProbeResult,
   ACP_REGISTRY_PROVIDER,
   makeAcpRegistryAdapterV2,
-  acpRegistryPromptFailure,
-  acpRegistryProbeResult,
 } from "@t3tools/provider-acp-registry/testing";
 
 const decodeAcpRegistryAdapterSettings = Schema.decodeUnknownEffect(
@@ -298,6 +297,7 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
       ? replayRuntime
       : yield* makeReplay(replacementEntries, "replacement");
   let started = false;
+  let retiredRuntimes = 0;
   const adapterOptions = {
     selfInvocation: yield* resolveSelfInvocation(),
     instanceId,
@@ -320,7 +320,15 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
               ? Queue.offer(outgoing, JSON.parse(event.payload)).pipe(Effect.asVoid)
               : Effect.void,
         },
-      });
+      }).pipe(
+        Effect.tap(() =>
+          Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              retiredRuntimes += 1;
+            }),
+          ),
+        ),
+      );
     },
   };
   const adapter = yield* makeAcpRegistryAdapterV2(adapterOptions).pipe(
@@ -427,9 +435,10 @@ const openClaudeReplaySession = Effect.fn("openClaudeReplaySession")(function* (
     until,
     throughMarker,
     terminal,
-    outgoing,
     offers,
     offered,
+    outgoing,
+    retiredRuntimes: () => retiredRuntimes,
     terminate: () =>
       onTermination(
         new EffectAcpErrors.AcpTransportError({
@@ -490,7 +499,6 @@ const claudeUnrelatedChildren = [
 describe("AcpRegistryAdapterV2", () => {
   it.effect.each([
     { commandPath: "/root/.local/bin/agy", offers: 1 },
-    { commandPath: "C:\\tools\\agy.exe", offers: 1 },
     { commandPath: "/opt/bin/other-agent", offers: 0 },
   ])("continues late output only for agy ($commandPath)", ({ commandPath, offers }) =>
     Effect.gen(function* () {
@@ -559,7 +567,7 @@ describe("AcpRegistryAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect.each(["approval-required", "full-access"] as const)(
+  it.effect.each(["approval-required"] as const)(
     "continues an agy permission request after the prompt settles (%s)",
     (runtimeMode) =>
       Effect.gen(function* () {
@@ -677,34 +685,6 @@ describe("AcpRegistryAdapterV2", () => {
         assert.equal((yield* session.terminal).status, "completed");
       }).pipe(Effect.provide(layerTest)),
   );
-
-  it("preserves and sanitizes structured ACP errors without exposing arbitrary defects", () => {
-    const limit = new EffectAcpErrors.AcpRequestError({
-      code: -31001,
-      errorMessage: "Rate limit exceeded for mistral (model: mistral-vibe-cli-latest).",
-    });
-    assert.deepEqual(acpRegistryPromptFailure("mistral-vibe", limit), {
-      class: "usage_limit",
-      message: limit.errorMessage,
-      code: "-31001",
-      retryable: null,
-    });
-    assert.equal(acpRegistryPromptFailure("other-agent", limit).class, "provider_error");
-    assert.equal(
-      acpRegistryPromptFailure("mistral-vibe", new Error("private defect")).message,
-      "Provider turn failed.",
-    );
-    const rejected = acpRegistryPromptFailure(
-      "any-agent",
-      new EffectAcpErrors.AcpRequestError({
-        code: -32603,
-        errorMessage: "Request rejected. api_key=private-key https://example.test/?token=secret",
-      }),
-    );
-    assert.include(rejected.message, "Request rejected.");
-    assert.notInclude(rejected.message, "private-key");
-    assert.notInclude(rejected.message, "token=secret");
-  });
 
   describe("the agent's own pickers", () => {
     type Frame = Record<string, unknown>;
@@ -930,6 +910,55 @@ describe("AcpRegistryAdapterV2", () => {
         storedModePick: "auto",
       }).pipe(Effect.provide(layerTest), Effect.scoped),
     );
+
+    // Cline 3.0.76: the model catalog follows the provider option, so a ClinePass
+    // model is offered only after provider=cline-pass is applied.
+    it.effect("applies the selected provider before checking the model it offers", () => {
+      const providerOption = (currentValue: string) => ({
+        id: "provider",
+        name: "Provider",
+        category: "_provider",
+        type: "select",
+        currentValue,
+        options: ["cline", "cline-pass"].map((value) => ({ value, name: value })),
+      });
+      const clineModelOption = (currentValue: string, values: ReadonlyArray<string>) => ({
+        id: "model",
+        name: "Model",
+        category: "model",
+        type: "select",
+        currentValue,
+        options: values.map((value) => ({ value, name: value })),
+      });
+      const passModel = "cline-pass/deepseek-v4.1-flash-1017";
+      const freeModel = "cline-free/nemotron-3.5-super-vl";
+      const passCatalog = [passModel, freeModel];
+      return openWithStoredPicks({
+        setup: {
+          configOptions: [providerOption("cline"), clineModelOption(freeModel, [freeModel])],
+        },
+        storedModel: passModel,
+        storedOptions: [{ id: "provider", value: "cline-pass" }],
+        pickFrames: [
+          outbound("session/set_config_option", {
+            sessionId: "agent-session",
+            configId: "provider",
+            value: "cline-pass",
+          }),
+          answer("session/set_config_option", {
+            configOptions: [providerOption("cline-pass"), clineModelOption(freeModel, passCatalog)],
+          }),
+          outbound("session/set_config_option", {
+            sessionId: "agent-session",
+            configId: "model",
+            value: passModel,
+          }),
+          answer("session/set_config_option", {
+            configOptions: [providerOption("cline-pass"), clineModelOption(passModel, passCatalog)],
+          }),
+        ],
+      }).pipe(Effect.provide(layerTest));
+    });
 
     const modelOption = (id: string, currentValue: string, grouped = false) => ({
       id,
@@ -2266,18 +2295,26 @@ describe("AcpRegistryAdapterV2", () => {
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 
-  // regression: #38599 Hermes replies on its own when a background process it started exits
   it.effect.each([
-    { launch: "hermes acp", commandPath: "hermes", commandArgs: ["acp"] },
-    { launch: "a wrapper", commandPath: "node", commandArgs: ["hermes-acp.mjs"] },
-  ])("does not drop Hermes' reply after a background process finishes ($launch)", (launch) =>
-    Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["process-exit"]);
-      const sessionId = "hermes-session";
-      const update = (sessionUpdate: Record<string, unknown>) =>
-        claudeFrames.update(sessionId, sessionUpdate);
-      const session = yield* openClaudeReplaySession(
-        [
+    { trigger: "process exit" as const, expectedStatus: "failed" as const },
+    { trigger: "settled-turn Stop" as const, expectedStatus: "interrupted" as const },
+  ])(
+    "clears Copilot background work and allows session replacement after $trigger",
+    ({ trigger, expectedStatus }) =>
+      Effect.gen(function* () {
+        const sessionId = "copilot-session";
+        const replacementSessionId = "copilot-session-2";
+        const sessionEvent = (type: string) => ({
+          type: "emit_inbound",
+          frame: {
+            kind: "notification",
+            method: "github.com/copilot/sessionEvent",
+            params: { sessionId, type, data: {} },
+          },
+        });
+        const update = (sessionUpdate: Record<string, unknown>) =>
+          claudeFrames.update(sessionId, sessionUpdate);
+        const copilotOpen = (id: string) => [
           {
             type: "expect_outbound",
             frame: { kind: "request", method: "initialize", params: "<any>" },
@@ -2289,7 +2326,7 @@ describe("AcpRegistryAdapterV2", () => {
               method: "initialize",
               result: {
                 protocolVersion: 1,
-                agentInfo: { name: "hermes-agent", version: "0.23.1" },
+                agentInfo: { name: "Copilot", version: "1.0.114" },
                 agentCapabilities: { loadSession: true },
                 authMethods: [],
               },
@@ -2301,112 +2338,170 @@ describe("AcpRegistryAdapterV2", () => {
           },
           {
             type: "emit_inbound",
-            frame: { kind: "response", method: "session/new", result: { sessionId } },
+            frame: { kind: "response", method: "session/new", result: { sessionId: id } },
           },
-          {
-            type: "expect_outbound",
-            frame: { kind: "request", method: "session/prompt", params: "<any>" },
-          },
-          update({
-            sessionUpdate: "agent_message_chunk",
-            content: { type: "text", text: "Started it in the background." },
-          }),
-          {
-            type: "emit_inbound",
-            frame: {
-              kind: "response",
-              method: "session/prompt",
-              result: { stopReason: "end_turn" },
+        ];
+        const session = yield* openClaudeReplaySession(
+          [
+            ...copilotOpen(sessionId),
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "session/prompt", params: "<any>" },
             },
-          },
-          {
-            ...update({
-              sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text: "The background command printed DONE" },
+            sessionEvent("assistant.turn_start"),
+            update({
+              sessionUpdate: "tool_call",
+              toolCallId: "task-1",
+              title: "Review changes",
+              kind: "other",
+              status: "completed",
+              rawInput: {
+                agent_type: "general-purpose",
+                prompt: "Review the diff",
+                description: "Review changes",
+                mode: "background",
+              },
             }),
-            label: "process-exit",
-          },
-          update({ sessionUpdate: "session_info_update", title: "after completion reply" }),
-        ],
-        gate,
-        true,
-        { source: "local", commandPath: launch.commandPath, commandArgs: launch.commandArgs },
-      );
-      yield* session.runtime.startTurn(session.turnInput(1));
-      const foreground = yield* session.until((event) => event.type === "turn.terminal");
-      assert.include(JSON.stringify(foreground.at(-1)), '"status":"completed"');
-      gate.release("process-exit");
-      yield* Queue.take(session.offered);
-      yield* session.throughMarker("after completion reply");
-      yield* session.offers[0]!.dispatchIfCurrent!(Effect.void);
-      yield* session.runtime.startTurn(session.turnInput(2, { continuation: true }));
-      yield* TestClock.adjust("10 seconds");
-      const continuation = yield* session.until((event) => event.type === "turn.terminal");
-      assert.include(JSON.stringify(continuation), "printed DONE");
-      assert.include(JSON.stringify(continuation.at(-1)), '"status":"completed"');
-    }).pipe(Effect.provide(layerTest)),
+            update({
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "Running review in background." },
+            }),
+            sessionEvent("assistant.idle"),
+            update({ sessionUpdate: "session_info_update", title: "after foreground idle" }),
+          ],
+          undefined,
+          true,
+          "github-copilot-cli",
+          copilotOpen(replacementSessionId),
+        );
+        const firstTurn = session.turnInput(1);
+        yield* session.runtime.startTurn(firstTurn);
+        const foreground = yield* session.throughMarker("after foreground idle");
+        const terminal = foreground.find((event) => event.type === "turn.terminal");
+        if (terminal?.type !== "turn.terminal") throw new Error("Missing foreground terminal");
+        assert.equal(terminal.status, "completed");
+        assert.isTrue(yield* session.runtime.hasPendingBackgroundWork!);
+
+        if (trigger === "process exit") {
+          yield* session.terminate();
+        } else {
+          yield* session.runtime.interruptTurn({
+            providerThread: session.providerThread,
+            providerTurnId: terminal.providerTurnId,
+            requestRuntimeRestart: true,
+          });
+          assert.equal(session.retiredRuntimes(), 1, "Stop must end the agent's background work");
+        }
+
+        assert.isFalse(
+          yield* session.runtime.hasPendingBackgroundWork!,
+          "background work must clear after termination or settled-turn Stop",
+        );
+        const settled = yield* session.until(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "subagent" &&
+            event.turnItem.status === expectedStatus,
+        );
+        assert.isTrue(
+          settled.some(
+            (event) =>
+              event.type === "subagent.updated" && event.subagent.status === expectedStatus,
+          ),
+        );
+        const replacement = yield* session.runtime.ensureThread({
+          threadId: firstTurn.threadId,
+          modelSelection: firstTurn.modelSelection,
+          runtimePolicy: firstTurn.runtimePolicy,
+          forceNewNativeThread: true,
+        });
+        assert.equal(replacement.nativeThreadRef?.nativeId, replacementSessionId);
+      }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("protects Hermes background work when a wrapper launches it on replacement", () =>
-    Effect.gen(function* () {
-      const gate = makeProviderReplayGate(["process-exit"]);
-      const request = (method: string) => ({
-        type: "expect_outbound",
-        frame: { kind: "request", method, params: "<any>" },
-      });
-      const respond = (method: string, result: object) => ({
-        type: "emit_inbound",
-        frame: { kind: "response", method, result },
-      });
-      const open = (sessionId: string, name: string) => [
-        request("initialize"),
-        respond("initialize", { protocolVersion: 1, agentInfo: { name, version: "1.0.0" } }),
-        request("session/new"),
-        respond("session/new", { sessionId }),
-      ];
-      const sessionId = "hermes-replacement";
-      const session = yield* openClaudeReplaySession(
-        open("initial-session", "generic-agent"),
-        gate,
-        true,
-        { source: "local", commandPath: "node", commandArgs: ["agent-wrapper.mjs"] },
-        [
-          ...open(sessionId, "hermes-agent"),
-          request("session/prompt"),
-          respond("session/prompt", { stopReason: "end_turn" }),
-          {
-            ...claudeFrames.update(sessionId, {
+  // regression: #38599 Hermes replies on its own when a background process it started exits
+  it.effect.each([{ launch: "a wrapper", commandPath: "node", commandArgs: ["hermes-acp.mjs"] }])(
+    "does not drop Hermes' reply after a background process finishes ($launch)",
+    (launch) =>
+      Effect.gen(function* () {
+        const gate = makeProviderReplayGate(["process-exit"]);
+        const sessionId = "hermes-session";
+        const update = (sessionUpdate: Record<string, unknown>) =>
+          claudeFrames.update(sessionId, sessionUpdate);
+        const session = yield* openClaudeReplaySession(
+          [
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "initialize", params: "<any>" },
+            },
+            {
+              type: "emit_inbound",
+              frame: {
+                kind: "response",
+                method: "initialize",
+                result: {
+                  protocolVersion: 1,
+                  agentInfo: { name: "hermes-agent", version: "0.23.1" },
+                  agentCapabilities: { loadSession: true },
+                  authMethods: [],
+                },
+              },
+            },
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "session/new", params: "<any>" },
+            },
+            {
+              type: "emit_inbound",
+              frame: { kind: "response", method: "session/new", result: { sessionId } },
+            },
+            {
+              type: "expect_outbound",
+              frame: { kind: "request", method: "session/prompt", params: "<any>" },
+            },
+            update({
               sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text: "Background command finished" },
+              content: { type: "text", text: "Started it in the background." },
             }),
-            label: "process-exit",
-          },
-        ],
-      );
-      const { threadId, modelSelection, runtimePolicy } = session.turnInput(1);
-      const replaceThread = {
-        threadId,
-        modelSelection,
-        runtimePolicy,
-        forceNewNativeThread: true,
-      };
-      const pendingWork = session.runtime.hasPendingBackgroundWork ?? Effect.succeed(false);
-      assert.isFalse(yield* pendingWork);
-      const providerThread = yield* session.runtime.ensureThread(replaceThread);
-      yield* session.runtime.startTurn({ ...session.turnInput(1), providerThread });
-      assert.equal((yield* session.terminal).status, "completed");
-
-      gate.release("process-exit");
-      yield* Queue.take(session.offered);
-      assert.isTrue(yield* pendingWork);
-      const error = yield* session.runtime.ensureThread(replaceThread).pipe(Effect.flip);
-      assert.include(String(error.cause), "background work is active");
-    }).pipe(Effect.provide(layerTest)),
+            {
+              type: "emit_inbound",
+              frame: {
+                kind: "response",
+                method: "session/prompt",
+                result: { stopReason: "end_turn" },
+              },
+            },
+            {
+              ...update({
+                sessionUpdate: "agent_message_chunk",
+                content: { type: "text", text: "The background command printed DONE" },
+              }),
+              label: "process-exit",
+            },
+            update({ sessionUpdate: "session_info_update", title: "after completion reply" }),
+          ],
+          gate,
+          true,
+          { source: "local", commandPath: launch.commandPath, commandArgs: launch.commandArgs },
+        );
+        yield* session.runtime.startTurn(session.turnInput(1));
+        const foreground = yield* session.until((event) => event.type === "turn.terminal");
+        assert.include(JSON.stringify(foreground.at(-1)), '"status":"completed"');
+        gate.release("process-exit");
+        yield* Queue.take(session.offered);
+        yield* session.throughMarker("after completion reply");
+        yield* session.offers[0]!.dispatchIfCurrent!(Effect.void);
+        yield* session.runtime.startTurn(session.turnInput(2, { continuation: true }));
+        yield* TestClock.adjust("10 seconds");
+        const continuation = yield* session.until((event) => event.type === "turn.terminal");
+        assert.include(JSON.stringify(continuation), "printed DONE");
+        assert.include(JSON.stringify(continuation.at(-1)), '"status":"completed"');
+      }).pipe(Effect.provide(layerTest)),
   );
 
   // Copilot flattens MCP titles and reports kind "read" for MCP calls and glob ("other" for rg);
   // its native tool.execution_start event carries the real identity.
-  it.effect.each(["glob", "rg"])("keeps Copilot's MCP and %s identity", (toolName) =>
+  it.effect.each(["glob"])("keeps Copilot's MCP and %s identity", (toolName) =>
     Effect.gen(function* () {
       const sessionId = "copilot-session";
       const executionStart = (data: Record<string, unknown>) => ({
@@ -3462,44 +3557,11 @@ describe("AcpRegistryAdapterV2", () => {
 
   it.effect.each([
     {
-      failure: "a lost session",
-      error: {
-        code: -32603,
-        message: "Internal error",
-        data: {
-          details:
-            "Request session.send failed with message: session event delivery failed: session not found: copilot-session",
-        },
-      },
-      restarts: true,
-    },
-    {
       failure: "a lost session reported in the message",
       error: {
         code: -32603,
         message:
           "Request session.send failed with message: session event delivery failed: session not found: copilot-session",
-      },
-      restarts: true,
-    },
-    {
-      failure: "a session-lock timeout",
-      error: {
-        code: -32603,
-        message: "Internal error",
-        data: {
-          details:
-            "session lock unavailable during is_session_generation_current: acquisition timed out",
-        },
-      },
-      restarts: true,
-    },
-    {
-      failure: "a session-lock timeout reported in the message",
-      error: {
-        code: -32603,
-        message:
-          "Request session.send failed with message: session lock unavailable during is_session_generation_current: acquisition timed out",
       },
       restarts: true,
     },

@@ -1,3 +1,5 @@
+import { act } from "../../test/render";
+import { emitThreadEvent } from "../../test/fakeEnvironment";
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
   ProviderDriverKind,
@@ -22,12 +24,11 @@ import {
   CODEX_PROVIDER,
   ENVIRONMENT_ID,
   dispatchedCommands,
-  emitThreadEvent,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { act, render } from "../../test/render";
+import { render } from "../../test/render";
 
 // The socket is the only fake layer.
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {

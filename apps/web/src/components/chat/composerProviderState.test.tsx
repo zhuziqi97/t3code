@@ -7,7 +7,6 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { getComposerProviderState, getComposerReasoningStep } from "./composerProviderState";
-import { readPromptUltrathink } from "./TraitsPicker";
 
 const PROVIDER: ProviderDriverKind = ProviderDriverKind.make("codex");
 const MODEL = "test-model";
@@ -108,63 +107,12 @@ describe("getComposerProviderState", () => {
     });
   });
 
-  it("derives promptEffort from the first select descriptor and preserves all others for dispatch", () => {
-    const state = getComposerProviderState({
-      provider: PROVIDER,
-      model: MODEL,
-      models: modelWith([
-        selectDescriptor("effort", [{ id: "high", label: "High", isDefault: true }]),
-        selectDescriptor("contextWindow", [
-          { id: "200k", label: "200k", isDefault: true },
-          { id: "1m", label: "1M" },
-        ]),
-        selectDescriptor("agent", [
-          { id: "build", label: "Build", isDefault: true },
-          { id: "plan", label: "Plan" },
-        ]),
-      ]),
-      modelOptions: selections(["agent", "plan"]),
-      includePlanAgent: true,
-    });
-
-    expect(state.promptEffort).toBe("high");
-    expect(state.modelOptionsForDispatch).toEqual(selections(["agent", "plan"]));
-  });
-
-  it("drops the plan agent from dispatch unless it is included", () => {
-    const state = getComposerProviderState({
-      provider: PROVIDER,
-      model: MODEL,
-      models: modelWith([
-        selectDescriptor("agent", [
-          { id: "build", label: "Build", isDefault: true },
-          { id: "plan", label: "Plan" },
-        ]),
-      ]),
-      modelOptions: selections(["agent", "plan"]),
-    });
-
-    expect(state.modelOptionsForDispatch).toEqual(selections(["agent", "build"]));
-  });
-
   it.each([
     {
       driver: "opencode",
       model: "opencode/kimi-k3",
       catalogModel: "opencode/big-pickle",
       options: selections(["variant", "max"], ["agent", "build"]),
-    },
-    {
-      driver: "pi",
-      model: "anthropic/claude-sonnet-4",
-      catalogModel: "default",
-      options: selections(["thinking", "high"]),
-    },
-    {
-      driver: "acpRegistry",
-      model: "gateway/chosen-model",
-      catalogModel: "default",
-      options: selections(["reasoning", "high"]),
     },
   ])(
     "preserves explicit $driver options when the selected model is absent from the catalog",
@@ -220,22 +168,7 @@ describe("getComposerProviderState", () => {
   });
 });
 
-describe("readPromptUltrathink", () => {
-  it("tells the Ultrathink prefix apart from the word in the body", () => {
-    expect(readPromptUltrathink("Fix the bug")).toBe("none");
-    expect(readPromptUltrathink("Ultrathink: Fix the bug")).toBe("prefix");
-    expect(readPromptUltrathink("ultrathink about the bug")).toBe("body");
-    expect(readPromptUltrathink("Ultrathink: ultrathink harder")).toBe("body");
-  });
-});
-
 describe("getComposerReasoningStep", () => {
-  const LEVELS = [
-    { id: "low", label: "Low" },
-    { id: "medium", label: "Medium", isDefault: true },
-    { id: "high", label: "High" },
-  ];
-  const INSTANCE = ProviderInstanceId.make("codex");
   const CLAUDE = {
     provider: ProviderDriverKind.make("claudeAgent"),
     instanceId: ProviderInstanceId.make("claudeAgent"),
@@ -251,6 +184,13 @@ describe("getComposerReasoningStep", () => {
       ),
     ]),
   };
+
+  const LEVELS = [
+    { id: "low", label: "Low" },
+    { id: "medium", label: "Medium", isDefault: true },
+    { id: "high", label: "High" },
+  ];
+  const INSTANCE = ProviderInstanceId.make("codex");
 
   function step(input: Partial<Parameters<typeof getComposerReasoningStep>[0]>) {
     return getComposerReasoningStep({

@@ -16,7 +16,5 @@ export function editorLabelForPlatform(
     return getLocalFileManagerName(platform, resolve);
   }
 
-  return (
-    editorLabels.get(editorId) ?? resolve(msg("Editor", { $context: "noun, a code editor app" }))
-  );
+  return editorLabels.get(editorId) ?? resolve(msg({ context: "noun, a code editor app" })`Editor`);
 }

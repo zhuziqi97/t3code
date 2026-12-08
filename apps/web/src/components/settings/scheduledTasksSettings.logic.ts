@@ -1,5 +1,9 @@
+import * as Option from "effect/Option";
+import type { Msg } from "gt-react";
+import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
+import * as Schema from "effect/Schema";
 import { i18n } from "../../i18n";
-import { isListedThreadLineage, isWebhookDedupeTemplate } from "@t3tools/contracts";
+import { isWebhookDedupeTemplate } from "@t3tools/contracts";
 import {
   EnvironmentId,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
@@ -58,9 +62,11 @@ export function scheduleLabel(
       ? t("scheduled.everyMinutes", { count: minutes })
       : t("scheduled.everySeconds", { count: Math.round(schedule.everyMs / 1000) });
   }
-  const weekdays = schedule.weekdays ?? [];
+  const weekdays = [...new Set(schedule.weekdays ?? [])]
+    .filter((day) => day >= 0 && day <= 6)
+    .toSorted((a, b) => a - b);
   const days =
-    weekdays.length === 0
+    weekdays.length === 0 || weekdays.length === 7
       ? t("scheduled.daily")
       : weekdays.length === 5 && weekdays.every((day) => day >= 1 && day <= 5)
         ? t("scheduled.weekdays")
@@ -87,13 +93,21 @@ export function matchesScheduledTaskScope(
   return true;
 }
 
-export function validateScheduledTasksSearch(raw: Record<string, unknown>) {
+const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
+const decodeScheduledTaskId = Schema.decodeUnknownOption(ScheduledTaskId);
+
+export function validateScheduledTasksSearch(raw: Record<string, unknown>): {
+  environmentId?: EnvironmentId | undefined;
+  taskId?: ScheduledTaskId | undefined;
+} {
+  // A present but invalid key decodes to explicit undefined so the router's search merge cannot
+  // keep the raw value; an absent key stays absent so retainSettingsScope still carries the scope.
   return {
-    ...(typeof raw.environmentId === "string" && raw.environmentId.trim()
-      ? { environmentId: EnvironmentId.make(raw.environmentId) }
+    ...(Object.hasOwn(raw, "environmentId")
+      ? { environmentId: Option.getOrUndefined(decodeEnvironmentId(raw.environmentId)) }
       : {}),
-    ...(typeof raw.taskId === "string" && raw.taskId.trim()
-      ? { taskId: ScheduledTaskId.make(raw.taskId) }
+    ...(Object.hasOwn(raw, "taskId")
+      ? { taskId: Option.getOrUndefined(decodeScheduledTaskId(raw.taskId)) }
       : {}),
   };
 }
@@ -172,9 +186,7 @@ export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver 
       {
         title: resolve(msg("Invalid age limit")),
         description: resolve(
-          msg("Enter whole minutes from 1 to {max}, or leave it blank.", {
-            max: MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
-          }),
+          msg`Enter whole minutes from 1 to ${{ max: MAX_WEBHOOK_DELIVERY_AGE_MINUTES }}, or leave it blank.`,
         ),
       },
     ];
@@ -198,11 +210,11 @@ export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver 
   return errors;
 }
 
-const WEBHOOK_DELIVERY_LABELS: Record<string, string> = {
+const WEBHOOK_DELIVERY_LABELS: Record<string, string | Msg> = {
   dispatch_failed: msg("Run failed"),
-  duplicate: msg("Duplicate", { $context: "webhook delivery outcome" }),
+  duplicate: msg({ context: "webhook delivery outcome" })`Duplicate`,
   coalesced: msg("Coalesced"),
-  filtered: msg("Filtered", { $context: "webhook delivery outcome" }),
+  filtered: msg({ context: "webhook delivery outcome" })`Filtered`,
   rejected_signature: msg("Bad signature"),
   disabled: msg("Task paused"),
   rate_limited: msg("Rate limited"),
@@ -219,7 +231,7 @@ export function webhookDeliveryLabel(
   if (delivery.outcome === "accepted") {
     return delivery.pendingWindow
       ? resolve(msg("Opened window"))
-      : resolve(msg("Ran", { $context: "webhook delivery outcome" }));
+      : resolve(msg({ context: "webhook delivery outcome" })`Ran`);
   }
   const label = WEBHOOK_DELIVERY_LABELS[delivery.outcome];
   return label ? resolve(label) : delivery.outcome.replaceAll("_", " ");
@@ -381,7 +393,7 @@ export function unbindDraftFromThread(draft: DraftState): DraftState {
 
 export function changeDraftProject(draft: DraftState, projectId: string): DraftState {
   if (projectId === draft.projectId) return draft;
-  return { ...unbindDraftFromThread(draft), projectId };
+  return { ...unbindDraftFromThread(draft), projectId, baseRef: "", existingWorktreePath: "" };
 }
 
 /** Threads a task can move to. The current one is left out; the picker always shows it. */
@@ -395,14 +407,12 @@ export function scheduledTaskDestinationThreads(
   },
 ): ReadonlyArray<EnvironmentThreadShell> {
   const search = target.query.trim().toLocaleLowerCase();
-  return threads
+  return filterSearchableThreads(threads)
     .filter(
       (thread) =>
         thread.environmentId === target.environmentId &&
         thread.projectId === target.projectId &&
         thread.id !== target.currentThreadId &&
-        thread.archivedAt === null &&
-        isListedThreadLineage(thread.lineage) &&
         thread.title.toLocaleLowerCase().includes(search),
     )
     .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));

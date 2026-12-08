@@ -1,6 +1,6 @@
+import * as Context from "effect/Context";
 import { assert, describe, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { beforeEach, vi } from "vite-plus/test";
@@ -53,6 +53,7 @@ vi.mock("electron", () => ({
 
 vi.mock("node:fs", () => ({
   readFileSync: readFileSyncMock,
+  existsSync: () => false,
   mkdirSync: mkdirSyncMock,
   writeFileSync: writeFileSyncMock,
   copyFileSync: copyFileSyncMock,
@@ -191,6 +192,7 @@ describe("DesktopPreReadyPlatform", () => {
     let desktopName = "t3code.desktop";
     let desktopEntry = previousEntry;
     let iconInstalled = false;
+    let handler: string | undefined;
     const iconSource = "/tmp/.mount_T3/resources/app.asar/apps/desktop/prod-resources/icon.png";
     const iconPath = "/xdg/icons/tech.ziqi.t3code-convene.desktop.png";
     const iconBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -204,6 +206,7 @@ describe("DesktopPreReadyPlatform", () => {
     writeFileSyncMock.mockImplementation((path: string, contents: string | Buffer) => {
       if (path === "/xdg/applications/tech.ziqi.t3code-convene.desktop")
         desktopEntry = String(contents);
+      if (path === "/xdg/tech.ziqi.t3code-convene/open-url") handler = String(contents);
       if (path === iconPath) iconInstalled = Buffer.compare(Buffer.from(contents), iconBytes) === 0;
     });
 
@@ -213,6 +216,7 @@ describe("DesktopPreReadyPlatform", () => {
           desktopName,
           desktopEntry,
           iconInstalled,
+          handler,
         }));
         yield* Layer.build(
           DesktopPreReadyPlatform.layer.pipe(
@@ -229,8 +233,9 @@ describe("DesktopPreReadyPlatform", () => {
         assert.equal(identity.desktopName, "tech.ziqi.t3code-convene.desktop");
         assert.include(
           identity.desktopEntry ?? "",
-          'Exec="/Applications/current build.AppImage" %U',
+          "Exec=/xdg/tech.ziqi.t3code-convene/open-url %U",
         );
+        assert.include(identity.handler ?? "", "app='/Applications/current build.AppImage'");
         assert.include(identity.desktopEntry ?? "", "Name=T3 Code for Convene (Beta)");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/t3code-convene;");
         assert.include(
@@ -294,7 +299,10 @@ describe("DesktopPreReadyPlatform", () => {
               ? [["T3-Code-x86_64.AppImage", "/Applications/T3-Code-0.1.8-x86_64.AppImage"]]
               : [],
           );
-          assert.include(files.get(entryPath), "Exec=/Applications/T3-Code-x86_64.AppImage %U");
+          assert.include(
+            files.get("/xdg/tech.ziqi.t3code-convene/open-url"),
+            "app='/Applications/T3-Code-x86_64.AppImage'",
+          );
         }),
       ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
     },

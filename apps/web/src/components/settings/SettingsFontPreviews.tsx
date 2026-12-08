@@ -13,8 +13,9 @@ import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
 import { terminalThemeFromApp } from "../ThreadTerminalDrawer";
 import { useRenderedAppearance, useTheme } from "../../hooks/useTheme";
 
-import { resolveDiffThemeName, type DiffThemeName } from "../../lib/diffRendering";
+import { useDiffThemeName, type DiffThemeName } from "../../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
+import { hasCommandForKeyDown } from "~/shortcuts/dispatcher";
 import { GhosttyTerminalSurface } from "~/terminal/ghostty/surface";
 import { Skeleton } from "../ui/skeleton";
 
@@ -117,7 +118,7 @@ const diffPreviewHtmlAtom = Atom.family((theme: DiffThemeName) =>
 export function CodeFontPreview() {
   const resolvedTheme = useRenderedAppearance();
   const loadedHtml = AsyncResult.getOrElse(
-    useAtomValue(diffPreviewHtmlAtom(resolveDiffThemeName(resolvedTheme))),
+    useAtomValue(diffPreviewHtmlAtom(useDiffThemeName(resolvedTheme))),
     () => null,
   );
   // An appearance switch keeps the previous theme's preview up while the new one renders.
@@ -230,7 +231,8 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
       onReply: noop,
       onResize: noop,
       onSelectionChange: noop,
-      beforeKey: (event) => event.key !== "Tab",
+      beforeKey: (event) =>
+        event.key !== "Tab" && event.key !== "Escape" && !hasCommandForKeyDown(event),
       onLinkActivate: noop,
     }).then((next) => {
       if (cancelled) {
@@ -255,6 +257,8 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
   return (
     <div
       ref={mountSurface}
+      // The preview fits its transcript; wheel input belongs to the Settings page.
+      onWheelCapture={(event) => event.stopPropagation()}
       className="relative mt-1 mb-2 h-52 overflow-hidden rounded-lg border border-border"
       aria-label={t("terminal.fontPreview")}
     />

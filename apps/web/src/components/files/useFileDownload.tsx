@@ -1,3 +1,5 @@
+import { useMessages } from "gt-react";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type { DesktopFileDownloadProgress } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useRef, useState } from "react";
@@ -37,7 +39,7 @@ export function useFileDownload() {
   const active = useRef<{ id: string; cancel: () => Promise<void> } | null>(null);
   const busy = state.phase === "preparing" || state.phase === "downloading";
   const start = (input: {
-    name: string;
+    name: string | Promise<string>;
     file?: Blob | null | undefined;
     prepare: () => Promise<string | null>;
   }) => {
@@ -46,7 +48,8 @@ export function useFileDownload() {
     active.current = { id, cancel: async () => {} };
     setState({ phase: "preparing" });
     void (async () => {
-      const name = input.name.split(/[\\/]/).at(-1) || input.name;
+      const inputName = await input.name;
+      const name = inputName.split(/[\\/]/).at(-1) || inputName;
       if (input.file) {
         const url = URL.createObjectURL(input.file);
         setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -99,6 +102,8 @@ export function useFileDownload() {
 export function FileDownloadStatus(props: { download: ReturnType<typeof useFileDownload> }) {
   const t = useTranslate();
   const { state, cancel } = props.download;
+  const messages = useMessages();
+  const locale = useFormattingLocale();
   if (state.phase === "idle") return null;
   const message =
     state.phase === "downloading"
@@ -107,8 +112,8 @@ export function FileDownloadStatus(props: { download: ReturnType<typeof useFileD
             ? "filePreview.downloadProgress"
             : "filePreview.downloadProgressUnknown",
           {
-            received: formatAttachmentSize(state.progress.receivedBytes),
-            total: formatAttachmentSize(state.progress.totalBytes),
+            received: formatAttachmentSize(state.progress.receivedBytes, messages, locale),
+            total: formatAttachmentSize(state.progress.totalBytes, messages, locale),
           },
         )
       : t(

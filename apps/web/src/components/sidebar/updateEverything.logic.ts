@@ -159,6 +159,19 @@ export interface SkippedMachine {
 // fds) cannot be updated from here, and their desktop app is not necessarily the stale part.
 const UPDATE_ON_THAT_MACHINE = msg("update T3 Code on that machine");
 
+/** The registry can know a release this app's own check has not found yet. Only a newer release on
+ * the app's track raises the version servers move to. */
+export function resolveFleetTargetVersion(
+  appTarget: string,
+  registryVersion: string | null,
+): string {
+  return registryVersion !== null &&
+    cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
+    compareSemverVersions(registryVersion, appTarget) > 0
+    ? registryVersion
+    : appTarget;
+}
+
 /** Skip current and app-hosted servers; the latter update with the app and would relaunch mid-run.
  * Desktop-managed servers use their own feed. Each server's updater checks that it can install the
  * release before it restarts, so no registry precheck runs here. */
@@ -242,17 +255,15 @@ function unavailableReason(
 ): string | null {
   if (machine.turnedOff === true) {
     return resolve(
-      msg("turned off", {
-        $context: "why a server update was skipped: its saved connection is off",
-      }),
+      msg({ context: "why a server update was skipped: its saved connection is off" })`turned off`,
     );
   }
   if (!machine.connected) return machine.connectionError ?? resolve(msg("not connected"));
   if (machine.serverConfig === null)
     return resolve(
-      msg("still loading", {
-        $context: "why a server update was skipped: its settings have not arrived yet",
-      }),
+      msg({
+        context: "why a server update was skipped: its settings have not arrived yet",
+      })`still loading`,
     );
   if (!machine.canMaintain) return resolve(msg("no permission"));
   if (machine.updateState.status === "running") return resolve(msg("already updating"));
@@ -606,10 +617,8 @@ const UPDATE_SLOW_AFTER_MS = 3 * 60 * 1000;
 export function formatUpdateElapsed(ms: number, resolve: MessageResolver = m): string {
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return resolve(msg("<1m"));
-  if (minutes < 60) return resolve(msg("{minutes}m", { minutes }));
-  return resolve(
-    msg("{hours}h {minutes}m", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }),
-  );
+  if (minutes < 60) return resolve(msg`${{ minutes }}m`);
+  return resolve(msg`${{ hours: Math.floor(minutes / 60) }}h ${{ minutes: minutes % 60 }}m`);
 }
 
 export interface UpdateRunMachineView {

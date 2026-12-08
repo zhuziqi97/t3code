@@ -14,8 +14,13 @@ it.effect("never sends analytics even when upstream environment variables enable
   });
   return Effect.gen(function* () {
     const analytics = yield* AnalyticsService.AnalyticsService;
-    yield* analytics.record("client.connected", { surface: "desktop" });
-    yield* analytics.record("provider.turn.completed", { model: "custom-model", inputTokens: 10 });
+    assert.isFalse(yield* analytics.record("client.connected", { surface: "desktop" }));
+    assert.isFalse(
+      yield* analytics.record("provider.turn.completed", {
+        model: "custom-model",
+        inputTokens: 10,
+      }),
+    );
     yield* TestClock.adjust("1 minute");
     yield* analytics.flush;
     assert.equal(requests, 0);

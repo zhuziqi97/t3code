@@ -40,13 +40,7 @@ async function renderNotes(
   openExternal = vi.fn().mockResolvedValue(true),
 ) {
   await act(async () =>
-    root.rerender(
-      <SidebarUpdateReleaseNotes
-        shell={{ openExternal }}
-        state={state}
-        tooltip="Update available"
-      />,
-    ),
+    root.rerender(<SidebarUpdateReleaseNotes shell={{ openExternal }} state={state} />),
   );
 }
 function links() {

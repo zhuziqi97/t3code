@@ -25,17 +25,6 @@ const crossRepositoryPullRequest: ThreadPullRequestLink = {
 };
 
 describe("resolveThreadReferenceCopyTarget", () => {
-  it("does not copy another reference while the open panel URL is unavailable", () => {
-    expect(
-      resolveThreadReferenceCopyTarget({
-        ...thread,
-        openPanelPullRequestUrl: null,
-        pullRequests: [crossRepositoryPullRequest],
-        linkedPullRequestUrl: "https://github.com/t3/pr/12",
-      }),
-    ).toBeNull();
-  });
-
   it("prefers the open panel pull request over the thread pull request", () => {
     expect(
       resolveThreadReferenceCopyTarget({

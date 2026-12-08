@@ -1,5 +1,6 @@
 import {
   EDITORS,
+  type ContextMenuSource,
   type ContextMenuItem,
   type EditorId,
   type EnvironmentId,
@@ -14,17 +15,18 @@ import type { TFunction } from "i18next";
 import { i18n, useTranslate } from "./i18n";
 import { useMessages } from "gt-react";
 
-import { resolveDiffPathForWorkspace } from "./diffFileActions";
+import { joinDiffFilePath, resolveDiffPathForWorkspace } from "./diffFileActions";
 import {
   revealInFileExplorerLabelForKind,
   revealInFileExplorerLabelForOs,
 } from "~/components/preview/fileExplorerLabel";
 import { readLocalApi } from "./localApi";
+import { useRemoteOpenResolution } from "./remoteOpen";
 import { useEditorMenuIcons } from "./editorMenuIcons";
 import { serverEnvironment } from "./state/server";
 import { shellEnvironment } from "./state/shell";
 import { useAtomCommand } from "./state/use-atom-command";
-import { resolvePathLinkTarget, splitFilePathPosition } from "@t3tools/shared/fileLinks";
+import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
 import { toastManager } from "./components/ui/toast";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
@@ -42,6 +44,7 @@ export interface FileContextMenuTarget {
   /** Repo- or workspace-relative file path, as shown in diffs. */
   readonly filePath: string;
   readonly isFile?: boolean;
+  readonly isDirectory?: boolean;
   readonly workspaceRoot: string | undefined;
   readonly repositoryRoot?: string | undefined;
 }
@@ -58,7 +61,7 @@ export function resolveFileContextMenuAbsolutePath(target: FileContextMenuTarget
       ? workspaceFilePath
       : null;
   }
-  return resolvePathLinkTarget(workspaceFilePath, target.workspaceRoot);
+  return joinDiffFilePath(target.workspaceRoot, workspaceFilePath);
 }
 
 const EDITOR_LABEL_BY_ID = new Map(EDITORS.map((editor) => [editor.id, editor.label]));
@@ -134,20 +137,29 @@ export function useFileContextMenu(
 
   const availableEditors = serverConfig?.availableEditors ?? [];
   const editorAction = useEditorAction(environmentId, availableEditors, workspace);
-  const editorIcons = useEditorMenuIcons(editorAction.editorIds);
+  const remoteOpen = useRemoteOpenResolution(environmentId);
+  const hostFileManagerAvailable =
+    remoteOpen.isResolved &&
+    remoteOpen.state.mode === "local-exec" &&
+    editorAction.unavailableReason("file-manager") === null;
+  const editorIds =
+    remoteOpen.isResolved && remoteOpen.state.mode !== "remote-unavailable"
+      ? editorAction.editorIds
+      : [];
+  const editorIcons = useEditorMenuIcons(editorIds);
   const [, setPreferredEditor] = usePreferredEditor();
   const capabilities: FileContextMenuCapabilities = {
     // WSL can reveal in Windows Explorer despite reporting Linux; use server wording.
     revealLabel:
-      environmentId !== null &&
+      hostFileManagerAvailable &&
       serverConfig?.shellRevealInFileManager === true &&
       serverConfig.availableEditors.includes("file-manager")
         ? serverConfig.shellRevealInFileManagerKind === undefined
           ? revealInFileExplorerLabelForOs(serverConfig.environment.platform.os, resolve)
           : revealInFileExplorerLabelForKind(serverConfig.shellRevealInFileManagerKind, resolve)
         : undefined,
-    canOpenDefault: availableEditors.includes("file-manager"),
-    editorIds: workspace ? ["browser", ...editorAction.editorIds] : editorAction.editorIds,
+    canOpenDefault: hostFileManagerAvailable,
+    editorIds: workspace ? ["browser", ...editorIds] : editorIds,
     canOpenEditor: workspace !== undefined,
     editorUnavailableReason: editorAction.unavailableReason,
   };
@@ -162,6 +174,8 @@ export function useFileContextMenu(
 
     const reveal = action === "reveal-in-folder";
     if (action === "open-with") return;
+    if (action === "open" && !capabilities.canOpenDefault) return;
+    if (reveal && capabilities.revealLabel === undefined) return;
     const editor =
       action === "open" || reveal
         ? ("file-manager" as const)
@@ -188,7 +202,7 @@ export function useFileContextMenu(
           })
         : await editorAction.open(absolutePath, {
             ...(editor ? { editor } : {}),
-            isFile: target.isFile ?? true,
+            isFile: target.isFile ?? target.isDirectory !== true,
           });
     if (result._tag !== "Failure") return;
     toastManager.add({
@@ -214,6 +228,7 @@ export function useFileContextMenu(
   const show = async (
     target: FileContextMenuTarget,
     position?: { x: number; y: number },
+    source?: ContextMenuSource,
   ): Promise<void> => {
     const api = readLocalApi();
     const items = buildFileContextMenuItems(
@@ -225,7 +240,7 @@ export function useFileContextMenu(
       t,
     );
     if (items.length === 0 || api === undefined) return;
-    const clicked = await api.contextMenu.show(items, position);
+    const clicked = await api.contextMenu.show(items, position, source);
     if (clicked === null) return;
     await activate(clicked as FileContextMenuAction, target);
   };

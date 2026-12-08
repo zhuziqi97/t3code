@@ -28,6 +28,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../ui/menu";
+import { PickerRowContent } from "../ui/picker-row-content";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import {
@@ -92,52 +93,52 @@ export function SettingsScopeSentence() {
     <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-3 text-sm text-muted-foreground sm:px-4">
       {onEnvironment && hasCheckouts ? (
         <T context="settings scope sentence; each variable is a menu">
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">Applying settings for</span>
             <Var>{project}</Var>
           </span>
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">on</span>
             <Var>{environment}</Var>
           </span>
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">in</span>
             <Var>{checkout}</Var>
           </span>
         </T>
       ) : onEnvironment ? (
         <T context="settings scope sentence; each variable is a menu">
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">Applying settings for</span>
             <Var>{project}</Var>
           </span>
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">on</span>
             <Var>{environment}</Var>
           </span>
         </T>
       ) : hasCheckouts ? (
         <T context="settings scope sentence; each variable is a menu">
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">Applying settings for</span>
             <Var>{project}</Var>
           </span>
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">across</span>
             <Var>{environment}</Var>
           </span>
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">in</span>
             <Var>{checkout}</Var>
           </span>
         </T>
       ) : (
         <T context="settings scope sentence; each variable is a menu">
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">Applying settings for</span>
             <Var>{project}</Var>
           </span>
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="shrink-0">across</span>
             <Var>{environment}</Var>
           </span>
@@ -158,13 +159,15 @@ interface ScopeOption {
 function ScopeOptionLabel({ option }: { option: ScopeOption }) {
   return (
     <>
-      {option.icon}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{option.label}</span>
-        {option.secondary ? (
-          <span className="block truncate text-xs text-muted-foreground">{option.secondary}</span>
-        ) : null}
-      </span>
+      <PickerRowContent
+        icon={option.icon}
+        title={<span className="truncate">{option.label}</span>}
+        description={
+          option.secondary ? (
+            <span className="truncate text-xs text-muted-foreground">{option.secondary}</span>
+          ) : null
+        }
+      />
       {option.offline ? (
         <span className="shrink-0 text-xs text-muted-foreground">
           <T>Offline</T>
@@ -199,7 +202,7 @@ function ScopeMenu({
     <Trigger
       aria-label={`${ariaLabel}: ${label}`}
       render={<Button variant="outline" size="sm" />}
-      className="min-w-0 max-w-72"
+      className="min-w-0 max-w-[min(100%,18rem)]"
     >
       {icon}
       <span className="min-w-0 truncate">{label}</span>
@@ -212,9 +215,12 @@ function ScopeMenu({
   );
   const choices = allOption ? [allOption, ...options] : options;
   if (options.length > 6) {
-    const needle = query.trim().toLowerCase();
+    const needle = query.trim().normalize("NFD").toLowerCase();
     const filteredItems = choices.filter((option) =>
-      `${option.label} ${option.secondary ?? ""} ${option.value}`.toLowerCase().includes(needle),
+      `${option.label} ${option.secondary ?? ""} ${option.value}`
+        .normalize("NFD")
+        .toLowerCase()
+        .includes(needle),
     );
     return (
       <Combobox
@@ -420,7 +426,7 @@ function ProjectScopeMenu({ value, groups, environments, onChange }: SettingsSco
       }
       value={projectAxisValue(value)}
       onChange={(next) => onChange(selectProjectAxis(value, next))}
-      searchLabel={gt("Search projects")}
+      searchLabel={gt`Search projects`}
       allOption={{ value: ALL_PROJECTS_VALUE, label: t("scope.allProjects") }}
       options={projects.map(({ group, machines }) => {
         const sameName = projects.filter(
@@ -440,7 +446,7 @@ function ProjectScopeMenu({ value, groups, environments, onChange }: SettingsSco
           value: group.projectKey,
           label: group.displayName,
           secondary: group.archived
-            ? [gt("Archived", { $context: "project state" }), location].filter(Boolean).join(" · ")
+            ? [gt({ context: "project state" })`Archived`, location].filter(Boolean).join(" · ")
             : location,
           icon: <ProjectFavicon project={group} className="size-3.5 shrink-0" />,
         };

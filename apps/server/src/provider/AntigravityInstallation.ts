@@ -6,6 +6,7 @@ import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import {
   isLegacyAntigravityBinaryPath,
   ProviderDriverKind,
+  TrimmedNonEmptyString,
   type ProviderInstallState,
   type ServerProviderCompatibilityAdvisory,
 } from "@t3tools/contracts";
@@ -76,6 +77,7 @@ type InstalledRelease = typeof InstalledRelease.Type;
 const encodeActiveRelease = Schema.encodeEffect(Schema.fromJsonString(ActiveRelease));
 const encodeInstalledRelease = Schema.encodeEffect(Schema.fromJsonString(InstalledRelease));
 const decodeInstalledRelease = Schema.decodeEffect(Schema.fromJsonString(InstalledRelease));
+const decodeInstallVersion = Schema.decodeUnknownOption(TrimmedNonEmptyString);
 
 export class AntigravityInstallationError extends Schema.TaggedError<AntigravityInstallationError>()(
   "AntigravityInstallationError",
@@ -128,6 +130,7 @@ interface AntigravityInstallationService {
   readonly state: Effect.Effect<ProviderInstallState>;
   readonly changes: Stream.Stream<ProviderInstallState>;
   readonly checkForUpdate: Effect.Effect<void>;
+  readonly invalidateUpdateCheck: Effect.Effect<void>;
   readonly remove: (
     protectedBinaryPaths?: ReadonlyArray<string>,
   ) => Effect.Effect<void, AntigravityInstallationError>;
@@ -515,9 +518,10 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         "resolve",
         `Antigravity ${record.version} predates the Antigravity CLI and no longer works with this T3 Code release. Update it in Antigravity setup.`,
       );
+      const legacyVersion = Option.getOrUndefined(decodeInstallVersion(record.version));
       return isLegacyAntigravityBinaryPath(record.executable.name)
-        ? { _tag: "legacy" as const, error }
-        : { _tag: "repairable" as const, error };
+        ? { _tag: "legacy" as const, error, legacyVersion }
+        : { _tag: "repairable" as const, error, legacyVersion };
     }
     if (
       record.releaseId !== releaseId ||
@@ -1571,8 +1575,15 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           yield* ensureRealManagedRoot("activate");
           const active = yield* readRecord(activePath, ActiveRelease);
           const inspected = yield* inspectRelease(active.releaseId);
-          if (inspected._tag === "legacy") return;
-          if (inspected._tag === "repairable") return yield* inspected.error;
+          if (inspected._tag === "repairable" || inspected._tag === "legacy") {
+            // A pre-CLI runtime cannot start, but its version lets the update flow offer a replacement.
+            if ("legacyVersion" in inspected && inspected.legacyVersion !== undefined) {
+              const installedVersion = inspected.legacyVersion;
+              yield* SubscriptionRef.update(state, (current) => ({ ...current, installedVersion }));
+            }
+            if (inspected._tag === "legacy") return;
+            return yield* inspected.error;
+          }
           const installed = inspected.executable;
           if (installed.managedVersionDirectory !== null) {
             yield* lockReleaseDirectory(
@@ -1621,6 +1632,9 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     state: SubscriptionRef.get(state),
     changes: SubscriptionRef.changes(state),
     checkForUpdate: refreshRelease().pipe(Effect.ignore),
+    invalidateUpdateCheck: Effect.sync(() => {
+      lastUpdateCheck = undefined;
+    }),
     remove,
   });
 });

@@ -212,14 +212,14 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
                 </InlineButton>
               ) : null}
               <Button
-                aria-label={gt("Refresh {provider} provider status", { provider: providerName })}
+                aria-label={gt`Refresh ${{ provider: providerName }} provider status`}
                 disabled={!canRefresh || isRefreshing}
                 onClick={() => void refresh()}
                 size="xs"
                 variant="outline"
               >
                 <RefreshIcon />
-                {isRefreshing ? gt("Refreshing...") : gt("Refresh")}
+                {isRefreshing ? gt`Refreshing...` : gt`Refresh`}
               </Button>
             </div>
           </div>

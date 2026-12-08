@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { useTranslate } from "../i18n";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -129,7 +130,8 @@ function IndexDraftLanding() {
 
 function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
   const t = useTranslate();
-  const contentArea = workspaceAreaProps("home", 1, "Home");
+  const gt = useGT();
+  const contentArea = workspaceAreaProps("home", 1, gt({ context: "the home screen" })`Home`);
   return (
     <SidebarInset
       {...contentArea}

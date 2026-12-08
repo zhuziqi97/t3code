@@ -251,7 +251,7 @@ export function MermaidDiagram({
       onRender: () => setRenderError(null),
       onError: (error) =>
         setRenderError(
-          error instanceof Error ? error.message : gt("The diagram could not be rendered."),
+          error instanceof Error ? error.message : gt`The diagram could not be rendered.`,
         ),
     });
     return () => mounted.destroy();
@@ -260,7 +260,7 @@ export function MermaidDiagram({
   if (load.status === "failed") {
     return (
       <DiagramError
-        message={gt("The diagram renderer failed to load.")}
+        message={gt`The diagram renderer failed to load.`}
         source={source}
         onRetry={() => {
           if (core.status === "failed") coreLoad = null;

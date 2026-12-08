@@ -9,7 +9,32 @@ export const isPdfAssetUrl = (url: string) => {
   return pathname.startsWith("/api/assets/") && /\.pdf$/i.test(pathname);
 };
 
-export async function installPdfDocumentNavigation(cdp: CDPSession) {
+/**
+ * A session has one `Fetch.enable`, so HTTP auth challenges share it. Chromium
+ * raises `Fetch.authRequired` only for requests a pattern intercepts.
+ */
+export async function installPdfDocumentNavigation(
+  cdp: CDPSession,
+  { handleAuthRequests }: { readonly handleAuthRequests: boolean },
+) {
+  let interceptPdfs = true;
+  try {
+    const nativeViewer = await cdp.send("Runtime.evaluate", {
+      expression: "navigator.pdfViewerEnabled",
+      returnByValue: true,
+    });
+    interceptPdfs = nativeViewer.result?.value !== true;
+  } catch (error) {
+    // The initial document can navigate before its execution context is available.
+    if (
+      !(error instanceof Error) ||
+      (!error.message.includes("Inspected target navigated or closed") &&
+        !error.message.includes("Cannot find context with specified id"))
+    ) {
+      throw error;
+    }
+  }
+  if (!interceptPdfs && !handleAuthRequests) return;
   const { frameTree } = await cdp.send("Page.getFrameTree");
   // The shell cannot open PDFs. Commit a document at the original URL so the
   // client can embed its signed bytes while Back and Forward keep working.
@@ -18,6 +43,7 @@ export async function installPdfDocumentNavigation(cdp: CDPSession) {
     const proceed = () => cdp.send("Fetch.continueRequest", { requestId });
     void (async () => {
       if (
+        !interceptPdfs ||
         request.method !== "GET" ||
         frameId !== frameTree.frame.id ||
         !isPdfAssetUrl(request.url)
@@ -61,7 +87,19 @@ export async function installPdfDocumentNavigation(cdp: CDPSession) {
   // Only document navigations pause; the client's PDF fetch gets the original bytes.
   await cdp.send("Fetch.enable", {
     patterns: [
-      { urlPattern: "*/api/assets/*", resourceType: "Document", requestStage: "Response" },
+      ...(interceptPdfs
+        ? [
+            {
+              urlPattern: "*/api/assets/*",
+              resourceType: "Document",
+              requestStage: "Response",
+            } as const,
+          ]
+        : []),
+      ...(handleAuthRequests
+        ? [{ urlPattern: "*", resourceType: "Document", requestStage: "Request" } as const]
+        : []),
     ],
+    handleAuthRequests,
   });
 }

@@ -255,12 +255,6 @@ it.each(["read", "write"] as const)(
 
 it.each([
   ["file:///work/read%20me.md", "/work/read me.md", {}],
-  [
-    "file://foreign/share/read%20me.md:12#L5",
-    String.raw`\\foreign\share\read me.md:12`,
-    { line: 5 },
-  ],
-  ["file:///work/report.txt:12", "/work/report.txt:12", {}],
   ["file:///work/report.txt:12#L5C3", "/work/report.txt:12", { line: 5, column: 3 }],
 ])(
   "sends a plain exact path for %s to compatible and older servers",
@@ -274,3 +268,14 @@ it.each([
     });
   },
 );
+
+it("opens a saved Devin preference", async () => {
+  state.allowed.add(secondary);
+  state.getPreference.mockReturnValue("devin");
+  const open = useOpenInPreferredEditor(secondary, ["devin", "vscode", "file-manager"]);
+  expect(await open("/work")).toMatchObject({ _tag: "Success", value: "devin" });
+  expect(state.run).toHaveBeenCalledExactlyOnceWith({
+    environmentId: secondary,
+    input: { cwd: "/work", editor: "devin" },
+  });
+});

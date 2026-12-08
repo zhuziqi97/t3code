@@ -55,6 +55,7 @@ function makeFakeCodexAppServers() {
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(900_000_000 + helpers.length),
         exitCode: Deferred.await(exited),
+        exitStatus: Effect.map(Deferred.await(exited), (code) => ({ _tag: "Exited", code })),
         isRunning: Effect.map(Deferred.isDone(exited), (done) => !done),
         kill: () => crash,
         unref: Effect.succeed(Effect.void),
@@ -385,6 +386,7 @@ const startProbe = Effect.fn("startProbe")(function* (
         return ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(2),
           exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+          exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(1) }),
           isRunning: Effect.succeed(false),
           kill: () => Effect.void,
           unref: Effect.succeed(Effect.void),
@@ -400,6 +402,9 @@ const startProbe = Effect.fn("startProbe")(function* (
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
         exitCode: Deferred.await(stopped).pipe(Effect.as(ChildProcessSpawner.ExitCode(0))),
+        exitStatus: Deferred.await(stopped).pipe(
+          Effect.as({ _tag: "Exited" as const, code: ChildProcessSpawner.ExitCode(0) }),
+        ),
         isRunning: Deferred.isDone(stopped).pipe(Effect.map((done) => !done)),
         kill: () => Deferred.succeed(stopped, undefined).pipe(Effect.asVoid),
         unref: Effect.succeed(Effect.void),

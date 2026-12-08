@@ -3,7 +3,7 @@ import type { AgentFeedbackMode } from "@t3tools/contracts";
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 
 /** Convene builds leave agent feedback off. */
-export const AGENT_FEEDBACK_INSTRUCTIONS = {
+const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
   "on-request": "",
   auto: "",

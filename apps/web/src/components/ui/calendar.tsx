@@ -3,6 +3,7 @@ import { zhCN } from "@daypicker/react/locale";
 import { DayPicker } from "@daypicker/react";
 import { ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon } from "lucide-react";
 import type * as React from "react";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 
 const buttonClassNames =
@@ -41,16 +42,41 @@ const defaultComponents = {
   },
 };
 
+// DayPicker otherwise formats and labels with date-fns enUS, whatever the app language.
+function localizedFormatters(locale: string | undefined, timeZone: string | undefined) {
+  // DayPicker's grid is always Gregorian, so the month names must be too (fa-IR defaults to Persian).
+  const calendar = "gregory";
+  const caption = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    calendar,
+    timeZone,
+  });
+  const monthDropdown = new Intl.DateTimeFormat(locale, { month: "short", calendar, timeZone });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone });
+  const formatters = {
+    formatCaption: (month: Date) => caption.format(month),
+    formatMonthDropdown: (month: Date) => monthDropdown.format(month),
+  };
+  // Intl has no two-letter weekday, so English keeps DayPicker's own "Mo".
+  if (weekday.resolvedOptions().locale.startsWith("en")) return formatters;
+  return { ...formatters, formatWeekdayName: (day: Date) => weekday.format(day) };
+}
+
 export function Calendar({
   className,
   classNames,
   showOutsideDays = true,
   components: userComponents,
+  formatters: userFormatters,
+  labels: userLabels,
   mode = "single",
+  timeZone,
   ...props
 }: React.ComponentProps<typeof DayPicker>): React.ReactElement {
   const t = useTranslate();
   const isChinese = i18n.resolvedLanguage === "zh";
+  const localized = localizedFormatters(useFormattingLocale(), timeZone);
   const defaultClassNames = {
     button_next: buttonClassNames,
     button_previous: buttonClassNames,
@@ -102,33 +128,31 @@ export function Calendar({
     classNames: mergedClassNames,
     components: mergedComponents,
     "data-slot": "calendar",
-    formatters: {
-      formatMonthDropdown: (date: Date) => date.toLocaleString("default", { month: "short" }),
-    } as React.ComponentProps<typeof DayPicker>["formatters"],
-    ...(isChinese
-      ? {
-          locale: zhCN,
-          labels: {
+    formatters: { ...localized, ...userFormatters },
+    ...(isChinese ? { locale: zhCN } : {}),
+    labels: {
+      labelGrid: localized.formatCaption,
+      ...(isChinese
+        ? {
             labelPrevious: () => t("calendar.previous"),
             labelNext: () => t("calendar.next"),
             labelMonthDropdown: () => t("calendar.month"),
             labelYearDropdown: () => t("calendar.year"),
             labelDayButton: (date: Date, modifiers: { today?: boolean; selected?: boolean }) =>
               [
-                date.toLocaleDateString("zh-CN", { dateStyle: "full" }),
+                date.toLocaleDateString("zh-CN", { dateStyle: "full", timeZone }),
                 modifiers.today ? t("calendar.today") : null,
                 modifiers.selected ? t("calendar.selected") : null,
               ]
                 .filter(Boolean)
                 .join("，"),
-          },
-          formatters: {
-            formatMonthDropdown: (date: Date) => date.toLocaleString("zh-CN", { month: "short" }),
-          },
-        }
-      : {}),
+          }
+        : {}),
+      ...userLabels,
+    },
     mode,
     showOutsideDays,
+    timeZone,
     ...props,
   };
 

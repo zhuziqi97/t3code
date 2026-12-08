@@ -129,10 +129,7 @@ function refreshNotice() {
       if (undone > 0) {
         announce(
           m(
-            msg("Undid {action} of {items}", {
-              action: UNDONE_ACTION[latest.action],
-              items: countLabel(latest.action, undone),
-            }),
+            msg`Undid ${{ action: UNDONE_ACTION[latest.action] }} of ${{ items: countLabel(latest.action, undone) }}`,
           ),
         );
       }

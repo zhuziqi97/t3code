@@ -2,7 +2,7 @@ import { msg } from "gt-react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { InlineButton } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   APP_VERSION,
   UPSTREAM_VERSION,
@@ -33,20 +33,18 @@ export function AboutVersionTitle() {
     <span className="inline-flex flex-wrap items-baseline gap-2">
       <span>{t("about.version")}</span>
       <code className="text-2xs font-medium">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <InlineButton
-                tone="muted"
-                aria-label={t("about.copyVersionValue", { version: APP_VERSION })}
-                onClick={() => copyToClipboard(APP_VERSION, undefined)}
-              >
-                {APP_VERSION}
-              </InlineButton>
-            }
-          />
-          <TooltipPopup>{t("about.copyVersion")}</TooltipPopup>
-        </Tooltip>
+        <SharedTooltipTrigger
+          render={
+            <InlineButton
+              tone="muted"
+              aria-label={t("about.copyVersionValue", { version: APP_VERSION })}
+              onClick={() => copyToClipboard(APP_VERSION, undefined)}
+            >
+              {APP_VERSION}
+            </InlineButton>
+          }
+          label={t("about.copyVersion")}
+        />
       </code>
       <span className="text-2xs text-muted-foreground">
         {t("convene.about.upstream", {

@@ -1,13 +1,14 @@
+import { descriptorsFromCapabilities } from "./customModelEditor.logic";
+import { ProviderDriverKind } from "@t3tools/contracts";
+import type { ModelCapabilities } from "@t3tools/contracts";
+import { DESCRIPTOR_PRESETS_BY_KIND } from "./customModelEditor.logic";
+import { descriptorFromPreset, resolveDescriptorPreset } from "./customModelEditor.logic";
+import { validateDraft } from "./customModelEditor.logic";
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderDriverKind, type ModelCapabilities } from "@t3tools/contracts";
 
 import {
-  DESCRIPTOR_PRESETS_BY_KIND,
-  descriptorFromPreset,
   definitionFromDraft,
-  descriptorsFromCapabilities,
   draftFromDefinition,
-  validateDraft,
   type CustomModelDraft,
 } from "./customModelEditor.logic";
 
@@ -135,7 +136,9 @@ describe("customModelEditor.logic", () => {
     expect(copied.capabilities?.optionDescriptors).toEqual([capabilities.optionDescriptors![1]]);
     const presets = definitionFromDraft(
       draft({
-        descriptors: (DESCRIPTOR_PRESETS_BY_KIND[claude] ?? []).map(descriptorFromPreset),
+        descriptors: (DESCRIPTOR_PRESETS_BY_KIND[claude] ?? []).map((preset) =>
+          descriptorFromPreset(resolveDescriptorPreset(preset)),
+        ),
       }),
     );
     expect(
@@ -186,7 +189,13 @@ describe("customModelEditor.logic", () => {
     "offers saveable presets for %s",
     (_driver, presets) => {
       expect(
-        validateDraft(draft({ descriptors: (presets ?? []).map(descriptorFromPreset) })),
+        validateDraft(
+          draft({
+            descriptors: (presets ?? []).map((preset) =>
+              descriptorFromPreset(resolveDescriptorPreset(preset)),
+            ),
+          }),
+        ),
       ).toBeNull();
     },
   );

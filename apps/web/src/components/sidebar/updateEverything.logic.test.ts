@@ -10,11 +10,10 @@ import { resolveChineseMessage } from "../../../test/gtCatalog";
 
 import {
   collectChannelSwitchTargets,
-  collectRestartingMachines,
   localSwitchBlockReason,
   collectServerUpdateTargets,
   describeUpdateCapsule,
-  describeUpdateEverything,
+  resolveFleetTargetVersion,
   resolveRestoredRetry,
   runUpdateEverything,
   resolveSidebarUpdateActions,
@@ -252,6 +251,18 @@ function withoutDesktopControl(base: UpdateEverythingMachine): UpdateEverythingM
     },
   };
 }
+
+describe("resolveFleetTargetVersion", () => {
+  it("moves servers to a newer release on this app's track only", () => {
+    const offered = "0.1.14-nightly.20261201.5550";
+    expect(resolveFleetTargetVersion(offered, "0.1.14-nightly.20261201.5564")).toBe(
+      "0.1.14-nightly.20261201.5564",
+    );
+    expect(resolveFleetTargetVersion(offered, "0.1.14-nightly.20261201.5530")).toBe(offered);
+    expect(resolveFleetTargetVersion(offered, "0.1.15")).toBe(offered);
+    expect(resolveFleetTargetVersion(offered, null)).toBe(offered);
+  });
+});
 
 describe("collectServerUpdateTargets", () => {
   it("updates remote servers that can move to the target and names every skipped one", () => {
@@ -572,45 +583,6 @@ describe("localSwitchBlockReason", () => {
   });
 });
 
-describe("collectRestartingMachines", () => {
-  it("lists updated servers, and this app's servers only when it installs", () => {
-    const withContinuation = (
-      id: string,
-      overrides: Partial<UpdateEverythingMachine> = {},
-      enabled = false,
-    ) => {
-      const base = machine(id, "0.0.40", "boot-service", overrides);
-      return {
-        ...base,
-        serverConfig: {
-          environment: base.serverConfig!.environment,
-          settings: { continueThreadsAfterServerUpdate: enabled },
-        },
-      };
-    };
-    const machines = [
-      withContinuation("this-app", { hostedByThisApp: true }, true),
-      withContinuation("alvin", {}, true),
-      withContinuation("opted-out", {}, false),
-      machine("old", "0.0.40", "boot-service"),
-      withContinuation("providers-only"),
-    ];
-    const servers = ["alvin", "opted-out", "old"].map((id) => ({
-      environmentId: EnvironmentId.make(id),
-    }));
-
-    expect(collectRestartingMachines(machines, servers, true)).toEqual([
-      { environmentId: "this-app", continuesThreads: true },
-      { environmentId: "alvin", continuesThreads: true },
-      { environmentId: "opted-out", continuesThreads: false },
-      { environmentId: "old", continuesThreads: false },
-    ]);
-    expect(
-      collectRestartingMachines(machines, servers, false).map((entry) => entry.environmentId),
-    ).toEqual(["alvin", "opted-out", "old"]);
-  });
-});
-
 describe("runUpdateEverything", () => {
   it("still updates remote machines when the local download fails", async () => {
     const calls: string[] = [];
@@ -626,121 +598,6 @@ describe("runUpdateEverything", () => {
 
     expect(calls).toEqual(["providers", "servers"]);
     expect(result.localReady).toBe(false);
-  });
-
-  it("stages servers while providers install and updates each once its own stage settles", async () => {
-    const calls: string[] = [];
-    const [slow, fast] = [EnvironmentId.make("slow"), EnvironmentId.make("fast")];
-    let finishProviders = () => {};
-    let failSlowStage = () => {};
-    const providers = new Promise<void>((resolve) => (finishProviders = resolve));
-    const run = runUpdateEverything({
-      updateProviders: () => {
-        calls.push("providers");
-        return providers.then(() => {
-          calls.push("providers done");
-        });
-      },
-      stageServers: () => {
-        calls.push("stage");
-        return new Map([
-          [slow, new Promise((_, reject) => (failSlowStage = () => reject(new Error("failed"))))],
-          [fast, Promise.resolve()],
-        ]);
-      },
-      updateServers: (staged) => {
-        calls.push("servers");
-        return Promise.all(
-          [slow, fast].map(async (id) => {
-            await staged.get(id);
-            calls.push(`server ${id}`);
-            if (id === fast) failSlowStage();
-          }),
-        );
-      },
-    });
-    finishProviders();
-    await run;
-
-    expect(calls).toEqual([
-      "stage",
-      "providers",
-      "providers done",
-      "servers",
-      "server fast",
-      "server slow",
-    ]);
-  });
-});
-
-describe("describeUpdateEverything", () => {
-  it("gives each machine one row with its T3 Code and provider updates", () => {
-    const id = EnvironmentId.make;
-    const { rows } = describeUpdateEverything({
-      localVersion: "1.1.0",
-      localMachines: [
-        { environmentId: id("local"), label: "Mainbook" },
-        { environmentId: id("wsl"), label: "Mainbook WSL" },
-      ],
-      servers: [
-        {
-          environmentId: id("npm"),
-          serverLabel: "bb-1",
-          selfUpdate: "respawn",
-          targetVersion: "1.1.0",
-        },
-      ],
-      providerMachines: [
-        { environmentId: id("npm"), label: "bb-1", providers: ["Codex", "Claude"] },
-        { environmentId: id("local"), label: "Mainbook", providers: ["Codex"] },
-        { environmentId: id("manual"), label: "alvin", providers: ["Claude"] },
-      ],
-      skipped: [
-        { environmentId: id("manual"), label: "alvin", reason: "needs a manual update" },
-        { environmentId: id("offline"), label: "TheoRoom", reason: "not connected" },
-      ],
-    });
-
-    expect(
-      rows.map(({ label, app, skipped, providers }) => [label, app, skipped, providers]),
-    ).toEqual([
-      ["Mainbook", "this-app", null, ["Codex"]],
-      ["Mainbook WSL", "this-app", null, []],
-      ["bb-1", "server", null, ["Codex", "Claude"]],
-      ["alvin", null, "needs a manual update", ["Claude"]],
-      ["TheoRoom", null, "not connected", []],
-    ]);
-  });
-});
-
-describe("describeUpdateCapsule", () => {
-  it("sends failed track switches back through the planner instead of retrying their target", () => {
-    const failed = {
-      machine: {
-        environmentId: EnvironmentId.make("remote"),
-        label: "remote",
-        updatesProviders: false,
-        server: {
-          environmentId: EnvironmentId.make("remote"),
-          serverLabel: "remote",
-          selfUpdate: "boot-service" as const,
-          targetVersion: "0.1.3",
-        },
-        handedOffVersion: null,
-        startedAt: 0,
-        result: "failed" as const,
-        failure: "offline",
-        providerFailure: null,
-      },
-      status: "failed" as const,
-      restoredRetry: null,
-    };
-    const run = { localVersion: null, phase: "servers" as const, restartAt: null, machines: [] };
-
-    expect(describeUpdateCapsule(run, [failed], null, 0).action).toBe("retry");
-    expect(describeUpdateCapsule({ ...run, trackSwitch: true }, [failed], null, 0).action).toBe(
-      "dismiss",
-    );
   });
 });
 
@@ -777,12 +634,5 @@ describe("resolveRestoredRetry", () => {
     expect(describeUpdateCapsule(run, [{ ...view, restoredRetry: null }], null, 0).action).toBe(
       "dismiss",
     );
-  });
-
-  it("marks a server already on the target and offers nothing for one that is gone", () => {
-    expect(
-      resolveRestoredRetry(restored("remote"), [machine("remote", "0.1.12", "boot-service")]),
-    ).toBe("current");
-    expect(resolveRestoredRetry(restored("remote"), [])).toBeNull();
   });
 });

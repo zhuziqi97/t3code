@@ -6,7 +6,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import { ChildProcessSpawner } from "effect/process";
 
@@ -103,28 +102,6 @@ const readContext = Effect.gen(function* () {
   const [session] = yield* fs.readDirectory(sessions);
   return yield* fs.readFileString(`${sessions}/${session}/context.md`);
 });
-
-it.effect("sessions started during a clone share it, and a release tag is looked up once", () =>
-  Effect.gen(function* () {
-    const fetches = yield* Queue.unbounded<void>();
-    const { triage, commands } = yield* makeTriage((command) =>
-      command === "fetch"
-        ? Queue.offer(fetches, undefined).pipe(Effect.andThen(Effect.never))
-        : Effect.succeed(
-            command === "ls-remote" ? `${RELEASE_COMMIT}\trefs/tags/v${packageJson.version}\n` : "",
-          ),
-    );
-
-    yield* triage.prepare({ client: {} });
-    yield* triage.prepare({ client: {} });
-    yield* Queue.take(fetches);
-
-    assert.deepEqual(
-      commands.filter((command) => command === "ls-remote" || command === "init"),
-      ["ls-remote", "init"],
-    );
-  }).pipe(Effect.provide(TestLayer)),
-);
 
 it.effect("reuses a finished clone without fetching", () =>
   Effect.gen(function* () {

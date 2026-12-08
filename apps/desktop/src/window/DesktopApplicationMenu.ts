@@ -79,8 +79,8 @@ const runMainContentsCommand = Effect.fn("desktop.menu.runMainContentsCommand")(
 
 const trackLabel = (channel: DesktopUpdateChannel) =>
   channel === "nightly"
-    ? m(msg("Nightly", { $context: "release track" }))
-    : m(msg("Stable", { $context: "release track" }));
+    ? m(msg({ context: "release track" })`Nightly`)
+    : m(msg({ context: "release track" })`Stable`);
 
 const describeUpdate = (version: string | null) =>
   version === null ? "A new version of T3 Code" : `T3 Code ${version}`;
@@ -158,13 +158,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
       detail:
         updateState.trackMismatch !== undefined
           ? m(
-              msg(
-                "This {build} build can't update from the {saved} track on its own. Switch the update track back to {build}, or use Review beside Update track to retry the switch to {saved}.",
-              ),
-              {
-                build: trackLabel(updateState.trackMismatch.buildChannel),
-                saved: trackLabel(updateState.channel),
-              },
+              msg`This ${{ build: trackLabel(updateState.trackMismatch.buildChannel) }} build can't update from the ${{ saved: trackLabel(updateState.channel) }} track on its own. Switch the update track back to ${{ build: trackLabel(updateState.trackMismatch.buildChannel) }}, or use Review beside Update track to retry the switch to ${{ saved: trackLabel(updateState.channel) }}.`,
             )
           : updateState.message === null
             ? t("update.menu.unknownError")

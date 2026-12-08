@@ -67,11 +67,13 @@ const setupFor = (platform: "linux" | "win32") =>
               ? exit
               : yield* Deferred.make<ChildProcessSpawner.ExitCode>();
           (language ? languageCommands : commands).push(command);
+          const exitCode = childExit
+            ? Deferred.await(childExit)
+            : Effect.succeed(ChildProcessSpawner.ExitCode(languageExit));
           return ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(123),
-            exitCode: childExit
-              ? Deferred.await(childExit)
-              : Effect.succeed(ChildProcessSpawner.ExitCode(languageExit)),
+            exitCode,
+            exitStatus: exitCode.pipe(Effect.map((code) => ({ _tag: "Exited" as const, code }))),
             isRunning: childExit
               ? Deferred.isDone(childExit).pipe(Effect.map((done) => !done))
               : Effect.succeed(false),

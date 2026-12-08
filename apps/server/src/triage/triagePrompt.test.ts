@@ -5,9 +5,9 @@ import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
 
 import {
+  type TriageContextInput,
   buildTriageContext,
   buildTriageLaunchPrompt,
-  type TriageContextInput,
   TRIAGE_PLAYBOOK,
 } from "./triagePrompt.ts";
 

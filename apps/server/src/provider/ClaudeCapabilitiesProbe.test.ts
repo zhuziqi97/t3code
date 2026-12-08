@@ -12,6 +12,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Layer from "effect/Layer";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as LaunchedChild from "../process/launchedChild.ts";
+import * as ProcessLauncher from "../process/ProcessLauncher.ts";
 
 import { COMPACT_SLASH_COMMAND } from "@t3tools/provider-core/server/snapshotProbe";
 // @effect-diagnostics nodeBuiltinImport:off - cleanup uses Node's retrying rm, which the FileSystem service does not expose.
@@ -23,7 +27,6 @@ import {
   buildClaudeCapabilitiesProbeQueryOptions,
   probeClaudeCapabilities,
   probeClaudeWorkspaceSnapshot,
-  spawnClaudeProbeThroughEnv,
 } from "./ClaudeProvider.ts";
 
 vi.mock("@anthropic-ai/claude-agent-sdk", { spy: true });
@@ -530,18 +533,32 @@ it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
       const workspace = yield* fileSystem.realPath(yield* fileSystem.makeTempDirectoryScoped());
       yield* fileSystem.writeFileString(`${workspace}/claude`, '#!/bin/bash\nt3_launch "$@"\n');
       yield* fileSystem.chmod(`${workspace}/claude`, 0o755);
-      const child = spawnClaudeProbeThroughEnv({
+      const launch = LaunchedChild.makeLaunch(yield* ChildProcessSpawner.ChildProcessSpawner);
+      const launcher = yield* ProcessLauncher.ProcessLauncher;
+      assert.isNumber(yield* launcher.currentPid);
+      // @effect-diagnostics-next-line abortControllerInEffect:off - The launcher exits on its own.
+      const controller = new AbortController();
+      const options = buildClaudeCapabilitiesProbeQueryOptions({
+        executablePath: "claude",
+        abortController: controller,
+        environment: {},
+        cwd: workspace,
+        managedMcpConfig: false,
+        spawnVia: launch,
+      });
+      const child = options.spawnClaudeCodeProcess!({
         command: "claude",
         args: ["--probe"],
         cwd: workspace,
         env: { PATH: `.:${hostPath}`, "BASH_FUNC_t3_launch%%": '() { echo "$PWD $@"; }' },
-        // @effect-diagnostics-next-line abortControllerInEffect:off - The launcher exits on its own.
-        signal: new AbortController().signal,
+        signal: controller.signal,
       });
-      assert.deepEqual(child.spawnargs.slice(0, 3), ["/usr/bin/env", "-C", workspace]);
       const output = yield* Effect.promise(() => child.stdout.setEncoding("utf8").toArray());
       assert.equal(output.join(""), `${workspace} --probe\n`);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(ProcessLauncher.layerServer.pipe(Layer.provideMerge(NodeServices.layer))),
+    ),
 );
 
 it.effect("reports a deleted worktree's scan as finished, not pending", () =>

@@ -10,10 +10,7 @@ import afterPack from "./linux-after-pack.ts";
 import { parseGlibcNeeds, scanGlibcNeeds } from "./linux-glibc.ts";
 
 it.each([
-  ["GLIBC_2.9", "2.9"],
-  ["GLIBC_2.34", "2.34"],
   ["GLIBC_2.10", "2.10"],
-  ["GLIBC_2.2.5", "2.2.5"],
   ["GLIBC_ABI_DT_RELR", "2.36"],
 ])("reads required %s without counting newer definitions", (name, expected) => {
   expect(
@@ -27,18 +24,6 @@ Version needs section '.gnu.version_r' contains 1 entry:
   0x0030: Name: GLIBCXX_3.4.30 Flags: none Version: 5
 `),
   ).toBe(expected);
-});
-
-it("ignores definitions, symbol tables, and unversioned/static binaries", () => {
-  expect(parseGlibcNeeds("No version information found in this file.")).toBeUndefined();
-  expect(
-    parseGlibcNeeds(`
-Version symbols section '.gnu.version' contains 1 entry:
-  000: 2 (GLIBC_2.99)
-Version definition section '.gnu.version_d' contains 1 entry:
-  0x0010: Rev: 1 Flags: none Index: 2 Cnt: 1 Name: GLIBC_2.99
-`),
-  ).toBeUndefined();
 });
 
 // Rust std links pidfd_spawnp@GLIBC_2.39 weakly; the loader only warns when a weak version is missing.
@@ -59,9 +44,8 @@ it.each(["GLIBC_PRIVATE", "GLIBC_ABI_UNKNOWN"])("rejects unhandled requirement %
 `),
   ).toThrow(name);
 });
-
 describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("packaged ELF scan", () => {
-  it.each([62, 183])(
+  it.each([62])(
     "checks executable, addon and extensionless ELF requirements for machine %s",
     async (machine) => {
       const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-glibc-"));

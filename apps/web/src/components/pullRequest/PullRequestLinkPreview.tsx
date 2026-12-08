@@ -42,6 +42,7 @@ export function PullRequestLinkPreview({
   originalUrl,
   target,
   confirmBeforeOpen,
+  startOpen,
   onOpenPullRequest,
   onOpenFallback,
   fallback,
@@ -50,6 +51,8 @@ export function PullRequestLinkPreview({
   originalUrl: string;
   target: PullRequestLinkPreviewTarget;
   confirmBeforeOpen?: boolean;
+  /** Called on click; the check it returns says whether the click may still open its result. */
+  startOpen?: () => () => boolean;
   onOpenPullRequest?: (url: string) => boolean;
   onOpenFallback?: (url: string) => Promise<void>;
   fallback?: ReactNode;
@@ -98,9 +101,10 @@ export function PullRequestLinkPreview({
             if (resolvingClick) return;
             setOpen(false);
             setResolvingClick(true);
+            const isCurrent = startOpen?.() ?? (() => true);
             void readPreview(target)
               .then(async (result) => {
-                if (isAtomCommandInterrupted(result)) return;
+                if (isAtomCommandInterrupted(result) || !isCurrent()) return;
                 if (result._tag === "Success" && onOpenPullRequest?.(result.value.url)) return;
                 await onOpenFallback?.(originalUrl);
               })
@@ -125,6 +129,7 @@ export function PullRequestLinkPreview({
       : card?.author?.name && card.author.name !== card.author.login
         ? `${card.author.name} (@${card.author.login})`
         : (card?.author?.login ?? null);
+  const createdAt = preview === null ? null : <RelativeTime timestamp={preview.createdAt} />;
 
   return (
     <PreviewCard open={open} onOpenChange={setOpen} actionsRef={previewActionsRef}>
@@ -172,12 +177,12 @@ export function PullRequestLinkPreview({
                   <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                     <PullRequestActorAvatar actor={card.author} className="size-4" />
                     <span className="min-w-0 truncate">{authorLabel}</span>
-                    {preview === null ? null : (
+                    {createdAt === null ? null : (
                       <>
                         <span aria-hidden>·</span>
                         <span className="shrink-0">
                           {t("pullRequest.detail.opened", { time: "" })}
-                          <RelativeTime timestamp={preview.createdAt} />
+                          {createdAt}
                         </span>
                       </>
                     )}

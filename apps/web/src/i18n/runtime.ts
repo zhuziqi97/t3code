@@ -4,58 +4,24 @@ import { getTranslationsSnapshot } from "gt-react";
 import { DEFAULT_LOCALE } from "./locales";
 import { setActiveLocale } from "./messages";
 
-type LocaleTranslations = Awaited<ReturnType<typeof getTranslationsSnapshot>>;
-
 export interface I18nSnapshot {
   readonly locale: string;
   readonly formattingLocale: string | undefined;
-  readonly translations: LocaleTranslations;
 }
 
-const loadedTranslations: LocaleTranslations = { [DEFAULT_LOCALE]: {} };
-const pendingLoads = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
-let snapshot: I18nSnapshot = {
-  locale: DEFAULT_LOCALE,
-  formattingLocale: undefined,
-  translations: { ...loadedTranslations },
-};
+let snapshot: I18nSnapshot = { locale: DEFAULT_LOCALE, formattingLocale: undefined };
 let requestedLocale: { catalogLocale: SupportedLanguage; formattingLocale: string | undefined } = {
   catalogLocale: DEFAULT_LOCALE,
   formattingLocale: undefined,
 };
 
-function loadLocale(locale: string): Promise<void> {
-  if (locale in loadedTranslations) return Promise.resolve();
-  let load = pendingLoads.get(locale);
-  if (!load) {
-    // GT resolves a failed load to an empty catalog. Leave it uncached: English renders now
-    // and the next request retries.
-    load = getTranslationsSnapshot(locale).then((loaded) => {
-      pendingLoads.delete(locale);
-      const translations = loaded[locale];
-      if (translations && Object.keys(translations).length > 0) {
-        loadedTranslations[locale] = translations;
-      }
-    });
-    pendingLoads.set(locale, load);
-  }
-  return load;
-}
-
 function activateLocale(locale: string): void {
   if (requestedLocale.catalogLocale !== locale) return;
   const { formattingLocale } = requestedLocale;
-  if (
-    snapshot.locale === locale &&
-    snapshot.formattingLocale === formattingLocale &&
-    snapshot.translations[locale] === loadedTranslations[locale]
-  ) {
-    return;
-  }
-  snapshot = { locale, formattingLocale, translations: { ...loadedTranslations } };
+  if (snapshot.locale === locale && snapshot.formattingLocale === formattingLocale) return;
+  snapshot = { locale, formattingLocale };
   setActiveLocale(locale);
-  document.documentElement.lang = locale;
   for (const listener of listeners) listener();
 }
 
@@ -67,10 +33,16 @@ export function requestLocale(locale: SupportedLanguage): Promise<void> {
   return whenLocaleReady();
 }
 
-/** Resolves once the requested locale's translations are ready; immediate for English. */
+/**
+ * Resolves once the requested locale's catalog is in GT's cache; immediate for English. GT's
+ * provider then renders that locale without a fallback first, so the splash screen is replaced
+ * by the app and the language, dates and call-time formatting switch together. A catalog that
+ * fails to load still activates: GT renders English and warns.
+ */
 export function whenLocaleReady(): Promise<void> {
   const locale = requestedLocale.catalogLocale;
-  return loadLocale(locale).then(() => activateLocale(locale));
+  const activate = () => activateLocale(locale);
+  return getTranslationsSnapshot(locale).then(activate, activate);
 }
 
 export function subscribeI18n(listener: () => void): () => void {

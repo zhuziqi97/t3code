@@ -22,7 +22,6 @@ import {
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
 import { PI_T3_MCP_EXTENSION_SOURCE } from "./mcpExtensionSource.ts";
-
 const threadId = ThreadId.make("thread-pi-t3-mcp");
 
 const mcpSession = {

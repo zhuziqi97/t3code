@@ -12,6 +12,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
+  trimAsciiWhitespace,
   type AgentSessionProjectCandidate,
   type AgentSessionProjectGit,
   type AgentSessionScanResult,
@@ -46,6 +47,7 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { piHome, resolvePiSessionsDir } from "@t3tools/provider-pi/server/usage";
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import { parseGitfileTarget } from "./worktreeContainer.ts";
 import {
   createTranscriptJsonReader,
   createTranscriptJsonSelector,
@@ -350,14 +352,16 @@ function isTextContentBlock(block: typeof TranscriptContentBlock.Type): boolean 
   return block.type === "text" || block.type === "input_text" || block.type === "output_text";
 }
 
+const trimBlankLines = (text: string) => text.replace(/^\s*\n/, "").trimEnd();
+
 function extractText(
   content: string | ReadonlyArray<typeof TranscriptContentBlock.Type> | undefined,
 ): string {
-  if (typeof content === "string") return content.trim();
+  if (typeof content === "string") return trimBlankLines(content);
   if (content === undefined) return "";
   return content
     .filter(isTextContentBlock)
-    .map((block) => block.text?.trim() ?? "")
+    .map((block) => trimBlankLines(block.text ?? ""))
     .filter((text) => text.length > 0)
     .join("\n");
 }
@@ -645,7 +649,7 @@ function parseAgentSessionRecords(
         const turnId = codexTurnId(record.payload.internal_chat_message_metadata_passthrough);
         const text = extractText(record.payload.content);
         if (turnId !== null && text.length > 0) {
-          responseUsersInTurn.push({ index: recordIndex, turnId, text });
+          responseUsersInTurn.push({ index: recordIndex, turnId, text: text.trim() });
         }
       }
     }
@@ -1029,38 +1033,31 @@ export const make = Effect.gen(function* () {
   const statOption = (target: string) =>
     fileSystem.stat(target).pipe(Effect.asSome, Effect.orElseSucceed(Option.none));
 
-  /** Read with a maxBytes payload cap and a one-byte probe for concurrent growth. */
-  const readFileStringBounded = Effect.fn("AgentSessionScanner.readFileStringBounded")(function* (
+  const readCodexThreadNames = Effect.fn("AgentSessionScanner.readCodexThreadNames")(function* (
     target: string,
-    maxBytes: number,
   ) {
     return yield* Effect.scoped(
-      fileSystem.open(target, { flag: "r" }).pipe(
-        Effect.flatMap((file) =>
-          Effect.gen(function* () {
-            const info = yield* file.stat;
-            if (info.type !== "File" || info.size > BigInt(maxBytes)) return null;
-
-            const decoder = new TextDecoder();
-            const chunks: Array<string> = [];
-            let bytesRead = 0;
-            while (bytesRead <= maxBytes) {
-              const next = yield* file.readAlloc(
-                Math.min(TRANSCRIPT_PREFIX_BYTES, maxBytes + 1 - bytesRead),
-              );
-              if (Option.isNone(next) || next.value.byteLength === 0) {
-                chunks.push(decoder.decode());
-                return chunks.join("");
-              }
-              bytesRead += next.value.byteLength;
-              if (bytesRead > maxBytes) return null;
-              chunks.push(decoder.decode(next.value, { stream: true }));
-            }
-            return null;
-          }),
-        ),
-      ),
-    );
+      Effect.gen(function* () {
+        const file = yield* fileSystem.open(target, { flag: "r" });
+        const info = yield* file.stat;
+        if (info.type !== "File") return new Map<string, string>();
+        const size = Number(info.size);
+        const start = Math.max(0, size - MAX_CODEX_SESSION_INDEX_BYTES - 1);
+        yield* file.seek(BigInt(start), "start");
+        const length = size - start;
+        // For a short index, one extra byte tells us the handle grew after stat.
+        const bytes = yield* file.readAlloc(
+          Math.min(length + 1, MAX_CODEX_SESSION_INDEX_BYTES + 1),
+        );
+        if (Option.isNone(bytes) || bytes.value.byteLength > length)
+          return new Map<string, string>();
+        const contents = new TextDecoder().decode(bytes.value);
+        // Read an extra byte so a preceding newline retains the first complete record.
+        const boundary = start > 0 ? contents.indexOf("\n") + 1 : 0;
+        if (start > 0 && boundary === 0) return new Map<string, string>();
+        return parseCodexSessionIndex(contents.slice(boundary));
+      }),
+    ).pipe(Effect.orElseSucceed((): ReadonlyMap<string, string> => new Map()));
   });
 
   const transcriptChunkReader = Effect.fn("AgentSessionScanner.transcriptChunkReader")(function* (
@@ -1199,8 +1196,8 @@ export const make = Effect.gen(function* () {
     const pointerTexts = yield* readGitFiles(pointers.map(({ gitPath }) => gitPath));
     const linkedWorktrees: Array<{ directory: string; gitDir: string }> = [];
     for (const { directory, gitPath } of pointers) {
-      const target = /^gitdir:\s*(.+)$/m.exec(pointerTexts.get(gitPath) ?? "")?.[1]?.trim();
-      if (target === undefined || target.length === 0) {
+      const target = parseGitfileTarget(pointerTexts.get(gitPath) ?? "");
+      if (target === undefined) {
         identities.set(directory, { _tag: "NotGit" });
         continue;
       }
@@ -2247,10 +2244,25 @@ export const make = Effect.gen(function* () {
       if (gitDir !== null) {
         const headPath = path.join(gitDir, "HEAD");
         const head = (yield* readGitFiles([headPath])).get(headPath) ?? "";
-        worktree = {
-          path: resolved,
-          branch: /^ref: refs\/heads\/(.+)$/.exec(head.trim())?.[1] ?? null,
-        };
+        let branch = /^ref: refs\/heads\/(.+)$/.exec(trimAsciiWhitespace(head))?.[1] ?? null;
+        // Reftable repositories keep this placeholder in HEAD, so only Git knows the branch.
+        if (branch === ".invalid") {
+          const result = yield* processRunner
+            .run({
+              command: "git",
+              args: ["-C", resolved, "symbolic-ref", "--quiet", "HEAD"],
+              timeout: GIT_FILE_READ_DEADLINE,
+              timeoutBehavior: "timedOutResult",
+              maxOutputBytes: MAX_GIT_FILE_BYTES,
+              outputMode: "truncate",
+            })
+            .pipe(Effect.option);
+          branch =
+            Option.isSome(result) && result.value.code === 0
+              ? (/^refs\/heads\/(.+)$/.exec(trimAsciiWhitespace(result.value.stdout))?.[1] ?? null)
+              : null;
+        }
+        worktree = { path: resolved, branch };
       }
       worktreesByDirectory.set(resolved, worktree);
       return worktree;
@@ -2313,13 +2325,9 @@ export const make = Effect.gen(function* () {
       const layout = yield* resolveCodexHomeLayout(codexSettings).pipe(
         Effect.provideService(Path.Path, path),
       );
-      const contents = yield* readFileStringBounded(
-        path.join(layout.sharedHomePath, "session_index.jsonl"),
-        MAX_CODEX_SESSION_INDEX_BYTES,
-      ).pipe(Effect.orElseSucceed(() => null));
       titlesByInstance.set(
         candidate.providerInstanceId,
-        contents === null ? new Map() : parseCodexSessionIndex(contents),
+        yield* readCodexThreadNames(path.join(layout.sharedHomePath, "session_index.jsonl")),
       );
     }
     const completedByFile = Map.groupBy(

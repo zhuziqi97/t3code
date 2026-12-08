@@ -1,6 +1,9 @@
 import { runEndState } from "@t3tools/client-runtime/runEndState";
 import type { RunId } from "@t3tools/contracts";
-import type { ThreadFeedLatestRun, ThreadFeedMessage } from "../../lib/threadActivity";
+import type {
+  ThreadFeedLatestRun,
+  ThreadFeedMessage,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 
 export function mobileRunEndFeedback(input: {
   readonly latestRun: ThreadFeedLatestRun | null;

@@ -90,7 +90,7 @@ function validateInstanceId(
   if (!INSTANCE_ID_PATTERN.test(id)) {
     return t("provider.add.idCharacters");
   }
-  if (existing.has(id)) return resolve(msg("An instance named ''{id}'' already exists.", { id }));
+  if (existing.has(id)) return resolve(msg`An instance named '${{ id }}' already exists.`);
   return null;
 }
 
@@ -233,10 +233,9 @@ export function AddProviderInstanceDialog({
     instanceIdOverride ??
     deriveAvailableInstanceId(
       (candidateLabel) => {
-        if (!candidateLabel.trim() || candidateLabel === driverOption.label) {
-          return isAcpRegistry ? `${driver}_custom` : driver;
-        }
-        return deriveInstanceId(driver, candidateLabel);
+        const fallback = isAcpRegistry ? `${driver}_custom` : driver;
+        if (candidateLabel === driverOption.label) return fallback;
+        return deriveInstanceId(driver, candidateLabel) || fallback;
       },
       label,
       existingIds,
@@ -379,7 +378,7 @@ export function AddProviderInstanceDialog({
     }));
     setIdentityByDriver((existing) =>
       updateProviderIdentityDraft(existing, ACP_REGISTRY_DRIVER_KIND, {
-        label: gt("Local ACP"),
+        label: gt`Local ACP`,
         instanceIdOverride: null,
       }),
     );
@@ -423,11 +422,11 @@ export function AddProviderInstanceDialog({
       setIsSaving(false);
       toastManager.add({
         type: "error",
-        title: gt("Could not add provider instance"),
+        title: gt`Could not add provider instance`,
         description:
           error instanceof Error
             ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-            : gt("The settings update failed."),
+            : gt`The settings update failed.`,
       });
       return;
     }
@@ -440,13 +439,17 @@ export function AddProviderInstanceDialog({
     }
     toastManager.add({
       type: "success",
-      title: gt("Provider instance added"),
-      description: gt("{provider} instance ''{instanceId}'' was added.", {
-        provider: driverOption.label,
-        instanceId,
-      }),
+      title: gt`Provider instance added`,
+      description: gt`${{ provider: driverOption.label }} instance '${{ instanceId }}' was added.`,
     });
     onOpenChange(false);
+  };
+  const handleIdentityKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.defaultPrevented || e.key !== "Enter" || e.repeat || e.nativeEvent.isComposing) return;
+    if (e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (isAcpRegistry) void handleSave();
+    else navigateToStep(wizardStep + 1);
   };
 
   if (addingChatGptAccount) {
@@ -464,7 +467,7 @@ export function AddProviderInstanceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <WizardPopup size="wide">
         <WizardHeader
-          title={gt("Add provider")}
+          title={gt`Add provider`}
           description={
             <T>
               Add an account or configure a provider on <Var>{environmentLabel}</Var>.
@@ -521,7 +524,7 @@ export function AddProviderInstanceDialog({
                 <Collapsible open={showMoreProviders} onOpenChange={setShowMoreProviders}>
                   <div className="flex pt-2">
                     <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />}>
-                      {showMoreProviders ? gt("Show less") : gt("Show more")}
+                      {showMoreProviders ? gt`Show less` : gt`Show more`}
                       <ChevronDownIcon
                         aria-hidden
                         className={cn("transition-transform", showMoreProviders && "rotate-180")}
@@ -536,7 +539,7 @@ export function AddProviderInstanceDialog({
                         value={driver}
                         disabled={isPreparingRegistryAgent}
                         onValueChange={selectDriver}
-                        aria-label={gt("More providers")}
+                        aria-label={gt`More providers`}
                       />
                       {!acpRegistryAllowed ? null : (
                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -674,6 +677,7 @@ export function AddProviderInstanceDialog({
                       placeholder={t("provider.add.labelPlaceholder")}
                       value={label}
                       onChange={(event) => setIdentityDraft({ label: event.target.value })}
+                      onKeyDown={handleIdentityKeyDown}
                     />
                   }
                 />
@@ -710,6 +714,7 @@ export function AddProviderInstanceDialog({
                       onChange={(event) => {
                         setIdentityDraft({ instanceIdOverride: event.target.value });
                       }}
+                      onKeyDown={handleIdentityKeyDown}
                       aria-invalid={showInstanceIdError}
                     />
                   }

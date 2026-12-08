@@ -1,11 +1,8 @@
-import { decodeMsg } from "gt-react";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import { mFallback } from "gt-react";
 import type { TFunction } from "i18next";
 import type { SidebarThreadSummary } from "../../types";
-import {
-  hasUnseenRunEnd,
-  resolveSidebarThreadStatus,
-  resolveThreadStatusPill,
-} from "../Sidebar.logic";
+import { hasUnseenRunEnd, resolveThreadStatusPill } from "../Sidebar.logic";
 import type { ThreadStatusPill } from "../Sidebar.logic";
 
 type Input = Parameters<typeof resolveThreadStatusPill>[0]["thread"];
@@ -31,7 +28,7 @@ const priority: Record<ProjectThreadStatus["label"], number> = {
 // These labels are status keys. The row resolves them to localized display text.
 /* oxlint-disable t3code/no-untranslated-copy */
 export function resolveProjectThreadStatus(thread: Input): ProjectThreadStatus | null {
-  const state = resolveSidebarThreadStatus({
+  const state = resolveThreadListStatus({
     ...thread,
     blockedOnThreadWait: thread.blockedOnThreadWait ?? false,
   });
@@ -44,7 +41,7 @@ export function resolveProjectThreadStatus(thread: Input): ProjectThreadStatus |
     };
   }
   const status = resolveThreadStatusPill({ thread });
-  const statusLabel = status ? decodeMsg(status.label) : undefined;
+  const statusLabel = status ? mFallback(status.label) : undefined;
   const runStatus = thread.latestRun?.status;
   if (
     (statusLabel === "Completed" && runStatus !== "completed") ||

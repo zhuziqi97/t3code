@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { AsyncResult } from "effect/reactivity";
 import { m } from "./i18n/messages";
+import type { RemoteOpenResolution } from "./remoteOpen";
 
 const state = vi.hoisted(() => ({
   preference: null as string | null,
+  remoteOpen: { state: { mode: "local-exec" }, isResolved: true } as RemoteOpenResolution,
   native: vi.fn(),
   browser: vi.fn(),
   toast: vi.fn(),
@@ -36,8 +38,8 @@ vi.mock("./editorMenuIcons", () => ({
   useEditorMenuIcons: () => new Map([["vscode", "data:image/png,fixture"]]),
 }));
 vi.mock("./remoteOpen", () => ({
-  useRemoteOpenState: () => ({ mode: "local-exec" }),
-  useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }),
+  useRemoteOpenState: () => state.remoteOpen.state,
+  useRemoteOpenResolution: () => state.remoteOpen,
   useRemoteCapableEditors: () => [],
 }));
 vi.mock("./hooks/useLocalStorage", () => ({
@@ -99,6 +101,7 @@ describe("resolveFileContextMenuAbsolutePath", () => {
 
 beforeEach(() => {
   state.preference = null;
+  state.remoteOpen = { state: { mode: "local-exec" }, isResolved: true };
   state.native.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.browser.mockReset().mockResolvedValue(undefined);
   state.toast.mockReset();
@@ -165,4 +168,16 @@ it("does not act on another environment's target or a path outside the executing
   });
   expect(state.native).not.toHaveBeenCalled();
   expect(state.browser).not.toHaveBeenCalled();
+});
+
+it.each<[string, RemoteOpenResolution]>([
+  ["remote unavailable", { state: { mode: "remote-unavailable" }, isResolved: true }],
+  ["unresolved", { state: { mode: "local-exec" }, isResolved: false }],
+])("offers and executes no host file action when remote open is %s", async (_mode, resolution) => {
+  state.remoteOpen = resolution;
+  const menu = useFileContextMenu(BASE_TARGET.environmentId);
+  expect(menu.buildItems(BASE_TARGET)).toEqual([]);
+  await menu.activate("open", BASE_TARGET);
+  await menu.activate("reveal-in-folder", BASE_TARGET);
+  expect(state.native).not.toHaveBeenCalled();
 });

@@ -5,6 +5,7 @@ import {
   RouterProvider,
   type AnyRouter,
 } from "@tanstack/react-router";
+import { getTranslationsSnapshot, GTProvider } from "gt-react";
 import { act as reactAct, createContext, use, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vite-plus/test";
@@ -37,6 +38,11 @@ export interface RenderOptions {
   readonly container?: HTMLElement;
   /** Initial location of the test router, or `false` to render without one. */
   readonly router?: string | false;
+  /**
+   * The language GT renders, from the app's catalogs. `false` for a test that mounts the app's
+   * own I18nProvider: GT's providers do not nest.
+   */
+  readonly locale?: string | false;
 }
 
 /** Queries are scoped to the container; use `page` for portals such as menus and dialogs. */
@@ -71,18 +77,23 @@ function createTestRouter(path: string): AnyRouter {
  */
 export async function render(
   ui: ReactNode,
-  { container = document.createElement("div"), router: path = "/" }: RenderOptions = {},
+  { container = document.createElement("div"), router: path = "/", locale }: RenderOptions = {},
 ): Promise<Screen> {
   if (!container.isConnected) document.body.append(container);
   const root = createRoot(container);
   const router = path === false ? undefined : createTestRouter(path);
   // The router element is created once so a rerender updates the tree instead of remounting it.
   const routerElement = router && <RouterProvider router={router} />;
-  const wrap = (node: ReactNode) => (
-    <I18nProvider>
-      {routerElement ? <RoutedUi value={node}>{routerElement}</RoutedUi> : node}
-    </I18nProvider>
-  );
+  if (locale) await getTranslationsSnapshot(locale);
+  const wrap = (node: ReactNode) => {
+    const routed = routerElement ? <RoutedUi value={node}>{routerElement}</RoutedUi> : node;
+    if (locale === false) return routed;
+    return locale === undefined ? (
+      <I18nProvider>{routed}</I18nProvider>
+    ) : (
+      <GTProvider locale={locale}>{routed}</GTProvider>
+    );
+  };
 
   let mounted = true;
   const unmount = async () => {

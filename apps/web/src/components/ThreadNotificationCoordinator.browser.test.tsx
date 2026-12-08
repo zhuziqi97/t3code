@@ -179,6 +179,7 @@ const { notificationEnvironmentIds, notificationShell, notificationThreadShells 
     const notificationThreadShells = createEnvironmentThreadShellAtoms({
       catalogValueAtom: Atom.make<EnvironmentCatalogState>({ isReady: true, entries: new Map() }),
       snapshotAtom: () => notificationSnapshot,
+      connectionPhaseAtom: () => Atom.make("connected" as const),
       hiddenThreadTagsAtom: () => Atom.make(null),
     });
     return { notificationEnvironmentIds, notificationShell, notificationThreadShells };

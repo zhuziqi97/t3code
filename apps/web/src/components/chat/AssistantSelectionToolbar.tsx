@@ -214,7 +214,9 @@ export function AssistantSelectionToolbar({
       }}
     >
       <QuoteIcon aria-hidden="true" className="size-3.5" />
-      {tooLong ? t("chat.citation.shorten") : gt("Cite")}
+      {tooLong
+        ? t("chat.citation.shorten")
+        : gt({ context: "verb, button that quotes the selected text" })`Cite`}
     </Button>,
     document.body,
   );

@@ -37,6 +37,7 @@
     "test",
     "scripts/verify-built-boot.ts",
     "scripts/warm-dep-cache.ts",
+    "../../scripts/lib/cli-test-files.ts",
     "../../scripts/lib/public-config.ts",
     "../mobile/src/features/browser/preview-stream.browser.ts",
     "../mobile/src/features/browser/preview-stream-document.ts",

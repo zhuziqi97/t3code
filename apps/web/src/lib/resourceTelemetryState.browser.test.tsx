@@ -75,7 +75,7 @@ const startError = "The resource monitor is not available.";
 const historyError = "Resource history could not start.";
 
 function setup({ retryFails = false, holdRetry = false } = {}) {
-  initializeI18n(() => {});
+  initializeI18n();
   const readAt = DateTime.makeUnsafe(0);
   const aggregate = {
     processCount: 0,

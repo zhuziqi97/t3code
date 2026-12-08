@@ -37,6 +37,7 @@ import {
 
 import { joinHostPath } from "./filePath";
 import { FileDownloadStatus, useFileDownload } from "./useFileDownload";
+import { isMarkdownPreviewFile } from "./filePreviewMode";
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
 import {
   areAllDirectoriesExpanded,
@@ -64,6 +65,7 @@ interface FileBrowserPanelProps {
   selectedPathRevealId: number;
   onOpenFile: (relativePath: string) => void;
   prepareFileDownload?: ((relativePath: string) => Promise<string | null>) | undefined;
+  onOpenFilePreview?: (relativePath: string) => void;
   /** Host-folder entries use absolute paths. Avoid full traversal: disable expand-all and search only
    * loaded folders. */
   hostFolder?: boolean;
@@ -186,6 +188,7 @@ export default function FileBrowserPanel({
   selectedPathRevealId,
   onOpenFile,
   prepareFileDownload,
+  onOpenFilePreview,
   onRefreshSelectedFile,
   workspaceMutationId,
   hostFolder = false,
@@ -262,16 +265,21 @@ export default function FileBrowserPanel({
       const fileMenuItems = fileContextMenu.buildItems(fileTarget);
       const canDownload =
         prepareFileDownload !== undefined && entryKindsRef.current.get(relativePath) === "file";
+      const canOpenPreview =
+        onOpenFilePreview !== undefined &&
+        entryKindsRef.current.get(relativePath) === "file" &&
+        isMarkdownPreviewFile(relativePath);
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
       context.close({ restoreFocus: !pointerIsFresh });
       void settlePromise(async () => {
         const clicked = await api.contextMenu.show(
           [
+            ...(canOpenPreview ? [{ id: "open-preview", label: gt`Open preview` }] : []),
             ...fileMenuItems,
             ...(canDownload
               ? [{ id: "download", label: t("fileMenu.download"), disabled: download.busy }]
               : []),
-            { id: "copy-path", label: gt("Copy path") },
+            { id: "copy-path", label: gt`Copy path` },
             { id: "copy-mention", label: t("fileBrowser.copyMention") },
             { id: "add-to-chat", label: t("fileBrowser.addToChat") },
           ],
@@ -284,6 +292,10 @@ export default function FileBrowserPanel({
           fileMenuItems.some((entry) => entry.id === clicked) || clicked.startsWith("editor:");
         if (isFileMenuAction) {
           await fileContextMenu.activate(clicked as FileContextMenuAction, fileTarget);
+          return;
+        }
+        if (clicked === "open-preview") {
+          onOpenFilePreview?.(panelPath(relativePath));
           return;
         }
         if (clicked === "download" && canDownload) {
@@ -303,8 +315,8 @@ export default function FileBrowserPanel({
           } catch (error) {
             toastManager.add({
               type: "error",
-              title: copyingPath ? gt("Failed to copy path") : gt("Failed to copy mention"),
-              description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
+              title: copyingPath ? gt`Failed to copy path` : gt`Failed to copy mention`,
+              description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
             });
           }
           return;
@@ -648,6 +660,7 @@ export default function FileBrowserPanel({
     <div
       className="flex min-h-0 flex-1 flex-col bg-background"
       data-file-browser-panel={`${environmentId}:${cwd}`}
+      data-panel-find-responder={answersPanelFind ? "" : undefined}
       // Capture runs before the tree's shadow-internal row handler opens the menu.
       onContextMenuCapture={(event) => {
         contextMenuPointerRef.current = {
@@ -758,7 +771,7 @@ export default function FileBrowserPanel({
       ) : null}
       <FileTree
         model={model}
-        aria-label={gt("{projectName} files", { projectName })}
+        aria-label={gt`${{ projectName }} files`}
         className="min-h-0 flex-1 overflow-hidden"
         onClickCapture={(event) => {
           if (

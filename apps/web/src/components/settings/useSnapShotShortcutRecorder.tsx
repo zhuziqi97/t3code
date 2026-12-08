@@ -79,7 +79,7 @@ export function useSnapShotShortcutRecorder({
       onError(
         error instanceof Error
           ? (thrownErrorMessage(error, m) ?? error.message)
-          : gt("Could not start shortcut recording."),
+          : gt`Could not start shortcut recording.`,
       );
     }
   };
@@ -106,7 +106,7 @@ export function useSnapShotShortcutRecorder({
       const [left, right] = MODIFIER_CODES[modifier];
       if (held.has(left) && held.has(right)) {
         if (!allowModifierPairs) {
-          onError(gt("Add a letter, number, or function key to your shortcut."));
+          onError(gt`Add a letter, number, or function key to your shortcut.`);
           return;
         }
         stopRecording();

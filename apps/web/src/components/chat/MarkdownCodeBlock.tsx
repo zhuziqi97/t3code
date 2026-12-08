@@ -121,7 +121,7 @@ function MarkdownCodeBlockTitleContent({
       render={
         <span
           className="inline-flex shrink-0 rounded-sm"
-          aria-label={gt("Language: {language}", { language })}
+          aria-label={gt`Language: ${{ language }}`}
         />
       }
     >
@@ -219,7 +219,7 @@ export function MarkdownCodeBlock({
       language={language}
       fenceTitle={fenceTitle}
       theme={theme}
-      wrapped={wrapped}
+      wrapped={canWrap && wrapped}
       headerProps={THREAD_FIND_IGNORE_PROPS}
       actions={
         <span

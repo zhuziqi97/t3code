@@ -8,6 +8,7 @@ import {
   type CodeBlockLanguage,
   codeLanguageEntry,
   codeLanguageLabel,
+  filterCodeLanguages,
 } from "~/composer-code-languages";
 import { syntheticFileNameForLanguageId } from "~/pierre-icons";
 
@@ -21,6 +22,7 @@ import {
   ComboboxSearchInput,
   ComboboxTrigger,
 } from "../ui/combobox";
+import { composerFloatingLayerProps } from "./composerEventScope";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 
 function LanguageIcon(props: { language: string; theme: "light" | "dark" }) {
@@ -47,12 +49,7 @@ export function ComposerCodeBlockLanguagePicker(props: {
   const items: CodeBlockLanguage[] = languages.some((entry) => entry.id === current)
     ? languages
     : [{ id: current, label: current }, ...languages];
-  const needle = query.trim().toLowerCase();
-  const filteredItems = needle
-    ? items.filter(
-        (entry) => entry.label.toLowerCase().includes(needle) || entry.id.includes(needle),
-      )
-    : items;
+  const filteredItems = filterCodeLanguages(items, query);
   const selected = items.find((entry) => entry.id === current) ?? null;
 
   return (
@@ -78,7 +75,9 @@ export function ComposerCodeBlockLanguagePicker(props: {
               variant="ghost-muted"
               size="xs"
               disabled={props.disabled}
-              aria-label={t("chat.code.language", { language: codeLanguageLabel(props.language) })}
+              aria-label={t("chat.code.language", {
+                language: codeLanguageLabel(props.language, messages),
+              })}
             />
           }
         >
@@ -86,7 +85,7 @@ export function ComposerCodeBlockLanguagePicker(props: {
           <span className="max-w-40 truncate">{codeLanguageLabel(props.language, messages)}</span>
           <ChevronDownIcon className="opacity-60" />
         </ComboboxTrigger>
-        <ComboboxPopup align="start" className="w-56">
+        <ComboboxPopup align="start" className="w-56" {...composerFloatingLayerProps}>
           <ComboboxSearchInput
             aria-label={t("chat.code.searchLanguages")}
             placeholder={t("chat.code.searchLanguages")}

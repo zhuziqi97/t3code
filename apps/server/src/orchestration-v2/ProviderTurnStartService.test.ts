@@ -1,3 +1,4 @@
+import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
@@ -32,6 +33,10 @@ import {
   ProjectId,
   EnvironmentId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  WORKSPACE_MISSING_ERROR_CODE,
+  missingWorkspaceMessage,
+  type OrchestrationV2Checkpoint,
+  type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadProjection,
   OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
@@ -106,8 +111,12 @@ const normalize = (target: string) => {
 };
 const layerWorktreeLocation = (worktreesDir = managedWorktreesDir) =>
   Layer.mergeAll(
+    NodeCrypto.layer,
     Path.layer,
-    Layer.mock(ServerConfig.ServerConfig)({ worktreesDir } as ServerConfig.ServerConfig["Service"]),
+    Layer.mock(ServerConfig.ServerConfig)({
+      worktreesDir,
+      stateDir: "/tmp/provider-turn-start-test-state",
+    } as ServerConfig.ServerConfig["Service"]),
     ServerSettings.layerTest(),
     layerNoTaskFolders,
   );
@@ -189,12 +198,21 @@ function startWithMissingWorktree(
         Layer.mock(EventSink.EventSinkV2)({ writeIfRunCurrent }),
         IdAllocator.layer,
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
-        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+        Layer.mock(ThreadWorktreeRestore)({
+          pendingSetup: () => Effect.undefined,
+          markSetupPending: () => Effect.void,
+          runSetupOnce: (_worktreePath, setup) => setup,
+          setupDone: () => Effect.void,
+        }),
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: () => Effect.succeed({ status: "not-configured" } as never),
         }),
         Layer.succeed(FileSystem.FileSystem, {
-          exists: () => Effect.succeed(false),
+          readFileString: () => Effect.succeed("gitdir: /tmp/provider-turn-start-gitdir"),
+          exists: (target: string) =>
+            Effect.succeed(
+              restored && (target === worktreePath || target === `${worktreePath}/.git`),
+            ),
           stat: () =>
             restored
               ? Effect.succeed({ type: "Directory" } as never)
@@ -256,7 +274,7 @@ function startWithMissingWorktree(
     return yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2)
       .start({ threadId, runId, willRetry: true })
       .pipe(Effect.result);
-  }).pipe(Effect.provide(layer), Effect.runPromise);
+  }).pipe(Effect.provide(Layer.merge(layer, NodeCrypto.layer)), Effect.runPromise);
   return {
     start,
     pruneWorktrees,
@@ -275,11 +293,14 @@ it("does not commit running state when inherited background routing cannot be re
   expect(error._tag).toBe("Failure");
   expect(harness.readRecovery).toHaveBeenCalledWith(expect.any(String));
   expect(harness.pruneWorktrees).toHaveBeenCalledWith({ cwd: "/tmp/provider-turn-start-project" });
-  expect(harness.createWorktree).toHaveBeenCalledWith({
-    cwd: "/tmp/provider-turn-start-project",
-    refName: "feature/restore",
-    path: worktreePath,
-  });
+  expect(harness.createWorktree).toHaveBeenCalledWith(
+    {
+      cwd: "/tmp/provider-turn-start-project",
+      refName: "feature/restore",
+      path: worktreePath,
+    },
+    expect.objectContaining({ progress: expect.any(Object) }),
+  );
   expect(harness.writeIfRunCurrent).not.toHaveBeenCalled();
   expect(harness.startRootRun).not.toHaveBeenCalled();
 });
@@ -346,6 +367,8 @@ const layerRestoreLeaseTest = layerThreadWorktreeRestore.pipe(
     Layer.mergeAll(
       Layer.succeed(FileSystem.FileSystem, {
         exists: restoreLeaseExists,
+        makeDirectory: () => Effect.void,
+        writeFileString: () => Effect.void,
         realPath: (target: string) => Effect.succeed(normalize(target)),
       } as never),
       layerWorktreeLocation(),
@@ -417,6 +440,8 @@ effectIt.effect("restores into a leftover worktree folder that cannot itself be 
             Layer.succeed(FileSystem.FileSystem, {
               exists: (target: string) => Effect.succeed(!target.endsWith("/.git")),
               readDirectory: () => Effect.succeed(["node_modules"]),
+              makeDirectory: () => Effect.void,
+              writeFileString: () => Effect.void,
               stat: () => Effect.succeed({ type: "Directory" }),
               realPath: (target: string) => Effect.succeed(normalize(target)),
               remove,
@@ -448,7 +473,7 @@ it.each([
     recreated: false,
   },
 ])("recreates a pruned No project folder only $label", async (input) => {
-  const makeDirectory = vi.fn(() => Effect.void);
+  const makeDirectory = vi.fn((_target: string) => Effect.void);
   await Effect.gen(function* () {
     const { restore } = yield* ThreadWorktreeRestore;
     yield* restore({
@@ -466,10 +491,13 @@ it.each([
               exists: () => Effect.succeed(false),
               realPath: (target: string) => Effect.succeed(target),
               makeDirectory,
+              writeFileString: () => Effect.void,
             } as never),
+            NodeCrypto.layer,
             Path.layer,
             Layer.mock(ServerConfig.ServerConfig)({
               baseDir: "/tmp/t3-home",
+              stateDir: "/tmp/provider-turn-start-test-state",
               worktreesDir: managedWorktreesDir,
             } as ServerConfig.ServerConfig["Service"]),
             ServerSettings.layerTest(),
@@ -487,7 +515,9 @@ it.each([
     ),
     Effect.runPromise,
   );
-  expect(makeDirectory).toHaveBeenCalledTimes(input.recreated ? 1 : 0);
+  expect(makeDirectory.mock.calls.filter(([target]) => target === input.folder)).toHaveLength(
+    input.recreated ? 1 : 0,
+  );
 });
 
 function makeLocalCommandHarness(input: {
@@ -1212,7 +1242,9 @@ function makeLocalCommandHarness(input: {
       : (input: ProviderAdapter.ProviderAdapterV2ResumeTurnInput) =>
           startTurn(ProviderAdapter.resumeTurnInput(input)),
   };
-  const open = vi.fn(() =>
+  const open = vi.fn<
+    () => ReturnType<ProviderSessionManager.ProviderSessionManagerV2Shape["open"]>
+  >(() =>
     input.sideChat !== undefined
       ? Effect.succeed(sideChatSession as never)
       : input.interruptOpen === true
@@ -1407,7 +1439,12 @@ function makeLocalCommandHarness(input: {
         }),
         IdAllocator.layer,
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
-        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+        Layer.mock(ThreadWorktreeRestore)({
+          pendingSetup: () => Effect.undefined,
+          markSetupPending: () => Effect.void,
+          runSetupOnce: (_worktreePath, setup) => setup,
+          setupDone: () => Effect.void,
+        }),
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: () => Effect.succeed({ status: "not-configured" } as never),
         }),
@@ -1438,6 +1475,8 @@ function makeLocalCommandHarness(input: {
           getTurnStartContext,
           getRuntimeRecoveryProjection,
           getRun,
+          getTurnItem: ({ itemId }) =>
+            Effect.succeed(projection.turnItems.find((item) => item.id === itemId) ?? null),
           getTurnStartHistory: () =>
             "historyReadFailureAfterFallback" in input
               ? Effect.fail(
@@ -1510,14 +1549,14 @@ function makeLocalCommandHarness(input: {
     projection: () => projection,
     start: Effect.gen(function* () {
       yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({ threadId, runId });
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(Layer.merge(layer, NodeCrypto.layer))),
     startWithRetry: Effect.gen(function* () {
       yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({
         threadId,
         runId,
         willRetry: true,
       });
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(Layer.merge(layer, NodeCrypto.layer))),
   };
 }
 
@@ -1844,7 +1883,7 @@ effectIt.effect("preserves a replacement committed before exhausted start settle
           PreviewAgentActivity.layer,
           Layer.mock(CheckpointService.CheckpointServiceV2)({ captureBaseline: () => Effect.void }),
           Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
-          Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+          Layer.mock(ThreadWorktreeRestore)({ pendingSetup: () => Effect.undefined }),
           Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
             runForThread: () => Effect.succeed({ status: "not-configured" } as never),
           }),
@@ -2180,7 +2219,7 @@ effectIt.effect(
       expect(harness.events).toEqual([]);
       expect(harness.projection().runs.at(-1)?.status).toBe("starting");
 
-      yield* harness.startWithRetry;
+      yield* harness.start;
       expect(harness.createWorktree).toHaveBeenCalledTimes(2);
       expect(harness.writeIfRunCurrent).toHaveBeenCalledOnce();
       expect(harness.open).not.toHaveBeenCalled();
@@ -2193,17 +2232,13 @@ effectIt.effect(
         {
           type: "error",
           failure: {
-            message: expect.stringContaining("feature/restore"),
+            code: WORKSPACE_MISSING_ERROR_CODE,
+            message: missingWorkspaceMessage(worktreePath),
           },
         },
       ]);
       expect(JSON.stringify(harness.events)).not.toContain("private git diagnostic");
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Layer.mergeAll(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer), NodeCrypto.layer),
-      ),
-    ),
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 effectIt.effect.each(["branch-deleted", "branch-occupied", "not-directory", "outside-managed"])(
@@ -2228,8 +2263,20 @@ effectIt.effect.each(["branch-deleted", "branch-occupied", "not-directory", "out
           ? { restoreFailure: "already checked out in another worktree" }
           : {}),
       });
-      yield* h.startWithRetry;
-      expect(h.open).not.toHaveBeenCalled();
+      // The session manager validates the cwd before any native provider starts.
+      const reachesCwdCheck = scenario === "not-directory" || scenario === "outside-managed";
+      if (reachesCwdCheck) {
+        h.open.mockImplementation(() =>
+          Effect.fail(
+            new ProviderWorkspaceMissingError({
+              threadId: h.projection().thread.id,
+              cwd: worktreePath,
+            }),
+          ),
+        );
+      }
+      yield* h.start;
+      expect(h.open).toHaveBeenCalledTimes(reachesCwdCheck ? 1 : 0);
       expect(h.startRootRun).not.toHaveBeenCalled();
       expect(h.projection().runs.at(-1)?.status).toBe("failed");
       const failure = h.events.find(
@@ -2237,7 +2284,10 @@ effectIt.effect.each(["branch-deleted", "branch-occupied", "not-directory", "out
       );
       expect(failure).toBeDefined();
       if (failure?.type === "turn-item.updated" && failure.payload.type === "error") {
-        expect(failure.payload.failure?.message).toContain("checkout from this project");
+        expect(failure.payload.failure).toMatchObject({
+          code: WORKSPACE_MISSING_ERROR_CODE,
+          message: missingWorkspaceMessage(worktreePath),
+        });
       }
       expect(h.createWorktree).toHaveBeenCalledTimes(scenario === "branch-occupied" ? 1 : 0);
       expect(h.projection().thread.branch).toBe("feature/restore");
@@ -2251,7 +2301,8 @@ effectIt.effect(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-recovery-retry-" });
-      const worktreePath = `${root}/project/worktree`;
+      const path = yield* Path.Path;
+      const worktreePath = path.join(root, "project", "worktree");
       const h = makeLocalCommandHarness({
         text: "Continue",
         previousMessages: ["Remember my earlier work"],
@@ -2279,16 +2330,19 @@ effectIt.effect(
       });
       h.createWorktree.mockImplementation(() =>
         fs
-          .makeDirectory(worktreePath, { recursive: true })
+          .makeDirectory(path.join(worktreePath, ".git"), { recursive: true })
           .pipe(Effect.orDie, Effect.as({} as never)),
       );
       yield* h.start;
       expect(h.open).toHaveBeenCalledTimes(1);
-      expect(h.createWorktree).toHaveBeenLastCalledWith({
-        cwd: "/tmp/native-account-project",
-        refName: "feature/restore",
-        path: worktreePath,
-      });
+      expect(h.createWorktree).toHaveBeenLastCalledWith(
+        {
+          cwd: "/tmp/native-account-project",
+          refName: "feature/restore",
+          path: worktreePath,
+        },
+        expect.objectContaining({ progress: expect.any(Object) }),
+      );
       expect(h.projection().messages).toEqual(messages);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
@@ -2374,6 +2428,92 @@ it("finds abandoned turns in a long history reading each record a bounded number
   const records = runs.length + attempts.length + providerTurns.length;
   expect(reads).toBeLessThanOrEqual(4 * records);
 });
+
+const ran = { status: "completed", checkpoint: "ready" };
+const removed = { status: "cancelled", checkpoint: null };
+// A queued message whose prompt now belongs to the run at `ordinal`.
+const steeredInto = (ordinal: number) => ({ ...removed, steeredInto: `run-${ordinal}` });
+effectIt.effect.each([
+  { label: "a queued message steered into it", runs: [ran, steeredInto(1)], source: 1 },
+  { label: "a removed queued message", runs: [ran, removed], source: undefined },
+  { label: "a queued message that ran", runs: [ran, ran], source: undefined },
+  {
+    label: "a message steered into the starting run",
+    runs: [ran, steeredInto(3)],
+    source: undefined,
+  },
+  {
+    label: "a turn whose checkpoint was not captured",
+    runs: [{ ...ran, checkpoint: "error" }, steeredInto(1)],
+    source: undefined,
+  },
+  {
+    label: "a failed run",
+    runs: [{ ...ran, status: "failed" }, steeredInto(1)],
+    source: undefined,
+  },
+])("starts a turn from the last turn's checkpoint after $label", (input) =>
+  Effect.gen(function* () {
+    const ordinal = input.runs.length + 1;
+    const runs = [
+      ...input.runs.flatMap((run, index) =>
+        run === null
+          ? []
+          : [
+              {
+                ...run,
+                id: `run-${index + 1}`,
+                userMessageId: `message-${index + 1}`,
+                ordinal: index + 1,
+                checkpointId: run.checkpoint === null ? null : `checkpoint-${index + 1}`,
+              },
+            ],
+      ),
+      {
+        id: `run-${ordinal}`,
+        userMessageId: "message-starting",
+        ordinal,
+        status: "starting",
+        checkpoint: null,
+        checkpointId: null,
+      },
+    ];
+
+    const source = yield* ProviderTurnStart.findBaselineSourceOrdinal(
+      runs as unknown as Parameters<typeof ProviderTurnStart.findBaselineSourceOrdinal>[0],
+      { ordinal },
+      (messageId) => {
+        const queued = runs.find((run) => run.userMessageId === messageId);
+        return Effect.succeed(
+          queued !== undefined && "steeredInto" in queued
+            ? ({
+                type: "user_message",
+                inputIntent: "promoted_queued_to_steer",
+                runId: queued.steeredInto,
+              } as OrchestrationV2TurnItem)
+            : null,
+        );
+      },
+      (checkpointId) => {
+        const owner = runs.find((run) => run.checkpointId === checkpointId);
+        return Effect.succeed({
+          checkpoints:
+            owner === undefined
+              ? []
+              : [
+                  {
+                    id: checkpointId,
+                    runId: owner.id,
+                    appRunOrdinal: owner.ordinal,
+                    status: owner.checkpoint,
+                  } as OrchestrationV2Checkpoint,
+                ],
+        });
+      },
+    );
+    expect(source).toBe(input.source);
+  }),
+);
 
 effectIt.effect("sends new steering text when restarting a manual continuation", () =>
   Effect.gen(function* () {
@@ -3066,7 +3206,8 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
       const path = yield* Path.Path;
       const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-start-" });
       const worktreePath = path.join(workspaceRoot, "project", "worktree");
-      yield* fileSystem.makeDirectory(worktreePath, { recursive: true });
+      const gitDirectory = path.join(worktreePath, ".git");
+      yield* fileSystem.makeDirectory(gitDirectory, { recursive: true });
       const release = yield* Deferred.make<void>();
       const openEntered = yield* Deferred.make<void>();
       const harness = makeLocalCommandHarness({
@@ -3078,7 +3219,7 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
       });
       harness.createWorktree.mockImplementation(() =>
         fileSystem
-          .makeDirectory(worktreePath, { recursive: true })
+          .makeDirectory(gitDirectory, { recursive: true })
           .pipe(Effect.as({} as never), Effect.orDie),
       );
       const open = harness.open.getMockImplementation()!;
@@ -3120,11 +3261,14 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
       yield* Fiber.join(startup);
       if (laterCleanup !== undefined) yield* Fiber.join(laterCleanup);
       if (order === "cleanup-first") {
-        expect(harness.createWorktree).toHaveBeenCalledWith({
-          cwd: "/tmp/native-account-project",
-          refName: "feature/restore",
-          path: worktreePath,
-        });
+        expect(harness.createWorktree).toHaveBeenCalledWith(
+          {
+            cwd: "/tmp/native-account-project",
+            refName: "feature/restore",
+            path: worktreePath,
+          },
+          expect.objectContaining({ progress: expect.any(Object) }),
+        );
       }
       expect(harness.resolveRuntimePolicy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -3142,12 +3286,7 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
           runtimePolicy: expect.objectContaining({ cwd: worktreePath }),
         }),
       );
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Layer.mergeAll(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer), NodeCrypto.layer),
-      ),
-    ),
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 // regression: #12341 a turn start overlapping a checkpoint restore wrote into the checkout

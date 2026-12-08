@@ -8,7 +8,7 @@ import {
   readRelayClientInstallDialogState,
   reportRelayClientInstallProgress,
   requestRelayClientInstallConfirmation,
-  resetRelayClientInstallDialogForTests,
+  completeRelayClientInstallDialogClose,
 } from "../../cloud/relayClientInstallDialog";
 import { RelayClientInstallDialog } from "./RelayClientInstallDialog";
 
@@ -102,7 +102,7 @@ async function setupLifecycle() {
       await root.unmount();
     });
     container.remove();
-    resetRelayClientInstallDialogForTests();
+    completeRelayClientInstallDialogClose();
     await changeLanguage("en");
     vi.unstubAllGlobals();
   });
@@ -119,7 +119,7 @@ async function setupLifecycle() {
     configurable: true,
     value: () => [],
   });
-  resetRelayClientInstallDialogForTests();
+  completeRelayClientInstallDialogClose();
   await changeLanguage("en");
   container = document.createElement("div");
   document.body.append(container);

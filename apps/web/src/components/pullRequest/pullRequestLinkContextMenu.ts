@@ -19,7 +19,7 @@ export type PullRequestLinkContextMenuAction = "copy-link" | "open-external";
 export const openOnHostLabel = (host: SourceControlDefinition, resolve?: MessageResolver): string =>
   host === UNKNOWN_SOURCE_CONTROL_CLIENT
     ? (resolve?.(msg("Open on host")) ?? i18n.t("pullRequest.link.openOnUnknownHost"))
-    : (resolve?.(msg("Open on {host}", { host: host.label })) ??
+    : (resolve?.(msg`Open on ${{ host: host.label }}`) ??
       i18n.t("pullRequest.link.openOnHost", { host: host.label }));
 
 function pullRequestLinkContextMenuItems(

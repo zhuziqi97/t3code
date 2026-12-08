@@ -89,19 +89,27 @@ it.layer(layerTest)("CursorDriver", (it) => {
           return { apiKey: "instance-browser-key", apiKeyExpiresAtMs: 4_000_000_000_000 };
         });
         const requests: Array<{ url: string; authorization: string | undefined }> = [];
+        let usedPercent = 12;
         const client = HttpClient.make((request) => {
           requests.push({ url: request.url, authorization: request.headers.authorization });
+          const responses: Record<string, unknown> = {
+            "/v1/me": {
+              apiKeyName: "T3 Code",
+              createdAt: "2026-01-01T00:00:00.000Z",
+              userEmail: "cursor@example.com",
+            },
+            "/auth/exchange_user_api_key": { accessToken: "test-usage" },
+            "/aiserver.v1.DashboardService/GetCurrentPeriodUsage": {
+              planUsage: { totalPercentUsed: usedPercent },
+            },
+          };
           return Effect.succeed(
             HttpClientResponse.fromWeb(
               request,
               Response.json(
-                request.url.endsWith("/v1/me")
-                  ? {
-                      apiKeyName: "T3 Code",
-                      createdAt: "2026-01-01T00:00:00.000Z",
-                      userEmail: "cursor@example.com",
-                    }
-                  : { items: [{ id: "auto", displayName: "Auto" }] },
+                responses[new URL(request.url).pathname] ?? {
+                  items: [{ id: "auto", displayName: "Auto" }],
+                },
               ),
             ),
           );
@@ -159,6 +167,11 @@ it.layer(layerTest)("CursorDriver", (it) => {
           },
           setup: { canAuthenticate: true, canInstall: false },
         });
+        usedPercent = 27;
+        yield* instance.snapshot.refreshUsage!;
+        expect((yield* instance.snapshot.getSnapshot).usageLimits?.windows).toMatchObject([
+          { id: "totalPercentUsed", usedPercent: 27 },
+        ]);
         const threadId = ThreadId.make("cursor-browser-thread");
         const modelSelection = { instanceId: input.instanceId, model: "auto" };
         const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
@@ -221,7 +234,7 @@ it.layer(layerTest)("CursorDriver", (it) => {
       const sentModels: Array<AgentOptions["model"]> = [];
       const instance = yield* CursorDriver.create({
         instanceId,
-        displayName: "Cursor",
+        displayName: "Grok Build",
         enabled: true,
         environment: [{ name: "CURSOR_API_KEY", value: "catalog-window-key", sensitive: true }],
         config: CursorDriver.defaultConfig(),
@@ -392,12 +405,12 @@ it.layer(layerTest)("CursorDriver", (it) => {
         beforeCatalog: {
           model: { id: "claude-opus-5-5", params: [{ id: "context", value: "1m" }] },
           window: 1_000_000,
-          allowance: DEFAULT_HANDOFF_TOKEN_CAP,
+          allowance: 64_000,
         },
         catalogDefault: {
           model: { id: "claude-opus-5-5", params: [{ id: "context", value: "1m" }] },
           window: 1_000_000,
-          allowance: DEFAULT_HANDOFF_TOKEN_CAP,
+          allowance: 64_000,
         },
         explicitWindow: {
           model: { id: "claude-opus-5-5", params: [{ id: "context", value: "500k" }] },

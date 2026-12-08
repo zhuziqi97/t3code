@@ -2,8 +2,9 @@ import { useTranslate } from "../../i18n";
 import { i18n } from "~/i18n";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, PullRequestDetail, PullRequestRef } from "@t3tools/contracts";
-import { useGT } from "gt-react";
-import { useState } from "react";
+import { useGT, select } from "gt-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 
 import { pullRequestEnvironment } from "~/state/pullRequests";
@@ -42,17 +43,22 @@ export function PullRequestTitleEditor({
   const titleDraft = titleScope?.pullRequestKey === pullRequestKey ? titleScope.text : null;
   const gt = useGT();
   const [titleSaving, setTitleSaving] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const closeTitleEditor = () => {
+    flushSync(() => setTitleScope(null));
+    editButtonRef.current?.focus({ preventScroll: true });
+  };
 
   const saveTitle = async (next: string) => {
     const title = next.trim();
     if (!canWriteSourceControl || titleSaving) return;
     if (title.length === 0 || title === detail.title) {
-      setTitleScope(null);
+      closeTitleEditor();
       return;
     }
     setTitleSaving(true);
     // The new title shows while the host takes it, so the editor closes at once.
-    setTitleScope(null);
+    closeTitleEditor();
     const result = await update({ environmentId, input: { ...reference, title } });
     setTitleSaving(false);
     if (result._tag === "Failure") {
@@ -81,6 +87,7 @@ export function PullRequestTitleEditor({
         />
         {canEditPullRequestChangeRequest(detail) ? (
           <PullRequestEditButton
+            ref={editButtonRef}
             aria-label={t("pullRequest.flow.title.edit")}
             onClick={() => setTitleScope({ pullRequestKey, text: detail.title })}
           />
@@ -89,38 +96,41 @@ export function PullRequestTitleEditor({
     );
   }
   return (
-    <div className="space-y-2">
+    <div
+      className="space-y-2"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        closeTitleEditor();
+      }}
+    >
       <Input
         autoFocus
         size="sm"
         disabled={titleSaving}
         value={titleDraft}
-        aria-label={gt(
-          "{term, select, mr {Merge request} cr {Change request} other {Pull request}} title",
+        aria-label={gt`${select(
+          { term: changeRequestTermKind(sourceControlClients.get(detail.provider).changeRequest) },
           {
-            term: changeRequestTermKind(sourceControlClients.get(detail.provider).changeRequest),
+            mr: "Merge request",
+            cr: "Change request",
+            other: "Pull request",
           },
-        )}
+        )} title`}
         onChange={(event) => setTitleScope({ pullRequestKey, text: event.target.value })}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "Enter") {
             event.preventDefault();
             void saveTitle(titleDraft);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            setTitleScope(null);
           }
         }}
       />
       <div className="flex justify-end gap-2">
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={titleSaving}
-          onClick={() => setTitleScope(null)}
-        >
+        <Button size="xs" variant="ghost" disabled={titleSaving} onClick={closeTitleEditor}>
           {t("convene.scope.cancel")}
         </Button>
         <Button

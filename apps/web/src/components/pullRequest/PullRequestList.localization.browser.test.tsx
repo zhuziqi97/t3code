@@ -71,8 +71,8 @@ it("keeps a typed host query when its input switches language", async () => {
         value={query}
         onChange={setQuery}
         onSubmit={setQuery}
-        label={gt("Search pull requests")}
-        placeholder={gt("Search pull requests, or label:bug")}
+        label={gt`Search pull requests`}
+        placeholder={gt`Search pull requests, or label:bug`}
       />
     );
   }

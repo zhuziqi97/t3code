@@ -27,8 +27,8 @@ export function LanguageSettingsSection() {
     <SettingsSection>
       <SettingsRow
         icon="globe"
-        label={gt("Language")}
-        value={language === "system" ? gt("System default") : LANGUAGE_LABELS[language]}
+        label={gt`Language`}
+        value={language === "system" ? gt`System default` : LANGUAGE_LABELS[language]}
         target="SettingsLanguage"
       />
     </SettingsSection>
@@ -46,7 +46,7 @@ export function SettingsLanguageRouteScreen() {
     : null;
 
   return (
-    <SettingsScreen title={gt("Language")}>
+    <SettingsScreen title={gt`Language`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -54,12 +54,12 @@ export function SettingsLanguageRouteScreen() {
         contentContainerClassName="gap-3 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <SettingsSection title={gt("Language")}>
+        <SettingsSection title={gt`Language`}>
           {LANGUAGE_OPTIONS.map((preference, index) => (
             <ListChoiceRow
               key={preference}
-              label={preference === "system" ? gt("System default") : LANGUAGE_LABELS[preference]}
-              description={preference === "system" ? gt("Follow the device language.") : undefined}
+              label={preference === "system" ? gt`System default` : LANGUAGE_LABELS[preference]}
+              description={preference === "system" ? gt`Follow the device language.` : undefined}
               selected={selected === preference}
               separated={index > 0}
               disabled={!preferencesReady}

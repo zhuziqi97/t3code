@@ -1,8 +1,9 @@
 import type { TFunction } from "i18next";
 import type { ServerConfig } from "@t3tools/contracts";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import * as Option from "effect/Option";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 import { NETWORK_BLOCKING_HINT } from "../errors/network.ts";
 import { DPOP_CLOCK_HINT, DPOP_UNKNOWN_HINT, DPOP_RETRY_HINT } from "../relay/errorPresentation.ts";
 
@@ -60,9 +61,9 @@ function failureError(
 
 const connectionErrorSuffixes = [
   [` ${NETWORK_BLOCKING_HINT}`, "connections.error.networkHint"],
-  [` ${DPOP_CLOCK_HINT}`, "connections.error.clockHint"],
-  [` ${DPOP_UNKNOWN_HINT}`, "connections.error.unknownDpopHint"],
-  [` ${DPOP_RETRY_HINT}`, "connections.error.retryDpopHint"],
+  [` ${mFallback(DPOP_CLOCK_HINT)}`, "connections.error.clockHint"],
+  [` ${mFallback(DPOP_UNKNOWN_HINT)}`, "connections.error.unknownDpopHint"],
+  [` ${mFallback(DPOP_RETRY_HINT)}`, "connections.error.retryDpopHint"],
 ] as const;
 
 const fixedMessages: Record<string, string> = {
@@ -320,30 +321,29 @@ export function presentConnectionState(
 /** The connection's error in the active language, or null when it has none. */
 export function connectionErrorText(
   connection: Pick<EnvironmentConnectionPresentation, "error" | "i18nError">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
   t?: TFunction,
 ): string | null {
   if (connection.error === null) return null;
-  return connection.i18nError !== undefined
+  const translated = formatConnectionErrorMessage(connection.error, t);
+  return translated === connection.error && connection.i18nError !== undefined
     ? resolveMarkedText(connection.i18nError, resolve)
-    : formatConnectionErrorMessage(connection.error, t);
+    : translated;
 }
 
 export function connectionStatusText(
   connection: EnvironmentConnectionPresentation,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
   t?: TFunction,
 ): string {
   const error = connectionErrorText(connection, resolve, t);
   switch (connection.phase) {
     case "available":
       return (
-        t?.("connections.available") ?? resolve(msg("Available", { $context: "connection status" }))
+        t?.("connections.available") ?? resolve(msg({ context: "connection status" })`Available`)
       );
     case "offline":
-      return (
-        t?.("connections.offline") ?? resolve(msg("Offline", { $context: "connection status" }))
-      );
+      return t?.("connections.offline") ?? resolve(msg({ context: "connection status" })`Offline`);
     case "connecting":
       return t?.("connections.connectingDetailed") ?? resolve(msg("Connecting..."));
     case "reconnecting":
@@ -352,25 +352,25 @@ export function connectionStatusText(
       }
       return error
         ? (t?.("connections.statusReconnectingReason", { error }) ??
-            resolve(msg("Failed to connect. Reconnecting... Reason: {error}", { error })))
+            resolve(msg`Failed to connect. Reconnecting... Reason: ${{ error }}`))
         : (t?.("connections.reconnectingDetailed") ?? resolve(msg("Reconnecting...")));
     case "connected":
       return (
-        t?.("connections.connected") ?? resolve(msg("Connected", { $context: "connection status" }))
+        t?.("connections.connected") ?? resolve(msg({ context: "connection status" })`Connected`)
       );
     case "unsupported":
       return t?.("connections.unsupported") ?? resolve(msg("Client not supported"));
     case "error":
       return error
         ? (t?.("connections.statusConnectionFailedReason", { error }) ??
-            resolve(msg("Connection failed. Reason: {error}", { error })))
+            resolve(msg`Connection failed. Reason: ${{ error }}`))
         : (t?.("connections.connectionFailed") ?? resolve(msg("Connection failed")));
   }
 }
 
 export function connectionStatusTitle(
   connection: EnvironmentConnectionPresentation,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
   t?: TFunction,
 ): string {
   if (connection.awaitingApproval) {
@@ -407,6 +407,22 @@ export function environmentMcpUrl(input: {
     if (mcpUrl !== null) return mcpUrl;
   }
   return null;
+}
+
+/**
+ * The MCP address for the environment this app runs. Agents only sign in over https or
+ * loopback, so a plain-http LAN address is not offered.
+ */
+export function localEnvironmentMcpUrl(input: {
+  readonly entry: ConnectionCatalogEntry;
+}): string | null {
+  const mcpUrl = environmentMcpUrl({ entry: input.entry });
+  return mcpUrl !== null && isAgentSignInMcpUrl(mcpUrl) ? mcpUrl : null;
+}
+
+function isAgentSignInMcpUrl(mcpUrl: string): boolean {
+  const url = new URL(mcpUrl);
+  return url.protocol === "https:" || isLocalLoopbackHost(url.hostname);
 }
 
 function mcpUrlFromBase(httpBaseUrl: string): string | null {

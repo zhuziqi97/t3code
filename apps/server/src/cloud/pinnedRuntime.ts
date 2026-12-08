@@ -25,6 +25,7 @@ import {
 } from "@t3tools/shared/cliRelease";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HttpObservability from "@t3tools/shared/httpObservability";
 
 import * as ProcessRunner from "../processRunner.ts";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
@@ -167,13 +168,11 @@ const fetchReleaseAsset = Effect.fn("cloud.pinned_runtime.fetch_release_asset")(
       chunks = [];
       received = 0;
     }
-    return httpClient.execute(
-      received > 0
-        ? HttpClientRequest.get(url).pipe(
-            HttpClientRequest.setHeader("range", `bytes=${received}-`),
-          )
-        : HttpClientRequest.get(url),
-    );
+    let request = HttpClientRequest.get(url);
+    if (received > 0) {
+      request = HttpClientRequest.setHeader(request, "range", `bytes=${received}-`);
+    }
+    return httpClient.execute(request);
   }).pipe(
     // A resume answered 416 has nothing after the held bytes to send; the archive
     // checksum decides whether they are the whole file.
@@ -260,6 +259,8 @@ const fetchReleaseAsset = Effect.fn("cloud.pinned_runtime.fetch_release_asset")(
           cause,
         }),
     ),
+    // A mirror's query can sign the download under any name, such as a token or signature.
+    HttpObservability.redactingEveryUrlParam,
   );
 });
 
@@ -273,11 +274,10 @@ const downloadArchive = Effect.fn("cloud.pinned_runtime.download_archive")(funct
       step: `selecting a t3 release archive for ${input.platform}-${input.arch}`,
     });
   }
-  const httpClient = input.httpClient;
   input.onProgress?.({ stage: "download", received: 0, total: undefined });
   const { fileName, expected } = yield* publishedArchive(input, platformKey, releaseBaseUrl);
   const archive = yield* fetchReleaseAsset(
-    httpClient,
+    input.httpClient,
     cliReleaseAssetUrl(input.version, fileName, releaseBaseUrl),
     "downloading the t3 release archive",
     true,

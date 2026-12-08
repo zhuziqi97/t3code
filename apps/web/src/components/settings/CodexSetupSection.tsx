@@ -445,7 +445,7 @@ function ManagedCodexSetup({
           setError(
             failure instanceof Error
               ? (thrownErrorMessage(failure, resolveMessage) ?? failure.message)
-              : gt("Codex setup failed. Try again."),
+              : gt`Codex setup failed. Try again.`,
           );
         }
       } else {
@@ -531,7 +531,7 @@ function ManagedCodexSetup({
         await ensureLocalApi().shell.openExternal(authorizationUrl);
       }
     } catch {
-      setError(gt("Could not finish sign-in on this computer. Try again."));
+      setError(gt`Could not finish sign-in on this computer. Try again.`);
     }
   };
 

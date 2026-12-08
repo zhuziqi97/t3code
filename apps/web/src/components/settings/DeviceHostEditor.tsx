@@ -1,3 +1,4 @@
+import { part, plural } from "gt-react";
 import { useTranslate } from "../../i18n";
 import { formatDeviceMessage } from "../device/deviceMessages";
 import { T, useGT } from "gt-react";
@@ -95,12 +96,12 @@ function DeviceHostEditorForm({
     targets.length === 1 ||
     (expandedChecks?.key === connectionKey ? expandedChecks.open : failed > 0);
   const checkSummary = checking
-    ? gt("Checking environments…")
+    ? gt`Checking environments…`
     : results
       ? failed
-        ? gt("{failed} of {total} failed", { failed, total: targets.length })
-        : gt("Connection checks passed")
-      : gt("Check access before saving");
+        ? gt`${{ failed }} of ${{ total: targets.length }} failed`
+        : gt`Connection checks passed`
+      : gt`Check access before saving`;
   return (
     <form
       className="flex min-h-0 flex-col"
@@ -110,13 +111,16 @@ function DeviceHostEditorForm({
       }}
     >
       <DialogHeader>
-        <DialogTitle>{isNew ? gt("Add device host") : gt("Edit device host")}</DialogTitle>
+        <DialogTitle>{isNew ? gt`Add device host` : gt`Edit device host`}</DialogTitle>
         <DialogDescription>
           {targets.length === 1
-            ? gt("Connect from {environment}.", { environment: targets[0]?.label })
-            : gt("{count, plural, other {Connect from {count} selected environments.}}", {
-                count: targets.length,
-              })}{" "}
+            ? gt`Connect from ${{ environment: targets[0]?.label }}.`
+            : gt`${plural(
+                { count: targets.length },
+                {
+                  other: part`Connect from ${{ count: targets.length }} selected environments.`,
+                },
+              )}`}{" "}
           <T>Hosts on the same machine are skipped.</T>
         </DialogDescription>
       </DialogHeader>
@@ -149,7 +153,7 @@ function DeviceHostEditorForm({
               const target = event.target.value;
               setDraft((current) => ({ ...current, target }));
             }}
-            placeholder={gt("user@host or SSH alias")}
+            placeholder={gt`user@host or SSH alias`}
           />
         </label>
         <details
@@ -174,7 +178,7 @@ function DeviceHostEditorForm({
                     return identityFile ? { ...rest, identityFile } : rest;
                   });
                 }}
-                placeholder={gt("SSH config default")}
+                placeholder={gt`SSH config default`}
               />
             </label>
             <label className="block space-y-1.5">
@@ -194,7 +198,7 @@ function DeviceHostEditorForm({
                     return port ? { ...rest, port: Number(port) } : rest;
                   });
                 }}
-                placeholder={gt("Default", { $context: "uses the default SSH port" })}
+                placeholder={gt({ context: "uses the default SSH port" })`Default`}
               />
             </label>
           </div>
@@ -216,7 +220,7 @@ function DeviceHostEditorForm({
               <div className="min-w-0 text-xs [--inline-button-white-space:normal]">
                 <CollapsibleTrigger
                   disabled={!results}
-                  aria-label={gt("{summary}. Per-machine results", { summary: checkSummary })}
+                  aria-label={gt`${{ summary: checkSummary }}. Per-machine results`}
                   render={<InlineButton tone="muted" />}
                 >
                   <span role="status" className="text-left">
@@ -267,7 +271,7 @@ function DeviceHostEditorForm({
                         ) : result.status === "failed" ? (
                           <>
                             <XIcon className="size-3" />{" "}
-                            {gt("Failed", { $context: "connection check status" })}
+                            {gt({ context: "connection check status" })`Failed`}
                           </>
                         ) : (
                           <>

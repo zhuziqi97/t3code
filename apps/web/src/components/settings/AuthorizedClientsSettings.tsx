@@ -8,7 +8,7 @@ import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels
 import { AUTH_SCOPE_OPTIONS as PAIRING_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
 import { PlugIcon, PlusIcon, QrCodeIcon } from "lucide-react";
 import { type ReactNode, memo, useId, useRef, useState } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, plural, part } from "gt-react";
 import {
   AuthAccessWriteScope,
   AuthDiagnosticsReadScope,
@@ -30,6 +30,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatElapsedDurationLabel, formatExpiresInLabel } from "../../timestampFormat";
 import { resolveDesktopPairingUrl, resolveHostedPairingUrl } from "./pairingUrls";
@@ -90,9 +91,13 @@ function AccessScopeSummary({
 }) {
   const t = useTranslate();
   const gt = useGT();
-  const scopeCountLabel = gt("{count, plural, one {{count} scope} other {{count} scopes}}", {
-    count: scopes.length,
-  });
+  const scopeCountLabel = gt`${plural(
+    { count: scopes.length },
+    {
+      one: part`${{ count: scopes.length }} scope`,
+      other: part`${{ count: scopes.length }} scopes`,
+    },
+  )}`;
 
   return (
     <Popover>
@@ -165,6 +170,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
   const t = useTranslate();
   const gt = useGT();
   const nowMs = useNowSecond();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const expiresAtMs = new Date(pairingLink.expiresAt).getTime();
   const [isRevealDialogOpen, setIsRevealDialogOpen] = useState(false);
   const [isQrPanelOpen, setIsQrPanelOpen] = useState(defaultShareOpen);
@@ -279,7 +285,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
     if (credential) copyPairingValue(credential, "code");
   };
 
-  const expiresAbsolute = formatAccessTimestamp(pairingLink.expiresAt);
+  const expiresAbsolute = formatAccessTimestamp(pairingLink.expiresAt, timestampFormat);
 
   const primaryLabel = pairingLink.label ?? t("connections.pairingLink");
   const selectedQrOption = selectQrEndpointOption(
@@ -299,9 +305,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <ConnectionStatusDot
-              tooltipText={gt("Link created at {time}", {
-                time: formatAccessTimestamp(pairingLink.createdAt),
-              })}
+              tooltipText={gt`Link created at ${{ time: formatAccessTimestamp(pairingLink.createdAt, timestampFormat) }}`}
               dotClassName="bg-warning"
             />
             <h3 className="text-sm font-medium text-foreground">{primaryLabel}</h3>
@@ -385,7 +389,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                       size={132}
                       level="M"
                       marginSize={2}
-                      title={gt("Pairing link. Scan to open on another device")}
+                      title={gt`Pairing link. Scan to open on another device`}
                     />
                   </div>
                 ) : null}
@@ -488,7 +492,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
                 size={168}
                 level="M"
                 marginSize={1}
-                title={gt("Pairing link. Scan to open on another device")}
+                title={gt`Pairing link. Scan to open on another device`}
               />
             </div>
           ) : (
@@ -521,17 +525,16 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
   const gt = useGT();
   const m = useMessages();
   const nowMs = useNowSecond();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const isLive = clientSession.current || clientSession.connected;
   const lastConnectedAt = clientSession.lastConnectedAt;
   const statusTooltip = isLive
     ? lastConnectedAt
-      ? gt("Connected for {duration}", {
-          duration: formatElapsedDurationLabel(lastConnectedAt, nowMs, m),
-        })
-      : gt("Connected")
+      ? gt`Connected for ${{ duration: formatElapsedDurationLabel(lastConnectedAt, nowMs, m) }}`
+      : gt`Connected`
     : lastConnectedAt
-      ? gt("Last connected at {time}", { time: formatAccessTimestamp(lastConnectedAt) })
-      : gt("Not connected yet.");
+      ? gt`Last connected at ${{ time: formatAccessTimestamp(lastConnectedAt, timestampFormat) }}`
+      : gt`Not connected yet.`;
   const deviceInfoBits = [
     clientSession.client.deviceType !== "unknown"
       ? t(`connections.device.${clientSession.client.deviceType}`, {
@@ -666,7 +669,7 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
       const message =
         error instanceof Error
           ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-          : gt("Failed to create pairing URL.");
+          : gt`Failed to create pairing URL.`;
       toastManager.add(
         stackedThreadToast({
           type: "error",
@@ -734,6 +737,12 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
                 placeholder={t("connections.clientExample")}
                 disabled={isCreatingPairingLink}
                 autoFocus
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                  if (event.keyCode === 229) return;
+                  event.preventDefault();
+                  if (selectedScopes.length > 0) void handleCreatePairingLink();
+                }}
               />
             </label>
             <section className="space-y-3">
@@ -803,14 +812,12 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
                         </span>
                         {terminalSelected && scope === AuthTerminalOperateScope ? (
                           <span className="block text-xs text-warning">
-                            {gt(
-                              "Terminal commands can read or change files within the server account’s permissions.",
-                            )}
+                            {gt`Terminal commands can read or change files within the server account’s permissions.`}
                           </span>
                         ) : null}
                         {relayAdminSelected && scope === AuthRelayConfigureScope ? (
                           <span className="block text-xs text-warning">
-                            {gt("This client can change who can issue pairing credentials.")}
+                            {gt`This client can change who can issue pairing credentials.`}
                           </span>
                         ) : null}
                       </span>

@@ -2,7 +2,6 @@ const WELCOME_PRODUCT_NAME = "T3 Code for Convene";
 const LANGUAGE_PICKER_LABEL = "语言 / Language";
 const CONVENE_NAME = "Convene";
 
-import { T, useGT } from "gt-react";
 import {
   LANGUAGE_LABELS,
   SUPPORTED_LANGUAGES,
@@ -48,11 +47,13 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  FolderSearchIcon,
   PlusIcon,
   SmartphoneIcon,
   TerminalIcon,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { T, useGT, useLocale, Var } from "gt-react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { MOBILE_APP_URL } from "../../branding";
@@ -146,9 +147,11 @@ const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
 export function WelcomePage({
   environmentId,
   onDone,
+  reviewProjects = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
+  readonly reviewProjects?: boolean;
 }) {
   const t = useTranslate();
   const language = useResolvedLanguage() === "zh" ? "zh" : "en";
@@ -168,12 +171,16 @@ export function WelcomePage({
     canShare: canReadRelay && canWriteRelay,
     policy: useManagedPolicy(environmentId),
   });
-  const scans = useProjectScans([environmentId]);
   const [storedSelection, storeSelection] = useLocalStorage(
     welcomeImportSelectionKey(environmentId),
     null,
     StoredWelcomeImportSelection,
   );
+  // Agent history is read only after the user asks: a saved selection or the Settings import shortcut.
+  const [scanRequested, setScanRequested] = useState(
+    () => storedSelection !== null || reviewProjects,
+  );
+  const scans = useProjectScans(scanRequested ? [environmentId] : []);
   // The page keeps its own copy, so a failed write (a full quota) cannot undo a choice.
   const [importSelection, setImportSelectionState] = useState<WelcomeImportSelection | null>(
     storedSelection ?? { knownKeys: [], keys: [], optedOut: true },
@@ -348,11 +355,23 @@ export function WelcomePage({
                   <ConveneConnectionPanel environmentId={environmentId} />
                 </Suspense>
               </WelcomeSection>
-              <ProjectsSection
-                scan={scans[0]}
-                projectImport={projectImport}
-                isImporting={isImporting}
-              />
+              <div id={`projects:${environmentId}`}>
+                {scanRequested ? (
+                  <ProjectsSection
+                    environmentId={environmentId}
+                    scan={scans[0]}
+                    projectImport={projectImport}
+                    isImporting={isImporting}
+                    initiallyReviewing={reviewProjects}
+                  />
+                ) : (
+                  <FindProjectsSection
+                    environmentId={environmentId}
+                    disabled={isImporting}
+                    onFind={() => setScanRequested(true)}
+                  />
+                )}
+              </div>
               {showPhone ? <PhoneSection environmentId={environmentId} /> : null}
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -876,21 +895,61 @@ function AgentLogoStack({
   );
 }
 
+/** Asks before reading agent history. */
+function FindProjectsSection({
+  environmentId,
+  disabled,
+  onFind,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly disabled: boolean;
+  readonly onFind: () => void;
+}) {
+  const gt = useGT();
+  const { label: importSourcesLabel, count: importSourceCount } =
+    useImportSourcesLabel(environmentId);
+  if (importSourceCount === 0) return null;
+  return (
+    <WelcomeSection title={gt`Projects`}>
+      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
+        <RowIcon>
+          <FolderSearchIcon className="size-4" />
+        </RowIcon>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-foreground">
+            <T>Bring in your projects</T>
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            <T>
+              T3 Code can read your <Var>{importSourcesLabel}</Var> session history to find the
+              folders you worked in, and their git remotes.
+            </T>
+          </span>
+        </span>
+        <Button size="sm" variant="outline" disabled={disabled} onClick={onFind}>
+          <T>Find my projects</T>
+        </Button>
+      </div>
+    </WelcomeSection>
+  );
+}
+
 function ProjectsSection({
+  environmentId,
   scan,
   projectImport,
   isImporting,
+  initiallyReviewing,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly scan: ReturnType<typeof useProjectScans>[number] | undefined;
   readonly projectImport: ReturnType<typeof useProjectImport>;
   readonly isImporting: boolean;
+  readonly initiallyReviewing: boolean;
 }) {
   const t = useTranslate();
-  const language = useResolvedLanguage();
-  const sources = new Intl.ListFormat(language === "zh" ? "zh-CN" : "en", {
-    type: "conjunction",
-  }).format(AgentSessionSource.literals.map((source) => IMPORT_SOURCE_NAMES[source]));
-  const [reviewing, setReviewing] = useState(false);
+  const { label: sources } = useImportSourcesLabel(environmentId);
+  const [reviewing, setReviewing] = useState(initiallyReviewing);
   const {
     canWrite,
     candidates,
@@ -1053,7 +1112,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
   const gt = useGT();
   const [open, setOpen] = useState(false);
   return (
-    <WelcomeSection title={gt("Phone")}>
+    <WelcomeSection title={gt`Phone`}>
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex min-h-10 items-center gap-3 py-1">
           <RowIcon>
@@ -1063,7 +1122,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
             <T>Use T3 Code on your phone</T>
           </span>
           <CollapsibleTrigger render={<Button variant="ghost-muted" size="xs" />}>
-            {open ? gt("Hide") : gt("Set up")}
+            {open ? gt`Hide` : gt`Set up`}
             <ChevronDownIcon className={cn("size-3.5", open && "rotate-180")} />
           </CollapsibleTrigger>
         </div>
@@ -1086,7 +1145,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
                 size={124}
                 level="M"
                 marginSize={2}
-                title={gt("T3 Code app for iPhone and Android")}
+                title={gt`T3 Code app for iPhone and Android`}
               />
             </div>
           </div>
@@ -1146,7 +1205,7 @@ function PhoneConnectLink({ environmentId }: { readonly environmentId: Environme
         <p className="text-sm text-foreground">
           <T>Could not check T3 Connect.</T>
         </p>
-        {settingsLink(gt("Check T3 Connect"))}
+        {settingsLink(gt`Check T3 Connect`)}
       </>
     );
   }
@@ -1171,10 +1230,10 @@ function PhoneConnectLink({ environmentId }: { readonly environmentId: Environme
       <>
         <p className="text-sm text-foreground">
           {shared
-            ? gt("T3 Connect is on, but the app cannot reach this computer.")
-            : gt("Signed in. Share this computer so the app can reach it.")}
+            ? gt`T3 Connect is on, but the app cannot reach this computer.`
+            : gt`Signed in. Share this computer so the app can reach it.`}
         </p>
-        {settingsLink(shared ? gt("Check T3 Connect") : gt("Set up T3 Connect"))}
+        {settingsLink(shared ? gt`Check T3 Connect` : gt`Set up T3 Connect`)}
       </>
     );
   }
@@ -2006,7 +2065,7 @@ function ImportCandidateRow({
       <SharedTooltipTrigger
         render={<span className="flex min-w-0 flex-1 items-baseline gap-2 truncate" />}
         label={candidate.path}
-        variant="code"
+        variant="path"
       >
         {label !== undefined ? <span className="truncate text-sm font-medium">{label}</span> : null}
         {path !== undefined ? (
@@ -2030,6 +2089,19 @@ const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
   codex: "Codex",
   pi: "Pi",
 };
+// The scan reads only agents that are turned on, so name only those.
+function useImportSourcesLabel(environmentId: EnvironmentId) {
+  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
+  const sources = AgentSessionSource.literals.filter((source) =>
+    providers?.some((provider) => provider.enabled && provider.driver === source),
+  );
+  return {
+    count: sources.length,
+    label: new Intl.ListFormat(useLocale(), { type: "conjunction" }).format(
+      sources.map((source) => IMPORT_SOURCE_NAMES[source]),
+    ),
+  };
+}
 
 function ImportRowMeta({
   sources,

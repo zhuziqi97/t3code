@@ -1,6 +1,9 @@
-import { beforeEach, vi } from "vite-plus/test";
+import { beforeEach } from "vite-plus/test";
 import { commands } from "vite-plus/test/browser";
 
+import { getTranslationsSnapshot } from "gt-react";
+import { i18n } from "../src/i18n";
+import { requestLocale } from "../src/i18n/runtime";
 import { initializeI18n } from "../src/i18n/initializeI18n";
 
 declare module "vite-plus/test/browser" {
@@ -14,6 +17,23 @@ declare module "vite-plus/test/browser" {
   }
 }
 
+// Files in one browser session share an origin, so storage a previous file persisted (a collapsed
+// sidebar folder, say, or a cached server config) would seed this file's stores when they load.
+// Setup runs before those imports.
+localStorage.clear();
+sessionStorage.clear();
+await Promise.all(
+  (await indexedDB.databases()).map(
+    ({ name }) =>
+      new Promise<void>((resolve, reject) => {
+        if (name === undefined) return resolve();
+        const request = indexedDB.deleteDatabase(name);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      }),
+  ),
+);
+
 // Playwright's mouse outlives each test and each file, so whatever the next test mounts
 // under its last position starts hovered. Registered here rather than in render() so tests
 // that mount without it are covered too. Before each test, not after: a timed-out test keeps
@@ -22,16 +42,8 @@ beforeEach(async () => {
   await commands.resetPointer();
 });
 
-vi.mock(import("../src/i18n"), async (original) => {
-  const legacy = await original();
-  return {
-    ...legacy,
-    async changeLanguage(language: Parameters<typeof legacy.changeLanguage>[0]) {
-      const { requestLocale } = await import("../src/i18n/runtime");
-      await Promise.all([legacy.changeLanguage(language), requestLocale(language)]);
-    },
-  };
+initializeI18n();
+await getTranslationsSnapshot("zh");
+i18n.on("languageChanged", (language) => {
+  if (language === "en" || language === "zh") void requestLocale(language);
 });
-
-// The app initializes GT at startup; components using its hooks need the same here.
-initializeI18n(() => {});

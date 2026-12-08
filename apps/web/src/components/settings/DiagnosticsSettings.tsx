@@ -78,7 +78,7 @@ function isStaleProcessSignalMessage(message: string | undefined): boolean {
   return message?.includes("not a live descendant") ?? false;
 }
 
-function StatBlock({
+export function StatBlock({
   label,
   value,
   tooltip,
@@ -95,20 +95,18 @@ function StatBlock({
       <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium uppercase tracking-widest text-muted-foreground/70">
         <span className="min-w-0 truncate">{label}</span>
         {tooltip ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  className="cursor-pointer inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground/60 hover:text-foreground"
-                  aria-label={t("diagnostics.stat.details", { label })}
-                >
-                  <InfoIcon className="size-3" />
-                </button>
-              }
-            />
-            <TooltipPopup side="top">{tooltip}</TooltipPopup>
-          </Tooltip>
+          <SharedTooltipTrigger
+            render={
+              <button
+                type="button"
+                className="cursor-pointer inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground/60 hover:text-foreground"
+                aria-label={t("diagnostics.stat.details", { label })}
+              >
+                <InfoIcon className="size-3" />
+              </button>
+            }
+            label={tooltip}
+          />
         ) : null}
       </div>
       <div
@@ -466,9 +464,7 @@ function ResourceHistoryProcessNameCell({
       className="grid min-w-0 grid-cols-[1.25rem_0.375rem_minmax(0,1fr)] items-center gap-2"
       style={{ paddingLeft: `${Math.min(visualDepth, 6) * 10}px` }}
       aria-label={
-        process.isServerRoot
-          ? gt("Root process {name}", { name })
-          : gt("Child process {name}", { name })
+        process.isServerRoot ? gt`Root process ${{ name }}` : gt`Child process ${{ name }}`
       }
     >
       <span className="size-5 shrink-0" aria-hidden="true" />
@@ -512,10 +508,7 @@ function ProcessResourceHistoryChart({
                 <div className="flex h-full min-w-1 flex-1 items-end">
                   <div className="relative h-full w-full">
                     <span className="sr-only">
-                      {gt("Average CPU {average}%, peak CPU {peak}%", {
-                        average: bucket.avgCpuPercent.toFixed(1),
-                        peak: bucket.maxCpuPercent.toFixed(1),
-                      })}
+                      {gt`Average CPU ${{ average: bucket.avgCpuPercent.toFixed(1) }}%, peak CPU ${{ peak: bucket.maxCpuPercent.toFixed(1) }}%`}
                     </span>
                     <div
                       className="absolute inset-x-0 bottom-0 rounded-t-sm bg-foreground/15 transition-colors"
@@ -528,10 +521,7 @@ function ProcessResourceHistoryChart({
                   </div>
                 </div>
               }
-              label={gt("Avg {average}%, peak {peak}%", {
-                average: bucket.avgCpuPercent.toFixed(1),
-                peak: bucket.maxCpuPercent.toFixed(1),
-              })}
+              label={gt`Avg ${{ average: bucket.avgCpuPercent.toFixed(1) }}%, peak ${{ peak: bucket.maxCpuPercent.toFixed(1) }}%`}
             />
           );
         })}
@@ -702,7 +692,7 @@ function DiagnosticsLastChecked({ checkedAt }: { checkedAt: DateTime.Utc | null 
           ago
         </T>
       ) : (
-        gt("Checked {time}", { time: relative.value })
+        gt`Checked ${{ time: relative.value }}`
       )}
     </span>
   );
@@ -879,11 +869,11 @@ function DiagnosticsSettingsBody() {
         clearSignaling();
         toastManager.add({
           type: "error",
-          title: gt("Could not confirm signal"),
+          title: gt`Could not confirm signal`,
           description:
             error instanceof Error
               ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-              : gt("Failed to send {signal}.", { signal }),
+              : gt`Failed to send ${{ signal }}.`,
         });
         return;
       }
@@ -909,11 +899,11 @@ function DiagnosticsSettingsBody() {
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: resolveMessage(msg("Could not send {signal}", { signal })),
+          title: resolveMessage(msg`Could not send ${{ signal }}`),
           description:
             error instanceof Error
               ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-              : gt("Failed to send {signal}.", { signal }),
+              : gt`Failed to send ${{ signal }}.`,
         });
       }
       return;
@@ -986,7 +976,7 @@ function DiagnosticsSettingsBody() {
             value={processData ? formatCount(processData.processCount) : "..."}
           />
           <StatBlock
-            label={gt("CPU")}
+            label={gt`CPU`}
             value={processData ? `${processData.totalCpuPercent.toFixed(1)}%` : "..."}
             tooltip={t("diagnostics.cpu.children-detail")}
           />
@@ -1049,22 +1039,20 @@ function DiagnosticsSettingsBody() {
         <StatsGrid>
           <StatBlock
             label={t("diagnostics.cpu.time")}
-            value={resourceData ? formatCpuTime(resourceData.totalCpuSecondsApprox) : "..."}
+            value={resourceData ? formatCpuTime(resourceData.totalCpuSecondsApprox, m) : "..."}
             tooltip={t("diagnostics.cpu.history-detail")}
           />
           <StatBlock
             label={t("diagnostics.samples")}
             value={resourceData ? formatCount(resourceData.retainedSampleCount) : "..."}
-            tooltip={gt(
-              "In-memory process samples retained by the server. The server samples only while diagnostics is open, and this resets when the server restarts.",
-            )}
+            tooltip={gt`In-memory process samples retained by the server. The server samples only while diagnostics is open, and this resets when the server restarts.`}
           />
           <StatBlock
-            label={gt("Interval")}
+            label={gt`Interval`}
             value={
               resourceData
                 ? resourceData.sampleIntervalMs === 0
-                  ? gt("On demand")
+                  ? gt`On demand`
                   : formatDiagnosticsDuration(resourceData.sampleIntervalMs)
                 : "..."
             }
@@ -1149,10 +1137,8 @@ function DiagnosticsSettingsBody() {
             value={data ? formatCount(data.slowSpanCount) : "..."}
             tooltip={
               data
-                ? gt("Spans with a duration of {duration} or longer.", {
-                    duration: formatDiagnosticsDuration(data.slowSpanThresholdMs),
-                  })
-                : gt("Spans at or above the configured slow-span threshold.")
+                ? gt`Spans with a duration of ${{ duration: formatDiagnosticsDuration(data.slowSpanThresholdMs) }} or longer.`
+                : gt`Spans at or above the configured slow-span threshold.`
             }
             tone={data && data.slowSpanCount > 0 ? "warning" : "default"}
           />

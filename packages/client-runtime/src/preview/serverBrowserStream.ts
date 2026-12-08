@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
 // @effect-diagnostics globalTimers:off globalFetch:off - This browser and WebView transport runs without an Effect runtime.
-import { mFallback, msg } from "gt-i18n";
 import type { TFunction } from "i18next";
 import { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts";
 import {
@@ -9,6 +8,7 @@ import {
   type PreviewStreamHostSetup,
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
+import { mFallback, msg, type M } from "gt-i18n";
 
 export const PREVIEW_STREAM_BASE_PATH = "/api/preview-stream";
 
@@ -27,6 +27,7 @@ export interface PreviewStreamControl {
     readonly type: string;
     readonly message: string;
     readonly defaultValue: string;
+    readonly authChallengeId?: string;
   };
 }
 
@@ -34,18 +35,19 @@ export interface PreviewStreamControl {
 export const previewStreamControlLabel = (
   control: PreviewStreamControl | null,
   t?: TFunction,
+  resolve: M = mFallback,
 ): string =>
   !control
-    ? (t?.("browser.control.connecting") ?? "Connecting...")
+    ? (t?.("browser.control.connecting") ?? resolve(msg("Connecting...")))
     : !control.canOperate
-      ? (t?.("browser.control.readOnly") ?? "Read-only")
+      ? (t?.("browser.control.readOnly") ?? resolve(msg("Read-only")))
       : control.controller === "you"
-        ? (t?.("browser.control.you") ?? "You have control")
+        ? (t?.("browser.control.you") ?? resolve(msg("You have control")))
         : control.controller === "agent"
-          ? (t?.("browser.control.agent") ?? "Agent has control")
+          ? (t?.("browser.control.agent") ?? resolve(msg("Agent has control")))
           : control.controller === "another-viewer"
-            ? (t?.("browser.control.other") ?? "Another viewer has control")
-            : (t?.("browser.control.watching") ?? "Watching");
+            ? (t?.("browser.control.other") ?? resolve(msg("Another viewer has control")))
+            : (t?.("browser.control.watching") ?? resolve(msg("Watching")));
 
 const isPreviewStreamDialog = (value: unknown): value is PreviewStreamControl["dialog"] =>
   value === null ||
@@ -55,13 +57,21 @@ const isPreviewStreamDialog = (value: unknown): value is PreviewStreamControl["d
     "message" in value &&
     typeof value.message === "string" &&
     "defaultValue" in value &&
-    typeof value.defaultValue === "string");
+    typeof value.defaultValue === "string" &&
+    (!("authChallengeId" in value) || typeof value.authChallengeId === "string"));
 
 /** Coordinates are page CSS px. */
 export type PreviewStreamInput =
   | { readonly type: "takeControl" }
   | { readonly type: "releaseControl" }
-  | { readonly type: "dialog"; readonly accept: boolean; readonly promptText?: string }
+  | {
+      readonly type: "dialog";
+      readonly accept: boolean;
+      readonly promptText?: string;
+      readonly authChallengeId?: string | undefined;
+      readonly username?: string;
+      readonly password?: string;
+    }
   | { readonly type: "viewport"; readonly setting: PreviewViewportSetting }
   | {
       readonly type: "mouse";
@@ -281,6 +291,7 @@ export function createPreviewStreamClient(
     ws.binaryType = "arraybuffer";
     socket = ws;
     let opened = false;
+    let hostSetup: PreviewStreamHostSetup | null = null;
     ws.addEventListener("open", () => {
       if (socket !== ws) return;
       opened = true;
@@ -291,7 +302,8 @@ export function createPreviewStreamClient(
       if (event.data instanceof ArrayBuffer) {
         failures = 0;
         ws.send(ACK_MESSAGE);
-        events.onFrame(event.data);
+        // An empty message is the server timing the link by its ack.
+        if (event.data.byteLength > 0) events.onFrame(event.data);
         return;
       }
       if (typeof event.data !== "string") return;
@@ -336,7 +348,9 @@ export function createPreviewStreamClient(
         options,
         selectedIndex,
       } = message as Record<string, unknown>;
-      if (
+      if (type === "hostSetup") {
+        hostSetup = decodeHostSetup(event.data);
+      } else if (
         type === "fileChooser" &&
         typeof id === "string" &&
         typeof multiple === "boolean" &&
@@ -435,7 +449,7 @@ export function createPreviewStreamClient(
       }
       if (event.code === PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE) {
         stopped = true;
-        events.onHostSetup?.(decodeHostSetup(event.reason));
+        events.onHostSetup?.(hostSetup ?? decodeHostSetup(event.reason));
         return;
       }
       if (event.code === 1008 || event.code === 4401) {
@@ -541,16 +555,28 @@ const decodeHostSetup = (reason: string): PreviewStreamHostSetup => {
       return { need: value.need, command: value.command };
     }
   } catch {}
-  return { need: "sandbox", command: "sudo npx t3 browser setup" };
+  return { need: "sandbox", command: "sudo t3 browser setup" };
 };
 
 /** What a viewer tells the person; `command` is shown beside it, ready to copy. */
-export const previewStreamHostSetupMessage = (setup: PreviewStreamHostSetup, t?: TFunction) =>
+export const previewStreamHostSetupMessage = (
+  setup: PreviewStreamHostSetup,
+  t?: TFunction,
+  resolve: M = mFallback,
+) =>
   setup.need === "sandbox"
     ? (t?.("browser.setup.sandbox") ??
-      "This server's host blocks the sandbox its browser runs in. Run this once on the host, then try again:")
+      resolve(
+        msg(
+          "This server's host blocks the sandbox its browser runs in. Run this once on the host, then try again:",
+        ),
+      ))
     : (t?.("browser.setup.libraries") ??
-      "This server's host is missing libraries its browser needs. Run this once on the host, then try again:");
+      resolve(
+        msg(
+          "This server's host is missing libraries its browser needs. Run this once on the host, then try again:",
+        ),
+      ));
 
 export function previewStreamStatusMessage(status: PreviewStreamStatus, t?: TFunction): string {
   switch (status.state) {

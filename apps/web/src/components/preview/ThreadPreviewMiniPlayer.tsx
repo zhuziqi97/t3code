@@ -193,7 +193,6 @@ export function useThreadPreviewCanvasSource(
     key: sourceKey,
     width: miniPlayer.width,
     position: miniPlayer.position,
-    lastInteraction: miniPlayer.lastInteraction,
     source:
       heldSource ??
       (source.kind === "browser"
@@ -264,10 +263,8 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: serverTab
-          ? gt("Unable to pop out preview")
-          : gt("Unable to update popped-out preview"),
-        description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
+        title: serverTab ? gt`Unable to pop out preview` : gt`Unable to update popped-out preview`,
+        description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
       });
     }
   };

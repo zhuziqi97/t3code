@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { UNKNOWN_SOURCE_CONTROL_CLIENT } from "@t3tools/client-runtime/source-control-clients";
 import * as Schema from "effect/Schema";
-import { decodeMsg } from "gt-react";
+import { mFallback, type M, type Msg } from "gt-react";
 
 import {
   filterAvailableSettingsSearchItems,
@@ -17,7 +17,9 @@ import {
   movedSettingsPath,
   searchSettings,
   settingsNavGroups,
+  SETTINGS_NAV_LABELS,
   SETTINGS_SEARCH_ITEMS,
+  SETTINGS_SECTION_LABELS,
   sourceControlHostSearchItems,
   sourceControlHostSettingsSearchId,
   type SettingsSearchItem,
@@ -121,6 +123,36 @@ describe("searchSettings", () => {
         to: "/settings/threads",
         scope: "environment-defaults",
       });
+    }
+  });
+
+  it("offers the Tools page for MCP management without the Labs gateway", () => {
+    expect(settingsNavGroups(false).flatMap((group) => group.paths)).toContain("/settings/tools");
+    const items = filterAvailableSettingsSearchItems({
+      hasCloudPublicConfig: false,
+      hasEnvironment: true,
+      hasProviderSettingsEnvironment: true,
+      canManageLocalBackend: false,
+      isWslSettingsRowVisible: false,
+      hasThreadAutoSettlement: false,
+    });
+    expect(searchSettings("mcp", items).map((item) => item.to)).toContain("/settings/tools");
+  });
+
+  it("finds translated section and navigation labels", () => {
+    const items: ReadonlyArray<SettingsSearchItem> = [
+      { id: "commit-style", title: "Commit style", to: "/settings/source-control" },
+    ];
+    const translate = ((message: string | Msg | null | undefined) =>
+      message === SETTINGS_NAV_LABELS["/settings/source-control"]
+        ? "Versioner och ärenden"
+        : message === SETTINGS_SECTION_LABELS["/settings/source-control"]
+          ? "Versionshantering och ärenden"
+          : mFallback(message)) as M;
+    for (const query of ["Versioner och ärenden", "Versionshantering och ärenden"]) {
+      expect(searchSettings(query, items, translate).map((item) => item.id)).toEqual([
+        "commit-style",
+      ]);
     }
   });
 
@@ -847,7 +879,7 @@ describe("source control host search items", () => {
 
   it("lists a host by its label, its keywords, and its settings fields", () => {
     const items = sourceControlHostSearchItems([UNKNOWN_SOURCE_CONTROL_CLIENT, definition]);
-    expect(items.map((item) => decodeMsg(item.title))).toEqual(["Example credentials"]);
+    expect(items.map((item) => mFallback(item.title))).toEqual(["Example credentials"]);
     expect(searchSettings("sample apitoken", items).map((item) => item.id)).toEqual([
       sourceControlHostSettingsSearchId("example"),
     ]);
@@ -867,7 +899,7 @@ describe("source control host search items", () => {
         },
       },
     ]);
-    expect(items.map((item) => decodeMsg(item.title))).toEqual(["Example accounts and token"]);
+    expect(items.map((item) => mFallback(item.title))).toEqual(["Example accounts and token"]);
     expect(searchSettings("ex switch accounts", items)).toHaveLength(1);
   });
 

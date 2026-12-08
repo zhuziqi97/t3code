@@ -26,6 +26,7 @@ describe("AcpMcpOverAcpBridge", () => {
           "t3-code": {
             endpoint: "http://127.0.0.1:1/mcp",
             authorizationHeader: "Bearer bridge-test",
+            toolExposure: "deferred-proxy",
           },
         },
         allocateConnectionId: Effect.succeed("connection-1"),
@@ -103,6 +104,7 @@ describe("AcpMcpOverAcpBridge", () => {
       expect(requests[0]?.headers.get("authorization")).toBe("Bearer bridge-test");
       expect(requests[1]?.headers.get("mcp-session-id")).toBe("session-42");
       expect(requests[1]?.headers.get("mcp-protocol-version")).toBe("2025-06-18");
+      expect(requests[1]?.headers.get("t3-tool-exposure")).toBe("deferred-proxy");
       expect(requests.at(-1)?.method).toBe("DELETE");
       expect(requests.at(-1)?.headers.get("mcp-session-id")).toBe("session-42");
     }),
@@ -117,6 +119,7 @@ describe("AcpMcpOverAcpBridge", () => {
           authorization: string | null;
           method: string;
           session: string | null;
+          exposure: string | null;
         }> = [];
         let nextId = 0;
         const bridge = yield* makeAcpMcpOverAcpBridge({
@@ -124,6 +127,7 @@ describe("AcpMcpOverAcpBridge", () => {
             "source:t3-code": {
               endpoint: "http://127.0.0.1/t3",
               authorizationHeader: "Bearer builtin",
+              toolExposure: "deferred-proxy",
             },
             "source:convene": {
               endpoint: "http://127.0.0.1/convene",
@@ -139,6 +143,7 @@ describe("AcpMcpOverAcpBridge", () => {
               authorization,
               method: init?.method ?? "GET",
               session: headers.get("mcp-session-id"),
+              exposure: headers.get("t3-tool-exposure"),
             });
             if (init?.method === "DELETE") return new Response(null, { status: 204 });
             const request = JSON.parse(String(init?.body)) as { id: number; method: string };
@@ -185,6 +190,16 @@ describe("AcpMcpOverAcpBridge", () => {
             params: { name: "read", arguments: {} },
           }),
         ).toEqual({ content: [{ type: "text", text: "Bearer target" }] });
+        expect(
+          requests
+            .filter((entry) => entry.authorization === "Bearer builtin")
+            .map((entry) => entry.exposure),
+        ).toEqual(["deferred-proxy", "deferred-proxy"]);
+        expect(
+          requests
+            .filter((entry) => entry.url.endsWith("/convene"))
+            .every((entry) => entry.exposure === null),
+        ).toBe(true);
         yield* bridge.dispose;
         expect(requests.filter((request) => request.method === "DELETE")).toEqual([
           {
@@ -192,18 +207,21 @@ describe("AcpMcpOverAcpBridge", () => {
             authorization: "Bearer builtin",
             method: "DELETE",
             session: "session-Bearer builtin",
+            exposure: null,
           },
           {
             url: "http://127.0.0.1/convene",
             authorization: "Bearer source",
             method: "DELETE",
             session: "session-Bearer source",
+            exposure: null,
           },
           {
             url: "http://127.0.0.1/convene",
             authorization: "Bearer target",
             method: "DELETE",
             session: "session-Bearer target",
+            exposure: null,
           },
         ]);
         expect(

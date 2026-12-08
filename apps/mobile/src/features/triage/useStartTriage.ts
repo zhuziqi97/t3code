@@ -48,7 +48,7 @@ export function useStartTriage() {
               Dialog.alert(i18n.t("triage.copyFailed", { command: CLI_COMMAND })),
             ),
         },
-        { text: gt("OK"), style: "cancel" },
+        { text: gt`OK`, style: "cancel" },
       ],
     );
   const errorMessage = (error: unknown, fallback: string) =>

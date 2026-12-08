@@ -25,8 +25,8 @@ export function PairingPendingSurface() {
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("Pairing with this environment")}
-        description={gt("Validating the pairing link and preparing your session.")}
+        title={gt`Pairing with this environment`}
+        description={gt`Validating the pairing link and preparing your session.`}
       />
     </StandalonePage>
   );
@@ -96,7 +96,7 @@ export function PairingRouteSurface({
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("Pair with this environment")}
+        title={gt`Pair with this environment`}
         description={describeAuthGate(auth.bootstrapMethods, messages)}
       />
 
@@ -113,7 +113,7 @@ export function PairingRouteSurface({
             disabled={isSubmitting}
             nativeInput
             onChange={(event) => setCredential(event.currentTarget.value)}
-            placeholder={gt("Paste a one-time token or pairing secret")}
+            placeholder={gt`Paste a one-time token or pairing secret`}
             spellCheck={false}
             value={credential}
           />
@@ -124,14 +124,14 @@ export function PairingRouteSurface({
             <AlertDescription>
               {errorMessage.message
                 ? formatConnectionErrorMessage(errorMessage.message, t)
-                : gt("Authentication failed.")}
+                : gt`Authentication failed.`}
             </AlertDescription>
           </Alert>
         ) : null}
 
         <div className="flex flex-wrap gap-2">
           <Button disabled={isSubmitting} size="sm" type="submit">
-            {isSubmitting ? gt("Pairing...") : gt("Continue")}
+            {isSubmitting ? gt`Pairing...` : gt`Continue`}
           </Button>
           <Button
             disabled={isSubmitting}
@@ -224,28 +224,25 @@ export function HostedPairingRouteSurface() {
   const description = (() => {
     switch (message.kind) {
       case "confirm":
-        return gt("This link adds a backend to this browser. Continue only if you trust it.");
+        return gt`This link adds a backend to this browser. Continue only if you trust it.`;
       case "invalid":
-        return gt("This pairing link has an invalid backend host.");
+        return gt`This pairing link has an invalid backend host.`;
       case "connecting":
-        return gt("Connecting to this backend.");
+        return gt`Connecting to this backend.`;
       case "missing":
-        return gt("This pairing link is missing its backend host or token.");
+        return gt`This pairing link is missing its backend host or token.`;
       case "submitted":
-        return gt("This one-time pairing token was already submitted. Request a new pairing link.");
+        return gt`This one-time pairing token was already submitted. Request a new pairing link.`;
       case "saved":
         return request?.label
-          ? gt("{environment} is saved in this browser.", { environment: request.label })
-          : gt("The environment is saved in this browser.");
+          ? gt`${{ environment: request.label }} is saved in this browser.`
+          : gt`The environment is saved in this browser.`;
       case "failed":
-        return gt(
-          "{error} If the backend accepted this one-time token, request a new pairing link before retrying.",
-          {
-            error: message.error
-              ? formatConnectionErrorMessage(message.error, t)
-              : gt("Authentication failed."),
-          },
-        );
+        return gt`${{
+          error: message.error
+            ? formatConnectionErrorMessage(message.error, t)
+            : gt`Authentication failed.`,
+        }} If the backend accepted this one-time token, request a new pairing link before retrying.`;
     }
   })();
   return (
@@ -253,12 +250,12 @@ export function HostedPairingRouteSurface() {
       <StandalonePageHeader
         title={
           status === "paired"
-            ? gt("Backend paired")
+            ? gt`Backend paired`
             : status === "error"
-              ? gt("Pairing failed")
+              ? gt`Pairing failed`
               : status === "confirm"
-                ? gt("Add this backend?")
-                : gt("Pairing backend")
+                ? gt`Add this backend?`
+                : gt`Pairing backend`
         }
         description={description}
       />

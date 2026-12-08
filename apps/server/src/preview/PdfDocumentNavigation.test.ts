@@ -65,7 +65,7 @@ describe("PDF document navigation", () => {
       }
       return send(method, params);
     });
-    await installPdfDocumentNavigation(test.cdp);
+    await installPdfDocumentNavigation(test.cdp, { handleAuthRequests: false });
     expect((await test.navigate()).method).toBe("Fetch.fulfillRequest");
   });
 
@@ -73,12 +73,14 @@ describe("PDF document navigation", () => {
     const test = fixture();
     const error = new Error("Target closed");
     test.send.mockRejectedValueOnce(error);
-    await expect(installPdfDocumentNavigation(test.cdp)).rejects.toBe(error);
+    await expect(
+      installPdfDocumentNavigation(test.cdp, { handleAuthRequests: false }),
+    ).rejects.toBe(error);
   });
 
   it("escapes filenames in the browser document", async () => {
     const test = fixture();
-    await installPdfDocumentNavigation(test.cdp);
+    await installPdfDocumentNavigation(test.cdp, { handleAuthRequests: false });
     const result = await test.navigate(
       "https://environment.test/api/assets/token/%3Cscript%3E.pdf",
     );
@@ -89,7 +91,7 @@ describe("PDF document navigation", () => {
 
   it("resumes navigation when committing the document fails", async () => {
     const test = fixture();
-    await installPdfDocumentNavigation(test.cdp);
+    await installPdfDocumentNavigation(test.cdp, { handleAuthRequests: false });
     test.send.mockRejectedValueOnce(new Error("Tab closed"));
     expect(await test.navigate()).toEqual({
       method: "Fetch.continueRequest",

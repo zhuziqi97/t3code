@@ -7,6 +7,7 @@ import {
   PreviewStreamHostSetup,
   PreviewStreamStatus,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -27,6 +28,7 @@ import * as SessionStore from "../auth/SessionStore.ts";
 import { assetResponseHeaders } from "../http.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
+import { makePreviewFrameWindow } from "./PreviewFrameWindow.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 import { requestUrl } from "../requestUrl.ts";
 
@@ -35,6 +37,7 @@ const TAB_GONE_CODE = 4404;
 
 const DEFAULT_QUALITY = 70;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
+const LATENCY_PROBE = new Uint8Array(0);
 const textDecoder = new TextDecoder();
 
 const intParam = (params: URLSearchParams, name: string, fallback: number, max: number) => {
@@ -95,26 +98,40 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
       // The reader performs the upgrade; writes wait for it.
       const reader = yield* socket.reader;
       const writer = yield* socket.writer;
-      // `write` returns once the frame is queued, so Chromium's ack for each
-      // frame waits for the viewer's `ack` message instead.
-      let inFlight: Effect.Effect<void> | null = null;
+      const window = makePreviewFrameWindow();
       let pending: Frame | null = null;
+      // Chromium's ack for each unacked frame, or null once it has been released.
+      const held: Array<Effect.Effect<void> | null> = [];
       const disconnectSlowViewer = Effect.sync(() => transport.destroy()).pipe(
         Effect.andThen(Effect.interrupt),
       );
-      const write = (data: Uint8Array | string) =>
+      const writeAll = (messages: Parameters<typeof writer.writeAll>[0]) =>
         Effect.suspend(() => {
-          const bytes = typeof data === "string" ? Buffer.byteLength(data) : data.byteLength;
-          // Include the WebSocket frame header in the budget.
-          if (transport.writableLength + bytes + 14 > MAX_SOCKET_BUFFER_BYTES) {
+          let bytes = 0;
+          for (const data of messages) {
+            bytes += (typeof data === "string" ? Buffer.byteLength(data) : data.byteLength) + 14;
+          }
+          if (transport.writableLength + bytes > MAX_SOCKET_BUFFER_BYTES) {
             return disconnectSlowViewer;
           }
-          return writer.write(data);
+          return writer.writeAll(messages);
         });
-      const sendFrame = (frame: Frame) => {
-        inFlight = frame.ack;
-        return write(frame.data);
-      };
+      const write = (data: Uint8Array | string) => writeAll([data]);
+      // Frames are frequent and share the session span.
+      const sendFrame = Effect.fnUntraced(function* (frame: Frame, now: number) {
+        // Viewers ack every binary message and cannot decode an empty one, so it paints
+        // nothing and its ack times the link without an image on it.
+        const probing = window.idle();
+        if (probing) window.sent(now, true);
+        window.sent(now, false);
+        // On a fast link Chromium is released at once: waiting for the viewer would cap
+        // capture at the frames Chromium leaves unacked per round trip.
+        const release = window.fast();
+        held.push(release ? null : frame.ack);
+        // One write, so no other frame can come between the empty message and its image.
+        yield* writeAll(probing ? [LATENCY_PROBE, frame.data] : [frame.data]);
+        if (release) yield* Effect.forkScoped(frame.ack);
+      });
       let viewer: ServerBrowser.ServerBrowserViewer | undefined;
       // Incoming messages share the session span; frame acknowledgements are frequent.
       const receive = Effect.fnUntraced(function* (chunk: Uint8Array | string) {
@@ -126,13 +143,14 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
           return yield* canOperate
             ? viewer.input(message).pipe(Effect.forkScoped, Effect.asVoid)
             : Effect.void;
-        const ack = inFlight;
-        const next = pending;
-        inFlight = null;
-        pending = null;
+        const now = yield* Clock.currentTimeMillis;
+        const ack = window.acked(now) === "frame" ? held.shift() : null;
+        const next = window.canSend(now) ? pending : null;
+        if (next !== null) pending = null;
+        // Forked: Chromium acks are paced and must not hold up input.
         return yield* Effect.andThen(
           ack ? Effect.forkScoped(ack) : Effect.void,
-          next ? sendFrame(next) : Effect.void,
+          next ? sendFrame(next, now) : Effect.void,
         );
       });
       const receiveInput = reader.pull.pipe(
@@ -161,7 +179,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
                   ? Effect.fail(error)
                   : Effect.succeed({
                       _tag: "hostSetup" as const,
-                      reason: encodeHostSetup(setup),
+                      setup,
                     });
               },
             }),
@@ -174,22 +192,33 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
           return HttpServerResponse.empty();
         }
         if (attached._tag === "hostSetup") {
+          yield* write(encodeJson({ type: "hostSetup", ...attached.setup }));
           yield* writer.write(
-            new Socket.CloseEvent(PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE, attached.reason),
+            new Socket.CloseEvent(
+              PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
+              closeReason(attached.setup),
+            ),
           );
           return HttpServerResponse.empty();
         }
         viewer = attached.viewer;
         yield* status({ state: "ready" });
-        const sendOutput = Queue.take(attached.viewer.output).pipe(
-          Effect.flatMap((output) => {
+        const sendOutput = Effect.zip(
+          Queue.take(attached.viewer.output),
+          Clock.currentTimeMillis,
+        ).pipe(
+          Effect.flatMap(([output, now]) => {
             switch (output._tag) {
               case "frame": {
-                if (inFlight === null) return sendFrame(output);
+                // A waiting frame is older, so a newer one replaces it and never follows it.
                 const superseded = pending;
-                pending = output;
+                const sending = window.canSend(now);
+                pending = sending ? null : output;
                 // Never sent, but Chromium still waits for its ack.
-                return superseded ? Effect.forkScoped(superseded.ack) : Effect.void;
+                return Effect.andThen(
+                  superseded ? Effect.forkScoped(superseded.ack) : Effect.void,
+                  sending ? sendFrame(output, now) : Effect.void,
+                );
               }
               case "viewport":
               case "control":
@@ -286,6 +315,14 @@ const encodeStatus = Schema.encodeSync(
     }),
   ),
 );
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+// ws throws on a close reason over 123 bytes; the full command goes ahead as a message.
+const closeReason = (setup: PreviewStreamHostSetup) => {
+  const reason = encodeHostSetup(setup);
+  return Buffer.byteLength(reason) <= 123
+    ? reason
+    : encodeHostSetup({ need: setup.need, command: "sudo t3 browser setup" });
+};
 
 // The request span already covers this download route.
 const serveDownload = Effect.fnUntraced(function* (
@@ -322,6 +359,8 @@ const receiveUpload = Effect.fnUntraced(
           maxParts: UPLOAD_MAX_FILES,
           maxFileSize: UPLOAD_MAX_FILE_BYTES,
           maxTotalSize: UPLOAD_MAX_FILE_BYTES,
+          // By default a JSON part is read as a field, which would drop an uploaded `.json` file.
+          fieldMimeTypes: [],
         }),
       ),
     );

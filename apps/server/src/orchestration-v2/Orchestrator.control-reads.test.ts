@@ -91,9 +91,10 @@ const adapter = {
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
+  NodeCrypto.layer,
   Layer.mock(ProjectionMaintenance.ProjectionMaintenanceV2)({}),
   layerDatabase,
-  ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
+  ProjectionStore.layer.pipe(Layer.provide([layerDatabase, NodeCrypto.layer])),
   EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
   ProviderReplayHarness.layerWithRegistry(
     { name: "control-reads" },
@@ -266,8 +267,9 @@ it.effect.each(
   }).pipe(
     Effect.provide(
       Layer.mergeAll(
+        NodeCrypto.layer,
         layerDatabase,
-        ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
+        ProjectionStore.layer.pipe(Layer.provide([layerDatabase, NodeCrypto.layer])),
         EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
         ProviderReplayHarness.layerWithRegistry(
           { name: "instance-switch" },
@@ -965,9 +967,23 @@ it.effect("keeps the store's read failure as the cause when a command projection
         creationSource: "web",
       });
     }
-    yield* sql`INSERT INTO orchestration_v2_projection_messages
-      (message_id, thread_id, run_id, node_id, role, streaming, created_at, updated_at, payload_json)
-      VALUES ('obsolete-user', ${unreadableMessage}, NULL, NULL, 'user', 0, ${now}, ${now}, '{"obsolete":true}')`;
+    for (const message of ["Active", "Queued"]) {
+      const messageId = MessageId.make(`message:control-unreadable:${message}`);
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`send-unreadable:${message}`),
+        threadId: unreadableMessage,
+        messageId,
+        text: message,
+        attachments: [],
+        dispatchMode: { type: message === "Active" ? "start_immediately" : "queue_after_active" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+    }
+    const queuedMessage = MessageId.make("message:control-unreadable:Queued");
+    yield* sql`UPDATE orchestration_v2_projection_messages SET payload_json = '{"obsolete":true}'
+      WHERE message_id = ${queuedMessage}`;
     yield* sql`INSERT INTO orchestration_v2_projection_runtime_requests
       (runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json)
       VALUES ('request:unreadable', ${unreadableRequest}, 'node:unreadable', 'user-input', 'pending', ${now}, '{}')`;
@@ -3300,6 +3316,7 @@ it.effect("queued-message commands read a long thread's history without walking 
             (detail.includes("TEMP B-TREE FOR GROUP BY") && query.includes("json_each")) ||
             (/^SEARCH .*(node|turn_item).* \(thread_id=\?\)$/.test(detail) &&
               !detail.includes("USING COVERING INDEX") &&
+              !detail.includes("orchestration_v2_projection_turn_items_failed_error_idx") &&
               // That full ordering pass, through an index that holds only message items.
               !(detail.includes("message_ordinal_idx") && !query.includes("json_each"))) ||
             // Every active run in the environment, not only this thread's.

@@ -36,7 +36,7 @@ import {
   ManagedRelayRequestFailedError,
   ManagedRelayRequestTimeoutError,
 } from "../relay/managedRelay.ts";
-import { relayProtectedErrorMessage } from "../relay/errorPresentation.ts";
+import { relayRequestFailureDetail } from "../relay/errorPresentation.ts";
 import { NETWORK_BLOCKING_HINT } from "../errors/network.ts";
 
 const TARGET = new BearerConnectionTarget({
@@ -219,24 +219,6 @@ describe("connection presentation", () => {
     );
     expect(connectionStatusTitle(awaitingApproval)).toBe("Waiting for approval");
   });
-
-  it("preserves an explicitly available environment while offline", () => {
-    expect(
-      presentConnectionState(
-        supervisorState({
-          desired: false,
-          network: "offline",
-          phase: "available",
-          stage: null,
-          attempt: 0,
-        }),
-      ),
-    ).toEqual({
-      phase: "available",
-      error: null,
-      traceId: null,
-    });
-  });
 });
 
 it("translates connection status while keeping the original error reason and source-language default", () => {
@@ -387,7 +369,7 @@ it("keeps tunnel counts and gives a singular English limit without changing rela
     maxTunnels: 1,
     traceId: "trace-limit-raw",
   });
-  const message = relayProtectedErrorMessage(error);
+  const message = relayRequestFailureDetail({ relayError: error })!;
   expect(message).toBe(
     "Relay refused the link: this account already has its maximum of 1 managed tunnels. Unlink an environment, or link a paid T3 Chat account in your T3 Connect account settings on web or desktop. Pro raises the default limit to 10 and Premier to 100.",
   );

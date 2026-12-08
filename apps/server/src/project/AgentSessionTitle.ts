@@ -1,4 +1,4 @@
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Find the first code-unit offset after context envelopes injected into a Codex message. */
 function skipLeadingCodexContext(text: string): number {
@@ -68,8 +68,14 @@ function skipLeadingCodexContext(text: string): number {
 
 export function truncateImportedThreadTitle(text: string): string {
   const lineEnd = text.indexOf("\n");
-  const end = lineEnd === -1 ? 100 : Math.min(lineEnd, 100);
-  return text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end).trim();
+  const line = lineEnd === -1 ? text : text.slice(0, lineEnd);
+  if (line.length <= 100) return line.trim();
+  let end = 0;
+  for (const { segment, index } of titleGraphemes.segment(line)) {
+    if (index + segment.length > 100) break;
+    end = index + segment.length;
+  }
+  return line.slice(0, end).trim();
 }
 
 /** Derive a visible title without mistaking Codex-injected context for the user request. */
