@@ -130,7 +130,13 @@ const makeDebuggee = (
       return new Promise((resolve) => {
         sent.push("capturePage");
         sendWaiters.shift()?.();
-        pending.push(() => resolve({ isEmpty: () => false, toPNG: () => Buffer.from("frame") }));
+        pending.push(() =>
+          resolve({
+            isEmpty: () => false,
+            toPNG: () => Buffer.from("frame"),
+            toJPEG: () => Buffer.from("jpeg frame"),
+          }),
+        );
       });
     },
     getURL: () => "http://localhost/",
@@ -366,20 +372,21 @@ describe("DesktopBrowserHost", () => {
   it.effect("flattens PNG screenshots onto white and leaves JPEG ones alone", () =>
     Effect.gen(function* () {
       const host = yield* makeDrawnHost;
-      const debuggee = makeDebuggee({
-        answer: (method) =>
-          method === "Page.captureScreenshot" ? { data: "captured" } : undefined,
-      });
+      const debuggee = makeDebuggee();
       host.attach(key, { ...debuggee.tab, flattenScreenshot: (data) => `flattened ${data}` });
+      const attached = yield* Deferred.make<void>();
       const reader = yield* host.events.pipe(
         Stream.map((line) => decodeEvent(new TextDecoder().decode(line))),
+        Stream.tap((event) =>
+          event.type === "attached" ? Deferred.succeed(attached, undefined) : Effect.void,
+        ),
         Stream.filter((event) => event.type === "cdp"),
         Stream.take(3),
         Stream.runCollect,
         Effect.forkScoped,
       );
 
-      yield* Effect.yieldNow;
+      yield* Deferred.await(attached);
       const screenshot = (id: number, params: Record<string, unknown>) =>
         host.handleCommandLine(
           encodeJson({
@@ -393,17 +400,24 @@ describe("DesktopBrowserHost", () => {
             }),
           }),
         );
-      yield* screenshot(1, { format: "png" });
-      yield* screenshot(2, {});
-      yield* screenshot(3, { format: "jpeg", quality: 80 });
+      for (const [id, params] of [
+        [1, { format: "png" }],
+        [2, {}],
+        [3, { format: "jpeg", quality: 80 }],
+      ] as const) {
+        const captured = debuggee.nextSend();
+        yield* screenshot(id, params);
+        yield* Effect.promise(() => captured);
+        debuggee.releaseFirst();
+      }
       const replies = (yield* Fiber.join(reader)).map((event) =>
         decodeScreenshotReply((event as { message: string }).message),
       );
 
       expect(replies).toEqual([
-        { id: 1, result: { data: "flattened captured" } },
-        { id: 2, result: { data: "flattened captured" } },
-        { id: 3, result: { data: "captured" } },
+        { id: 1, result: { data: `flattened ${Buffer.from("frame").toString("base64")}` } },
+        { id: 2, result: { data: `flattened ${Buffer.from("frame").toString("base64")}` } },
+        { id: 3, result: { data: Buffer.from("jpeg frame").toString("base64") } },
       ]);
     }),
   );
