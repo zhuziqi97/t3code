@@ -121,8 +121,8 @@ const buildGroupClient = <Group extends EnvironmentHttpApiGroup>(
 ) => HttpApiClient.group(EnvironmentHttpApi, { httpClient, group, baseUrl });
 
 // Building either compiles a codec per endpoint, which on a phone costs more than the request.
-// Both are reused per origin: the API registers no client middleware, so the context a group
-// client captures when built is never read.
+// Both are reused per normalized base URL. The API registers no client middleware, so the context
+// a group client captures when built is never read.
 const groupClients = new WeakMap<HttpClient.HttpClient, Map<string, unknown>>();
 const urlBuilders = new Map<string, HttpApiClient.UrlBuilder<typeof EnvironmentHttpApi>>();
 
