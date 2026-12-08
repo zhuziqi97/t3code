@@ -303,7 +303,16 @@ declare module "@tanstack/react-router" {
   }
 }
 
+const selectSidebarRowLayout = (settings: {
+  readonly sidebarRowLayout: Parameters<typeof resolveSidebarRowLayout>[0];
+}) => resolveSidebarRowLayout(settings.sidebarRowLayout);
+
 let nextFileDropNavigationId = 0;
+
+function sidebarFileDropNavigationId(): string {
+  nextFileDropNavigationId += 1;
+  return `sidebar-file-drop-${nextFileDropNavigationId}`;
+}
 
 function sameSidebarProviderEntries(
   left: ReadonlyMap<string, SidebarProviderEntry>,
@@ -993,7 +1002,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   });
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
-  const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
+  const rowLayout = useClientSettings(selectSidebarRowLayout);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -1217,7 +1226,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     return environmentLabelById.get(thread.environmentId) ?? null;
   };
-  const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   // Pinning from a row keeps rows in place while the menu is open.
   const projectScopeItems = useOrderWhileOpen(
     lookupProjectScopeItems,
@@ -1690,15 +1698,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
-  const jumpLabelByKey = (() => {
-    const mapping = new Map<string, string>();
-    for (const [index, threadKey] of orderedThreadKeys.entries()) {
-      const jumpCommand = threadJumpCommandForIndex(index);
-      if (!jumpCommand) break;
-      const label = shortcutLabelForCommand(keybindings, jumpCommand);
-      if (label) mapping.set(threadKey, label);
+  const navigationRows = [
+    ...(isSearchingThreads
+      ? []
+      : draftIds.map((draftId) => ({ key: `draft:${draftId}`, draftId }))),
+    ...orderedThreadKeys.map((threadKey) => ({ key: threadKey, threadKey })),
+  ];
+  const { jumpLabels, jumpLabelsByDraft } = (() => {
+    const jumpLabels = new Map<string, string>();
+    const jumpLabelsByDraft = new Map<DraftId, string>();
+    for (const [index, row] of navigationRows.entries()) {
+      const command = threadJumpCommandForIndex(index);
+      if (!command) break;
+      const label = shortcutLabelForCommand(keybindings, command);
+      if (!label) continue;
+      if ("draftId" in row) jumpLabelsByDraft.set(row.draftId, label);
+      else jumpLabels.set(row.key, label);
     }
-    return mapping;
+    return { jumpLabels, jumpLabelsByDraft };
   })();
 
   const navigateToDraft = (draftId: DraftId) => {
@@ -1749,7 +1766,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Hand files to the composer only once this drop's own history entry commits. Wait on that
     // entry, not navigate: TanStack leaves navigate pending when a blocker declines the push,
     // and settles it early when a later navigation starts.
-    const navigationId = `sidebar-file-drop-${(nextFileDropNavigationId += 1)}`;
+    const navigationId = sidebarFileDropNavigationId();
     const settled = Promise.withResolvers<void>();
     let queuedId: string | null = null;
     const unsubscribeCommit = router.history.subscribe(({ location }) => {
@@ -1870,7 +1887,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       rangeSelectTo(threadKey, orderedThreadKeysRef.current, openThreadKey);
       return;
     }
-    if (isTrailingDoubleClick(event.detail)) {
+    if (threadKey === openThreadKey && isTrailingDoubleClick(event.detail)) {
       return;
     }
     navigateToThread(threadRef);
@@ -3256,33 +3273,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         platform: navigator.platform,
         context: threadShortcutContext(routeThreadRef),
       });
-      const navigateToThreadKey = (targetThreadKey: string | null) => {
-        if (!targetThreadKey) return false;
-        const targetThread = threadByKey.get(targetThreadKey);
-        if (!targetThread) return false;
-        event.preventDefault();
-        event.stopPropagation();
-        navigateToThread(scopeThreadRef(targetThread.environmentId, targetThread.id));
-        return true;
-      };
       // Traversal runs before a focused editor can consume the key. Jumps wait for the
       // bubble phase, because focused widgets (the SSH host suggestions) claim them.
       const traversalDirection = capture ? threadTraversalDirectionFromCommand(command) : null;
       const jumpIndex = capture ? null : threadJumpIndexFromCommand(command ?? "");
       if (traversalDirection === null && jumpIndex === null) return;
       if (blockConfirmationShortcut(event)) return;
-      if (traversalDirection !== null) {
-        navigateToThreadKey(
-          resolveAdjacentThreadId({
-            threadIds: orderedThreadKeys,
-            currentThreadId: routeRowThreadKey,
-            direction: traversalDirection,
-          }),
-        );
-        return;
+      const targetKey =
+        traversalDirection === null
+          ? navigationRows[jumpIndex!]?.key
+          : resolveAdjacentThreadId({
+              threadIds: navigationRows.map((row) => row.key),
+              currentThreadId:
+                routeDraftIdForRows === null ? routeRowThreadKey : `draft:${routeDraftIdForRows}`,
+              direction: traversalDirection,
+            });
+      const target = navigationRows.find((row) => row.key === targetKey);
+      if (!target) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if ("draftId" in target) {
+        navigateToDraft(target.draftId);
+      } else {
+        const thread = threadByKey.get(target.threadKey);
+        if (thread) navigateToThread(scopeThreadRef(thread.environmentId, thread.id));
       }
-      if (jumpIndex === null) return;
-      navigateToThreadKey(orderedThreadKeys[jumpIndex] ?? null);
     };
     const onCaptureKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, true);
     const onBubbleKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, false);
@@ -3294,14 +3309,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   }, [
     keybindings,
+    navigateToDraft,
     navigateToThread,
-    orderedThreadKeys,
+    navigationRows,
+    routeDraftIdForRows,
     routeRowThreadKey,
     routeThreadRef,
     threadByKey,
   ]);
 
   const showJumpHints = useThreadJumpHintsVisible(keybindings, routeThreadRef);
+  const activateThread = useStableCallback(navigateToThread);
+  const commitRename = useStableCallback(commitThreadRename);
+  const cancelRename = useStableCallback(cancelThreadRename);
+  const unsettle = useStableCallback(attemptUnsettle);
+  const unsnooze = useStableCallback(attemptUnsnooze);
+  const pin = useStableCallback(attemptPin);
+  const unpin = useStableCallback(attemptUnpin);
+  const dropFiles = useStableCallback(handleThreadFileDrop);
 
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   const handleNewThreadClick = () => {
@@ -3808,9 +3833,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             isActive={routeRowThreadKey === threadKey}
                             isRouteThread={routeThreadKey === threadKey}
                             readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
-                            jumpLabel={
-                              showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null
-                            }
+                            jumpLabel={showJumpHints ? (jumpLabels.get(threadKey) ?? null) : null}
                             environmentLabel={
                               environmentLabelById.get(thread.environmentId) ?? null
                             }
@@ -3835,23 +3858,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             }
                             timestampFormat={timestampFormat}
                             onThreadClick={handleThreadClickStable}
-                            onThreadActivate={navigateToThread}
+                            onThreadActivate={activateThread}
                             onStartRename={startThreadRename}
                             onRenameTitleChange={setRenamingTitle}
-                            onCommitRename={commitThreadRename}
-                            onCancelRename={cancelThreadRename}
+                            onCommitRename={commitRename}
+                            onCancelRename={cancelRename}
                             isRenaming={renamingThreadKey === threadKey}
                             renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
                             onContextMenu={handleThreadContextMenu}
                             onSettle={attemptSettleStable}
                             onActionSweepStart={startActionSweep}
-                            onUnsettle={attemptUnsettle}
+                            onUnsettle={unsettle}
                             onSnooze={attemptSnooze}
-                            onUnsnooze={attemptUnsnooze}
-                            onPin={attemptPin}
-                            onUnpin={attemptUnpin}
+                            onUnsnooze={unsnooze}
+                            onPin={pin}
+                            onUnpin={unpin}
                             onAcknowledgeWoke={acknowledgeWoke}
-                            onFileDropThreads={handleThreadFileDrop}
+                            onFileDropThreads={dropFiles}
                           />
                         );
                       };
@@ -4056,7 +4079,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             draftIds={draftIds}
                             routeDraftComposer={routeDraftComposer}
                             terminalLabels={draftTerminalLabels}
-                            jumpLabelByDraftId={null}
+                            jumpLabelByDraftId={showJumpHints ? jumpLabelsByDraft : null}
                             routeDraftId={routeDraftIdForRows}
                             onNavigateToDraft={navigateToDraft}
                             onDraftContextMenu={handleDraftContextMenu}

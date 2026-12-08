@@ -1,4 +1,3 @@
-import { mFallback } from "gt-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   MousePointer2Icon,
@@ -51,9 +50,17 @@ import {
   showThemeInspectorHover,
   type ThemeElementInspection,
 } from "./themeInspector";
-import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
+import {
+  msg,
+  T,
+  useGT,
+  useMessages,
+  plural,
+  part,
+  type Msg,
+  onCurrentMessagesChange,
+} from "gt-react";
 import { m, type MessageResolver } from "../../i18n/messages";
-import { subscribeI18n } from "../../i18n/runtime";
 import { i18n } from "../../i18n";
 
 const THEME_EDITOR_SIMPLE_ROLES: ReadonlyArray<ThemeColorRole> = ["canvas", "accent"];
@@ -376,7 +383,7 @@ export function ThemeEditorPanel({
   const [shouldRegenerateGuidedColors, setShouldRegenerateGuidedColors] = useState(false);
   const [css, setCss] = useState("");
   const [cssOpen, setCssOpen] = useState(false);
-  const [error, setError] = useState<Error | string | null>(null);
+  const [error, setError] = useState<Error | Msg | string | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
   const [roleQuery, setRoleQuery] = useState("");
   const [isInspecting, setIsInspecting] = useState(false);
@@ -753,7 +760,7 @@ export function ThemeEditorPanel({
     document.addEventListener("click", blockInspectedClick, true);
     document.addEventListener("keydown", cancelInspection, true);
     window.addEventListener("resize", refreshHover);
-    const unsubscribeLocale = subscribeI18n(() => {
+    const unsubscribeLocale = onCurrentMessagesChange(() => {
       if (hoverInspection) showInspection(hoverInspection);
     });
     window.addEventListener("scroll", clearHoverOnScroll, true);
@@ -807,9 +814,7 @@ export function ThemeEditorPanel({
 
     if (mergeTarget?.css && css.trim() && mergeTarget.css !== css) {
       setError(
-        mFallback(
-          msg`“${{ label: mergeTarget.label }}” has different custom CSS. Use the same CSS or pick another name.`,
-        ),
+        msg`“${{ label: mergeTarget.label }}” has different custom CSS. Use the same CSS or pick another name.`,
       );
       return;
     }
@@ -840,12 +845,8 @@ export function ThemeEditorPanel({
         if (collision) {
           setError(
             collision === "light"
-              ? mFallback(
-                  msg`“${{ label: mergeTarget.label }}” already has a light palette. Pick another name.`,
-                )
-              : mFallback(
-                  msg`“${{ label: mergeTarget.label }}” already has a dark palette. Pick another name.`,
-                ),
+              ? msg`“${{ label: mergeTarget.label }}” already has a light palette. Pick another name.`
+              : msg`“${{ label: mergeTarget.label }}” already has a dark palette. Pick another name.`,
           );
           return;
         }
@@ -894,9 +895,7 @@ export function ThemeEditorPanel({
       } else if (mergeTarget) {
         if (takenAppearances.includes(activeAppearance)) {
           setError(
-            mFallback(
-              msg`“${{ label: mergeTarget.label }}” already has light and dark palettes. Pick another name.`,
-            ),
+            msg`“${{ label: mergeTarget.label }}” already has light and dark palettes. Pick another name.`,
           );
           return;
         }

@@ -80,6 +80,7 @@ vi.mock(import("../state/server"), async (original) => {
   const keybindings = compileResolvedKeybindingsConfig([
     { key: "mod+1", command: "thread.jump.1" },
     { key: "mod+2", command: "thread.jump.2" },
+    { key: "mod+shift+[", command: "thread.previous" },
   ]);
   return { ...(await original()), primaryServerKeybindingsAtom: Atom.make(keybindings) };
 });
@@ -214,7 +215,7 @@ describe("sidebar numbered jumps", () => {
     await userEvent.keyboard("{/Control}");
 
     // Previous thread from the open thread steps up to the draft above it.
-    await userEvent.keyboard("{Control>}{Shift>}{BracketLeft}{/Shift}{/Control}");
+    await userEvent.keyboard("{Control>}{Shift>}[BracketLeft]{/Shift}{/Control}");
     await vi.waitFor(() =>
       expect(screen.router!.state.location.pathname).toBe(`/draft/${draftId}`),
     );

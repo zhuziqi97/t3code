@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useParams: () => ({}),
 }));
 
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { acknowledgeRpcRequest, trackRpcRequestSent } from "../rpc/requestLatencyState";
 import { startSlowRpcRequestToasts } from "./SlowRpcRequestToastCoordinator";

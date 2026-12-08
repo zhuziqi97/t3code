@@ -95,7 +95,7 @@ vi.mock("../ui/toast", async (original) => ({
   toastManager: { add: state.toast },
 }));
 
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { KeybindingsSettingsPanel } from "./KeybindingsSettings";
 
 let root: Screen;

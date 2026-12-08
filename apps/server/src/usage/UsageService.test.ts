@@ -1,6 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - the suite seeds and grows real
 // transcript trees on disk, outside the service's Effect FileSystem.
-import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -15,9 +14,11 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { mergeUsage } from "@t3tools/shared/usageMerge";
 import {
+  defaultInstanceIdForDriver,
   EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ProviderInstanceConfig,
   UsageDay,
   type UsageSource,
   type UsageSummary,
@@ -50,6 +51,7 @@ import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsag
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
+import { BUILT_IN_USAGE_DRIVERS } from "../provider/builtInDrivers.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import { totalTokens, type UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as UsageService from "./UsageService.ts";
@@ -183,6 +185,12 @@ const makeWithCursor = (read: CursorAccountReader.CursorAccountReader["Service"]
     };
   });
 
+const defaultUsageInstances = Object.fromEntries(
+  BUILT_IN_USAGE_DRIVERS.filter(
+    (driver) => driver.usage !== undefined && driver.metadata.hasDefaultInstance !== false,
+  ).map((driver) => [defaultInstanceIdForDriver(driver.driverKind), { driver: driver.driverKind }]),
+);
+
 const layerService = (input: {
   readonly prefix: string;
   readonly home: string;
@@ -228,7 +236,20 @@ const layerService = (input: {
     Layer.provideMerge(Layer.succeed(HostProcess.Platform, input.platform ?? "linux")),
     Layer.provideMerge(Layer.succeed(HostProcess.Hostname, input.hostname ?? "usage-test-host")),
     Layer.provideMerge(Layer.succeed(HostProcess.HomeDirectory, input.home)),
-    Layer.provideMerge(ServerSettings.layerTest(input.settings)),
+    Layer.provideMerge(
+      ServerSettings.layerTest({
+        ...input.settings,
+        providerInstances: Object.fromEntries(
+          Object.entries({
+            ...defaultUsageInstances,
+            ...input.settings?.providerInstances,
+          } as Readonly<Record<string, Partial<ProviderInstanceConfig>>>).map(([id, instance]) => [
+            id,
+            { enabled: id !== "muse", usageAccess: "allowed" as const, ...instance },
+          ]),
+        ),
+      }),
+    ),
     Layer.provideMerge(
       Layer.succeed(
         HttpClient.HttpClient,
@@ -270,18 +291,6 @@ const NARROW_WINDOW: UsageSummaryInput = {
   sinceDay: UsageDay.make("2026-09-01"),
   untilDay: UsageDay.make("2026-09-02"),
 };
-
-// Each waiting gate holds a libuv thread; allow at most three.
-const makeGate = (path: string, lastWriteSeconds?: number) =>
-  Effect.promise(async () => {
-    NodeChildProcess.execFileSync("mkfifo", [path]);
-    if (lastWriteSeconds !== undefined) {
-      await NodeFSP.utimes(path, lastWriteSeconds, lastWriteSeconds);
-    }
-  });
-
-const openGate = (path: string) =>
-  Effect.promise(async () => (await NodeFSP.open(path, "w")).close());
 
 const replaceFile = (path: string, content: string) =>
   Effect.promise(async () => {
@@ -1512,11 +1521,11 @@ describe("UsageService", () => {
                   ...settings.providerInstances,
                   [ProviderInstanceId.make("muse")]: {
                     driver: ProviderDriverKind.make("muse"),
-                    enabled: false,
+                    enabled: true,
                   },
                   [ProviderInstanceId.make("muse-alias")]: {
                     driver: ProviderDriverKind.make("muse"),
-                    enabled: false,
+                    enabled: true,
                   },
                 },
               },
@@ -1579,7 +1588,7 @@ describe("UsageService", () => {
                 ...settings.providerInstances,
                 [ProviderInstanceId.make("muse")]: {
                   driver: ProviderDriverKind.make("muse"),
-                  enabled: false,
+                  enabled: true,
                 },
               },
             },
@@ -2852,7 +2861,7 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect("reads configured and disabled accounts once across shared and aliased homes", () =>
+  it.effect("reads only enabled accounts once across shared and aliased homes", () =>
     Effect.gen(function* () {
       const { transcript, settings, home } = yield* setup;
       const codexHome = NodePath.join(home, "codex-account");
@@ -2943,7 +2952,7 @@ describe("UsageService", () => {
         ),
       );
       const summary = yield* service.readSummary(WINDOW);
-      assert.strictEqual(totalOutputTokens(summary), 59);
+      assert.strictEqual(totalOutputTokens(summary), 52);
       yield* Effect.promise(() =>
         NodeFSP.rename(
           NodePath.join(codexHome, "sessions", "rollout.jsonl"),
@@ -2959,10 +2968,10 @@ describe("UsageService", () => {
       assert.deepStrictEqual(removed.buckets, summary.buckets);
 
       const sources = summary.sources.filter((source) => source.status === "ok");
-      assert.strictEqual(sources.length, 4);
+      assert.strictEqual(sources.length, 3);
       assert.strictEqual(
         sources.reduce((sum, source) => sum + source.scannedFiles, 0),
-        4,
+        3,
       );
       assert.strictEqual(
         sources.filter((source) => source.fingerprint.provider === "codex").length,
@@ -2971,7 +2980,7 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect("keeps default-home history after the default account moves to a custom home", () =>
+  it.effect("scans the configured home after the default account moves to a custom home", () =>
     Effect.gen(function* () {
       const { transcript, settings, home } = yield* setup;
       const defaultHome = NodePath.join(home, "default-claude");
@@ -2995,7 +3004,7 @@ describe("UsageService", () => {
           }),
         ),
       );
-      assert.strictEqual(totalOutputTokens(summary), 12);
+      assert.strictEqual(totalOutputTokens(summary), 5);
     }),
   );
 
@@ -3041,6 +3050,7 @@ describe("UsageService", () => {
               [ProviderInstanceId.make("claudeAgent")]: {
                 driver: ProviderDriverKind.make("claudeAgent"),
                 config: { homePath: "" },
+                usageAccess: "allowed",
                 environment: [
                   { name: "CLAUDE_CONFIG_DIR", value: environmentHome, sensitive: false },
                 ],
@@ -3103,6 +3113,10 @@ describe("UsageService", () => {
                   [ProviderInstanceId.make("codex")]: {
                     driver: ProviderDriverKind.make("codex"),
                     config: {},
+                  },
+                  [ProviderInstanceId.make("grok")]: {
+                    driver: ProviderDriverKind.make("grok"),
+                    enabled: true,
                   },
                   [ProviderInstanceId.make("claudeAgent")]: {
                     driver: ProviderDriverKind.make("claudeAgent"),
@@ -3220,7 +3234,22 @@ describe("UsageService", () => {
           assert.isUndefined(claude(yield* reloaded.readSummary(provisional))?.refreshing);
         }).pipe(
           Effect.scoped,
-          Effect.provide(layerService({ prefix: "usage-service-provisional", home, settings })),
+          Effect.provide(
+            layerService({
+              prefix: "usage-service-provisional",
+              home,
+              settings: {
+                ...settings,
+                providerInstances: {
+                  ...settings.providerInstances,
+                  [ProviderInstanceId.make("opencode")]: {
+                    driver: ProviderDriverKind.make("opencode"),
+                    enabled: false,
+                  },
+                },
+              },
+            }),
+          ),
         );
       }),
   );
@@ -3779,7 +3808,7 @@ describe("UsageService", () => {
             60 + 20 * (version === 4 ? 1 : 2),
           );
           yield* upgraded.awaitPersisted;
-          assert.strictEqual(SCAN_CACHE_FILE_NAME, "usage-scan-cache-v17.json");
+          assert.strictEqual(SCAN_CACHE_FILE_NAME, "usage-scan-cache-v18.json");
           assert.deepStrictEqual(
             (yield* Effect.promise(() => NodeFSP.readdir(stateDir)))
               .filter((name) => name.startsWith("usage-scan-cache"))
@@ -4241,34 +4270,41 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-    "keeps a newer cached read when a slower scan of another window finishes later",
-    () =>
-      Effect.gen(function* () {
-        const { transcript, settings, home } = yield* setup;
-        const dir = NodePath.dirname(transcript);
-        const probe = NodePath.join(dir, "probe.jsonl");
-        const hold = NodePath.join(dir, "hold.jsonl");
-        yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
-        yield* makeGate(probe, BEFORE_NARROW_WINDOW);
-        yield* makeGate(hold, BEFORE_NARROW_WINDOW);
-        yield* Effect.gen(function* () {
-          const service = yield* UsageService.make;
-          const wide = yield* service.readSummary(WINDOW).pipe(Effect.forkChild);
-          yield* openGate(probe);
-          yield* replaceFile(transcript, claudeLine(1, 5) + claudeLine(2, 7));
-          yield* service.readSummary(NARROW_WINDOW);
-          yield* openGate(hold);
-          yield* Fiber.join(wide);
-
-          yield* Effect.promise(() =>
-            Promise.all([transcript, probe, hold].map((path) => NodeFSP.rm(path))),
-          );
-          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 12);
-        }).pipe(
-          Effect.provide(layerService({ prefix: "usage-service-stale-read-test", home, settings })),
+  it.effect("keeps a newer cached read when a slower scan of another window finishes later", () =>
+    Effect.gen(function* () {
+      const { transcript, settings, home } = yield* setup;
+      const hold = NodePath.join(NodePath.dirname(transcript), "hold.jsonl");
+      yield* Effect.promise(async () => {
+        await NodeFSP.writeFile(transcript, claudeLine(1, 5));
+        await NodeFSP.writeFile(hold, "");
+        await NodeFSP.utimes(hold, BEFORE_NARROW_WINDOW, BEFORE_NARROW_WINDOW);
+      });
+      const opened = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const fs = yield* Effect.promise(() => vi.importActual<typeof NodeFSP>("node:fs/promises"));
+      using _open = vi.spyOn(NodeFSP, "open").mockImplementation(async (path, flags, mode) => {
+        if (path === hold) await release.promise;
+        const handle = await fs.open(path, flags, mode);
+        if (path === transcript) opened.resolve();
+        return handle;
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* UsageService.make;
+        const wide = yield* service.readSummary(WINDOW).pipe(Effect.forkChild);
+        yield* Effect.promise(() => opened.promise);
+        yield* replaceFile(transcript, claudeLine(1, 5) + claudeLine(2, 7));
+        yield* service.readSummary(NARROW_WINDOW);
+        yield* Effect.sync(() => release.resolve());
+        yield* Fiber.join(wide);
+        yield* Effect.promise(() =>
+          Promise.all([transcript, hold].map((path) => NodeFSP.rm(path))),
         );
-      }),
+        assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 12);
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => release.resolve())),
+        Effect.provide(layerService({ prefix: "usage-service-stale-read-test", home, settings })),
+      );
+    }),
   );
 
   it.effect(

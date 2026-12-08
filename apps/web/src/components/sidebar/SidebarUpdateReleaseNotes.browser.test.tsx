@@ -12,7 +12,7 @@ vi.mock("../ui/toast", async (original) => ({
   ...(await original<typeof import("../ui/toast")>()),
   toastManager: { add: testState.addToast },
 }));
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
 
 const baseState: DesktopUpdateState = {
@@ -78,7 +78,7 @@ describe("SidebarUpdateReleaseNotes", () => {
       "GitHub 上还有 1 项更改",
       "GitHub 上还有 2 项更改",
     ]);
-    expect(container.textContent).toContain("更新已可下载");
+    expect(container.textContent).toContain("新版可下载");
     expect(container.textContent).toContain("0.0.36-nightly.2 中的更改");
     expect(container.textContent).toContain("Raw change 中文原文");
     expect(document.activeElement).toBe(focused);

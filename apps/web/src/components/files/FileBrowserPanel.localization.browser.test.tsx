@@ -60,7 +60,7 @@ vi.mock("~/localApi", async (original) => ({
   readLocalApi: () => ({ contextMenu: { show: state.menu } }),
 }));
 
-import { changeLanguage } from "~/i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import FileBrowserPanel from "./FileBrowserPanel";
 
 let root: Screen;

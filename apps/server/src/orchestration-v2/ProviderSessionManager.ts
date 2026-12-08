@@ -2201,7 +2201,27 @@ export const layerWithOptions = (
                     providerSessionId: input.providerSessionId,
                     cause: "The provider session closed while the thread was attaching.",
                   });
-              }),
+              }).pipe(
+                Effect.onError(() =>
+                  Effect.gen(function* () {
+                    if (mcpCredentialId === undefined || Option.isNone(mcpGateway)) return;
+                    const current = yield* Ref.get(sessions);
+                    if (
+                      current
+                        .get(sessionKey(input.providerSessionId))
+                        ?.mcpCredentialIdByThread.get(input.threadId) !== mcpCredentialId ||
+                      Array.from(current.values()).some(
+                        (entry) =>
+                          entry.runtime !== input.runtime &&
+                          entry.attachedThreadIds.has(input.threadId) &&
+                          entry.mcpCredentialIdByThread.get(input.threadId) === mcpCredentialId,
+                      )
+                    )
+                      return;
+                    yield* mcpGateway.value.revokeCredential(mcpCredentialId);
+                  }),
+                ),
+              ),
             ).pipe(
               Effect.mapError((cause) =>
                 isProviderSessionActivityError(cause)

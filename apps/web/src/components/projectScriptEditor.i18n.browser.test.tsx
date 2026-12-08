@@ -4,7 +4,7 @@ vi.mock("~/hooks/useSettings", async (original) => ({
   ...(await original<typeof import("~/hooks/useSettings")>()),
   useClientSettings: () => undefined,
 }));
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode, type ReactNode } from "react";
@@ -148,6 +148,8 @@ describe("project action editor language switching", () => {
     expect(onSubmit).toHaveBeenCalledWith(
       "build",
       expect.objectContaining({ name: "部署 API", command: "bun run build --filter api" }),
+      expect.any(Function),
+      false,
     );
     expect(onClose).toHaveBeenCalledTimes(1);
   });

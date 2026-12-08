@@ -5,6 +5,18 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { PullRequestFiltersMenu, pullRequestProjectKey } from "./PullRequestListFilters";
 
+vi.mock("gt-react", async (importOriginal) => {
+  const gt = await importOriginal<typeof import("gt-react")>();
+  const translate = (
+    strings: TemplateStringsArray | object,
+    ...values: ReadonlyArray<unknown>
+  ): unknown =>
+    Array.isArray(strings)
+      ? gt.mFallback(gt.msg(strings as unknown as TemplateStringsArray, ...(values as never[])))
+      : translate;
+  return { ...gt, useGT: () => translate, useMessages: () => gt.mFallback };
+});
+
 function findValueChange(
   node: ReactNode,
 ):

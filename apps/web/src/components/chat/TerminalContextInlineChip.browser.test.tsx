@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { changeLanguage } from "~/i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { render } from "../../../test/render";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
 

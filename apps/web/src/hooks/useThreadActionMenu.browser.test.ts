@@ -55,6 +55,7 @@ vi.mock("../state/session", async (original) => ({
 }));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
+  readEnvironmentServerConfigLoaded: () => true,
   readEnvironmentSupportsAutoSettleOptOut: () => true,
   readEnvironmentSupportsPinning: () => true,
   readEnvironmentSupportsSettlement: () => true,
@@ -69,6 +70,7 @@ vi.mock("../state/entities", async (original) => ({
     worktreePath: null,
     runtime: null,
     latestRun: null,
+    lineage: { relationshipToParent: null },
   }),
   useProjects: () => [{ id: "project", environmentId: "secondary" }],
 }));

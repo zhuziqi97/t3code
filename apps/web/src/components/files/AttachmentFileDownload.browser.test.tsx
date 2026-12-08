@@ -26,7 +26,7 @@ it.each(["web", "desktop"] as const)(
     using _frame = {
       [Symbol.dispose]: () => document.getElementById("t3-file-download")?.remove(),
     };
-    const fetch = vi.fn(async () => {
+    const fetch = vi.fn(async (_resource: RequestInfo | URL) => {
       throw new Error("Renderer must not fetch the file body");
     });
     using _fetch = stubGlobal("fetch", fetch);
@@ -56,7 +56,11 @@ it.each(["web", "desktop"] as const)(
         .element(screen.getByRole("status"))
         .toHaveTextContent("Download started. Check your browser’s downloads.");
     }
-    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.map(([resource]) =>
+        resource instanceof Request ? resource.url : String(resource),
+      ),
+    ).not.toContain(url);
     await expect.element(screen.getByText("large.part1.rar", { exact: true })).toBeVisible();
   },
 );

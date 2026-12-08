@@ -14,7 +14,7 @@ import {
 import "~/index.css";
 import { act, render } from "../../test/render";
 
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import * as Cause from "effect/Cause";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -172,7 +172,12 @@ async function renderShortcut() {
   stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"));
   window.desktopBridge = {
     preview: { setForwardedShortcuts: state.setShortcuts },
-    onMenuAction: () => () => {},
+    onMenuAction: (listener: (action: string) => void) => {
+      menuAction = listener;
+      return () => {
+        if (menuAction === listener) menuAction = undefined;
+      };
+    },
   } as unknown as NonNullable<typeof window.desktopBridge>;
   stack.defer(() => {
     delete window.desktopBridge;
@@ -426,6 +431,7 @@ describe("root reopen shortcut", () => {
       }),
       expect.objectContaining({ command: "sidebar.toggle" }),
       expect.objectContaining({ command: "rightPanel.toggle" }),
+      expect.objectContaining({ command: "rightPanel.toggleMaximized" }),
       expect.objectContaining({ command: "rightPanel.new" }),
       expect.objectContaining({ command: "rightPanel.close" }),
       expect.objectContaining({ command: "preview.focusUrl" }),
@@ -459,10 +465,8 @@ describe("root reopen shortcut", () => {
     });
     expect(state.navigate).toHaveBeenCalledOnce();
     expect(state.toast).not.toHaveBeenCalled();
-    await act(async () => {
-      await changeLanguage("zh");
-      rejectNavigation(new Error("Navigation /tmp/原文 404"));
-    });
+    await act(async () => changeLanguage("zh"));
+    await act(() => rejectNavigation(new Error("Navigation /tmp/原文 404")));
     expect(state.toast).toHaveBeenCalledWith({
       type: "error",
       title: "无法重新打开视图",

@@ -1012,7 +1012,8 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         const unsupported = yield* harness.nextPublish(
           (snapshot) => snapshot.usageLimits?.unavailable?.reason === "unsupported",
         );
-        yield* harness.provider.snapshot.refresh;
+        yield* harness.provider.onSignedIn;
+        yield* harness.provider.onSessionStarted(started, "/workspace");
         expect((yield* unsupported)?.usageLimits?.windows).toEqual([]);
       }),
   );

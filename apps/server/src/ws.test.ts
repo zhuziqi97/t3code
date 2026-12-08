@@ -1862,6 +1862,7 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
         if (event.type !== "snapshot" && event.type !== "compactSnapshot") {
           return yield* Effect.die("Missing snapshot");
         }
+        cancelledSubscriptions.add(requestId);
         yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
         return event;
       });

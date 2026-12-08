@@ -526,16 +526,14 @@ it("finishes setup without landing when the imported project never reaches the c
 
 it("waits for a ready agent to start, and Start without an agent still finishes setup", async () => {
   using _now = setup();
-  localStorage.setItem(
-    welcomeImportSelectionKey(primaryId),
-    JSON.stringify({ knownKeys: [], keys: [], optedOut: false }),
-  );
+  localStorage.removeItem(welcomeImportSelectionKey(primaryId));
   state.discoverInstallations.mockResolvedValueOnce(
     AsyncResult.failure(Cause.fail(new Error("controlled discovery failure"))),
   );
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, []);
-  await using _screen = await mountWelcome();
-  expect(button("Start").disabled).toBe(true);
+  appAtomRegistry.set(candidatesAtom(), []);
+  await using _screen = await mountWelcome({ findProjects: false });
+  await vi.waitFor(() => expect(button("Start").disabled).toBe(true));
   // With no agent turned on there is no history to look through.
   expect(pageText()).not.toContain("Find my projects");
   expect(state.scan).not.toHaveBeenCalled();

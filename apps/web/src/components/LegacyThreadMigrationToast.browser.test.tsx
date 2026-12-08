@@ -24,7 +24,7 @@ vi.mock("./ui/toast", async (original) => ({
   ...(await original<typeof import("./ui/toast")>()),
   toastManager: state,
 }));
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { startLegacyThreadMigrationToast } from "./LegacyThreadMigrationToast";
 
 vi.mock("../rpc/atomRegistry", () => ({

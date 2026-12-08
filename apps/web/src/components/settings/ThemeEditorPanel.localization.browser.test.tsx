@@ -2,7 +2,7 @@ import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 
 import { expect, it, vi } from "vite-plus/test";
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import * as palette from "../../themePalette";
 import { ThemeEditorPanel } from "./ThemeEditorPanel";
 

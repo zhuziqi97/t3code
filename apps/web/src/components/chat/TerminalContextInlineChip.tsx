@@ -1,4 +1,4 @@
-import { m } from "../../i18n/messages";
+import { useMessages } from "gt-react";
 import { useTranslate } from "../../i18n";
 import { TerminalIcon } from "lucide-react";
 
@@ -18,7 +18,7 @@ interface TerminalContextInlineChipProps {
 export function TerminalContextInlineChip(props: TerminalContextInlineChipProps) {
   const t = useTranslate();
   const { terminalLabel, lineStart, lineEnd, text, detailsMode, expired = false } = props;
-  const label = terminalContextDisplayLabel(props, m);
+  const label = terminalContextDisplayLabel(props, useMessages());
 
   if (!expired && text.length > 0 && detailsMode === "popover") {
     return (

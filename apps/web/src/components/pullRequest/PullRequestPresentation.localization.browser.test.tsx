@@ -1,11 +1,11 @@
-import { resolveChineseMessage } from "../../../test/gtCatalog";
+import { m } from "~/i18n/messages";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import type { EnvironmentId, ProjectId, PullRequestCheck } from "@t3tools/contracts";
 
 import { expect, it, vi } from "vite-plus/test";
 
-import { changeLanguage } from "~/i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
 import { PullRequestDetailGhost } from "./PullRequestGhosts";
 import { PullRequestCopyableCode } from "./PullRequestCopyableCode";
@@ -223,17 +223,13 @@ it("distinguishes approvals, manual action and neutral results with complete bil
   expect(summarizePullRequestChecks([workflow, gate, gate])).toBe(
     "1 workflow and 2 checks awaiting action",
   );
-  await changeLanguage("zh");
-  expect(summarizePullRequestChecks([workflow, gate], resolveChineseMessage)).toBe(
-    "1 个工作流和 1 项检查等待操作",
+  await act(async () => changeLanguage("zh"));
+  expect(summarizePullRequestChecks([workflow, gate], m)).toBe("1 个工作流和 1 项检查等待操作");
+  expect(summarizePullRequestChecks([check("success"), check("neutral")], m)).toBe(
+    "2 个中有 1 个通过",
   );
-  expect(
-    summarizePullRequestChecks([check("success"), check("neutral")], resolveChineseMessage),
-  ).toBe("2 个中有 1 个通过");
-  expect(summarizePullRequestChecks([check("failure"), workflow], resolveChineseMessage)).toBe(
-    "2 个中有 1 个失败",
-  );
-  expect(summarizePullRequestChecks([workflow], resolveChineseMessage)).toBe("1 个工作流等待批准");
+  expect(summarizePullRequestChecks([check("failure"), workflow], m)).toBe("2 个中有 1 个失败");
+  expect(summarizePullRequestChecks([workflow], m)).toBe("1 个工作流等待批准");
 });
 
 let renderStack: AsyncDisposableStack;

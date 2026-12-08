@@ -534,7 +534,10 @@ describe("returning from file and content search", () => {
     const closed = reduceCommandPaletteUiState(child, { _tag: "SetOpen", open: false });
     expect(closed).toEqual({ open: false, mode: "files", openIntent: null, session: 0 });
     expect(reduceCommandPaletteUiState(closed, { _tag: "BackToCommand" })).toEqual(closed);
-    expect(reduceCommandPaletteUiState(closed, { _tag: "SetOpen", open: true })).toEqual(root);
+    expect(reduceCommandPaletteUiState(closed, { _tag: "SetOpen", open: true })).toEqual({
+      ...root,
+      session: root.session + 1,
+    });
   });
 });
 

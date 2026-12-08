@@ -397,7 +397,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(snapshot.models[0]?.aliases).toContain(ANTIGRAVITY_DEFAULT_MODEL);
         expect(snapshot.models.every((model) => model.isLegacy !== true)).toBe(true);
         expect(snapshot.slashCommands.map((command) => command.name)).toEqual(["plan", "logout"]);
-        expect(snapshot.supportsTextGeneration).toBe(true);
+        expect(snapshot.supportsTextGeneration).toBe(false);
         h.controls.selected = h.second;
         yield* h.refresh();
 
@@ -450,7 +450,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             message: "Name this thread",
             modelSelection: { instanceId: h.instance.instanceId, model: "gemini-test-low" },
           })
-          .pipe(Effect.ignore);
+          .pipe(Effect.flip);
+        expect(yield* h.readRequests).toEqual(requests);
         const workspace = yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-ag-chat-" });
         const threadId = ThreadId.make("thread-antigravity-capabilities");
         const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
@@ -477,8 +478,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             .filter((request) => request.method === "initialize")
             .map((request) => request.params?.clientCapabilities),
         ).toEqual([
-          // Two model refreshes, then thread title generation.
-          helper,
           helper,
           helper,
           {

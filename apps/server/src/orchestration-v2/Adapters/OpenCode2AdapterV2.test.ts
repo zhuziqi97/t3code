@@ -5000,18 +5000,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   it.effect("offers no follow-up for the execution a cleared revert starts", () =>
     Effect.gen(function* () {
-      const kept = "msg_t3_turn_run-attempt:kept:1";
       const dropped = "msg_t3_turn_run-attempt:dropped:1";
       const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
       const { runtime, thread } = yield* resumed([
-        out("message.list", "<any>"),
-        reply("message.list", {
-          data: [
-            { id: dropped, time: { created: 2 }, text: "second", type: "user" },
-            { id: kept, time: { created: 1 }, text: "first", type: "user" },
-          ],
-          cursor: {},
-        }),
+        ...messageGet(dropped),
         out("session.revert.stage", { sessionID: SESSION, messageID: dropped, files: false }),
         replyData("session.revert.stage", { messageID: dropped, files: [] }),
         out("session.revert.commit", { sessionID: SESSION }),
@@ -5548,34 +5540,11 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
 
   const CONTINUED_REPORT = `<subagent sessionID="${CHILD}" state="completed" description="Sleep">\nCHILD_OK\n</subagent>`;
 
-  const continuedHistory = {
-    data: [
-      { id: "msg_report", time: { created: 2 }, text: CONTINUED_REPORT, type: "synthetic" },
-      { id: CONTINUED_PROMPT, time: { created: 1 }, text: "hi", type: "user" },
-    ],
-    cursor: {},
-  };
-
   it.effect("forks before a continuation's report, so the fork leaves out its answer", () =>
     Effect.gen(function* () {
       const FORK = "ses_f1484db83ffeLGtrRCFimo1H0e";
       const { runtime, thread, first, second } = yield* continued([
-        out("message.list", { sessionID: SESSION, limit: "100", type: "user" }),
-        reply("message.list", { data: [continuedHistory.data[1]], cursor: {} }),
-        out("message.list", { sessionID: SESSION, limit: "100", type: "synthetic" }),
-        reply("message.list", {
-          data: [
-            { id: "msg_later_report", time: { created: 3 }, text: "later", type: "synthetic" },
-          ],
-          cursor: { next: "synthetic-page-2" },
-        }),
-        out("message.list", {
-          sessionID: SESSION,
-          limit: "100",
-          type: "synthetic",
-          cursor: "synthetic-page-2",
-        }),
-        reply("message.list", { data: [continuedHistory.data[0]], cursor: {} }),
+        ...messageGet("msg_report", { text: CONTINUED_REPORT, type: "synthetic" }),
         out("session.fork", { sessionID: SESSION, before: "msg_report" }),
         replyData("session.fork", sessionInfo({ id: FORK })),
         out("session.update", { sessionID: FORK, permissions: "<any>" }),
@@ -5597,20 +5566,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       Effect.gen(function* () {
         const { runtime, thread, first, second } = yield* continued(
           [
-            out("message.list", "<any>"),
-            reply("message.list", {
-              data: [
-                {
-                  id: "msg_report",
-                  time: { created: 3 },
-                  text: CONTINUED_REPORT,
-                  type: "synthetic",
-                },
-                { id: "msg_external", time: { created: 2 }, text: "qwe!", type: "user" },
-                { id: CONTINUED_PROMPT, time: { created: 1 }, text: "hi", type: "user" },
-              ],
-              cursor: {},
-            }),
+            ...messageGet("msg_external", { text: "qwe!", type: "user" }),
             out("session.revert.stage", {
               sessionID: SESSION,
               messageID: "msg_external",
@@ -6323,7 +6279,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           browserToolsAvailable: false,
         });
         yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
-        const server = "t3-code-thread_opencode2-adapter";
+        const server = yield* t3McpServerName(threadId);
         const { runtime, thread } = yield* resumed(
           [
             out("mcp.add", {
@@ -6349,7 +6305,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* runtime.startTurn(turnInput(thread));
         assert.equal((yield* Fiber.join(terminal))?.status, "completed");
         yield* runtime.unloadThread!({ providerThread: thread });
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped, Effect.provide(NodeCrypto.layer)),
   );
 
   it.effect(
@@ -6379,11 +6335,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           });
         yield* setGrant("first");
         yield* Effect.addFinalizer(() => sessions.clear(threadId));
-        const builtin = "t3-code-thread_opencode2-adapter";
-        const project = "t3-code-convene_thread_opencode2-adapter";
+        const builtin = yield* t3McpServerName(threadId);
+        const project = yield* t3McpServerName(`convene:${threadId}`);
         const permissions = [
-          ...t3Rules,
+          ...t3Rules.slice(0, -1),
           { action: `${project}_*`, resource: "*", effect: "allow" },
+          t3Rules.at(-1)!,
         ];
         const add = (server: string, endpoint: string, token: string) => [
           out("mcp.add", {
@@ -6441,7 +6398,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           assert.equal((yield* Fiber.join(terminal))?.status, "completed");
         }
         yield* runtime.unloadThread!({ providerThread: thread });
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped, Effect.provide(NodeCrypto.layer)),
   );
 
   it.effect(
@@ -6465,8 +6422,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           },
         });
         yield* Effect.addFinalizer(() => sessions.clear(threadId));
-        const builtin = "t3-code-thread_opencode2-adapter";
-        const project = "t3-code-convene_thread_opencode2-adapter";
+        const builtin = yield* t3McpServerName(threadId);
+        const project = yield* t3McpServerName(`convene:${threadId}`);
         const { runtime, thread } = yield* resumed(
           [
             out("mcp.add", {
@@ -6516,7 +6473,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         yield* runtime.startTurn(turnInput(thread));
         assert.equal((yield* Fiber.join(terminal))?.status, "completed");
         yield* runtime.unloadThread!({ providerThread: thread });
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped, Effect.provide(NodeCrypto.layer)),
   );
 
   it.effect.each(["Write proof.txt"])(

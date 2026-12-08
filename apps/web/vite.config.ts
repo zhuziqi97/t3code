@@ -177,6 +177,7 @@ const browserTestProject = {
       "remark-parse",
       "remark-rehype",
       "@effect/vitest",
+      "gt-react/testing",
       "@pierre/diffs/ssr",
       "effect/testing",
       "saxes",

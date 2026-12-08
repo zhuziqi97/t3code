@@ -222,7 +222,7 @@ it.effect.each([
     expect(error._tag).toBe("PreviewAutomationTimeoutError");
     expect(error.message.isWellFormed()).toBe(true);
     expect(error.message).toBe(
-      `Preview automation click timed out after 15000ms. ${displayedReason ?? reason}`,
+      `Preview automation host timed out while executing click. ${displayedReason ?? reason}`,
     );
   }),
 );

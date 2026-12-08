@@ -3,6 +3,7 @@ import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
 import { createElement, useLayoutEffect } from "react";
 
+import { createMemoryHistory } from "@tanstack/react-router";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -10,7 +11,7 @@ import { useThreadActions } from "./useThreadActions";
 import { threadEnvironment } from "../state/threads";
 import { toastManager } from "../components/ui/toast";
 import { useThreadUndoNotice } from "./showThreadUndoNotice";
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
@@ -27,6 +28,7 @@ const commands = vi.hoisted(() => ({
 }));
 const router = vi.hoisted(() => ({
   navigate: vi.fn(async () => {}),
+  history: undefined as ReturnType<typeof createMemoryHistory> | undefined,
   state: { location: { href: "/" }, matches: [{ params: {} as Record<string, string> }] },
 }));
 vi.mock("../state/use-atom-query-runner", async (original) => ({
@@ -82,6 +84,7 @@ vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   readEnvironmentServerConfigLoaded: () => true,
   readThreadShell: () => (shellLoaded.current ? threadShell : null),
+  waitForThreadShell: async () => shellLoaded.current,
 }));
 vi.mock("../state/use-atom-command", async (original) => ({
   ...(await original<typeof import("../state/use-atom-command")>()),
@@ -281,6 +284,11 @@ describe("archive navigation", () => {
     const actions = await renderActions();
     const archived = actions.archiveThread(target);
     router.state.location.href = route.destination;
+    if (route.destination === "/undo-env/thread") {
+      router.history!.replace(route.destination);
+    } else {
+      router.history!.push(route.destination);
+    }
     finishArchive();
     expect((await archived)._tag).toBe("Success");
     expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Archived" });
@@ -385,6 +393,7 @@ async function setupLifecycle() {
     command.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   }
   router.navigate.mockClear();
+  router.history = createMemoryHistory();
   router.state.matches[0]!.params = {};
   threadShell.pinnedAt = null;
   threadShell.snoozedUntil = null;

@@ -8,6 +8,7 @@ import {
   TERMINAL_BRACKETED_PASTE_START,
   TERMINAL_BRACKETED_PASTE_END,
   type TerminalWriteInput,
+  GitCommandError,
   ProjectId,
   ThreadId,
   TerminalCwdNotFoundError,
@@ -577,6 +578,15 @@ it.layer(
                 }),
                 layerNoTaskFolders,
                 Layer.mock(GitWorkflowService.GitWorkflowService)({
+                  localStatus: ({ cwd }) =>
+                    Effect.fail(
+                      new GitCommandError({
+                        operation: "terminal-worktree-recovery",
+                        command: "git status",
+                        cwd,
+                        detail: "not a git repository",
+                      }),
+                    ),
                   pruneWorktrees: () => Effect.void,
                   listLocalBranchNames: () => Effect.succeed(["feature"]),
                   createWorktree: () =>

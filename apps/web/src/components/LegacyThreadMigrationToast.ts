@@ -1,7 +1,6 @@
-import { msg, plural, part } from "gt-react";
+import { msg, plural, part, onCurrentMessagesChange } from "gt-react";
 
 import { getActiveLocale, m } from "../i18n/messages";
-import { subscribeI18n } from "../i18n/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerLegacyThreadMigrationAtom } from "../state/server";
 import { toastManager } from "./ui/toast";
@@ -41,7 +40,7 @@ export function startLegacyThreadMigrationToast(): () => void {
   const unsubscribe = appAtomRegistry.subscribe(primaryServerLegacyThreadMigrationAtom, render, {
     immediate: true,
   });
-  const unsubscribeLocale = subscribeI18n(render);
+  const unsubscribeLocale = onCurrentMessagesChange(render);
   return () => {
     unsubscribe();
     unsubscribeLocale();

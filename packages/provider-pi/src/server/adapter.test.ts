@@ -967,6 +967,7 @@ describe("PiAdapterV2", () => {
           1,
           THREAD_ID,
           false,
+          runtimePolicy,
           reset ? modelSelection("saved/old-model") : undefined,
         );
         yield* fake.takeRequest("prompt");

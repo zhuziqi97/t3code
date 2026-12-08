@@ -18,6 +18,9 @@ vi.mock("@effect/atom-react", async (original) => ({
   ...(await original<typeof import("@effect/atom-react")>()),
   useAtomValue: () => null,
 }));
+vi.mock("../browser/useOpenInSystemBrowser", () => ({
+  useOpenInSystemBrowser: () => async () => {},
+}));
 vi.mock("../hooks/useSettings", async (original) => ({
   ...(await original<typeof import("../hooks/useSettings")>()),
   useClientSettings: (select: (settings: typeof DEFAULT_CLIENT_SETTINGS) => unknown) =>
@@ -67,7 +70,7 @@ vi.mock("~/lib/selectionActions", async (importOriginal) => ({
   observeSelectionActions: () => ({ cancel: vi.fn(), dispose: vi.fn(), pending: false }),
 }));
 
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { TerminalViewport } from "./ThreadTerminalDrawer";
 
@@ -96,6 +99,7 @@ function createSurface() {
     isAtBottom: () => true,
     hasSelection: vi.fn(() => false),
     getSelection: () => "Raw selected output 原文",
+    getSelectionRows: () => "Raw selected output 原文",
     getSelectionPosition: () => ({ start: { x: 0, y: 0 }, end: { x: 5, y: 0 } }),
     getSelectionEndClientRect: () => null,
     pasteFromClipboard: vi.fn(async (readText: () => Promise<string>) => {

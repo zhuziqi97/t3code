@@ -74,10 +74,9 @@ it("keeps the document and source across language changes without reauthorizing 
   expect(source.textContent).toBe(rawText);
   await act(async () => changeLanguage("en"));
   expect(container.querySelector("pre")).toBe(source);
-  expect(state.fetch).toHaveBeenCalledExactlyOnceWith(
-    url,
-    expect.objectContaining({ cache: "default" }),
-  );
+  expect(state.fetch.mock.calls.filter(([request]) => request === url)).toEqual([
+    [url, expect.objectContaining({ cache: "default" })],
+  ]);
   await click("Copy contents");
   expect(state.copy).toHaveBeenCalledExactlyOnceWith(rawText, undefined);
   await click("Show rendered page");

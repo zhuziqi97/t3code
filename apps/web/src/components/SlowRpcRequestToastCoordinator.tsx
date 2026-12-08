@@ -1,9 +1,8 @@
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { msg, T, Var, plural, part } from "gt-react";
+import { msg, T, Var, plural, part, onCurrentMessagesChange } from "gt-react";
 
 import { useClientSettings } from "../hooks/useSettings";
 import { m } from "../i18n/messages";
-import { subscribeI18n } from "../i18n/runtime";
 import { type SlowRpcAckRequest, subscribeSlowRpcAckRequests } from "../rpc/requestLatencyState";
 import { toastManager } from "./ui/toast";
 
@@ -86,7 +85,7 @@ export function startSlowRpcRequestToasts(): () => void {
     }
   };
   const unsubscribe = subscribeSlowRpcAckRequests(render);
-  const unsubscribeLanguage = subscribeI18n(() => render(currentRequests));
+  const unsubscribeLanguage = onCurrentMessagesChange(() => render(currentRequests));
 
   return () => {
     unsubscribe();

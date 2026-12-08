@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import { act, render } from "../../../test/render";
 import {
   EnvironmentId,
@@ -32,7 +33,7 @@ vi.mock("../../hooks/useSettings", async () => {
 vi.mock("../chat/ProviderInstanceIcon", () => ({ ProviderInstanceIcon: () => null }));
 vi.mock("../settings/RedactedSensitiveText", () => ({ RedactedSensitiveText: () => null }));
 
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 
 import "~/index.css";
 
@@ -138,7 +139,7 @@ it.each([
   {
     label: "failure",
     language: "zh",
-    result: { _tag: "Failure", cause: { error: new Error("Codex rejected the credit.") } },
+    result: { _tag: "Failure", cause: Cause.fail(new Error("Codex rejected the credit.")) },
     text: "Codex rejected the credit.",
   },
 ])(
@@ -193,7 +194,7 @@ it.each([
     );
     expect(usingButton?.disabled).toBe(true);
     await act(async () => answer(result));
-    expect(status?.textContent).toBe(`Alpha ${text}`);
+    await expect.element(page.getByRole("status")).toHaveTextContent(`Alpha ${text}`);
     expect(consume).toHaveBeenCalledOnce();
   },
 );

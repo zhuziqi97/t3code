@@ -320,7 +320,7 @@ describe("PreviewView", () => {
     await userEvent.click(page.getByRole("button", { name: capture.capture }));
     await expect.element(page.getByText(capture.saved)).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Copy path" })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Copy image" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Copy image" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Attach to chat" }));
 
     await vi.waitFor(() => expect(attachFilesToThread).toHaveBeenCalledOnce());

@@ -401,7 +401,7 @@ it.effect("sql: the resuming message time counts MCP sends and ignores agent not
     assert.deepInclude(afterAutomatic, { latestSentMessageAt: dispatched });
     assert.equal(
       DateTime.formatIso(afterAutomatic!.latestUserAuthoredMessageAt!),
-      DateTime.formatIso(scheduledUser),
+      DateTime.formatIso(written),
     );
     assert.deepInclude(afterAutomatic, { latestUserMessageAt: scheduledAgent });
     const encoded = encodeShellJson(afterAutomatic!);
@@ -413,7 +413,7 @@ it.effect("sql: the resuming message time counts MCP sends and ignores agent not
     assert.deepInclude(memoryShell, { latestSentMessageAt: dispatched });
     assert.deepInclude(memoryShell, {
       latestUserMessageAt: scheduledAgent,
-      latestUserAuthoredMessageAt: scheduledUser,
+      latestUserAuthoredMessageAt: written,
     });
     const [afterCandidate] = yield* store.getSettlementCandidates(threadId);
     assert.equal(

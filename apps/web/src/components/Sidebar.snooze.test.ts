@@ -14,7 +14,7 @@ function localDate(year: number, month: number, day: number, hour: number, minut
 }
 
 describe("resolveSnoozePresets", () => {
-  it("offers one hour, three hours, evening, tomorrow, and next week in the morning", () => {
+  it("offers one hour, three hours, evening, tomorrow, next week, and indefinite in the morning", () => {
     const presets = resolveSnoozePresets(localDate(2026, 4, 8, 10), "locale", environmentId);
     expect(presets.map((preset) => preset.id)).toEqual([
       "after:60",
@@ -22,6 +22,7 @@ describe("resolveSnoozePresets", () => {
       "at:today:18:00",
       "at:tomorrow:09:00",
       "at:monday:09:00",
+      "indefinite",
     ]);
     const threeHours = presets.find((preset) => preset.id === "after:180");
     expect(new Date(threeHours!.snoozedUntil).getHours()).toBe(13);
@@ -53,12 +54,19 @@ describe("resolveSnoozePresets", () => {
       resolveSnoozePresets(localDate(2026, 4, 8, 17, 30), "locale", environmentId).map(
         (preset) => preset.id,
       ),
-    ).toEqual(["at:today:18:00", "after:60", "after:180", "at:tomorrow:09:00", "at:monday:09:00"]);
+    ).toEqual([
+      "at:today:18:00",
+      "after:60",
+      "after:180",
+      "at:tomorrow:09:00",
+      "at:monday:09:00",
+      "indefinite",
+    ]);
     expect(
       resolveSnoozePresets(localDate(2026, 4, 8, 21), "locale", environmentId).map(
         (preset) => preset.id,
       ),
-    ).toEqual(["after:60", "after:180", "at:tomorrow:09:00", "at:monday:09:00"]);
+    ).toEqual(["after:60", "after:180", "at:tomorrow:09:00", "at:monday:09:00", "indefinite"]);
   });
 
   it("puts next week a full week out when today is Monday", () => {

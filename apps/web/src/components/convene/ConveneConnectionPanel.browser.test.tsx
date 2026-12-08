@@ -33,7 +33,7 @@ vi.mock("../../hooks/useCopyToClipboard", async (original) => ({
   ...(await original<typeof import("../../hooks/useCopyToClipboard")>()),
   writeTextToClipboard: model.copy,
 }));
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { ConveneConnectionPanel } from "./ConveneConnectionPanel";
 
 let root: Screen;
@@ -466,6 +466,7 @@ async function setupLifecycle() {
   renderStack = stack;
   registry = AtomRegistry.make();
   stack.defer(() => registry.dispose());
+  stack.defer(registry.mount(statusAtom("remote")));
   stack.defer(async () => {
     await act(async () => root.unmount());
     container.remove();

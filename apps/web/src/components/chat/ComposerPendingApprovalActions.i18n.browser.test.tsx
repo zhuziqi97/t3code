@@ -3,7 +3,7 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { RuntimeRequestId } from "@t3tools/contracts";
 
 import { expect, it, vi } from "vite-plus/test";
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 
 let root: Screen;
@@ -37,7 +37,7 @@ it("switches the default labels without remounting and sends the original decisi
   await act(async () => {
     await changeLanguage("zh");
   });
-  await click("允许");
+  await click("批准");
   expect(respond).toHaveBeenLastCalledWith(requestId, "accept");
   await click("更多审批选项");
   await click("本会话始终允许");
@@ -96,7 +96,7 @@ it.each([
       />,
     ),
   );
-  await click("允许");
+  await click("批准");
   expect(respond).not.toHaveBeenCalled();
   const more = container.querySelector<HTMLButtonElement>('[aria-label="更多审批选项"]')!;
   expect(more.disabled).toBe(true);

@@ -15,7 +15,7 @@ vi.mock("../state/queries", async (original) => ({
   ...(await original<typeof import("../state/queries")>()),
   usePaginatedBranches: () => ({
     refs: baseState.refs,
-    isPending: baseState.pending,
+    isLoadingFirstPage: baseState.pending,
     error: baseState.error,
     data: baseState.data,
     isFetchingNextPage: false,
@@ -51,7 +51,7 @@ vi.mock("@legendapp/list/react", async (original) => ({
     </div>
   ),
 }));
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
 import { WorktreeBaseBranchPicker } from "./WorktreeBaseBranchPicker";
 import { ComboboxTrigger } from "./ui/combobox";

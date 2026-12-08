@@ -86,7 +86,7 @@ describe("provider update launch notification logic", () => {
           updateCommand: "bun add -g @anthropic-ai/claude-code@latest",
         }),
       ]),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("keeps one-click updates enabled when sibling instances are already current", () => {
@@ -127,7 +127,7 @@ describe("provider update launch notification logic", () => {
     ).toBe(true);
   });
 
-  it("keeps the inline update action available while a provider update is already running", () => {
+  it("disables the inline update action while a provider update is already running", () => {
     const candidate = updateCandidate({
       driver: driver("codex"),
       updateState: {
@@ -139,7 +139,6 @@ describe("provider update launch notification logic", () => {
       },
     });
 
-    expect(canOneClickUpdateProviderCandidate(candidate, [candidate])).toBe(true);
     expect(canOneClickUpdateProviderCandidate(candidate, [candidate])).toBe(false);
   });
 
@@ -174,7 +173,7 @@ describe("provider update launch notification logic", () => {
     expect(view).toMatchObject({
       tone: "loading",
       title: "Updating 2 providers",
-      description: "Codex and Cursor updates are in progress.",
+      description: "Codex and Grok Build updates are in progress.",
     });
   });
 
@@ -344,7 +343,7 @@ describe("provider update launch notification logic", () => {
     expect(view).toMatchObject({
       key: "unchanged:cursor:2026-04-23T10:00:00.000Z:still old",
       tone: "warning",
-      title: "Cursor still needs an update",
+      title: "Grok Build still needs an update",
       dismissible: true,
     });
   });

@@ -8,7 +8,7 @@ import { ServerUpdateProgress } from "./ServerUpdateAction";
 import "~/index.css";
 import { act, render, type Screen } from "../../test/render";
 
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { RegistryContext } from "@effect/atom-react";
 import { AuthSessionState, type EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -391,7 +391,7 @@ describe("ServerUpdateAction", () => {
       await using screen = await renderAction();
       await click(screen);
       expect(testState.toast).not.toHaveBeenCalled();
-      await changeLanguage("zh");
+      await act(async () => changeLanguage("zh"));
       await act(async () => finishUpdate?.());
       expect(testState.toast).toHaveBeenCalledWith(
         outcome === "success"
