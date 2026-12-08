@@ -241,8 +241,7 @@ export function isModelSelectionUnavailable(
     (!provider ||
       provider.installed === false ||
       provider.auth.status === "unauthenticated" ||
-      provider.availability === "unavailable" ||
-      (selection.model !== null && !findSelectedModel(provider, selection.model)))
+      provider.availability === "unavailable")
   );
 }
 

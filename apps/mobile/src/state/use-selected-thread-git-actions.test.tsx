@@ -1,6 +1,7 @@
 import { act, useEffect, useReducer } from "react";
 import { RegistryContext } from "@effect/atom-react";
 import { createRoot, type Root } from "react-dom/client";
+import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -87,10 +88,12 @@ beforeEach(() => {
   };
   harness.worktree = { selectedThreadCwd: "/repo", selectedThreadWorktreePath: null };
   harness.refreshStatusCalls = [];
-  harness.refreshStatus.run.mockImplementation(async (_registry: unknown, input: unknown) => {
-    harness.refreshStatusCalls.push(input);
-    return AsyncResult.success({});
-  });
+  harness.refreshStatus.run.mockImplementation((_registry: unknown, input: unknown) =>
+    Effect.sync(() => {
+      harness.refreshStatusCalls.push(input);
+      return AsyncResult.success({});
+    }),
+  );
   registry = AtomRegistry.make();
   registry.set(connectedAtom("environment-1"), true);
   harness.renderCount = 0;
@@ -131,7 +134,7 @@ describe("useSelectedThreadGitActions", () => {
     await act(async () => rerender());
 
     expect(harness.refreshStatusCalls).toEqual([
-      { environmentId: "environment-1", input: { cwd: "/repo" } },
+      { environmentId: "environment-1", input: { cwd: "/repo", omitResult: true } },
     ]);
   });
 });
