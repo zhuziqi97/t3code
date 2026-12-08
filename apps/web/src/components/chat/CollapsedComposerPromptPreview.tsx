@@ -92,6 +92,13 @@ export function CollapsedComposerPromptPreview(props: {
             label={fileDisplayName(segment.path)}
           />
         );
+      case "convene-issue":
+        return (
+          <ContextChip key={key} kind="thread">
+            <span className="shrink-0">{segment.number} </span>
+            <ContextChipLabel>{segment.title}</ContextChipLabel>
+          </ContextChip>
+        );
       case "context-reference": {
         const entry = resolvedContextRecord(props.contextRecords, segment.kind, segment.contextId);
         return entry ? (

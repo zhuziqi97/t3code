@@ -113,6 +113,21 @@ export function serializeConveneComposerItem(item: ConveneComposerItem): string 
   return `[${label}](<${resource.resource_uri}>) `;
 }
 
+const CONVENE_ISSUE_REFERENCE =
+  /\[Convene (#\d+) · ((?:\\[\\\[\]]|[^\\\[\]\r\n])*)\]\(<(convene:\/\/issues\/[^<>\s]+)>\)/g;
+
+export function collectConveneIssueReferences(text: string) {
+  if (!text.includes("](<convene://issues/")) return [];
+  return Array.from(text.matchAll(CONVENE_ISSUE_REFERENCE), (match) => ({
+    number: match[1]!,
+    title: match[2]!.replace(/\\([\\[\]])/g, "$1"),
+    uri: match[3]!,
+    source: match[0],
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+}
+
 export type ConveneComposerSearchState = {
   target: ConveneComposerTarget | null;
   pending: boolean;

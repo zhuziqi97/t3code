@@ -9,6 +9,7 @@ import { decodeHTML, decodeHTMLAttribute } from "entities";
 import { find, html as htmlSchema, svg as svgSchema } from "property-information";
 import { resolveCodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { resolveCodexFileCitationLink } from "@t3tools/shared/codexFileCitations";
+import { collectConveneIssueReferences } from "@t3tools/client-runtime/convene-composer";
 import type { ReferenceAutolink } from "@t3tools/client-runtime/source-control-clients";
 import { expandGithubEmojiAliases } from "@t3tools/client-runtime/pull-request-markdown";
 import { resolveChangeRequestMediaUrl } from "@t3tools/client-runtime/pull-request-references";
@@ -782,6 +783,13 @@ function transform(node: Root | Element, walk: Walk, inLink: boolean, inCode: bo
       // remarkNormalizeLinksAndTagInlineCode: a Windows drive path links as a file URL.
       const path = windowsPath(props.href);
       props.href = path ? `file:///${path.replaceAll("\\", "/")}` : normalizeUri(props.href);
+      if (props.href.startsWith("convene://issues/")) {
+        const source = sourceOf(child, walk.source);
+        const issue = collectConveneIssueReferences(source)[0];
+        if (issue?.source === source && issue.uri === props.href) {
+          child.children = [{ type: "text", value: `Convene ${issue.number} · ${issue.title}` }];
+        }
+      }
     } else if (tagName === "img" && typeof props.src === "string") {
       const changeRequest = walk.options.extensions.changeRequest;
       const src = changeRequest

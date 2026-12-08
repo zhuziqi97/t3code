@@ -1,7 +1,11 @@
+import { collectConveneIssueReferences } from "@t3tools/client-runtime/convene-composer";
 import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import type { AssistantCitation } from "@t3tools/contracts";
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
-import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import {
+  collectComposerContextReferences,
+  isInsideMarkdownCode,
+} from "@t3tools/shared/composerContextReferences";
 import {
   collectComposerInlineTokens,
   composerMathRanges,
@@ -33,6 +37,13 @@ export type ComposerPromptSegment =
   | {
       type: "citation";
       citation: AssistantCitation;
+      source: string;
+    }
+  | {
+      type: "convene-issue";
+      number: string;
+      title: string;
+      uri: string;
       source: string;
     }
   | {
@@ -107,12 +118,16 @@ export function collectComposerPromptInlineTokens(text: string) {
       : [...inlineTokens, ...models].sort((left, right) => left.start - right.start);
   const citations = collectAssistantCitations(text);
   const references = collectComposerContextReferences(text);
-  if (citations.length === 0 && references.length === 0) return tokens;
+  const issues = collectConveneIssueReferences(text).filter(
+    (issue) => !isInsideMarkdownCode(text, issue.start + 1),
+  );
+  if (citations.length === 0 && references.length === 0 && issues.length === 0) return tokens;
 
   // An unfinished @ mention can otherwise consume the start of a link label.
   const links = [
     ...citations.map((match) => ({ ...match, type: "citation" as const })),
     ...references.map((match) => ({ ...match, type: "context-reference" as const })),
+    ...issues.map((match) => ({ ...match, type: "convene-issue" as const })),
   ];
   return [
     ...tokens.filter(
@@ -141,6 +156,9 @@ function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegmen
 
     if (match.type === "citation") {
       segments.push({ type: "citation", citation: match.citation, source: match.source });
+    } else if (match.type === "convene-issue") {
+      const { number, title, uri, source } = match;
+      segments.push({ type: "convene-issue", number, title, uri, source });
     } else if (match.type === "context-reference") {
       segments.push({
         type: "context-reference",

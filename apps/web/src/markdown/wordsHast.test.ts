@@ -190,6 +190,16 @@ describe("wordsHast", () => {
     expect(html).toContain('src="https://forge.dev/api/attachments/1"');
   });
 
+  it("renders the literal title of an existing Convene issue beside normal math", () => {
+    const uri = "convene://issues/zzq/software-factory/convene/367";
+    const message = String.raw`[Convene #367 · \[讨论/待评估\] *待办* $x$](<${uri}>) 你分析一下。另看 $y^2$。`;
+    const html = wordsHtml(message, { math: true });
+    expect(html).toContain(
+      `<a href="${uri}">Convene #367 · [讨论/待评估] *待办* $x$</a> 你分析一下。`,
+    );
+    expect(html.match(/data-markdown-math=/g)).toHaveLength(1);
+  });
+
   it("renders math as SVG, and keeps money as text", () => {
     const html = toHtml(
       wordsHast("Costs $34.58 and $15.00, and $x^2 \\text{ for } n$ is math.\n\n$$\na\n$$", {

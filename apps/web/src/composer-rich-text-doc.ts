@@ -1,3 +1,4 @@
+import { collectConveneIssueReferences } from "@t3tools/client-runtime/convene-composer";
 import {
   joinBackward,
   joinForward,
@@ -854,6 +855,10 @@ function atomJsonForSegment(
       attrs: { citation: segment.citation, source: segment.source, citeKey: randomNodeKey() },
     };
   }
+  if (segment.type === "convene-issue") {
+    const { number, title, uri, source } = segment;
+    return { type: "composer-convene-issue", attrs: { number, title, uri, source } };
+  }
   return {
     type: "composer-context-reference",
     attrs: {
@@ -952,7 +957,10 @@ export function buildTiptapContent(
   const atomSources: string[] = [];
   const literal = value.slice(0, options?.literalLength ?? 0);
   const remainder = value.slice(literal.length);
-  const formulas = composerMathRanges(remainder, markdownMathRanges);
+  const issues = collectConveneIssueReferences(remainder);
+  const formulas = composerMathRanges(remainder, markdownMathRanges).filter(
+    (formula) => !issues.some((issue) => issue.start <= formula.start && formula.end <= issue.end),
+  );
   let offset = 0;
   const chunks: Array<{ text: string } | { source: string }> = [];
   for (const formula of formulas) {
@@ -1232,6 +1240,7 @@ function readAtomSource(node: ProseMirrorNode): string {
     case "composer-mention":
     case "composer-model":
     case "composer-citation":
+    case "composer-convene-issue":
     case "composer-context-reference":
       return typeof attrs.source === "string" ? attrs.source : "";
     case "composer-skill": {

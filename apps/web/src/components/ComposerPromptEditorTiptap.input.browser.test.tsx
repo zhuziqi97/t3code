@@ -114,6 +114,20 @@ function composer(
   );
 }
 
+it("keeps a saved Convene issue reference atomic in the composer", async () => {
+  const uri = "convene://issues/zzq/software-factory/convene/367";
+  const source = String.raw`[Convene #367 · \[讨论/待评估\] *待办* $x$](<${uri}>)`;
+  const onChange = vi.fn();
+  await using screen = await mountEditor(`${source} 你分析一下`, true, [], onChange);
+  const chip = screen.container.querySelector("[data-composer-convene-issue]");
+  expect(chip?.textContent).toBe("#367 [讨论/待评估] *待办* $x$");
+  expect(chip?.getAttribute("title")).toContain("zzq/software-factory/convene");
+  expect(screen.editor.state.doc.firstChild?.firstChild?.attrs.source).toBe(source);
+  await act(() => screen.editor.commands.setNodeSelection(1));
+  await act(() => screen.editor.commands.deleteSelection());
+  expect(onChange.mock.lastCall?.[0]).toBe(" 你分析一下");
+});
+
 function editorIn(container: HTMLElement) {
   const element = container.querySelector<HTMLElement & { editor: Editor }>(".tiptap");
   if (!element) throw new Error("Composer did not mount");

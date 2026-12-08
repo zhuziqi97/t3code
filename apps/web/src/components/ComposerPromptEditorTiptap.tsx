@@ -140,7 +140,7 @@ import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineTex
 import { AssistantCitationChip } from "./chat/AssistantCitationChip";
 import { ModelMentionChip, modelMentionKey, modelMentionKeysAtom } from "./chat/ModelMentionChip";
 import { getTimelinePageScrollKey } from "./chat/pageScrollController";
-import { ContextChip } from "./ContextChip";
+import { ContextChip, ContextChipLabel } from "./ContextChip";
 import {
   ComposerContextActionsContext,
   ComposerContextReferenceChip,
@@ -623,6 +623,49 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
   );
 }
 
+const ComposerConveneIssueExtension = Node.create({
+  name: "composer-convene-issue",
+  group: "inline",
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      number: { default: "" },
+      title: { default: "" },
+      uri: { default: "" },
+      source: { default: "" },
+    };
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", { "data-composer-convene-issue": "", ...HTMLAttributes }];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ComposerConveneIssueNodeView);
+  },
+});
+
+function ComposerConveneIssueNodeView({ node }: NodeViewProps) {
+  const number = node.attrs.number as string;
+  const title = node.attrs.title as string;
+  const uri = node.attrs.uri as string;
+  const module = uri.slice("convene://issues/".length).split("/").slice(0, 3).join("/");
+  return (
+    <NodeViewWrapper
+      as="span"
+      className={CHIP_NODE_SELECTION_CLASS_NAME}
+      contentEditable={false}
+      data-composer-convene-issue=""
+      title={`${number} ${title} · ${module}`}
+    >
+      <ContextChip kind="thread">
+        <span className="shrink-0">{number} </span>
+        <ContextChipLabel>{title}</ContextChipLabel>
+      </ContextChip>
+    </NodeViewWrapper>
+  );
+}
+
 const ComposerContextReferenceExtension = Node.create({
   name: "composer-context-reference",
   group: "inline",
@@ -968,6 +1011,7 @@ function createComposerExtensions(richText: boolean) {
     ComposerModelExtension,
     ComposerCitationExtension,
     ComposerContextReferenceExtension,
+    ComposerConveneIssueExtension,
     ComposerChipSelectionExtension,
     ...(richText
       ? [
@@ -1301,6 +1345,7 @@ function ComposerPromptEditorTiptapInner(
     const tokens = literalText ? [] : collectComposerPromptInlineTokens(`${text}\n`);
     const isChip = (token: (typeof tokens)[number] | undefined) =>
       token?.type === "mention" ||
+      token?.type === "convene-issue" ||
       (token?.type === "skill" && skillLabelFor(token.value) !== null) ||
       (token?.type === "model" && isKnownModel(token.instanceId, token.model));
     const lastToken = tokens.at(-1);
