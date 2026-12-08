@@ -338,9 +338,7 @@ it("starts with three closed rows, then installs every agent at once and opens t
   expect(pageText()).toContain("Set up your agents. Install, sign in, paste a code.");
   const names = [...document.querySelectorAll("span.font-medium")].map((node) => node.textContent);
   expect(names.slice(0, 3)).toEqual(["Claude Code", "Codex", "Antigravity"]);
-  // Projects wait for an agent.
-  expect(pageText()).toContain("Projects · after your first agent is ready");
-  expect(pageText()).not.toContain("Bring in your projects");
+  expect(pageText()).toContain("Start without an agent");
   expect(state.startProviderInstall).not.toHaveBeenCalled();
 
   await click("Set up all");

@@ -46,7 +46,7 @@ async function fill(input: HTMLInputElement, value: string) {
 }
 function nameInput() {
   return container.querySelector<HTMLInputElement>(
-    'input[placeholder="Theme name"], input[placeholder="主题名称"], input[placeholder="e.g. Aurora"], input[placeholder="例如 Aurora"]',
+    'input[placeholder="Theme name"], input[placeholder="主题名称"], input[placeholder="e.g. Rosewood"], input[placeholder="例如 Rosewood"]',
   )!;
 }
 async function click(label: string) {

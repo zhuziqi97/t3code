@@ -1792,11 +1792,24 @@ const CHAT_MARKDOWN_COMPONENTS = {
   span: function MarkdownSpan({ node, ...props }) {
     const kind = node?.properties.dataMarkdownMath;
     const formula = node?.children[0];
-    if ((kind === "inline" || kind === "display") && formula?.type === "element") {
+    if (node && (kind === "inline" || kind === "display") && formula?.type === "element") {
       const tex = formula.properties.ariaLabel;
       if (typeof tex === "string") {
         const { inline } = use(ChatMarkdownRendererContext);
-        return <MarkdownMath tex={tex} display={kind === "display"} focusable={!inline} />;
+        const { dataMathStart, dataMathEnd } = node.properties;
+        return (
+          <MarkdownMath
+            tex={tex}
+            display={kind === "display"}
+            focusable={!inline}
+            {...(typeof dataMathStart === "number" || typeof dataMathStart === "string"
+              ? { sourceStart: dataMathStart }
+              : {})}
+            {...(typeof dataMathEnd === "number" || typeof dataMathEnd === "string"
+              ? { sourceEnd: dataMathEnd }
+              : {})}
+          />
+        );
       }
     }
     return <span {...props} />;

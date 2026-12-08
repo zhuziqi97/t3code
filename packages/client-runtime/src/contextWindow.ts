@@ -83,7 +83,7 @@ function formatFraction(value: number, locale: string | undefined): string {
 // Callers pass `useFormattingLocale()` so the React Compiler re-formats on a language switch.
 export function formatContextWindowTokens(value: number | null, locale?: string): string {
   if (value === null || !Number.isFinite(value)) {
-    return "0";
+    return "–";
   }
   if (value < 1_000) {
     return `${Math.round(value)}`;

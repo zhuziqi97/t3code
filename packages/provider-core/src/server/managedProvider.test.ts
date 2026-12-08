@@ -1444,7 +1444,8 @@ describe("makeManagedServerProvider", () => {
           });
           yield* provider.streamChanges.pipe(
             Stream.filter(
-              (snapshot) => snapshot.installed && snapshot.operation?.state === "completed",
+              (snapshot) =>
+                snapshot.installed === true && snapshot.operation?.state === "completed",
             ),
             Stream.take(1),
             Stream.runDrain,

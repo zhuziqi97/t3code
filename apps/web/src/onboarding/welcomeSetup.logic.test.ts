@@ -108,7 +108,7 @@ describe("welcomeSetupStep", () => {
 
   it("turns the agent on first, and waits while it is checked", () => {
     expect(step({ enabled: false, status: "disabled" })).toBe("turnOn");
-    expect(step({ installed: false, status: "warning", auth: { status: "unknown" } })).toBe("wait");
+    expect(step({ installed: null, status: "warning", auth: { status: "unknown" } })).toBe("wait");
   });
 
   it("leaves nothing to do for a ready agent, a broken version, or one signed in but unwell", () => {
@@ -140,9 +140,9 @@ describe("welcomeSetupStep", () => {
       step({ status: "error", auth: { status: "unknown" }, availability: "unavailable" }, managed),
     ).toBe("done");
     // Still being checked: it can turn out signed in, so nothing moves it yet.
-    expect(
-      step({ installed: false, status: "warning", auth: { status: "unknown" } }, managed),
-    ).toBe("wait");
+    expect(step({ installed: null, status: "warning", auth: { status: "unknown" } }, managed)).toBe(
+      "wait",
+    );
     expect(step({ enabled: false, status: "disabled" }, { ...managed, enabled: false })).toBe(
       "turnOn",
     );

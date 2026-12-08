@@ -658,7 +658,7 @@ describe("archived thread families", () => {
   }
 
   async function expectWorktreeDelete(expected: "removed" | "kept") {
-    expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+    expect((await (await renderActions()).deleteThread(target))._tag).toBe("Success");
     if (expected === "removed") {
       expect(state.confirm).toHaveBeenCalledOnce();
       expect(state.requests.map((request) => request.action)).toEqual([
@@ -674,6 +674,7 @@ describe("archived thread families", () => {
   }
 
   it("offers to delete the worktree that only its side chats and subagents share", async () => {
+    await using _lifecycle = await setupLifecycle();
     const sideChatId = ThreadId.make("side-chat");
     const subagentId = ThreadId.make("subagent");
     seedWorktreeThread([
@@ -694,6 +695,7 @@ describe("archived thread families", () => {
   });
 
   it("offers to delete the worktree when idle subagents are omitted from the shell, and keeps it if family lookup fails", async () => {
+    await using _lifecycle = await setupLifecycle();
     state.serverConfig.shellThreadFamilies = true;
     seedWorktreeThread();
     const subagentId = ThreadId.make("idle-subagent");
@@ -718,6 +720,7 @@ describe("archived thread families", () => {
   });
 
   it("keeps the worktree when a regular fork child shares it", async () => {
+    await using _lifecycle = await setupLifecycle();
     seedWorktreeThread([{ id: ThreadId.make("fork"), relationship: "fork" }]);
     await expectWorktreeDelete("kept");
   });

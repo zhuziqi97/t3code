@@ -17,7 +17,6 @@ import {
   type AuthSessionState,
   type EnvironmentCloudLinkStateResult,
   type ServerProvider,
-  type ServerProviderInstallation,
   type ProviderAuthState,
   type ProviderInstallState,
   type ServerConfig,
@@ -39,17 +38,16 @@ const state = vi.hoisted(() => ({
   sessions: new Map<string, unknown>(),
   projects: null as unknown,
   providers: null as unknown,
+  remoteProviders: new Map<EnvironmentId, unknown>(),
   config: null as unknown,
   settings: null as unknown,
   candidates: null as unknown,
   createProject: vi.fn(),
   importThreads: vi.fn(),
   refreshProviders: vi.fn(),
-  discoverInstallations: vi.fn(),
   openTerminal: vi.fn(),
   writeTerminal: vi.fn(),
   closeTerminal: vi.fn(),
-  updateSettings: vi.fn(),
   startInstall: vi.fn(),
   signIn: vi.fn(),
   authQuery: null as unknown,
@@ -125,7 +123,8 @@ vi.mock(import("../../state/server"), async (original) => {
     ...actual,
     serverEnvironment: {
       ...actual.serverEnvironment,
-      providersValueAtom: (() => state.providers) as never,
+      providersValueAtom: ((id: EnvironmentId) =>
+        state.remoteProviders.get(id) ?? state.providers) as never,
       configValueAtom: (() => state.config) as never,
       settingsValueAtom: (() => state.settings) as never,
       refreshProviders: "refreshProviders" as never,
@@ -221,16 +220,12 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ) =>
     typeof command === "string"
       ? state[command]
-      : command.label === "environment-data:server:discover-provider-installations"
-        ? state.discoverInstallations
-        : command.label === "environment-data:server:update-settings"
-          ? state.updateSettings
-          : command.label === "environment-data:provider:install-start"
-            ? state.startInstall
-            : command.label === "environment-data:provider:auth-start" ||
-                command.label === "environment-data:chatgpt:reconnect-profile"
-              ? state.signIn
-              : undefined) as never,
+      : command.label === "environment-data:provider:install-start"
+        ? state.startInstall
+        : command.label === "environment-data:provider:auth-start" ||
+            command.label === "environment-data:chatgpt:reconnect-profile"
+          ? state.signIn
+          : undefined) as never,
 }));
 
 import { welcomeImportSelectionKey } from "../../onboarding/welcomeState";
@@ -377,6 +372,7 @@ async function mountWelcome({ findProjects = true } = {}) {
 function setup({ importOptedIn = false } = {}) {
   const now = vi.spyOn(Date, "now").mockReturnValue(NOW);
   state.sessions.clear();
+  state.remoteProviders.clear();
   for (const id of [primaryId]) {
     state.sessions.set(
       id,
@@ -400,13 +396,9 @@ function setup({ importOptedIn = false } = {}) {
     .mockReset()
     .mockResolvedValue(AsyncResult.success({ importedCount: 1, skippedCount: 0 }));
   state.refreshProviders.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.discoverInstallations
-    .mockReset()
-    .mockResolvedValue(AsyncResult.success({ installations: [] }));
   state.openTerminal.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.writeTerminal.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.closeTerminal.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.updateSettings.mockReset();
   state.startInstall.mockReset();
   state.signIn
     .mockReset()
@@ -528,9 +520,6 @@ it("finishes setup without landing when the imported project never reaches the c
 it("waits for a ready agent to start, and Start without an agent still finishes setup", async () => {
   using _now = setup();
   localStorage.removeItem(welcomeImportSelectionKey(primaryId));
-  state.discoverInstallations.mockResolvedValueOnce(
-    AsyncResult.failure(Cause.fail(new Error("controlled discovery failure"))),
-  );
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, []);
   appAtomRegistry.set(candidatesAtom(), []);
   await using _screen = await mountWelcome({ findProjects: false });
@@ -544,7 +533,7 @@ it("waits for a ready agent to start, and Start without an agent still finishes 
   expect(state.createProject).not.toHaveBeenCalled();
 });
 
-it("keeps installation facts scoped when switching computers without enabling an agent", async () => {
+it("keeps the provider rows scoped when switching computers without enabling an agent", async () => {
   using _now = setup();
   const other = EnvironmentId.make("other-computer");
   state.sessions.set(
@@ -561,56 +550,66 @@ it("keeps installation facts scoped when switching computers without enabling an
     status: "disabled" as const,
   };
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [pi]);
-  const installation: ServerProviderInstallation = {
-    instanceId: pi.instanceId,
-    driver: pi.driver,
-    installed: true,
-    version: "7.5.0",
-  };
-  type Discovery = {
-    _tag: "Success";
-    value: { installations: readonly ServerProviderInstallation[] };
-  };
-  const first = deferred<Discovery>();
-  const second = deferred<Discovery>();
-  state.discoverInstallations
-    .mockReset()
-    .mockReturnValueOnce(first.promise)
-    .mockReturnValueOnce(second.promise)
-    .mockResolvedValueOnce(AsyncResult.success({ installations: [installation] }));
+  const remoteProviders = Atom.make<ReadonlyArray<ServerProvider>>([
+    {
+      ...readyClaude,
+      displayName: "Remote Claude",
+      enabled: false,
+      installed: false,
+      version: null,
+      status: "disabled",
+    },
+  ]).pipe(Atom.keepAlive);
+  state.remoteProviders.set(other, remoteProviders);
+  const primaryProviders = state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>;
+  appAtomRegistry.set(primaryProviders, [
+    {
+      ...readyClaude,
+      displayName: "Local Claude",
+      enabled: false,
+      version: "7.5.0",
+      status: "disabled",
+    },
+  ]);
   await using screen = await mountWelcome();
-  await vi.waitFor(() => expect(state.discoverInstallations).toHaveBeenCalledTimes(1));
+  await expect.element(screen.getByText("Local Claude", { exact: true })).toBeVisible();
   await screen.rerender(
     <RegistryContext.Provider value={appAtomRegistry}>
       <WelcomePage environmentId={other} onDone={state.onDone} />
     </RegistryContext.Provider>,
   );
-  await vi.waitFor(() => expect(state.discoverInstallations).toHaveBeenCalledTimes(2));
+  await expect.element(screen.getByText("Remote Claude", { exact: true })).toBeVisible();
   await act(async () =>
-    second.resolve(AsyncResult.success({ installations: [{ ...installation, installed: false }] })),
+    appAtomRegistry.set(primaryProviders, [
+      {
+        ...readyClaude,
+        displayName: "Updated local Claude",
+        enabled: false,
+        version: "7.6.0",
+        status: "disabled",
+      },
+    ]),
   );
-  await expect.element(screen.getByText("Not installed", { exact: true })).toBeVisible();
-  await act(async () => first.resolve(AsyncResult.success({ installations: [installation] })));
-  await expect.element(screen.getByText("Not installed", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Remote Claude", { exact: true })).toBeVisible();
   await expect
-    .element(screen.getByText("Installed · 7.5.0", { exact: true }))
+    .element(screen.getByText("Updated local Claude", { exact: true }))
     .not.toBeInTheDocument();
   await screen.rerender(
     <RegistryContext.Provider value={appAtomRegistry}>
       <WelcomePage environmentId={primaryId} onDone={state.onDone} />
     </RegistryContext.Provider>,
   );
-  await expect.element(screen.getByText("Installed · 7.5.0", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Updated local Claude", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Not set up", { exact: true })).toBeVisible();
   await expect
     .element(screen.getByRole("button", { name: "Start without an agent" }))
     .toBeEnabled();
-  expect(state.discoverInstallations.mock.calls.map(([input]) => input)).toEqual([
+  expect(state.refreshProviders.mock.calls.map(([input]) => input)).toEqual([
     { environmentId: primaryId, input: {} },
     { environmentId: other, input: {} },
     { environmentId: primaryId, input: {} },
   ]);
-  expect(state.refreshProviders).toHaveBeenCalledTimes(3);
+  expect(state.mutateProviderInstance).not.toHaveBeenCalled();
   expect(state.createProject).not.toHaveBeenCalled();
   expect(state.importThreads).not.toHaveBeenCalled();
 });
@@ -631,80 +630,28 @@ function allowAgentSetup() {
   return config;
 }
 
-it("refreshes after CLI setup and ignores an older installation result on the same computer", async () => {
-  using _now = setup();
-  allowAgentSetup();
-  const cli = {
-    ...readyClaude,
-    installed: false,
-    status: "error" as const,
-    auth: { status: "unknown" as const },
-  };
-  appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [cli]);
-  const installation = {
-    instanceId: cli.instanceId,
-    driver: cli.driver,
-    installed: false,
-    version: null,
-  };
-  const old = deferred<{
-    _tag: "Success";
-    value: { installations: readonly ServerProviderInstallation[] };
-  }>();
-  state.discoverInstallations
-    .mockReset()
-    .mockResolvedValueOnce(AsyncResult.success({ installations: [installation] }))
-    .mockReturnValueOnce(old.promise)
-    .mockResolvedValue(
-      AsyncResult.success({
-        installations: [{ ...installation, installed: true, version: "fixture-cli" }],
-      }),
-    );
-  await using screen = await mountWelcome();
-  await expect.element(screen.getByText("Not installed", { exact: true })).toBeVisible();
-  await act(async () =>
-    appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
-      { ...cli, checkedAt: "2026-01-01T00:01:00.000Z" },
-    ]),
-  );
-  await expect.element(screen.getByText("Not installed", { exact: true })).toBeVisible();
-  await click("Browse");
-  await click("Cancel");
-  await expect.element(screen.getByText("Checking installation…", { exact: true })).toBeVisible();
-  await click("Install");
-  await expect
-    .element(screen.getByText("Review the command, then press Enter to run it.", { exact: true }))
-    .toBeVisible();
-  await click("Close");
-  await expect.element(screen.getByText("Installed · fixture-cli", { exact: true })).toBeVisible();
-  await act(async () => old.resolve(AsyncResult.success({ installations: [installation] })));
-  await expect.element(screen.getByText("Installed · fixture-cli", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("Ready", { exact: true })).not.toBeInTheDocument();
-});
-
-it("discovers a newly added account and its managed installation before authentication succeeds", async () => {
+it("recognizes the installation of a newly configured Codex CLI before authentication succeeds", async () => {
   using _now = setup();
   const config = allowAgentSetup();
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, []);
-  let facts: readonly ServerProviderInstallation[] = [];
-  state.discoverInstallations.mockImplementation(async () =>
-    AsyncResult.success({ installations: facts }),
-  );
-  state.updateSettings.mockImplementation(
+  state.mutateProviderInstance.mockImplementation(
     async ({
-      input,
+      input: {
+        providerInstanceMutation: { instanceId, instance },
+      },
     }: {
-      input: { patch: { providerInstances: ServerConfig["settings"]["providerInstances"] } };
+      input: {
+        providerInstanceMutation: {
+          instanceId: ProviderInstanceId;
+          instance: NonNullable<ServerConfig["settings"]["providerInstances"][ProviderInstanceId]>;
+        };
+      };
     }) => {
-      const [id, entry] = Object.entries(input.patch.providerInstances).find(([key]) =>
-        key.startsWith("codex_"),
-      )!;
-      const instanceId = ProviderInstanceId.make(id);
       const provider: ServerProvider = {
         ...readyClaude,
         instanceId,
         driver: ProviderDriverKind.make("codex"),
-        displayName: entry.displayName,
+        displayName: instance.displayName,
         installed: false,
         status: "error",
         auth: { status: "unauthenticated" },
@@ -712,9 +659,8 @@ it("discovers a newly added account and its managed installation before authenti
       };
       const settings = {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: input.patch.providerInstances,
+        providerInstances: { ...DEFAULT_SERVER_SETTINGS.providerInstances, [instanceId]: instance },
       };
-      facts = [{ instanceId, driver: provider.driver, installed: false, version: null }];
       appAtomRegistry.set(
         state.authQuery as Atom.Writable<AsyncResult.AsyncResult<ProviderAuthState>>,
         AsyncResult.success({
@@ -758,10 +704,10 @@ it("discovers a newly added account and its managed installation before authenti
   });
   await using screen = await mountWelcome();
   await click("Browse");
-  await click("Continue with ChatGPT");
-  await click("Continue");
-  await click("Finish later");
-  await expect.element(screen.getByText("Not installed", { exact: true })).toBeVisible();
+  await click("Configure manually");
+  await click("Next");
+  await click("Add instance");
+  await expect.element(screen.getByRole("link", { name: /Details: Codex/ })).toBeVisible();
   await act(async () =>
     appAtomRegistry.set(
       state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>,
@@ -774,9 +720,18 @@ it("discovers a newly added account and its managed installation before authenti
     ),
   );
   await click("Set up");
-  await click("Continue with ChatGPT");
   await vi.waitFor(() => expect(state.startInstall).toHaveBeenCalledOnce());
-  facts = [{ ...facts[0]!, installed: true, version: "fixture-1" }];
+  await act(async () => {
+    const providers = state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>;
+    appAtomRegistry.set(
+      providers,
+      appAtomRegistry.get(providers).map((provider) => ({
+        ...provider,
+        installed: true,
+        version: "fixture-1",
+      })),
+    );
+  });
   await act(async () =>
     appAtomRegistry.set(
       state.installationQuery as Atom.Writable<AsyncResult.AsyncResult<ProviderInstallState>>,
@@ -856,7 +811,7 @@ it("gives projects a later scan finds the default, unless the main box was unche
   await findProject("/projects/third");
   await vi.waitFor(() => expect(button("Import 1 project and start").disabled).toBe(false));
 
-  const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
+  const importProjects = document.querySelector<HTMLElement>('[id^="projects:"] [role="checkbox"]');
   await act(async () => importProjects?.click());
   await findProject("/projects/fourth");
   await vi.waitFor(() => expect(button("Start").disabled).toBe(false));
@@ -866,7 +821,9 @@ it("keeps the project choice across a visit to Settings until setup finishes", a
   using _now = setup({ importOptedIn: true });
   {
     await using _first = await mountWelcome();
-    const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
+    const importProjects = document.querySelector<HTMLElement>(
+      '[id^="projects:"] [role="checkbox"]',
+    );
     await act(async () => importProjects?.click());
     await vi.waitFor(() => expect(button("Start").disabled).toBe(false));
   }
@@ -880,7 +837,7 @@ it("keeps the project choice across a visit to Settings until setup finishes", a
   }
   await using _third = await mountWelcome();
   expect(button("Start").disabled).toBe(false);
-  const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
+  const importProjects = document.querySelector<HTMLElement>('[id^="projects:"] [role="checkbox"]');
   expect(importProjects?.getAttribute("aria-checked")).toBe("false");
   await act(async () => importProjects?.click());
   expect(button("Import 2 projects and start").disabled).toBe(false);
@@ -921,13 +878,13 @@ it("leaves projects already in T3 Code out of the default import, unless the box
   ]);
   {
     await using _screen = await mountWelcome();
-    await vi.waitFor(() => expect(pageText()).toContain("Import 1 project and their threads"));
+    await vi.waitFor(() => expect(pageText()).toContain("Import 1 project and its threads"));
   }
 
   // With every project already in T3 Code, checking the box still picks them.
   appAtomRegistry.set(candidatesAtom(), appAtomRegistry.get(candidatesAtom()).slice(0, 2));
   await using _screen = await mountWelcome();
-  const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
+  const importProjects = document.querySelector<HTMLElement>('[id^="projects:"] [role="checkbox"]');
   await act(async () => importProjects?.click());
   await vi.waitFor(() => expect(pageText()).toContain("Import 2 projects and their threads"));
   expect(button("Import threads and start").disabled).toBe(false);
@@ -1037,7 +994,7 @@ it("checks an agent again once its install command finishes in the setup termina
 it("keeps an import opt-out on the page when storage cannot save it", async () => {
   using _now = setup();
   await using _screen = await mountWelcome();
-  const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
+  const importProjects = document.querySelector<HTMLElement>('[id^="projects:"] [role="checkbox"]');
   expect(importProjects?.getAttribute("aria-checked")).toBe("false");
   await act(async () => importProjects?.click());
   expect(button("Import 2 projects and start").disabled).toBe(false);

@@ -1,7 +1,15 @@
-import { expect, it, vi } from "@effect/vitest";
+import { expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 import * as Effect from "effect/Effect";
 import * as ClientTracer from "./clientTracer";
 import { configureClientTracing, type ClientTracingConfig } from "./clientTracing";
+
+vi.mock(import("../state/browserTraceUpload"), async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    browserTraceUploadAtom: Atom.make({ gzip: false, sampleRoutineSpans: false }) as never,
+  };
+});
 
 it.live(
   "keeps default and Convene-mounted activity free of exporters, preserving explicit direct export",

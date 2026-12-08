@@ -1,3 +1,4 @@
+import { useCommandPalettePopupMount } from "../commandPaletteStore";
 import { selectThreadRightPanelState } from "../rightPanelStore";
 import { ISSUES_PANEL_REF } from "../rightPanelStore";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -235,14 +236,14 @@ describe("root reopen shortcut", () => {
     await using _lifecycle = await setupLifecycle();
 
     setup();
-    await using view = await renderShortcut();
+    await using _view = await renderShortcut();
     expect(press().defaultPrevented).toBe(false);
     await act(() => {
       useClosedViewStore
         .getState()
         .remember({ kind: "panel-tab", threadRef: ref, surface: { kind: "diff", id: "diff" } });
     });
-    view.append(commandPalette());
+    await using _palette = await render(<PalettePopup />);
     expect(press().defaultPrevented).toBe(false);
     expect(state.navigate).not.toHaveBeenCalled();
     expect(useClosedViewStore.getState().entries).toHaveLength(1);
@@ -600,8 +601,7 @@ async function setupLifecycle() {
   return stack.move();
 }
 
-function commandPalette() {
-  const palette = document.createElement("div");
-  palette.dataset.commandPalette = "";
-  return palette;
+function PalettePopup() {
+  useCommandPalettePopupMount();
+  return <div data-command-palette />;
 }

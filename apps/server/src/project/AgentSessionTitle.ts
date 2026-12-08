@@ -83,7 +83,15 @@ export function deriveImportedThreadTitle(
   text: string,
   source: "codex" | "claudeAgent" | "pi",
 ): string | null {
-  const request = source === "codex" ? text.slice(skipLeadingCodexContext(text)) : text;
+  const request =
+    source === "codex"
+      ? text.slice(skipLeadingCodexContext(text))
+      : source === "claudeAgent"
+        ? text.replace(
+            /^<project id="chan_[^"\s]+" type="project">(?:[\s\S]*?<\/project>\s*|$)/,
+            "",
+          )
+        : text;
   const visibleText = request
     .replace(/^\s*<wake(?:\s[^>]*)?>([\s\S]*?)(?:<\/wake>|$)/, "$1")
     .trimStart();

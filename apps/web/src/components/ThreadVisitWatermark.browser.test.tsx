@@ -1,3 +1,4 @@
+import { VISIT_DISPATCH_THROTTLE_MS } from "@t3tools/client-runtime/state/thread-visits";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { RegistryContext } from "@effect/atom-react";
@@ -136,7 +137,7 @@ it.each(["blur", "hidden"])("does not write a throttled visit after %s", async (
   await screen.rerender(watermark(ref()));
   expect(state.visit).toHaveBeenCalledTimes(1);
   await focus(condition === "hidden", condition === "hidden" ? "hidden" : "visible");
-  await act(() => vi.advanceTimersByTime(10_000));
+  await act(() => vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS));
   expect(state.visit).toHaveBeenCalledTimes(1);
   await focus(true);
   expect(state.visit).toHaveBeenCalledTimes(2);

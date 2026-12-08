@@ -196,7 +196,9 @@ export function WelcomePage({
   );
   const scans = useProjectScans(scanRequested ? [environmentId] : []);
   // The page keeps its own copy, so a failed write (a full quota) cannot undo a choice.
-  const [importSelection, setImportSelectionState] = useState(storedSelection);
+  const [importSelection, setImportSelectionState] = useState<WelcomeImportSelection | null>(
+    storedSelection ?? { knownKeys: [], keys: [], optedOut: true },
+  );
   const setImportSelection = (next: WelcomeImportSelection | null) => {
     setImportSelectionState(next);
     storeSelection(next);
@@ -928,7 +930,7 @@ function FindProjectsSection({
     useImportSourcesLabel(environmentId);
   const { providers, serverConfig } = useWelcomeAgents(environmentId);
   const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
-  const [includeUsage, setIncludeUsage] = useState(true);
+  const [includeUsage, setIncludeUsage] = useState(false);
   const usageCheckboxId = `welcome-usage-access-${environmentId}`;
   const find = async () => {
     onFind();

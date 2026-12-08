@@ -211,9 +211,10 @@ it("retains a recording and pending availability check through language changes 
   await render(<SnapShotSettings />);
   expect(api.get).toHaveBeenCalledOnce();
   expect(api.events).toHaveBeenCalledOnce();
-  const input = recorder();
+  const input = button("Record snapshot shortcut, currently Ctrl+Shift+2");
   await act(async () => input.focus());
   await click("Record snapshot shortcut, currently Ctrl+Shift+2");
+  expect(recorder()).toBe(input);
   expect(api.suppress).toHaveBeenCalledExactlyOnceWith(true);
   const readsBeforeLocale = api.get.mock.calls.length;
   await language("zh");
@@ -316,9 +317,10 @@ it("keeps config review and recorded keys through language changes and applies o
   api.preview.mockReturnValueOnce(read.promise);
   const complete = vi.fn().mockResolvedValue(undefined);
   await render(<CaptureShortcutConfig state={niri} onComplete={complete} />);
-  const input = recorder();
+  const input = button("Record snapshot shortcut, currently Ctrl+Shift+2");
   await act(async () => input.focus());
   await click("Record snapshot shortcut, currently Ctrl+Shift+2");
+  expect(recorder()).toBe(input);
   await language("zh");
   expect(recorder()).toBe(input);
   expect(api.suppress).toHaveBeenCalledExactlyOnceWith(true);

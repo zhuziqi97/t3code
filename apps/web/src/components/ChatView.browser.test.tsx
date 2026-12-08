@@ -1208,7 +1208,7 @@ it("opening Settings without a page event closes the composer model picker and p
   await expect.element(permissions).not.toBeInTheDocument();
 });
 
-it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone composers", async () => {
+it("keeps the upstream prompt suggestion disabled on touch-only iPad and phone composers", async () => {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
@@ -1218,11 +1218,12 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
   using _environment = installFakeEnvironment([thread], {
     settings: { promptSuggestionsEnabled: true },
   });
-  using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
+  const suggestion = vi.fn(() =>
     Stream.make({ runId, text: "Check the touch composer tests" }).pipe(
       Stream.concat(Stream.never),
     ),
   );
+  using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, suggestion);
   const realMatchMedia = window.matchMedia.bind(window);
   using _touchOnly = vi.spyOn(window, "matchMedia").mockImplementation((query) => {
     if (query === "(any-pointer: fine)" || query === "(pointer: coarse)") {
@@ -1241,7 +1242,7 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
   });
   await page.viewport(390, 844);
   __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
+    ...ENGLISH_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -1254,23 +1255,20 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
   });
 
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
-  // Collapsed phone composer surfaces the suggestion before expanding.
-  await expect
-    .element(page.getByRole("button", { name: "Expand composer" }))
-    .toHaveTextContent("Check the touch composer tests");
+  await expect.element(page.getByRole("button", { name: "Expand composer" })).toBeVisible();
   await page.getByRole("button", { name: "Expand composer" }).click();
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
-  const editor = page.getByTestId("composer-editor");
-  await expect.element(editor).toHaveTextContent("Check the touch composer tests");
-  await userEvent.click(editor);
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-  await vi.waitFor(() => expect(editor.element().textContent).toBe(""));
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Use suggested prompt" }))
+    .not.toBeInTheDocument();
+  expect(suggestion).not.toHaveBeenCalled();
 
-  // At iPad width with no fine pointer, the expanded composer shows and accepts the suggestion.
   await page.viewport(820, 1180);
-  await expect.element(page.getByText(/Check the touch composer tests/)).toBeVisible();
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
-  await expect.element(editor).toHaveTextContent("Check the touch composer tests");
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Use suggested prompt" }))
+    .not.toBeInTheDocument();
+  expect(suggestion).not.toHaveBeenCalled();
 });
 
 it("pastes oversized local files as path chips in full access and keeps the limit error otherwise", async () => {

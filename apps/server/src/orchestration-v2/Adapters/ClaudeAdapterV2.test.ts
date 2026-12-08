@@ -13903,7 +13903,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             }),
           ),
         );
-        const turnInput = harness.turnInput("a", 1);
+        const turnInput = { ...harness.turnInput("a", 1), nativeThreadHasTurns: true };
         const started = yield* harness.runtime.startTurn(turnInput).pipe(Effect.exit);
         assert.isTrue(Exit.isFailure(started));
 

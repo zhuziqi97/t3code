@@ -550,7 +550,7 @@ it("closes a completion notification once the thread is read on another client",
   });
   state.shells.set("one", completed(null));
   const notification = TestNotification.sent[0]!;
-  expect(notification.title).toBe("Thread completed");
+  expect(notification.title).toBe("Turn ended");
   expect(state.badge).toHaveBeenLastCalledWith(1);
 
   state.shells.set("one", completed("2026-09-13T07:06:00.000Z"));

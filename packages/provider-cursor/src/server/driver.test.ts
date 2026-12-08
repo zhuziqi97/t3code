@@ -168,7 +168,7 @@ it.layer(layerTest)("CursorDriver", (it) => {
           setup: { canAuthenticate: true, canInstall: false },
         });
         usedPercent = 27;
-        yield* instance.snapshot.refreshUsage!;
+        yield* instance.snapshot.refreshUsage!();
         expect((yield* instance.snapshot.getSnapshot).usageLimits?.windows).toMatchObject([
           { id: "totalPercentUsed", usedPercent: 27 },
         ]);

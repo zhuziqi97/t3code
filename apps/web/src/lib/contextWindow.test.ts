@@ -59,7 +59,7 @@ describe("V2 context window presentation", () => {
 
   it("keeps unknown usage distinct from a provider-reported zero", () => {
     expect(deriveLatestContextWindowSnapshot([])).toBeNull();
-    expect(formatContextWindowTokens(null)).toBe("—");
+    expect(formatContextWindowTokens(null)).toBe("–");
     expect(
       deriveLatestContextWindowSnapshot(
         [],
