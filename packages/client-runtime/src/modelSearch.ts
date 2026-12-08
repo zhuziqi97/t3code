@@ -1,5 +1,8 @@
 import { normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking";
 
+// Model names and typed queries can mix precomposed and decomposed accents.
+const normalizeModelSearchText = (value: string) => normalizeSearchQuery(value).normalize("NFC");
+
 export type ModelPickerSearchableModel = {
   driverKind: string;
   providerDisplayName: string;
@@ -15,14 +18,13 @@ const MODEL_PICKER_EXACT_NAME_SCORE = -1000;
 
 function getModelPickerSearchFields(model: ModelPickerSearchableModel): string[] {
   return [
-    normalizeSearchQuery(model.name),
-    ...(model.slug ? [normalizeSearchQuery(model.slug)] : []),
-    ...(model.shortName ? [normalizeSearchQuery(model.shortName)] : []),
-    ...(model.subProvider ? [normalizeSearchQuery(model.subProvider)] : []),
-    normalizeSearchQuery(model.driverKind),
-    normalizeSearchQuery(model.providerDisplayName),
+    normalizeModelSearchText(model.name),
+    ...(model.shortName ? [normalizeModelSearchText(model.shortName)] : []),
+    ...(model.subProvider ? [normalizeModelSearchText(model.subProvider)] : []),
+    normalizeModelSearchText(model.driverKind),
+    normalizeModelSearchText(model.providerDisplayName),
     buildModelPickerSearchText(model),
-    ...(model.slug ? [normalizeSearchQuery(model.slug)] : []),
+    ...(model.slug ? [normalizeModelSearchText(model.slug)] : []),
   ];
 }
 
@@ -44,11 +46,11 @@ function scoreModelPickerSearchToken(
 }
 
 function normalizeModelName(name: string): string {
-  return normalizeSearchQuery(name).replace(/\s+/gu, " ");
+  return normalizeModelSearchText(name).replace(/\s+/gu, " ");
 }
 
 function buildModelPickerSearchText(model: ModelPickerSearchableModel): string {
-  return normalizeSearchQuery(
+  return normalizeModelSearchText(
     [
       model.name,
       model.slug,
@@ -66,7 +68,7 @@ export function scoreModelPickerSearch(
   model: ModelPickerSearchableModel,
   query: string,
 ): number | null {
-  const tokens = normalizeSearchQuery(query)
+  const tokens = normalizeModelSearchText(query)
     .split(/\s+/u)
     .filter((token) => token.length > 0);
 

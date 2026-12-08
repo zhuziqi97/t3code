@@ -165,6 +165,7 @@ function startWithMissingWorktree(
     attempts: [{ id: attemptId }],
     providerThreads: [{ id: providerThreadId, providerSessionId }],
     messages: [{ id: messageId, text: "Continue", attachments: [] }],
+    providerTurns: [],
     checkpointScopes: [{ id: checkpointScopeId }],
     contextHandoffs: [],
     contextTransfers: [],
@@ -252,6 +253,15 @@ function startWithMissingWorktree(
           getTurnStartContext: () =>
             Effect.succeed({
               ...projection,
+              routableSubagents: (projection.subagents ?? [])
+                .filter(
+                  (subagent) =>
+                    subagent.origin === "provider_native" && subagent.status === "completed",
+                )
+                .map(({ childThreadId, providerThreadId }) => ({
+                  childThreadId,
+                  providerThreadId,
+                })),
               hasConversation: projection.messages.some(
                 (m) =>
                   m.role === "user" &&
@@ -259,6 +269,8 @@ function startWithMissingWorktree(
               ),
             }),
           getRuntimeRecoveryProjection: readRecovery,
+          getInheritedBackgroundTurnItems: readRecovery,
+          getThread: () => Effect.succeed(projection.thread),
         }),
         Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
         Layer.mock(ProviderAuthService.ProviderAuthService)({
@@ -1388,6 +1400,14 @@ function makeLocalCommandHarness(input: {
   const getTurnStartContext = vi.fn(() =>
     Effect.succeed({
       ...projection,
+      routableSubagents: (projection.subagents ?? [])
+        .filter(
+          (subagent) => subagent.origin === "provider_native" && subagent.status === "completed",
+        )
+        .map(({ childThreadId, providerThreadId }) => ({
+          childThreadId,
+          providerThreadId,
+        })),
       hasConversation: projection.messages.some(
         (m) =>
           m.role === "user" &&
@@ -1395,9 +1415,10 @@ function makeLocalCommandHarness(input: {
       ),
     }),
   );
-  const getRuntimeRecoveryProjection = vi.fn<
-    ProjectionStore.ProjectionStoreV2Shape["getRuntimeRecoveryProjection"]
-  >(() =>
+  const getRuntimeRecoveryProjection = vi.fn(() => Effect.succeed(projection));
+  const getInheritedBackgroundTurnItems = vi.fn<
+    ProjectionStore.ProjectionStoreV2Shape["getInheritedBackgroundTurnItems"]
+  >((params) =>
     input.recoveryReadFailure !== undefined
       ? Effect.fail(
           new ProjectionStore.ProjectionStoreReadError({
@@ -1405,14 +1426,19 @@ function makeLocalCommandHarness(input: {
             cause: input.recoveryReadFailure,
           }),
         )
-      : Effect.as(failReadIfRunning, {
-          ...projection,
-          hasConversation: projection.messages.some(
-            (m) =>
-              m.role === "user" &&
-              (m.text.trim().toLowerCase() !== "/compact" || m.attachments.length > 0),
-          ),
-        }),
+      : Effect.as(
+          failReadIfRunning,
+          RunExecutionService.selectInheritedBackgroundTurnItems({
+            threadId: params.threadId,
+            currentProviderThreadId: params.currentProviderThreadId,
+            currentRunOrdinal: params.currentRunOrdinal,
+            runs: projection.runs,
+            turnItems: projection.turnItems,
+          }),
+        ),
+  );
+  const getThread = vi.fn<ProjectionStore.ProjectionStoreV2Shape["getThread"]>(() =>
+    Effect.as(failReadIfRunning, projection.thread),
   );
   const getRun = vi.fn<ProjectionStore.ProjectionStoreV2Shape["getRun"]>((_threadId, id) =>
     Effect.as(
@@ -1474,6 +1500,8 @@ function makeLocalCommandHarness(input: {
           getThreadRecords,
           getTurnStartContext,
           getRuntimeRecoveryProjection,
+          getInheritedBackgroundTurnItems,
+          getThread,
           getRun,
           getTurnItem: ({ itemId }) =>
             Effect.succeed(projection.turnItems.find((item) => item.id === itemId) ?? null),
@@ -1526,6 +1554,8 @@ function makeLocalCommandHarness(input: {
     listLocalBranchNames,
     localStatus,
     getRuntimeRecoveryProjection,
+    getInheritedBackgroundTurnItems,
+    getThread,
     getRun,
     setProjection: (next: OrchestrationV2ThreadProjection) => {
       projection = next;
@@ -3667,7 +3697,7 @@ effectIt.effect("checks the run's status without loading the thread's history", 
     // Each check needs one run row; the recovery projection reads every run and open turn item.
     // The one read left is the start's inherited background items snapshot, not a status check.
     expect(
-      harness.getRuntimeRecoveryProjection.mock.calls.length,
+      harness.getInheritedBackgroundTurnItems.mock.calls.length,
       "recovery projection reads beyond the inherited background items snapshot",
     ).toBe(1);
   }),

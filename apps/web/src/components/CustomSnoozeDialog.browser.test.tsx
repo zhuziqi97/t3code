@@ -3,7 +3,8 @@ import { act, fakeTimers, render as renderTestUi, type Screen } from "../../test
 
 import { expect, it, vi } from "vite-plus/test";
 import { changeLanguage } from "../i18n";
-import { CustomSnoozeDialogHost, requestCustomSnooze } from "./CustomSnoozeDialog";
+import { CustomSnoozeDialog } from "./CustomSnoozeDialog";
+import { requestCustomSnooze } from "./customSnoozeDialogStore";
 
 let root: Screen;
 let container: HTMLDivElement;
@@ -80,7 +81,7 @@ async function setupLifecycle() {
   document.body.append(container);
   root = renderStack.use(await renderTestUi(null, { container: container, router: false }));
   renderStack.use(fakeTimers({ now: new Date(2026, 9, 9, 10, 0) }));
-  await act(async () => root.rerender(<CustomSnoozeDialogHost />));
+  await act(async () => root.rerender(<CustomSnoozeDialog />));
 
   renderStack = stack.move();
   return renderStack;

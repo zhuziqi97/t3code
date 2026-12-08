@@ -238,7 +238,7 @@ export const MuseDriver: ProviderDriver<
         effectiveConfig.binaryPath,
         processEnvironment,
       ),
-      snapshot: { ...snapshot, resolveMaintenance, refreshUsage: Effect.void },
+      snapshot: { ...snapshot, resolveMaintenance, refreshUsage: () => Effect.void },
       orchestrationAdapter,
       textGeneration,
     } satisfies ProviderInstance;

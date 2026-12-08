@@ -1,5 +1,4 @@
 import { resolveDefaultBranchActionDialogCopy } from "./GitActionsControl.logic";
-import { resolveChangesTotals } from "./GitActionsControl.logic";
 import { resolveChineseMessage } from "../../test/gtCatalog";
 import { resolveGitActionProgressPresentation } from "./GitActionsControl.logic";
 import type { VcsStatusResult } from "@t3tools/contracts";
@@ -8,6 +7,7 @@ import { assert, describe, it } from "vite-plus/test";
 import {
   buildMenuItems,
   requiresDefaultBranchConfirmation,
+  resolveChangesTotals,
   resolveLiveThreadBranchUpdate,
   resolveQuickAction,
   getMenuActionDisabledReason,
@@ -366,6 +366,25 @@ describe("resolveChangesTotals", () => {
         }),
       ),
       { insertions: 2, deletions: 0 },
+    );
+  });
+});
+
+describe("resolveChangesTotals", () => {
+  it("omits the file breakdown when workingTree.files are omitted and no branch preview is cached", () => {
+    assert.deepEqual(
+      resolveChangesTotals(
+        status({
+          workingTree: {
+            files: [],
+            filesOmitted: true,
+            fileCount: 3,
+            insertions: 7,
+            deletions: 2,
+          },
+        }),
+      ),
+      { insertions: 7, deletions: 2, baseRef: null, breakdown: null },
     );
   });
 });

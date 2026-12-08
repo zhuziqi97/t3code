@@ -216,7 +216,7 @@ describe("makeManagedServerProvider", () => {
           Stream.take(1),
           Stream.runDrain,
         );
-        const running = yield* provider.refreshUsage!.pipe(Effect.forkChild);
+        const running = yield* provider.refreshUsage!().pipe(Effect.forkChild);
         yield* Deferred.await(usageProbeStarted);
         yield* provider.startRefresh({
           work: (check) =>
@@ -228,13 +228,13 @@ describe("makeManagedServerProvider", () => {
             }),
         });
         yield* Deferred.await(statusQueued);
-        const waiting = yield* provider.refreshUsage!.pipe(
+        const waiting = yield* provider.refreshUsage!().pipe(
           Effect.forkChild({ startImmediately: true }),
         );
         yield* Fiber.interrupt(running);
         yield* Deferred.await(statusProbeStarted);
         assert.strictEqual(yield* Ref.get(invalidations), 1);
-        const extra = yield* provider.refreshUsage!.pipe(
+        const extra = yield* provider.refreshUsage!().pipe(
           Effect.forkChild({ startImmediately: true }),
         );
         yield* Fiber.join(extra);
@@ -299,12 +299,12 @@ describe("makeManagedServerProvider", () => {
           Stream.runDrain,
         );
         assert.strictEqual(yield* Ref.get(calls), 1);
-        const refresh = yield* provider.refreshUsage!.pipe(Effect.forkChild);
+        const refresh = yield* provider.refreshUsage!().pipe(Effect.forkChild);
         yield* Deferred.await(probeStarted);
-        const queued = yield* provider.refreshUsage!.pipe(
+        const queued = yield* provider.refreshUsage!().pipe(
           Effect.forkChild({ startImmediately: true }),
         );
-        yield* provider.refreshUsage!;
+        yield* provider.refreshUsage!();
         assert.strictEqual(yield* Ref.get(calls), 2);
         assert.strictEqual((yield* provider.getSnapshot).usageLimits?.windows[0]?.usedPercent, 20);
         yield* Deferred.succeed(releaseProbe, undefined);
@@ -1390,6 +1390,172 @@ describe("makeManagedServerProvider", () => {
         assert.strictEqual(switched.usageLimits?.unavailable?.reason, "probeFailed");
       }),
     ).pipe(Effect.provide(layerAlwaysRunTest)),
+  );
+
+  it.effect(
+    "refreshUsage uses checkUsageLimits directly without probing provider or maintenance",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const providerChecks = yield* Ref.make(0);
+          const usageChecks = yield* Ref.make(0);
+          const updatedLimits = {
+            checkedAt: "2026-04-10T00:05:00.000Z",
+            windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 42 }],
+          } as const;
+          const switchedFailure = {
+            checkedAt: "2026-04-10T00:06:00.000Z",
+            windows: [],
+            unavailable: { reason: "probeFailed" as const },
+          };
+          const probeResults = yield* Ref.make<
+            ReadonlyArray<{
+              readonly usageLimits: ServerProvider["usageLimits"];
+              readonly auth: { readonly email: string; readonly label?: string };
+            }>
+          >([
+            { usageLimits: updatedLimits, auth: { email: "a@example.com", label: "Pro" } },
+            { usageLimits: switchedFailure, auth: { email: "b@example.com" } },
+          ]);
+          const staleEnrichment = yield* Deferred.make<() => Effect.Effect<void>>();
+          const provider = yield* makeManagedServerProvider<TestSettings>({
+            resolveMaintenance: () => Effect.die("usage refresh must not resolve maintenance"),
+            getSettings: Effect.succeed({ enabled: true }),
+            streamSettings: Stream.empty,
+            haveSettingsChanged: () => false,
+            initialSnapshot: () => Effect.succeed(initialSnapshot),
+            checkProvider: Ref.update(providerChecks, (count) => count + 1).pipe(
+              Effect.as({
+                ...refreshedSnapshot,
+                auth: { status: "authenticated", email: "a@example.com", label: "Plus" },
+                usageLimits: {
+                  checkedAt: "2026-04-10T00:00:01.000Z",
+                  windows: [],
+                  unavailable: { reason: "unsupported" },
+                },
+              }),
+            ),
+            checkUsageLimits: Ref.update(usageChecks, (count) => count + 1).pipe(
+              Effect.andThen(Ref.modify(probeResults, ([head, ...rest]) => [head, rest] as const)),
+            ),
+            enrichSnapshot: ({ snapshot, publishSnapshot }) =>
+              Deferred.succeed(staleEnrichment, () => publishSnapshot(snapshot)),
+            refreshOnInterval: false,
+          });
+          yield* provider.streamChanges.pipe(
+            Stream.filter(
+              (snapshot) => snapshot.installed && snapshot.operation?.state === "completed",
+            ),
+            Stream.take(1),
+            Stream.runDrain,
+          );
+          yield* provider.refreshUsage!();
+          assert.strictEqual(yield* Ref.get(providerChecks), 1);
+          assert.strictEqual(yield* Ref.get(usageChecks), 1);
+          const sameAccount = yield* provider.getSnapshot;
+          assert.deepStrictEqual(sameAccount.usageLimits, updatedLimits);
+          assert.strictEqual(sameAccount.auth.label, "Pro");
+          yield* provider.refreshUsage!();
+          const switched = yield* provider.getSnapshot;
+          assert.strictEqual(switched.auth.email, "b@example.com");
+          assert.deepStrictEqual(switched.usageLimits, switchedFailure);
+          yield* (yield* Deferred.await(staleEnrichment))();
+          assert.strictEqual((yield* provider.getSnapshot).auth.email, "b@example.com");
+        }),
+      ).pipe(Effect.provide(layerAlwaysRunTest)),
+  );
+
+  it.effect(
+    "awaits one-shot enrichment on explicit refresh without publishing an un-enriched snapshot",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const enrichCalls = yield* Ref.make(0);
+          const secondEnrichStarted = yield* Deferred.make<void>();
+          const releaseSecondEnrich = yield* Deferred.make<void>();
+          const behindAdvisory = {
+            status: "behind_latest",
+            currentVersion: "1.0.0",
+            latestVersion: "2.0.0",
+            updateCommand: "npm install -g @openai/codex@latest",
+            canUpdate: true,
+            canInstallVersion: true,
+            checkedAt: "2026-04-10T00:00:02.000Z",
+            message: "Install the update now or review provider settings.",
+          } as const;
+          const provider = yield* makeManagedServerProvider<TestSettings>({
+            resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
+            getSettings: Effect.succeed({ enabled: true }),
+            streamSettings: Stream.empty,
+            haveSettingsChanged: (previous, next) => previous.enabled !== next.enabled,
+            initialSnapshot: () => Effect.succeed(initialSnapshot),
+            checkProvider: Effect.succeed({ ...refreshedSnapshot, version: "1.0.0" }),
+            refreshOnInterval: false,
+            awaitEnrichmentOnRefresh: true,
+            enrichSnapshot: ({ snapshot, publishSnapshot }) =>
+              Effect.gen(function* () {
+                const call = yield* Ref.updateAndGet(enrichCalls, (n) => n + 1);
+                if (call === 1) {
+                  yield* publishSnapshot({
+                    ...snapshot,
+                    versionAdvisory: {
+                      ...behindAdvisory,
+                      status: "current",
+                      latestVersion: "1.0.0",
+                      message: null,
+                    },
+                  });
+                  return;
+                }
+                yield* Deferred.succeed(secondEnrichStarted, undefined);
+                yield* Deferred.await(releaseSecondEnrich);
+                yield* publishSnapshot({ ...snapshot, versionAdvisory: behindAdvisory });
+              }),
+          });
+          yield* provider.streamChanges.pipe(
+            Stream.filter((snapshot) => snapshot.versionAdvisory?.status === "current"),
+            Stream.take(1),
+            Stream.runDrain,
+          );
+
+          const published = yield* Ref.make<ReadonlyArray<ServerProvider>>([]);
+          const behindPublished = yield* Deferred.make<void>();
+          yield* provider.streamChanges.pipe(
+            Stream.runForEach((snapshot) =>
+              Ref.update(published, (all) => [...all, snapshot]).pipe(
+                Effect.andThen(
+                  snapshot.versionAdvisory?.status === "behind_latest"
+                    ? Deferred.succeed(behindPublished, undefined).pipe(Effect.asVoid)
+                    : Effect.void,
+                ),
+              ),
+            ),
+            Effect.forkChild,
+          );
+          yield* Effect.yieldNow;
+
+          const refresh = yield* provider.refresh.pipe(Effect.forkChild);
+          yield* Deferred.await(secondEnrichStarted);
+          assert.isUndefined(refresh.pollUnsafe());
+          assert.deepStrictEqual(
+            (yield* Ref.get(published)).filter(
+              (snapshot) => snapshot.operation?.state !== "running",
+            ),
+            [],
+          );
+
+          yield* Deferred.succeed(releaseSecondEnrich, undefined);
+          const refreshed = yield* Fiber.join(refresh);
+          assert.deepStrictEqual(refreshed.versionAdvisory, behindAdvisory);
+          yield* Deferred.await(behindPublished);
+          assert.deepStrictEqual(
+            (yield* Ref.get(published))
+              .filter((snapshot) => snapshot.operation?.state !== "running")
+              .map((snapshot) => snapshot.versionAdvisory),
+            [behindAdvisory],
+          );
+        }),
+      ).pipe(Effect.provide(layerAlwaysRunTest)),
   );
 
   it.effect.each([

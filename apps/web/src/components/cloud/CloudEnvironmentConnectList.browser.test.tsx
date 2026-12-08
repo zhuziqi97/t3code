@@ -246,7 +246,6 @@ describe("cloud onboarding discovery", () => {
       new Map([[newMachineId, entry(ORCHESTRATION_PROTOCOL_VERSION + 1)]]),
     );
     const onSelectionChange = vi.fn();
-    const autoSelectedComputers = new Set<EnvironmentId>();
     function Setup() {
       const [selectedIds, setSelectedIds] = useState<ReadonlySet<EnvironmentId>>(
         new Set([newMachineId]),
@@ -257,7 +256,6 @@ describe("cloud onboarding discovery", () => {
           savedEnvironments={[]}
           showSavedEnvironments
           selection={{
-            autoSelectedComputers,
             selectedIds,
             onChange: (id, checked) => {
               onSelectionChange(id, checked);
@@ -294,12 +292,11 @@ describe("cloud onboarding discovery", () => {
     expect(discovery.register).toHaveBeenCalledTimes(1);
   });
 
-  it("connects and selects discovered computers by default without overwriting deselection", async () => {
+  it("connects discovered computers only after an explicit selection", async () => {
     await using _lifecycle = await setupLifecycle();
 
     using _environment = setup();
     discovery.listEnvironments.mockResolvedValue(linkedMachines);
-    const autoSelectedComputers = new Set<EnvironmentId>();
     function Setup() {
       const [selectedIds, setSelectedIds] = useState<ReadonlySet<EnvironmentId>>(new Set());
       return (
@@ -308,7 +305,6 @@ describe("cloud onboarding discovery", () => {
           savedEnvironments={[]}
           showSavedEnvironments
           selection={{
-            autoSelectedComputers,
             selectedIds,
             onChange: (id, checked) =>
               setSelectedIds((current) => {
@@ -323,6 +319,9 @@ describe("cloud onboarding discovery", () => {
     }
     await using _screen = await renderRows(<Setup />);
 
+    expect(discovery.register).not.toHaveBeenCalled();
+    expect(checked()).toBe(false);
+    await toggle();
     expect(discovery.register).toHaveBeenCalledTimes(1);
     expect(checked()).toBe(true);
     await toggle();

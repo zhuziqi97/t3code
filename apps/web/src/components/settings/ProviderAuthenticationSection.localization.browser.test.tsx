@@ -182,6 +182,7 @@ it("suppresses a repeated source-language installation status after switching to
   await act(() =>
     root.rerender(
       <ProviderSetupSection
+        displayName="Antigravity"
         environmentId={environmentId}
         environmentLabel="Raw Host Name"
         instanceId={instanceId}

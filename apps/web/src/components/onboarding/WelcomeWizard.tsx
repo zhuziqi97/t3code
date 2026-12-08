@@ -318,7 +318,6 @@ export function WelcomeWizard({
             <ConnectionStep
               expandPairingInitially={!localAvailable && !hasCloudPublicConfig()}
               selectedIds={selectedIds}
-              autoSelectedComputers={autoSelectedComputers}
               onSelectionChange={setSelection}
               onToggleEnvironment={(environmentId, checked) =>
                 setSelection((current) => {
@@ -385,7 +384,6 @@ function ConveneOnboarding({
 }
 
 function ConnectionStep({
-  autoSelectedComputers,
   expandPairingInitially,
   selectedIds,
   onSelectionChange,
@@ -393,7 +391,6 @@ function ConnectionStep({
   onContinue,
   onPaired,
 }: {
-  readonly autoSelectedComputers: Set<EnvironmentId>;
   readonly expandPairingInitially: boolean;
   readonly selectedIds: ReadonlySet<EnvironmentId>;
   readonly onSelectionChange: (ids: ReadonlySet<EnvironmentId>) => void;
@@ -480,7 +477,6 @@ function ConnectionStep({
       <div className="mt-4 space-y-2">
         {cloudEnabled ? (
           <ConnectAccountOption
-            autoSelectedComputers={autoSelectedComputers}
             disabled={isPairing}
             selectedIds={selectedIds}
             onToggleEnvironment={onToggleEnvironment}
@@ -545,12 +541,10 @@ function ConnectionStep({
 }
 
 function ConnectAccountOption({
-  autoSelectedComputers,
   disabled,
   selectedIds,
   onToggleEnvironment,
 }: {
-  readonly autoSelectedComputers: Set<EnvironmentId>;
   readonly disabled: boolean;
   readonly selectedIds: ReadonlySet<EnvironmentId>;
   readonly onToggleEnvironment: (environmentId: EnvironmentId, checked: boolean) => void;
@@ -603,7 +597,7 @@ function ConnectAccountOption({
                   savedEnvironments={environments}
                   showSavedEnvironments
                   onDiscoveryReady={onDiscoveryReady}
-                  selection={{ selectedIds, onChange: onToggleEnvironment, autoSelectedComputers }}
+                  selection={{ selectedIds, onChange: onToggleEnvironment }}
                   refreshWhileEmpty
                   empty={
                     <p className="py-3 text-sm text-muted-foreground">
@@ -879,21 +873,23 @@ function ConnectedAgentsStep({
                   !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
                 )
                   return;
+                const command = provider.installed
+                  ? resolveOnboardingProviderLoginCommand(
+                      provider,
+                      serverConfig.settings,
+                      serverConfig.environment.platform.os,
+                    )
+                  : resolveOnboardingProviderInstallCommand(
+                      driver,
+                      serverConfig.environment.platform.os,
+                    );
+                if (!command) return;
                 setTerminalSession({
                   environmentId,
                   driver,
                   providerInstanceId: provider.instanceId,
                   cwd: serverConfig.cwd,
-                  command: provider.installed
-                    ? resolveOnboardingProviderLoginCommand(
-                        provider,
-                        serverConfig.settings,
-                        serverConfig.environment.platform.os,
-                      )
-                    : resolveOnboardingProviderInstallCommand(
-                        driver,
-                        serverConfig.environment.platform.os,
-                      ),
+                  command,
                   keybindings: serverConfig.keybindings,
                 });
               }}
@@ -913,21 +909,23 @@ function ConnectedAgentsStep({
                   !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
                 )
                   return;
+                const command = provider.installed
+                  ? resolveOnboardingProviderLoginCommand(
+                      provider,
+                      serverConfig.settings,
+                      serverConfig.environment.platform.os,
+                    )
+                  : resolveOnboardingProviderInstallCommand(
+                      driver,
+                      serverConfig.environment.platform.os,
+                    );
+                if (!command) return;
                 setTerminalSession({
                   environmentId,
                   driver,
                   providerInstanceId: provider.instanceId,
                   cwd: serverConfig.cwd,
-                  command: provider.installed
-                    ? resolveOnboardingProviderLoginCommand(
-                        provider,
-                        serverConfig.settings,
-                        serverConfig.environment.platform.os,
-                      )
-                    : resolveOnboardingProviderInstallCommand(
-                        driver,
-                        serverConfig.environment.platform.os,
-                      ),
+                  command,
                   keybindings: serverConfig.keybindings,
                 });
               }}
@@ -1041,9 +1039,7 @@ function OnboardingCodexSetup({
     />
   ) : (
     <CodexSetupSection
-      presentation="onboarding"
       autoStart={createdAccount?.autoStart === true}
-      displayName={createdAccount?.displayName}
       onAutoStartConsumed={onAutoStartConsumed}
       environmentId={environmentId}
       instanceId={instanceId}
