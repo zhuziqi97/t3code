@@ -721,25 +721,26 @@ describe("makeManagedServerProvider", () => {
         yield* provider.streamChanges.pipe(
           Stream.filter((snapshot) => snapshot.operation?.state !== "running"),
           Stream.runForEach((snapshot) => Queue.offer(updates, snapshot)),
-          Effect.forkScoped,
+          Effect.forkScoped({ startImmediately: true }),
         );
-        yield* Effect.yieldNow;
         yield* Deferred.succeed(releaseInitialCheck, undefined);
-        yield* Queue.take(updates);
+        assert.strictEqual((yield* Queue.take(updates)).enabled, false);
+        assert.strictEqual((yield* Queue.take(updates)).operation?.state, "completed");
 
         yield* TestClock.adjust("5 minutes");
         yield* TestClock.adjust("5 minutes");
-        yield* Effect.yieldNow;
         assert.strictEqual(yield* Ref.get(checkCalls), 1);
         assert.strictEqual(yield* Queue.size(updates), 0);
 
         yield* provider.refresh;
-        yield* Queue.take(updates);
+        assert.strictEqual((yield* Queue.take(updates)).enabled, false);
+        assert.strictEqual((yield* Queue.take(updates)).operation?.state, "completed");
         assert.strictEqual(yield* Ref.get(checkCalls), 2);
 
         yield* Ref.set(settingsRef, { enabled: true });
         yield* PubSub.publish(settingsChanges, { enabled: true });
         assert.strictEqual((yield* Queue.take(updates)).enabled, true);
+        assert.strictEqual((yield* Queue.take(updates)).operation?.state, "completed");
         assert.strictEqual(yield* Ref.get(checkCalls), 3);
 
         yield* TestClock.adjust("5 minutes");
