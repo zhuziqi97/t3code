@@ -496,10 +496,18 @@ jobs:
             node apps/web/node_modules/playwright/cli.js install-deps chromium
           fi
 
+      # The ChatView retention test drives Chromium GC over CDP. Give it a
+      # browser process of its own so concurrent browser tests cannot delay it.
+      - name: Test ChatView in its own browser process
+        if: matrix.shard == 2
+        env:
+          DEBUG: vitest:browser:api,vitest:browser:playwright
+        run: vp run --filter @t3tools/web test src/components/ChatView.browser.test.tsx --reporter=verbose
+
       - name: Test
         env:
           DEBUG: vitest:browser:api,vitest:browser:playwright
-        run: vp run --filter @t3tools/web test --reporter=verbose --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: vp run --filter @t3tools/web test --reporter=verbose --shard ${{ matrix.shard }}/${{ strategy.job-total }} --exclude 'src/components/ChatView.browser.test.tsx'
 
   # apps/server sets `fileParallelism: false`, so its test files run strictly
   # one at a time. Sharding spreads them over separate runners instead of

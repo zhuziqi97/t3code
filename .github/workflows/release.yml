@@ -347,8 +347,14 @@ jobs:
             node apps/web/node_modules/playwright/cli.js install-deps chromium
           fi
 
+      # The ChatView retention test drives Chromium GC over CDP. Give it a
+      # browser process of its own so concurrent browser tests cannot delay it.
+      - name: Test ChatView in its own browser process
+        if: matrix.shard == 2
+        run: vp run --filter @t3tools/web test src/components/ChatView.browser.test.tsx
+
       - name: Test
-        run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }} --exclude 'src/components/ChatView.browser.test.tsx'
 
       # Browser tests run source modules; this boots the production chunk graph.
       - name: Boot the built web client

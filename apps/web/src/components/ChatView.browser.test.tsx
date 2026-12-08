@@ -934,8 +934,6 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
 
   // Each round, a new answer arrives while the thread is shown, then the user switches away.
   const shown: Array<WeakRef<object>> = [];
-  // Warm both route views before measuring replacements so their initial work has a commit.
-  await open(updated.id, "Answer 2 for updated.");
   await open(other.id, "Answer 2 for other.");
   for (let round = 0; round < 6; round++) {
     await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
