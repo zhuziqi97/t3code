@@ -5,6 +5,7 @@ import {
   type PullRequestDetailView,
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 const linkState = vi.hoisted(() => ({
   openLink: vi.fn(async () => {}),
@@ -17,7 +18,7 @@ vi.mock(import("~/browser/useOpenLink"), () => ({
   },
 }));
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import "../../index.css";
 import { PullRequestTimelineTab } from "./PullRequestTimelineTab";
 
@@ -221,10 +222,16 @@ it("keeps an unsaved comment edit when a new comment arrives on refresh", async 
       />
     </div>
   );
-  await using screen = await render(timeline(conversation([mine])));
-  await screen.getByText("1 comment", { exact: true }).click();
-  await screen.getByRole("button", { name: "Edit comment", exact: true }).click();
+  await using screen = await render(timeline(conversation([mine])), { locale: "en" });
+  const group = screen.getByRole("button", { name: /^1 comment/ });
+  await group.click();
+  await expect.element(group).toHaveAttribute("aria-expanded", "true");
+  const edit = screen.getByRole("button", { name: "Edit comment", exact: true });
+  await expect.element(edit).toBeVisible();
+  await act(() => (edit.element() as HTMLButtonElement).focus());
+  await userEvent.keyboard("{Enter}");
   const input = () => screen.getByRole("textbox", { name: "Edit comment" });
+  await expect.element(input()).toHaveValue("Original words");
   await input().fill("Unsaved words");
 
   await screen.rerender(
