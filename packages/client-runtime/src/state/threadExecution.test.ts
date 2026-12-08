@@ -36,6 +36,7 @@ import {
   deriveRunlessWorkStartedAt,
   presentPendingBackgroundWork,
   presentProviderGoal,
+  providerGoalControls,
   readSelectedEffortValue,
   deriveResumableRunId,
   deriveThreadActivityRun,
@@ -1228,8 +1229,8 @@ it("localizes execution summaries without changing goals, task identity or provi
     title: "目标已暂停",
     objective: goal.objective,
     usage: "12k / 50k token · 2 项检查",
-    canResume: true,
   });
+  expect(providerGoalControls({ goal, driver: undefined, busy: false }).canResume).toBe(true);
   const tasks = [
     { taskId: "task:one", kind: "subagent" as const, description: "Review src/math.ts 原文" },
     { taskId: "task:two", kind: "command" as const },

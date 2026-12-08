@@ -84,6 +84,7 @@ function streamingProjection(text: string, streaming = true): OrchestrationV2Thr
   };
   return {
     ...v2Projection,
+    hasLocalConversation: true,
     messages: [message],
     turnItems: [item],
     visibleTurnItems: [

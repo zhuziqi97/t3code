@@ -823,6 +823,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           ...(retryDelay === undefined ? {} : { retryDelayMs: Duration.toMillis(retryDelay) }),
         }),
       );
+      yield* remember;
       yield* Ref.set(forceSnapshot, true);
       if (retryDelay !== undefined) {
         yield* Ref.set(pendingDeltaResyncDelay, retryDelay);
