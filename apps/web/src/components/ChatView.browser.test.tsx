@@ -932,12 +932,12 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
     scopeThreadRef(ENVIRONMENT_ID, updated.id),
   );
 
-  const rounds = 6;
-  const outstanding = new Set<number>();
-  // Observe collection without making a surviving projection strongly reachable in the test.
-  const collected = new FinalizationRegistry<number>((round) => outstanding.delete(round));
+  // Each round, a new answer arrives while the thread is shown, then the user switches away.
+  const shown: Array<WeakRef<object>> = [];
+  // Warm both route views before measuring replacements so their initial work has a commit.
+  await open(updated.id, "Answer 2 for updated.");
   await open(other.id, "Answer 2 for other.");
-  for (let round = 0; round < rounds; round++) {
+  for (let round = 0; round < 6; round++) {
     await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
     const update = assistantItem(
       updated.id,
@@ -949,15 +949,16 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
     items.push(update);
     await act(() => emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update }));
     await expect.element(page.getByText(`Update ${round}.`)).toBeVisible();
-    outstanding.add(round);
-    collected.register(appAtomRegistry.get(structureAtom)!.projection, round);
+    shown.push(new WeakRef(appAtomRegistry.get(structureAtom)!.projection));
     await open(other.id, "Answer 2 for other.");
   }
   // The thread keeps its latest structure, and the timeline may remember the one before it.
   // Pending work can hold an old structure briefly on a slow machine, so collect until it settles.
   await vi.waitFor(async () => {
     await cdp().send("HeapProfiler.collectGarbage");
-    const kept = [...outstanding].filter((round) => round < rounds - 2);
+    const kept = shown
+      .slice(0, -2)
+      .flatMap((structure, round) => (structure.deref() ? [round] : []));
     expect(kept).toEqual([]);
   });
 });
