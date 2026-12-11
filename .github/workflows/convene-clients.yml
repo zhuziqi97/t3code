@@ -1,4 +1,4 @@
-name: C3 Windows migration copy probe
+name: C3 Windows original-machine diagnostic check
 
 on:
   workflow_dispatch:
@@ -7,32 +7,21 @@ permissions:
   contents: read
 
 jobs:
-  copy-probe:
+  native-copy-probe:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: scripts/windows-migration-probe
           persist-credentials: false
-      - name: Get the Electron runtime used by the C3 package
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $archive = Join-Path $env:RUNNER_TEMP 'electron-win-x64.zip'
-          $runtime = Join-Path $env:RUNNER_TEMP 'electron-win-x64'
-          Invoke-WebRequest -Uri 'https://github.com/electron/electron/releases/download/v44.10.1/electron-v44.10.1-win32-x64.zip' -OutFile $archive
-          Expand-Archive -LiteralPath $archive -DestinationPath $runtime
-          "C3_PROBE_ELECTRON=$(Join-Path $runtime 'electron.exe')" >> $env:GITHUB_ENV
-      - name: Compare native and Node file copying on synthetic files
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          ./scripts/windows-migration-probe/Invoke-C3CopyFixtures.ps1 -ElectronExecutable $env:C3_PROBE_ELECTRON -ReportPath copy-probe.json
+      - name: Validate read, write, copy and cleanup in Windows PowerShell
+        shell: powershell
+        run: ./scripts/windows-migration-probe/Test-NativeCopyFixtures.ps1 -ReportPath native-copy-probe.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always()
         with:
-          name: c3-windows-copy-probe
-          path: copy-probe.json
+          name: c3-windows-native-copy-probe
+          path: native-copy-probe.json
           if-no-files-found: warn
           retention-days: 1
