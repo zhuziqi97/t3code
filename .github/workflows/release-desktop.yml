@@ -258,6 +258,14 @@ jobs:
             sudo /usr/sbin/softwareupdate --install-rosetta --agree-to-license
           fi
 
+      - name: Select Xcode 26.3 for the Convene macOS runner
+        if: inputs.convene_private_distribution && inputs.platform == 'mac' && inputs.runner == 'macos-15'
+        shell: bash
+        run: |
+          xcode_dir=/Applications/Xcode_26.3.app/Contents/Developer
+          DEVELOPER_DIR="$xcode_dir" xcodebuild -version
+          echo "DEVELOPER_DIR=$xcode_dir" >> "$GITHUB_ENV"
+
       - name: Setup Rust
         if: steps.resource_monitor_cache.outputs.cache-hit != 'true' || (inputs.platform == 'linux' && steps.capture_helper_cache.outputs.cache-hit != 'true')
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
