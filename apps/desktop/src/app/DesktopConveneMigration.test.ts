@@ -93,6 +93,7 @@ it("keeps the live data, native profile and Git checkout paths through a restart
 
 it.each([
   "unreadable source log",
+  "unreadable full source log",
   "failed destination write",
   "unreadable C3 database",
   "unreadable native session database",
@@ -112,7 +113,7 @@ it.each([
     ".system_generated",
     "logs",
     "chunks",
-    "transcript",
+    failure === "unreadable full source log" ? "transcript_full" : "transcript",
     "00000001.jsonl",
   );
   const goodChunk = NodePath.join(NodePath.dirname(chunk), "00000002.jsonl");
@@ -152,7 +153,7 @@ it.each([
     return actualFs.readFileSync(file, options);
   });
 
-  if (failure !== "unreadable source log") {
+  if (failure !== "unreadable source log" && failure !== "unreadable full source log") {
     expect(() => migrateConveneHome(f.home, f.profiles)).toThrow(ioError);
     expect(NodeFS.existsSync(f.target)).toBe(false);
     return;

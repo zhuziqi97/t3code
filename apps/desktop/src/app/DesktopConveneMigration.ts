@@ -12,7 +12,7 @@ import { fromLenientJson } from "@t3tools/shared/schemaJson";
 
 const MIGRATION_MARKER = "convene-home-imported";
 const ANTIGRAVITY_TRANSCRIPT_CHUNK =
-  /^userdata\/providers\/antigravity\/[^/]+\/antigravity-acp\/brain\/[^/]+\/\.system_generated\/logs\/chunks\/transcript\/\d{8}\.jsonl$/u;
+  /^userdata\/providers\/antigravity\/[^/]+\/antigravity-acp\/brain\/[^/]+\/\.system_generated\/logs\/chunks\/transcript(?:_full)?\/\d{8}\.jsonl$/u;
 const REBUILDABLE_PROFILE_DIRS = new Set([
   "Cache",
   "Code Cache",
