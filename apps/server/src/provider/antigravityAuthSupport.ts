@@ -1,3 +1,4 @@
+import { antigravityUserMcpConfigPath } from "./antigravityMcpSupport.ts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - Effect's symlink has no type argument, and Windows needs a junction to link without elevation.
 import * as NodeFSP from "node:fs/promises";
 
@@ -317,6 +318,7 @@ const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(functio
   readonly profileDirectory: string;
   readonly userHome: string;
   readonly platform: NodeJS.Platform;
+  readonly mcpConfigPath: string;
 }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -334,11 +336,14 @@ const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(functio
           (segments) =>
             [
               path.join(input.profileDirectory, ...segments),
-              path.join(userGemini, ...segments),
+              segments[1] === "mcp_config.json"
+                ? input.mcpConfigPath
+                : path.join(userGemini, ...segments),
               "file",
             ] as const,
         )),
   ] as const) {
+    if (link === target) continue;
     yield* Effect.gen(function* () {
       // The harness creates these folders itself, and mkdir fails on a dangling link.
       if (!(yield* fs.exists(target))) {
@@ -398,6 +403,7 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
   function* (input: {
     readonly profileDirectory: string;
     readonly userHome: string;
+    readonly mcpConfigPath: string;
   }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -411,7 +417,11 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
     for (const segments of antigravityUserConfigFiles) {
       const key = segments.join("/");
       const link = path.join(input.profileDirectory, ...segments);
-      const target = path.join(input.userHome, ".gemini", ...segments);
+      const target =
+        segments[1] === "mcp_config.json"
+          ? input.mcpConfigPath
+          : path.join(input.userHome, ".gemini", ...segments);
+      if (link === target) continue;
       yield* Effect.gen(function* () {
         const current = yield* readOptional(link);
         if (current !== undefined && current !== "" && current !== copies[key]) {
@@ -454,6 +464,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
   readonly platform?: NodeJS.Platform;
   readonly auth?: AntigravityAuthConfig;
   readonly userHome?: string;
+  readonly sourceCwd?: string;
   readonly tempDirectory?: string;
 }) {
   const auth = input.auth ?? ANTIGRAVITY_PERSONAL_AUTH;
@@ -573,10 +584,18 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
         authSupportError("The Antigravity profile settings could not be written."),
       ),
     );
-  yield* linkAntigravityUserConfig({ profileDirectory: geminiHome, userHome, platform });
-  if (platform === "win32") {
-    yield* copyAntigravityUserConfigFiles({ profileDirectory: geminiHome, userHome });
-  }
+  const configSource = {
+    profileDirectory: geminiHome,
+    userHome,
+    mcpConfigPath: antigravityUserMcpConfigPath(
+      path,
+      userHome,
+      (input.baseEnv ?? process.env).GEMINI_HOME,
+      input.sourceCwd,
+    ),
+  };
+  yield* linkAntigravityUserConfig({ ...configSource, platform });
+  if (platform === "win32") yield* copyAntigravityUserConfigFiles(configSource);
   return profile;
 });
 

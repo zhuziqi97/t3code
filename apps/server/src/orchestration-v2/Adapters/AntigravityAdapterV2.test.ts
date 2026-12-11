@@ -457,16 +457,16 @@ describe("AntigravityAdapterV2 session open", () => {
 });
 
 describe("AntigravityAdapterV2 client file system", () => {
-  it.live(
-    "loads system MCP without project pairing and refreshes it on native fork and resume",
-    () =>
+  it.live.each([{ transport: "stdio" }, { transport: "http" }] as const)(
+    "loads system MCP without project pairing and refreshes it on native $transport fork and resume",
+    ({ transport }) =>
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const crypto = yield* SecureRandom.SecureRandom;
         const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-system-mcp-" });
-        const configPath = path.join(home, ".gemini", "config", "mcp_config.json");
+        const configPath = path.join(home, "custom-gemini", "config", "mcp_config.json");
         const requestLog = path.join(home, "requests.jsonl");
         yield* fs.makeDirectory(path.dirname(configPath), { recursive: true });
         const source =
@@ -480,7 +480,7 @@ describe("AntigravityAdapterV2 client file system", () => {
           instanceId,
           selfInvocation: yield* resolveSelfInvocation(),
           userMcpServers: () =>
-            readAntigravityUserMcpServers(home).pipe(
+            readAntigravityUserMcpServers(home, "custom-gemini").pipe(
               Effect.provideService(FileSystem.FileSystem, fs),
               Effect.provideService(Path.Path, path),
             ),
@@ -496,6 +496,7 @@ describe("AntigravityAdapterV2 client file system", () => {
                 cwd: input.cwd,
                 env: {
                   T3_ACP_ANTIGRAVITY: "1",
+                  T3_ACP_MCP_HTTP: transport === "http" ? "1" : "0",
                   T3_ACP_SESSION_LIFECYCLE: "1",
                   T3_ACP_REQUEST_LOG_PATH: requestLog,
                 },
@@ -566,6 +567,9 @@ describe("AntigravityAdapterV2 client file system", () => {
         const fork = (yield* readRequests()).find((request) => request.method === "session/fork");
         const forkServers = fork?.params?.mcpServers as Array<{
           name: string;
+          type?: string;
+          url?: string;
+          headers?: Array<{ name: string; value: string }>;
           args?: ReadonlyArray<string>;
           env?: Array<{ name: string; value: string }>;
         }>;
@@ -574,12 +578,21 @@ describe("AntigravityAdapterV2 client file system", () => {
           ["updated", "t3-code", "convene"],
         );
         assert.notInclude(forkServers[0]?.args ?? [], "--antigravity-tools=convene");
-        assert.equal(forkServers[1]?.args?.at(-1), "--antigravity-tools=t3-code");
-        assert.equal(forkServers[2]?.args?.at(-1), "--antigravity-tools=convene");
-        assert.deepInclude(forkServers.at(-1)?.env ?? [], {
-          name: "T3_ACP_MCP_AUTHORIZATION",
-          value: "Bearer project",
-        });
+        if (transport === "http") {
+          assert.deepInclude(forkServers, {
+            type: "http",
+            name: "convene",
+            url: "http://127.0.0.1/project",
+            headers: [{ name: "Authorization", value: "Bearer project" }],
+          });
+        } else {
+          assert.equal(forkServers[1]?.args?.at(-1), "--antigravity-tools=t3-code");
+          assert.equal(forkServers[2]?.args?.at(-1), "--antigravity-tools=convene");
+          assert.deepInclude(forkServers.at(-1)?.env ?? [], {
+            name: "T3_ACP_MCP_AUTHORIZATION",
+            value: "Bearer project",
+          });
+        }
         yield* fs.writeFileString(configPath, "{}");
         yield* runtime.readThreadSnapshot({ providerThread });
         const resumed = (yield* readRequests()).findLast(
@@ -1315,7 +1328,7 @@ describe("AntigravityAdapterV2 silent prompts", () => {
         .pipe(Effect.forkScoped);
       yield* Deferred.await(replied);
       // Exactly the deadline: a longer jump would also fire the outcome check's own timeout.
-      yield* TestClock.adjust("25 minutes");
+      yield* TestClock.adjust("15 minutes");
       const ended = Option.getOrUndefined(yield* Fiber.join(terminal));
       assert.equal(
         ended?.type === "turn.terminal" && ended.status,
@@ -2991,7 +3004,8 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       assert.deepEqual(opened.prompts[1]!.prompt, [{ type: "text", text: "Skip the build" }]);
 
       yield* send({ sessionUpdate: "tool_call_update", ...followUp, status: "completed" });
-      yield* TestClock.adjust("16 minutes");
+      yield* TestClock.adjust("14 minutes");
+      yield* TestClock.adjust("59 seconds");
       if (outcome === "recovery") {
         yield* send({
           sessionUpdate: "agent_message_chunk",
@@ -3005,7 +3019,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
           requestRuntimeRestart: true,
         });
       } else {
-        yield* TestClock.adjust("9 minutes");
+        yield* TestClock.adjust("1 second");
       }
 
       const events = yield* until((event) => event.type === "turn.terminal");
@@ -3015,7 +3029,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
       assert.equal(opened.cancels(), outcome === "stop" ? 1 : 0);
       if (outcome === "recovery")
         assert.include(JSON.stringify(events), "The original prompt recovered.");
-      if (outcome === "timeout") assert.include(terminal.failure?.message, "25 minutes");
+      if (outcome === "timeout") assert.include(terminal.failure?.message, "15 minutes");
     }).pipe(Effect.provide(layerSession)),
   );
 

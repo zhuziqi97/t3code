@@ -15,18 +15,17 @@ const Server = Schema.Struct({
   serverUrl: Schema.optional(Schema.String),
   url: Schema.optional(Schema.String),
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  enabledTools: Schema.optional(Schema.Array(Schema.String)),
   disabled: Schema.optional(Schema.Boolean),
 });
 const decodeServer = Schema.decodeUnknownOption(Server);
 
-/** Reads the user's cross-surface MCP file without populating the private Google profile. */
-export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpServers")(function* (
+export function antigravityUserMcpConfigPath(
+  path: Path.Path,
   userHome: string,
   geminiHome?: string,
   cwd = userHome,
-): Effect.fn.Return<ReadonlyArray<AcpSchema.McpServer>, never, FileSystem.FileSystem | Path.Path> {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
+): string {
   const configuredHome = geminiHome || path.join(userHome, ".gemini");
   const expandedHome =
     configuredHome === "~"
@@ -34,9 +33,19 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
       : configuredHome.startsWith("~/")
         ? path.join(userHome, configuredHome.slice(2))
         : configuredHome;
-  const sourceHome = path.resolve(cwd, expandedHome);
+  return path.join(path.resolve(cwd, expandedHome), "config", "mcp_config.json");
+}
+
+/** Reads the system MCP definitions that ACP can represent. */
+export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpServers")(function* (
+  userHome: string,
+  geminiHome?: string,
+  cwd = userHome,
+): Effect.fn.Return<ReadonlyArray<AcpSchema.McpServer>, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const contents = yield* fs
-    .readFileString(path.join(sourceHome, "config", "mcp_config.json"))
+    .readFileString(antigravityUserMcpConfigPath(path, userHome, geminiHome, cwd))
     .pipe(
       Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("{}")),
       Effect.catch(() =>
@@ -64,6 +73,8 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
     }
     const config = decoded.value;
     if (config.disabled) continue;
+    // ACP cannot encode a whitelist. The private runtime reads this entry via native config.
+    if (config.enabledTools !== undefined) continue;
     const original = Option.getOrThrow(decodeConfiguration(raw));
     // The pinned ACP 1.3 runtime cannot represent these native 2.x options.
     // Dropping them would change authentication, working directory or tools.

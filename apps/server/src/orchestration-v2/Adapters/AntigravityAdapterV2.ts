@@ -188,6 +188,15 @@ function withAntigravitySystemMcp(
   ];
 }
 
+function withAntigravityHttpMcp(
+  systemServers: ReadonlyArray<EffectAcpSchema.McpServer>,
+  httpServers: ReadonlyArray<EffectAcpSchema.McpServer> = [],
+): ReadonlyArray<EffectAcpSchema.McpServer> {
+  return httpServers.length === 0
+    ? httpServers
+    : withAntigravitySystemMcp(systemServers, httpServers);
+}
+
 export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterV2Options & AntigravityFlavorServices,
 ): AcpAdapterV2Flavor {
@@ -214,6 +223,7 @@ export function makeAntigravityAcpAdapterFlavor(
               systemServers,
               input.acpMcpServers ?? input.mcpServers,
             ),
+            httpMcpServers: withAntigravityHttpMcp(systemServers, input.httpMcpServers),
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
           }),
@@ -233,6 +243,10 @@ export function makeAntigravityAcpAdapterFlavor(
             acpMcpServers: withAntigravitySystemMcp(
               servers,
               activation?.acpMcpServers ?? input.acpMcpServers ?? input.mcpServers,
+            ),
+            httpMcpServers: withAntigravityHttpMcp(
+              servers,
+              activation?.httpMcpServers ?? input.httpMcpServers,
             ),
           })),
         );
@@ -430,7 +444,7 @@ export function makeAntigravityAcpAdapterFlavor(
     checksVersionAtHandshake: true,
     // Antigravity can leave a prompt open without updates; long tools and approvals pause this.
     // agy silently retries model streams that can each wait ten minutes.
-    promptInactivityTimeout: "25 minutes",
+    promptInactivityTimeout: "15 minutes",
     reportsPerTurnPromptUsage: true,
     geminiPromptUsage: true,
     ...(profileDirectory === undefined

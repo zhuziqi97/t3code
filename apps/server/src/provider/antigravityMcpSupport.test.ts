@@ -58,6 +58,7 @@ describe("Antigravity system MCP", () => {
                   headers: { Authorization: "Bearer fixture-remote" },
                 },
                 legacy: { url: "http://127.0.0.1:1235/mcp" },
+                filtered: { command: "native-tool", enabledTools: ["read"] },
                 disabled: { command: "never-start", disabled: true },
               },
             },

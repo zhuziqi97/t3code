@@ -538,7 +538,14 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       const userHome = path.join(temporaryDirectory, "home");
       const profileDirectory = path.join(temporaryDirectory, "profile");
       const userGemini = path.join(userHome, ".gemini");
-      const prepare = prepareAntigravityProfile({ profileDirectory, userHome, platform: "win32" });
+      const customGemini = path.join(temporaryDirectory, "custom-gemini");
+      const prepare = prepareAntigravityProfile({
+        profileDirectory,
+        userHome,
+        platform: "win32",
+        baseEnv: { ...process.env, GEMINI_HOME: "custom-gemini" },
+        sourceCwd: temporaryDirectory,
+      });
       const profileAgents = path.join(profileDirectory, "AGENTS.md");
       const profileGemini = path.join(profileDirectory, "GEMINI.md");
       const profileSkillsJson = path.join(profileDirectory, "config", "skills.json");
@@ -550,10 +557,16 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       const profileMcpConfig = path.join(profileDirectory, "config", "mcp_config.json");
       yield* fs.makeDirectory(path.dirname(profileMcpConfig), { recursive: true });
       yield* fs.writeFileString(profileMcpConfig, "");
+      const customMcpConfig = path.join(customGemini, "config", "mcp_config.json");
+      const nativeSource =
+        '{"mcpServers":{"example":{"command":"fixture","enabledTools":["read"]}}}';
+      yield* fs.makeDirectory(path.dirname(customMcpConfig), { recursive: true });
+      yield* fs.writeFileString(customMcpConfig, nativeSource);
       yield* fs.writeFileString(path.join(userGemini, "config", "mcp_config.json"), "{}");
 
       yield* prepare;
-      expect(yield* fs.readFileString(profileMcpConfig)).toBe("{}");
+      expect(yield* fs.readFileString(profileMcpConfig)).toBe(nativeSource);
+      expect(yield* fs.readFileString(customMcpConfig)).toBe(nativeSource);
       expect(yield* fs.readFileString(profileAgents)).toBe("global agents rule");
       expect(yield* fs.readFileString(profileGemini)).toBe("global gemini rule");
       expect(yield* fs.readFileString(profileSkillsJson)).toBe('{"entries":[]}');
