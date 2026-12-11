@@ -1,4 +1,4 @@
-name: C3 Windows original-machine diagnostic check
+name: C3 Windows migration regression
 
 on:
   workflow_dispatch:
@@ -7,21 +7,28 @@ permissions:
   contents: read
 
 jobs:
-  native-copy-probe:
+  migration:
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          sparse-checkout: scripts/windows-migration-probe
+          ref: 8eb72280d27833c54b86998dc9c3bbc7cf96bdb2
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Validate read, write, copy and cleanup in Windows PowerShell
-        shell: powershell
-        run: ./scripts/windows-migration-probe/Test-NativeCopyFixtures.ps1 -ReportPath native-copy-probe.json
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        if: always()
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
-          name: c3-windows-native-copy-probe
-          path: native-copy-probe.json
-          if-no-files-found: warn
-          retention-days: 1
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - name: Install desktop test dependencies
+        run: vp install --filter=@t3tools/desktop... --frozen-lockfile
+      - name: Run the migration cases on native Windows
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '8eb72280d27833c54b86998dc9c3bbc7cf96bdb2') { throw 'Unexpected migration source' }
+          vp test run apps/desktop/src/app/DesktopConveneMigration.test.ts
+          exit $LASTEXITCODE
