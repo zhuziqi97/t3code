@@ -100,11 +100,11 @@ const make = Effect.gen(function* () {
         { label: environment.displayName, enabled: false },
         { type: "separator" },
         {
-          label: t("desktop.tray.open", { defaultValue: "Open T3 Code" }),
+          label: t("desktop.tray.open", { defaultValue: "Open C3 Code" }),
           click: () => openMain?.(),
         },
         {
-          label: t("desktop.tray.quit", { defaultValue: "Quit T3 Code completely" }),
+          label: t("desktop.tray.quit", { defaultValue: "Quit C3 Code completely" }),
           click: () => {
             void runPromise(app.quit);
           },
@@ -174,7 +174,7 @@ const make = Effect.gen(function* () {
           yield* dialog.showMessageBox(
             {
               type: "info",
-              title: t("desktop.tray.notice.title", { defaultValue: "T3 Code keeps running" }),
+              title: t("desktop.tray.notice.title", { defaultValue: "C3 Code keeps running" }),
               message: t("desktop.tray.notice.message", {
                 defaultValue:
                   "Closing the window keeps your hosted environments and tasks running.",
@@ -182,11 +182,11 @@ const make = Effect.gen(function* () {
               detail: taskbarRecovery
                 ? t("desktop.tray.notice.taskbar", {
                     defaultValue:
-                      "Reopen T3 Code from the taskbar or app launcher. Use Quit T3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
+                      "Reopen C3 Code from the taskbar or app launcher. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
                   })
                 : t("desktop.tray.notice.tray", {
                     defaultValue:
-                      "Reopen T3 Code from its tray or menu bar icon, or launch the app again. Use Quit T3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
+                      "Reopen C3 Code from its tray or menu bar icon, or launch the app again. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
                   }),
               buttons: [t("common.ok")],
             },

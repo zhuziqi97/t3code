@@ -402,6 +402,6 @@ it("keeps SSH diagnostics, environment labels and unknown failures intact", () =
       `This client requires a newer server. Update T3 Code on ${label} to connect.`,
       t,
     ),
-  ).toBe(`当前客户端需要更新版本的服务端。请更新 ${label} 上的 T3 Code，再连接。`);
+  ).toBe(`当前客户端需要更新版本的服务端。请更新 ${label} 上的 C3 Code，再连接。`);
   expect(formatConnectionErrorMessage(diagnostic, t)).toBe(diagnostic);
 });

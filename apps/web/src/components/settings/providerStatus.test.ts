@@ -24,7 +24,7 @@ describe("getProviderSummary", () => {
       "Timed out while checking Codex app-server provider status.",
       "检查 Codex app-server 状态超时。",
     ],
-    ["Codex is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 Codex。"],
+    ["Codex is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 Codex。"],
     [
       "Codex provider status has not been checked in this session yet.",
       "本次启动后尚未检查 Codex 状态。",
@@ -41,12 +41,14 @@ describe("getProviderSummary", () => {
   ])("formats known status guidance and preserves diagnostics: %s", (message, chinese) => {
     const status = { ...provider, status: "error" as const, message };
     expect(getProviderSummary(status, createI18n({ lng: "zh" }).t).detail).toBe(chinese);
-    expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(message);
+    expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(
+      message.replaceAll("T3 Code", "C3 Code"),
+    );
     expect(status.message).toBe(message);
   });
 
   it.each([
-    ["cursor", "Cursor is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 Cursor。"],
+    ["cursor", "Cursor is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 Cursor。"],
     ["cursor", "Checking Cursor SDK availability...", "正在检查 Cursor SDK 是否可用…"],
     [
       "cursor",
@@ -73,7 +75,7 @@ describe("getProviderSummary", () => {
       "Cursor SDK model discovery returned no built-in models.",
       "Cursor SDK 未发现内置模型。",
     ],
-    ["grok", "Grok is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 Grok。"],
+    ["grok", "Grok is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 Grok。"],
     ["grok", "Checking Grok CLI availability...", "正在检查 Grok CLI 是否可用…"],
     [
       "grok",
@@ -97,11 +99,11 @@ describe("getProviderSummary", () => {
       "Grok CLI is installed but ACP initialize failed. Model options may be incomplete.",
       "Grok CLI 已安装，但 ACP 初始化失败。模型选项可能不完整。",
     ],
-    ["opencode", "OpenCode is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 OpenCode。"],
+    ["opencode", "OpenCode is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 OpenCode。"],
     [
       "opencode",
       "OpenCode is disabled in T3 Code settings. A server URL is configured.",
-      "已在 T3 Code 设置中停用 OpenCode，且已配置服务端 URL。",
+      "已在 C3 Code 设置中停用 OpenCode，且已配置服务端 URL。",
     ],
     [
       "opencode",
@@ -160,7 +162,7 @@ describe("getProviderSummary", () => {
       "OpenCode is available, but it did not report any connected upstream providers.",
       "OpenCode 可用，但未报告已连接的上游模型提供方。",
     ],
-    ["pi", "Pi is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 Pi。"],
+    ["pi", "Pi is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 Pi。"],
     ["pi", "Checking Pi CLI availability...", "正在检查 Pi CLI 是否可用…"],
     [
       "pi",
@@ -177,7 +179,7 @@ describe("getProviderSummary", () => {
     [
       "pi",
       "Pi is available, but T3 Code could not refresh its models and commands. The live session will retry startup.",
-      "Pi 可用，但 T3 Code 无法刷新其模型和命令。实际会话启动时会重试。",
+      "Pi 可用，但 C3 Code 无法刷新其模型和命令。实际会话启动时会重试。",
     ],
     [
       "pi",
@@ -200,7 +202,7 @@ describe("getProviderSummary", () => {
       "Pi 启动参数 '--provider' 需要同时指定 '--model'。",
     ],
     ["muse", "Checking Muse Code CLI availability...", "正在检查 Muse Code CLI 是否可用…"],
-    ["muse", "Muse Code is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 Muse Code。"],
+    ["muse", "Muse Code is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 Muse Code。"],
     [
       "muse",
       "Muse Code CLI (`muse`) was not found. Install Muse Code and run `muse login` on this T3 server host.",
@@ -225,7 +227,9 @@ describe("getProviderSummary", () => {
         auth: { status: "unknown" as const },
       };
       expect(getProviderSummary(status, createI18n({ lng: "zh" }).t).detail).toBe(chinese);
-      expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(expectedEnglish);
+      expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(
+        expectedEnglish.replaceAll("T3 Code", "C3 Code"),
+      );
       expect(status.message).toBe(message);
     },
   );
@@ -281,7 +285,7 @@ describe("getProviderSummary", () => {
     [
       "pi",
       "T3 Code could not determine the Pi version. Pi 0.61.0 or newer is required.",
-      "T3 Code 无法确定 Pi 的版本。需要 Pi 0.61.0 或更高版本。",
+      "C3 Code 无法确定 Pi 的版本。需要 Pi 0.61.0 或更高版本。",
     ],
     [
       "pi",
@@ -291,13 +295,13 @@ describe("getProviderSummary", () => {
     [
       "pi",
       "Pi launch argument '--mode' is controlled by T3 Code and cannot be overridden.",
-      "Pi 启动参数 '--mode' 由 T3 Code 管理，不能覆盖。",
+      "Pi 启动参数 '--mode' 由 C3 Code 管理，不能覆盖。",
     ],
     ["pi", "Pi launch argument '--model' requires a value.", "Pi 启动参数 '--model' 需要指定值。"],
     [
       "pi",
       "Pi launch argument '-q' is not supported by T3 Code.",
-      "T3 Code 不支持 Pi 启动参数 '-q'。",
+      "C3 Code 不支持 Pi 启动参数 '-q'。",
     ],
     [
       "pi",
@@ -318,7 +322,9 @@ describe("getProviderSummary", () => {
       message,
     };
     expect(getProviderSummary(status, createI18n({ lng: "zh" }).t).detail).toBe(chinese);
-    expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(message);
+    expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(
+      message.replaceAll("T3 Code", "C3 Code"),
+    );
     expect(status.message).toBe(message);
   });
 
@@ -383,7 +389,7 @@ describe("getProviderSummary", () => {
   });
 
   it.each([
-    ["Claude is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 Claude。"],
+    ["Claude is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 Claude。"],
     [
       "Claude provider status has not been checked in this session yet.",
       "本次启动后尚未检查 Claude 状态。",
@@ -407,7 +413,7 @@ describe("getProviderSummary", () => {
       "Claude Code 尚未登录。请运行 `claude auth login` 后重试。",
     ],
     ["Checking Antigravity availability.", "正在检查 Antigravity 是否可用。"],
-    ["Antigravity is disabled in T3 Code settings.", "已在 T3 Code 设置中停用 Antigravity。"],
+    ["Antigravity is disabled in T3 Code settings.", "已在 C3 Code 设置中停用 Antigravity。"],
     ["Sign in with Google to use Antigravity.", "请使用 Google 账号登录，以使用 Antigravity。"],
     [
       "Antigravity is installed. Google account access is not checked yet.",
@@ -423,15 +429,14 @@ describe("getProviderSummary", () => {
       "Could not check Codex right now. Retry, or reconnect in provider settings.",
       "暂时无法检查 Codex。请重试，或在智能体提供方设置中重新连接。",
     ],
-  ])(
-    "translates application-owned provider guidance without changing English: %s",
-    (message, chinese) => {
-      const status = { ...provider, message };
-      expect(getProviderSummary(status, createI18n({ lng: "zh" }).t).detail).toBe(chinese);
-      expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(message);
-      expect(status.message).toBe(message);
-    },
-  );
+  ])("uses the C3 name for application-owned provider guidance: %s", (message, chinese) => {
+    const status = { ...provider, message };
+    expect(getProviderSummary(status, createI18n({ lng: "zh" }).t).detail).toBe(chinese);
+    expect(getProviderSummary(status, createI18n({ lng: "en" }).t).detail).toBe(
+      message.replaceAll("T3 Code", "C3 Code"),
+    );
+    expect(status.message).toBe(message);
+  });
 
   it("does not hide a provider error behind a previous authenticated state", () => {
     expect(

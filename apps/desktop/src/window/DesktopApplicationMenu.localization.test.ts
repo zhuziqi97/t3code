@@ -341,7 +341,7 @@ describe("DesktopApplicationMenu language preference", () => {
         assert.deepEqual(options.buttons, ["确定"]);
         if (state.status === "up-to-date") {
           assert.equal(options.title, "已是最新版本");
-          assert.equal(options.message, "T3 Code 1.2.3-nightly.20261010 已是当前可用的最新版本。");
+          assert.equal(options.message, "C3 Code 1.2.3-nightly.20261010 已是当前可用的最新版本。");
         } else {
           assert.equal(options.title, "检查更新失败");
           assert.equal(options.message, "无法检查更新。");

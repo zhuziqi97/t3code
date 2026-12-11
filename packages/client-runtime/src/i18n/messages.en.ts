@@ -553,15 +553,15 @@ export const en = {
     "Paste a full URL; this project's host has no known pull request URL.",
   "general.projectOrder.stableDescription":
     "Projects and pinned threads keep their saved order. Other active threads move to the top of their project when you send a message.",
-  "desktop.tray.open": "Open T3 Code",
-  "desktop.tray.quit": "Quit T3 Code completely",
-  "desktop.tray.notice.title": "T3 Code keeps running",
+  "desktop.tray.open": "Open C3 Code",
+  "desktop.tray.quit": "Quit C3 Code completely",
+  "desktop.tray.notice.title": "C3 Code keeps running",
   "desktop.tray.notice.message":
     "Closing the window keeps your hosted environments and tasks running.",
   "desktop.tray.notice.taskbar":
-    "Reopen T3 Code from the taskbar or app launcher. Use Quit T3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
+    "Reopen C3 Code from the taskbar or app launcher. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
   "desktop.tray.notice.tray":
-    "Reopen T3 Code from its tray or menu bar icon, or launch the app again. Use Quit T3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
+    "Reopen C3 Code from its tray or menu bar icon, or launch the app again. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
   "chat.timeline.runEnded": "Turn ended",
   "chat.timeline.runFailed": "Turn failed",
   "chat.timeline.runStopped": "Turn stopped",
@@ -694,9 +694,9 @@ export const en = {
     "This deletes {{branch}} from {{repository}}. Local branches and worktrees are not changed.",
   "pullRequest.flow.deleteBranch.deleting": "Deleting branch...",
   "pullRequest.flow.deleteBranch.label": "Delete branch",
-  "settings.search.pull-request-links-open-in-app.title": "Open pull requests in T3 Code",
+  "settings.search.pull-request-links-open-in-app.title": "Open pull requests in C3 Code",
   "integrations.pullRequestLinks.description":
-    "Clicking a pull request link opens it in T3 Code. Turn off to open pull request links like any other link, on GitHub or your git host.",
+    "Clicking a pull request link opens it in C3 Code. Turn off to open pull request links like any other link, on GitHub or your git host.",
   "update.run.restartIn": "Restart in {{seconds}}s",
   "update.run.restarting": "Restarting…",
   "update.run.progress": "{{done}} of {{total}} updated",
@@ -728,7 +728,7 @@ export const en = {
   "update.everything.localPlan": "This app: {{version}}, restarts last",
   "update.everything.notApplied": "Update did not apply",
   "update.everything.installAgain":
-    "T3 Code is still on {{current}}. Install {{target}} again from the update button.",
+    "C3 Code is still on {{current}}. Install {{target}} again from the update button.",
 
   "pullRequest.commentFilter.label": "Filter comments",
   "pullRequest.commentFilter.hidden": "{{count}} hidden",
@@ -876,7 +876,7 @@ export const en = {
   "convene.capability.graph": "Code graph",
   "convene.capability.issues": "Issue tools",
   "convene.project.mcpEnabled": "Convene MCP enabled. Start a new chat to use it.",
-  "chat.timeline.sentT3": "Sent by T3 Code",
+  "chat.timeline.sentT3": "Sent by C3 Code",
   "chat.timeline.interruptedForWorkspaceHandoff": "Run interrupted for workspace handoff",
   "chat.timeline.interruptedByUser": "Run interrupted by user",
   "convene.project.save": "Save settings",
@@ -1494,7 +1494,7 @@ export const en = {
   "pullRequest.list.sort.largest": "Largest shown",
   "pullRequest.list.sort.smallest": "Smallest shown",
   "pullRequest.list.selectFirst": "Select a pull request first",
-  "pullRequest.list.updateServers": "Update your T3 Code servers to browse pull requests.",
+  "pullRequest.list.updateServers": "Update your C3 Code servers to browse pull requests.",
   "pullRequest.list.cachedAfterError": "{{error}} Showing the last pull requests loaded.",
   "pullRequest.list.updating": "Updating pull requests",
   "pullRequest.list.loadingMore": "Loading more",
@@ -1651,7 +1651,7 @@ export const en = {
   "connections.error.relayTokenProof": "Could not create relay token DPoP proof.",
   "connections.error.relayRequestProof": "Could not create relay request DPoP proof.",
   "connections.error.tunnelReleased":
-    "Offline for a while, so its T3 Connect tunnel was removed. Start T3 Code on that computer and update it to the latest version to reconnect.",
+    "Offline for a while, so its T3 Connect tunnel was removed. Start C3 Code on that computer and update it to the latest version to reconnect.",
   "connections.error.profileMissing": "Connection profile {{id}} is unavailable.",
   "connections.error.credentialMissing": "Connection credential {{id}} is unavailable.",
   "connections.error.environmentMismatch":
@@ -1669,7 +1669,7 @@ export const en = {
   "connections.error.updateClient":
     "This client is not supported by this server. Update your app or use a compatible release to connect to {{label}}.",
   "connections.error.updateServer":
-    "This client requires a newer server. Update T3 Code on {{label}} to connect.",
+    "This client requires a newer server. Update C3 Code on {{label}} to connect.",
   "connections.error.relayInvalidLinkProof":
     "Relay rejected the environment link proof ({{reason}}).",
   "connections.error.relayConnectReason":
@@ -1729,7 +1729,7 @@ export const en = {
   "panels.reopenFailed": "Could not reopen view",
   "preview.unavailable.title": "Preview isn't available in this environment",
   "preview.unavailable.description":
-    "Open T3 Code in the desktop app, or connect to an environment that supports browser preview.",
+    "Open C3 Code in the desktop app, or connect to an environment that supports browser preview.",
   "migration.restoring": "Restoring your threads…",
   "migration.description_one":
     "Migrating {{total}} thread from the previous version. You can keep working while this finishes.",
@@ -1747,14 +1747,14 @@ export const en = {
   "relay.install.title": "Installing relay client",
   "relay.install.confirm": "Install relay client?",
   "relay.install.preparing":
-    "T3 Code is preparing this environment for secure access through T3 Connect.",
+    "C3 Code is preparing this environment for secure access through T3 Connect.",
   "relay.install.required":
-    "T3 Code needs the relay client to make this environment available through T3 Connect.",
+    "C3 Code needs the relay client to make this environment available through T3 Connect.",
   "relay.install.stepCount": "{{current}} of {{total}}",
   "relay.install.progress": "Relay client installation progress",
-  "relay.install.keepOpen": "Keep T3 Code open while the relay client is installed.",
+  "relay.install.keepOpen": "Keep C3 Code open while the relay client is installed.",
   "relay.install.managed": "Managed relay client",
-  "relay.install.version": "T3 Code will download and install version {{version}} locally.",
+  "relay.install.version": "C3 Code will download and install version {{version}} locally.",
   "relay.install.downloadAndInstall": "Download and install",
   "server.update.downloading": "Downloading…",
   "server.update.restarting": "Restarting…",
@@ -1764,10 +1764,10 @@ export const en = {
   "server.update.relaunched": "Desktop app relaunched on {{version}}.",
   "server.update.reconnected": "Reconnected on t3@{{version}}.",
   "server.update.confirmMany":
-    "Update the T3 Code desktop apps on {{servers}}? They will close and relaunch on those machines.",
+    "Update the C3 Code desktop apps on {{servers}}? They will close and relaunch on those machines.",
   "server.update.environmentFailed": "{{server}} update failed",
   "server.update.confirm":
-    "Update the T3 Code desktop app that runs the {{server}}? It will close and relaunch on that machine.",
+    "Update the C3 Code desktop app that runs the {{server}}? It will close and relaunch on that machine.",
   "server.update.command": "update command",
   "server.update.relaunchCommand": "relaunch command",
   "server.update.commandCopied": "Update command copied",
@@ -1835,7 +1835,7 @@ export const en = {
   "menu.windowZoom": "Zoom",
   "menu.bringAllToFront": "Bring All to Front",
   "update.menu.upToDate.title": "You're up to date!",
-  "update.menu.upToDate.message": "T3 Code {{version}} is currently the newest version available.",
+  "update.menu.upToDate.message": "C3 Code {{version}} is currently the newest version available.",
   "update.menu.checkFailed.title": "Update check failed",
   "update.menu.checkFailed.message": "Could not check for updates.",
   "update.menu.unknownError": "An unknown error occurred. Please try again later.",
@@ -1851,7 +1851,7 @@ export const en = {
   "wizard.connection.skipped_other":
     "Not connected, so setup skips {{computers}}. You can set them up later from Settings.",
   "wizard.connection.privacy":
-    "T3 Code collects anonymous usage data to help us improve it. To read more about how your data is used and how to opt out, see our <policy>privacy policy</policy>.",
+    "C3 Code collects anonymous usage data to help us improve it. To read more about how your data is used and how to opt out, see our <policy>privacy policy</policy>.",
   "setup.codex.downloading": "Downloading {{downloaded}} MB.",
   "setup.codex.downloadingTotal": "Downloading {{downloaded}} of {{total}} MB.",
   "setup.codex.installedRuntime": "{{source}}{{version}}.",
@@ -1895,7 +1895,7 @@ export const en = {
   "wizard.connection.noComputersLinked": "No computers linked yet.",
   "wizard.connection.runOnEachComputer": "Run this on each computer you want to connect.",
   "wizard.connection.keepRunning":
-    "Keep T3 Code running. Select the computers you want to set up above.",
+    "Keep C3 Code running. Select the computers you want to set up above.",
   "wizard.connection.pairingLink": "Pairing link",
   "wizard.connection.needPairingLink": "Need a pairing link?",
   "wizard.connection.runOnCodeComputer": "Run this on the computer with your code.",
@@ -1909,7 +1909,7 @@ export const en = {
   "wizard.connection.connectAnotherChatGpt": "Connect another ChatGPT account",
 
   // Agents step.
-  "wizard.header.title": "Set up T3 Code",
+  "wizard.header.title": "Set up C3 Code",
   "wizard.agents.connectTitle": "Connect your agents",
   "wizard.agents.connectDescription": "Choose an agent to start coding. You can add more later.",
   "wizard.agents.readyToCode": "Ready to code.",
@@ -2028,7 +2028,7 @@ export const en = {
   "setup.codex.settingUp": "Setting up...",
   "setup.codex.reconnectAccount": "Reconnect account",
   "setup.codex.manualReturn":
-    "If sign-in doesn't return to T3 Code, paste the URL from the final localhost page.",
+    "If sign-in doesn't return to C3 Code, paste the URL from the final localhost page.",
   "setup.codex.redirectUrl": "ChatGPT sign-in redirect URL",
   "setup.codex.pasteRedirect": "Paste the URL from the sign-in tab",
   "setup.codex.tryBrowser": "Try sign-in in your browser",
@@ -2044,7 +2044,7 @@ export const en = {
   "setup.codex.title": "Codex setup",
   "setup.codex.couldNotReadStatus": "Could not read Codex setup status. Reconnect and try again.",
   "setup.codex.binaryPath": "Binary path",
-  "setup.codex.binaryDescription": "Selected by T3 Code.",
+  "setup.codex.binaryDescription": "Selected by C3 Code.",
   "setup.codex.binaryPathLabel": "Codex binary path",
   "setup.codex.homePath": "CODEX_HOME path",
   "setup.codex.homeDescription": "Shared Codex config, sessions, and state.",
@@ -2059,12 +2059,12 @@ export const en = {
   "setup.codex.installing": "Installing Codex.",
   "setup.codex.verifying": "Checking Codex.",
   "setup.codex.usingInstalled": "Using your installed Codex",
-  "setup.codex.managed": "Managed by T3 Code",
-  "setup.codex.downloadDescription": "T3 Code downloads and manages Codex for you.",
+  "setup.codex.managed": "Managed by C3 Code",
+  "setup.codex.downloadDescription": "C3 Code downloads and manages Codex for you.",
   "setup.codex.finishInBrowser": "Finish signing in in your browser.",
   "setup.chatGpt.connectedTitle": "Your ChatGPT plan is connected",
   "setup.chatGpt.connectedDescription":
-    "Eligible usage in T3 Code uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.",
+    "Eligible usage in C3 Code uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.",
   "connection.couldNotConnect": "Could not connect environment",
   "connection.couldNotLoad": "Could not load T3 Connect environments",
   "common.tryAgain": "Try again",
@@ -2266,9 +2266,9 @@ export const en = {
     "Inspect processes, resource use, and logs on one environment at a time.",
   "about.diagnostics.view": "View diagnostics",
   "about.licenses.application": "Application license",
-  "about.licenses.upstream": "T3 Code MIT license",
+  "about.licenses.upstream": "C3 Code MIT license",
   "about.convene.attribution":
-    "Convene independently maintains C3 Code as an unofficial derivative of T3 Code. It is unaffiliated with and has no endorsement from T3 Tools, Inc.",
+    "Convene independently maintains C3 Code as an unofficial derivative of C3 Code. It is unaffiliated with and has no endorsement from T3 Tools, Inc.",
   "about.licenses.description":
     "Notices for dependencies, assets, and optional tools used by C3 Code.",
   "about.licenses.view": "View licenses",
@@ -2351,7 +2351,7 @@ export const en = {
     "Allow agents to use the shared browser. Projects can override it.",
   "defaults.browser.reset": "default browser access",
   "notifications.description":
-    "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while T3 Code is open.",
+    "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while C3 Code is open.",
   "notifications.label": "Thread notifications",
   "notifications.unsupported":
     "Notifications need a supported browser over HTTPS, or the desktop app. Sound only is still available.",
@@ -2573,11 +2573,11 @@ export const en = {
   "cli.installError": "Could not install t3",
   "cli.removeError": "Could not remove t3",
   "cli.error": "Something went wrong.",
-  "cli.notInstalled": "Run T3 Code's CLI as `t3` from any terminal.",
+  "cli.notInstalled": "Run C3 Code's CLI as `t3` from any terminal.",
   "cli.remove": "Remove",
   "cli.install": "Install",
   "cli.shadowed":
-    "Another t3 at {{path}} runs first in a new terminal. Remove it to use T3 Code's.",
+    "Another t3 at {{path}} runs first in a new terminal. Remove it to use C3 Code's.",
   "cli.installed": "Installed at {{path}}. Open a new terminal to use it.",
   "cli.notOnPath":
     "Installed at {{path}}, which is not on your PATH yet. Add its folder to your PATH to run `t3`.",
@@ -2600,7 +2600,7 @@ export const en = {
   "provider.waiting": "Waiting for the server to report installation and authentication details.",
   "provider.disabled": "Disabled",
   "provider.disabledDescription":
-    "This provider is installed but disabled for new sessions in T3 Code.",
+    "This provider is installed but disabled for new sessions in C3 Code.",
   "provider.notFound": "Not found",
   "provider.noCli": "CLI not detected on PATH.",
   "provider.unauthenticated": "Not authenticated",
@@ -2624,7 +2624,7 @@ export const en = {
   "update.failed": "Update failed",
   "update.current": "Up to date",
   "update.confirm":
-    "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
+    "Install update and restart C3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
   "nav.back": "Back",
   "nav.goToThreads": "Go to threads",
   "scope.unavailableSetting":
@@ -2632,7 +2632,7 @@ export const en = {
   "scope.reconnectEnvironment": "Reconnect {{environment}} to change its settings.",
 
   "update.confirmVersion":
-    "Install update {{version}} and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
+    "Install update {{version}} and restart C3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
 
   "approval.kind.app": "App access approval",
   "approval.kind.command": "Command approval",
@@ -3467,7 +3467,7 @@ export const en = {
   "chat.thread.createFailed": "An error occurred while creating the new thread.",
   "chat.pullRequest.unavailable": "Pull requests unavailable",
   "chat.pullRequest.updateServer":
-    "Update this environment's T3 Code server to browse pull requests.",
+    "Update this environment's C3 Code server to browse pull requests.",
   "chat.attach.dropFiles": "Drop files to attach",
   "chat.scrollToEnd": "Scroll to end",
   "chat.machine.preparing": "Preparing machine",
@@ -3898,7 +3898,7 @@ export const en = {
   "agentConnect.remoteOperator": "· whoever runs it gets this access",
   "agentConnect.onlyOwnSignIn": "Only approve a sign-in you just started.",
   "agentConnect.codeSources":
-    "Get one from Use T3 Code in another app (MCP), Settings → Sharing & access, or <command>{{command}}</command> on this machine.",
+    "Get one from Use C3 Code in another app (MCP), Settings → Sharing & access, or <command>{{command}}</command> on this machine.",
   "agentConnect.access": "Access",
   "agentConnect.unsafeRedirect": "The environment returned an address this page will not open.",
   "chat.editor.open": "Open editor",
@@ -4782,7 +4782,7 @@ export const en = {
   "browser.pickCaptureFailed": "Could not capture the picked element",
   "browser.annotationKept": "The annotation was kept without the screenshot.",
   "browser.pickUnavailable": "Page didn't load: pick unavailable until the page renders",
-  "browser.desktopTab": "This tab is open in the T3 Code desktop app.",
+  "browser.desktopTab": "This tab is open in the C3 Code desktop app.",
   "browser.environment": "the environment",
   "browser.deviceHost": "Device host",
   "browser.floatingBrowser": "Floating browser preview",
@@ -4831,7 +4831,7 @@ export const en = {
   "panels.scrollLeft": "Scroll tabs left",
   "panels.scrollRight": "Scroll tabs right",
   "panels.deviceHost": "Device host",
-  "panels.disabled.browser": "Browser previews are only available in the T3 Code desktop app.",
+  "panels.disabled.browser": "Browser previews are only available in the C3 Code desktop app.",
   "panels.disabled.terminal": "Terminal surfaces are only available from a project thread.",
   "panels.disabled.files": "Files are only available when a project is open.",
   "panels.disabled.diff": "Diff is only available for server threads in Git repositories.",
@@ -4855,7 +4855,7 @@ export const en = {
   "errors.hideDetails": "Hide details",
   "errors.router": "An unexpected router error occurred.",
   "errors.noDetails": "No additional error details are available.",
-  "errors.boot": "T3 Code could not load.",
+  "errors.boot": "C3 Code could not load.",
   "errors.reload": "Reload",
   "pairing.pending": "Pairing with this environment",
   "pairing.pendingDescription": "Validating the pairing link and preparing your session.",
@@ -5195,7 +5195,7 @@ export const en = {
   "connections.wslStartError": "WSL backend couldn't start:",
   "connections.wslBackend": "WSL backend",
   "connections.wslOnly": "WSL only",
-  "connections.wslOnlyHint": "Run only the WSL backend. T3 Code restarts when this changes.",
+  "connections.wslOnlyHint": "Run only the WSL backend. C3 Code restarts when this changes.",
   "connections.runWslOnly": "Run WSL only",
   "connections.tailscaleHint":
     "Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.",
@@ -5223,9 +5223,9 @@ export const en = {
   "connections.enableNetworkQuestion": "Enable network access?",
   "connections.disableNetworkQuestion": "Disable network access?",
   "connections.enableNetworkDescription":
-    "Let your other devices connect to T3 Code over the network. Pair devices to give them access. T3 Code will restart.",
+    "Let your other devices connect to C3 Code over the network. Pair devices to give them access. C3 Code will restart.",
   "connections.disableNetworkDescription":
-    "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. T3 Code will restart.",
+    "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. C3 Code will restart.",
   "connections.restartEnable": "Restart and enable",
   "connections.restartDisable": "Restart and disable",
   "connections.wslOffQuestion": "Turn off WSL and switch back to Windows?",
@@ -5235,17 +5235,17 @@ export const en = {
   "connections.wslOnlyQuestion": "Run only the WSL backend?",
   "connections.windowsReenableQuestion": "Re-enable the Windows backend?",
   "connections.wslOffDescription":
-    "T3 Code will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
+    "C3 Code will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
   "connections.wslDisableDescription":
-    "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in T3 Code until you re-enable WSL.",
+    "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in C3 Code until you re-enable WSL.",
   "connections.wslSwitchDescription":
-    "T3 Code will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.",
+    "C3 Code will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.",
   "connections.wslStartDescription":
     "Run the WSL backend alongside the Windows one, or stop the Windows backend and use only WSL? You can change this later from Settings.",
   "connections.wslOnlyDescription":
-    "T3 Code will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.",
+    "C3 Code will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.",
   "connections.windowsReenableDescription":
-    "T3 Code will restart and bring the Windows backend back up alongside WSL.",
+    "C3 Code will restart and bring the Windows backend back up alongside WSL.",
   "connections.applying": "Applying…",
   "connections.useOnlyWsl": "Use only WSL",
   "connections.runBoth": "Run both backends",
@@ -5253,10 +5253,10 @@ export const en = {
   "connections.switchDistro": "Switch distro",
   "connections.disableTailscaleQuestion": "Disable Tailscale HTTPS?",
   "connections.disableTailscaleDescription":
-    "T3 Code will restart the local backend without Tailscale Serve.",
+    "C3 Code will restart the local backend without Tailscale Serve.",
   "connections.setupTailscaleQuestion": "Set up Tailscale HTTPS?",
   "connections.setupTailscaleDescription":
-    "T3 Code will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.",
+    "C3 Code will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.",
   "connections.httpsPort": "HTTPS port",
   "connections.httpsPortValidation": "Enter a port from 1 to 65535.",
   "connections.httpsEndpoint": "HTTPS endpoint",
@@ -5327,15 +5327,15 @@ export const en = {
   "connections.removeNamedRoute": "Remove {{label}} route",
   "connections.localChangeFailed": "Couldn't change this setting.",
   "connections.localEnabledDescription":
-    "Run agents on this computer. Turn off to use T3 Code only with remote environments.",
+    "Run agents on this computer. Turn off to use C3 Code only with remote environments.",
   "connections.localDisabledDescription": "Turned off. Agents only run in remote environments.",
   "connections.localEnvironment": "Local environment",
   "connections.localOffQuestion": "Turn off local environment?",
   "connections.localOnQuestion": "Turn on local environment?",
   "connections.localOffDescription":
-    "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
+    "C3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
   "connections.localOnDescription":
-    "T3 Code will restart and start running a server on this computer again.",
+    "C3 Code will restart and start running a server on this computer again.",
   "connections.restartOff": "Restart and turn off",
   "connections.restartOn": "Restart and turn on",
   "connections.balanceLabel": "Automatically balance load",
@@ -5641,7 +5641,7 @@ export const en = {
   "provider.fields.opencode.binaryPath.description": "Path to the OpenCode binary.",
   "provider.fields.opencode.serverUrl.label": "Server URL",
   "provider.fields.opencode.serverUrl.description":
-    "Leave blank to let T3 Code spawn the server when needed.",
+    "Leave blank to let C3 Code spawn the server when needed.",
   "provider.fields.opencode.serverPassword.label": "Server password",
   "provider.fields.opencode.serverPassword.description": "Stored in plain text on disk.",
   "provider.fields.opencode.serverPassword.placeholder": "Optional",
@@ -6379,7 +6379,7 @@ export const en = {
   "appearance.theme.keepBoth": "Keep both",
   "appearance.theme.back": "Back",
   "appearance.theme.file": "Theme file",
-  "appearance.theme.dropFiles": "Drop T3 Code or VS Code .json files",
+  "appearance.theme.dropFiles": "Drop C3 Code or VS Code .json files",
   "appearance.theme.search.title": "Search community themes",
   "appearance.theme.search.description": "Find open-source themes from Open VSX.",
   "appearance.theme.search.label": "Search Open VSX themes",
@@ -6676,7 +6676,7 @@ export const en = {
   "keybindings.unknown_one": "Unknown condition: {{names}}",
   "keybindings.unknown_other": "Unknown conditions: {{names}}",
   "keybindings.unknown-detail":
-    "T3 Code does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
+    "C3 Code does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
   "keybindings.conflict": "Conflicts with {{names}}.",
   "keybindings.conflict-more": "Conflicts with {{names}}, and more.",
   "keybindings.conflict-detail":
@@ -6819,7 +6819,7 @@ export const en = {
     "Maximum recording rate. 30 fps saves CPU and storage; 60 fps is smoother.",
   "integrations.recording.rate-reset": "browser recording frame rate",
   "integrations.recording.rate": "Browser recording frame rate",
-  "integrations.links.app": "T3 Code",
+  "integrations.links.app": "C3 Code",
   "integrations.links.system": "Your default browser",
   "integrations.links.description":
     "Where links in the chat and terminal open. Hold ⌘ or Ctrl while clicking a link to open it in your default browser either way.",
@@ -6863,9 +6863,9 @@ export const en = {
   "integrations.import.quit-confirm": "I’ve quit it",
   "integrations.import.fda-title": "Full Disk Access",
   "integrations.import.fda-still-required":
-    "Access is still required. Quit and reopen T3 Code if you just allowed it, then retry the import.",
+    "Access is still required. Quit and reopen C3 Code if you just allowed it, then retry the import.",
   "integrations.import.fda-restart":
-    "If access doesn't update after you allow it, quit and reopen T3 Code, then retry the import.",
+    "If access doesn't update after you allow it, quit and reopen C3 Code, then retry the import.",
   "integrations.continue": "Continue",
   "integrations.import.target-missing":
     "That profile is no longer available. Choose where to import these cookies.",
@@ -6904,9 +6904,9 @@ export const en = {
   "integrations.import.quit-title": "Quit {{source}} to import",
   "integrations.import.quit-description":
     "{{source}} is open, so its cookies can’t be read yet. Quit it, then continue.",
-  "integrations.import.fda-dialog-title": "Let T3 Code read {{source}}’s cookies",
+  "integrations.import.fda-dialog-title": "Let C3 Code read {{source}}’s cookies",
   "integrations.import.fda-description":
-    "To import cookies from {{source}}, T3 Code needs Full Disk Access. Turn it on in System Settings, then come back to finish the import: you can revoke it again once the import is done.",
+    "To import cookies from {{source}}, C3 Code needs Full Disk Access. Turn it on in System Settings, then come back to finish the import: you can revoke it again once the import is done.",
   "integrations.import.fda-permission-description": "Read {{source}}'s cookies for this import.",
   "integrations.import.fda-opening-error": "Could not open System Settings. Try Allow again.",
   "integrations.import.configure-title": "Import from {{source}}",
@@ -6936,7 +6936,7 @@ export const en = {
   "integrations.import.failure.keychainItemMissing":
     "No encryption key in your Keychain: sign in to that browser once, then retry.",
   "integrations.import.failure.needsFullDiskAccess":
-    "Give T3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
+    "Give C3 Code Full Disk Access in System Settings → Privacy & Security, then retry.",
   "integrations.import.failure.browserRunning":
     "Quit the browser first so its cookie database can be read.",
   "integrations.import.failure.unsupportedPlatform":
@@ -7174,7 +7174,7 @@ export const en = {
   "snapshots.shortcut.ready-save": "Ready to save.",
   "snapshots.shortcut.checking": "Checking shortcut…",
   "snapshots.shortcut.try-chord": "Try a shortcut such as Ctrl+Shift+2.",
-  "snapshots.shortcut.conflict": 'T3 Code already uses this for "{{command}}".',
+  "snapshots.shortcut.conflict": 'C3 Code already uses this for "{{command}}".',
   "snapshots.error.check": "Couldn't check capture setup",
   "snapshots.error.shortcut-permissions": "Couldn't open shortcut permissions",
   "snapshots.error.setup": "Couldn't complete capture setup",
@@ -7222,7 +7222,7 @@ export const en = {
   "snapshots.setup.access": "Access",
   "snapshots.gnome.install-title": "Install the extension",
   "snapshots.gnome.install-description":
-    "The T3 Code GNOME extension lets you capture other windows and bring them into your draft. Sign out once after installing.",
+    "The C3 Code GNOME extension lets you capture other windows and bring them into your draft. Sign out once after installing.",
   "snapshots.gnome.installed": "Extension installed",
   "snapshots.gnome.login-description":
     "Save your work, then sign out and back in. Your setup will be waiting here.",
@@ -7232,7 +7232,7 @@ export const en = {
   "snapshots.gnome.allow-description":
     "Open GNOME Extensions and turn on extensions, then check again.",
   "snapshots.gnome.enable": "Enable the extension",
-  "snapshots.gnome.enable-description": "Enable T3 Code SnapShots to start capturing windows.",
+  "snapshots.gnome.enable-description": "Enable C3 Code SnapShots to start capturing windows.",
   "snapshots.setup.ready": "Capture is ready",
   "snapshots.setup.next": "Next, choose your shortcut.",
   "snapshots.setup.no-auto": "Automatic capture isn't available",
@@ -7240,7 +7240,7 @@ export const en = {
     "Use Take snapshot from the command palette to choose a window.",
   "snapshots.gnome.failed": "Couldn't set up the extension",
   "snapshots.gnome.failed-description":
-    "Check T3 Code SnapShots in GNOME Extensions, then try again.",
+    "Check C3 Code SnapShots in GNOME Extensions, then try again.",
   "snapshots.setup.retry-title": "Let's try that again",
   "snapshots.setup.retry-description": "Couldn't check snapshots. Try again to continue.",
   "snapshots.setup.check-title": "Check capture access",
@@ -7250,7 +7250,7 @@ export const en = {
   "snapshots.setup.update-helper-title": "Update the capture helper",
   "snapshots.setup.allow-title": "Allow snapshots",
   "snapshots.setup.helper-description":
-    "T3 Code's capture helper lets you capture other apps and return to your draft. It's included with T3 Code.",
+    "C3 Code's capture helper lets you capture other apps and return to your draft. It's included with C3 Code.",
   "snapshots.setup.picker-title": "Choose a window each time",
   "snapshots.setup.picker-description":
     "Your desktop doesn't support automatic capture. You'll choose the window to capture instead.",
@@ -7275,7 +7275,7 @@ export const en = {
   "snapshots.setup.reinstall": "Reinstall helper",
   "snapshots.setup.access-attention": "Capture needs attention. Go back to check access.",
   "snapshots.setup.step-failed": "Couldn't finish this step. Try again or check Advanced for help.",
-  "snapshots.setup.included": "Included with T3 Code. No download needed.",
+  "snapshots.setup.included": "Included with C3 Code. No download needed.",
   "snapshots.setup.disable-extension": "Disable extension",
   "snapshots.setup.remove-helper": "Remove capture helper",
   "snapshots.setup.update-helper": "Update helper",
@@ -7301,15 +7301,15 @@ export const en = {
   "snapshots.config.save": "Save shortcut",
   "snapshots.config.remove": "Remove shortcut",
   "snapshots.config.read-description":
-    "Allow T3 Code to read your desktop settings. You'll review any changes here before saving.",
+    "Allow C3 Code to read your desktop settings. You'll review any changes here before saving.",
   "snapshots.config.preparing": "Preparing changes…",
   "snapshots.config.review": "Review changes",
-  "snapshots.config.update-app": "Update T3 Code to finish setting up your shortcut.",
+  "snapshots.config.update-app": "Update C3 Code to finish setting up your shortcut.",
   "snapshots.config.connecting": "Connecting to your desktop…",
-  "snapshots.config.restart": "Restart T3 Code to finish connecting your shortcut.",
+  "snapshots.config.restart": "Restart C3 Code to finish connecting your shortcut.",
   "snapshots.config.troubleshoot": "Troubleshooting",
   "snapshots.config.file": "Settings file",
-  "snapshots.config.includes": "T3 Code also reads any files included by this file.",
+  "snapshots.config.includes": "C3 Code also reads any files included by this file.",
   "snapshots.config.link": "Linked to {{path}}. The link will be kept.",
   "snapshots.config.choose-file": "Choose a different file…",
   "snapshots.config.remove-action": "Remove shortcut…",
@@ -7326,7 +7326,7 @@ export const en = {
   "snapshots.config.copied": "Copied",
   "snapshots.config.copy": "Copy shortcut",
   "snapshots.config.stop":
-    "Turn capture off in T3 Code to stop it. Remove the shortcut from {{desktop}} to free up the keys.",
+    "Turn capture off in C3 Code to stop it. Remove the shortcut from {{desktop}} to free up the keys.",
   "snapshots.config.added": "I've added the shortcut",
   "snapshots.recorder.current": "Record snapshot shortcut, currently {{shortcut}}",
   "snapshots.recorder.change": "Change snapshot shortcut",
@@ -7339,7 +7339,7 @@ export const en = {
   "snapshots.search.animations": "Capture animations",
 
   "snapshots.native.retry": "Try again.",
-  "snapshots.native.restart": "Restart T3 Code to finish capture setup.",
+  "snapshots.native.restart": "Restart C3 Code to finish capture setup.",
   "snapshots.native.recording": "Could not start shortcut recording.",
   "snapshots.native.modifier-key": "Add a letter, number, or function key to your shortcut.",
   "snapshots.native.check-shortcut": "Could not check this shortcut.",
@@ -7347,21 +7347,21 @@ export const en = {
   "snapshots.native.wayland": "SnapShots require a Wayland session. X11 capture is not supported.",
   "snapshots.native.modifier-pair":
     "Modifier-pair shortcuts aren't available in this Wayland session. Choose another shortcut or use Take snapshot from the command palette.",
-  "snapshots.native.mac-screen": "Allow Screen Recording in System Settings, then restart T3 Code.",
+  "snapshots.native.mac-screen": "Allow Screen Recording in System Settings, then restart C3 Code.",
   "snapshots.native.mac-accessibility":
-    "Allow Accessibility in System Settings, then restart T3 Code.",
+    "Allow Accessibility in System Settings, then restart C3 Code.",
   "snapshots.native.mac-both":
-    "Allow Accessibility and Screen Recording in System Settings, then restart T3 Code.",
+    "Allow Accessibility and Screen Recording in System Settings, then restart C3 Code.",
   "snapshots.native.niri-config":
-    "Configure the capture shortcut in your Niri config, not in T3 Code.",
+    "Configure the capture shortcut in your Niri config, not in C3 Code.",
   "snapshots.native.hypr-config":
     "Change the capture binding in your Hyprland config, then save it.",
   "snapshots.native.desktop-confirm": "Your desktop will confirm this shortcut when you save it.",
   "snapshots.native.shortcut-unsupported": "Unsupported shortcut.",
-  "snapshots.native.niri-disconnected": "The Niri capture endpoint disconnected. Restart T3 Code.",
+  "snapshots.native.niri-disconnected": "The Niri capture endpoint disconnected. Restart C3 Code.",
   "snapshots.native.niri-setup": "Set up the shortcut to add it to your Niri config.",
   "snapshots.native.niri-owned":
-    "Could not start the Niri capture endpoint. Another T3 Code instance may be using it.",
+    "Could not start the Niri capture endpoint. Another C3 Code instance may be using it.",
   "snapshots.native.desktop-connect": "Could not connect to your desktop's shortcut service.",
   "snapshots.native.register": "The system could not register this shortcut.",
   "snapshots.native.conflict": "This shortcut is already used by the system or another app.",
@@ -7406,9 +7406,9 @@ export const en = {
   "snapshots.native.helper-install-hypr":
     "Install the bundled helper to capture the window you're using.",
   "snapshots.native.helper-missing":
-    "The capture helper is missing from this build. Update or reinstall T3 Code.",
+    "The capture helper is missing from this build. Update or reinstall C3 Code.",
   "snapshots.native.helper-hypr-missing":
-    "The Hyprland capture helper is missing from this build. Update or reinstall T3 Code.",
+    "The Hyprland capture helper is missing from this build. Update or reinstall C3 Code.",
   "snapshots.native.helper-update": "Update the bundled capture helper to continue.",
   "snapshots.native.kde-ready": "KDE capture access is ready. Next, choose your shortcut.",
   "snapshots.native.hypr-ready":
@@ -7418,17 +7418,17 @@ export const en = {
   "snapshots.native.gnome-install":
     "Install the bundled extension to capture the active window without a picker. No download or administrator password is needed.",
   "snapshots.native.gnome-login":
-    "Installed. Save your work, sign out of GNOME and sign back in, then return here to enable the extension. Restarting T3 Code alone is not enough.",
+    "Installed. Save your work, sign out of GNOME and sign back in, then return here to enable the extension. Restarting C3 Code alone is not enough.",
   "snapshots.native.gnome-update":
     "A newer extension is bundled with this app. Install it, then sign out and back in to load the update.",
   "snapshots.native.gnome-disabled":
-    "GNOME has disabled user extensions. Turn on Extensions in the GNOME Extensions app, then check again. T3 Code will not enable your other extensions for you.",
+    "GNOME has disabled user extensions. Turn on Extensions in the GNOME Extensions app, then check again. C3 Code will not enable your other extensions for you.",
   "snapshots.native.gnome-ready":
-    "The T3 Code extension is running. Active-window snapshots are available.",
+    "The C3 Code extension is running. Active-window snapshots are available.",
   "snapshots.native.gnome-error":
     "GNOME could not load the extension. Check GNOME Extensions for details, or sign out and back in.",
   "snapshots.native.gnome-enable":
-    "Enable the T3 Code extension to allow active-window snapshots. You can disable it here at any time.",
+    "Enable the C3 Code extension to allow active-window snapshots. You can disable it here at any time.",
   "snapshots.native.gnome-check": "Could not check GNOME extension setup.",
   "snapshots.native.common-all": "This shortcut is Select All in most apps.",
   "snapshots.native.common-copy": "This shortcut is Copy in most apps.",
@@ -7772,14 +7772,14 @@ export const en = {
   "providerUpdate.message.target-unavailable":
     "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.",
   "providerUpdate.message.incompatible":
-    "The latest provider version is incompatible with this T3 Code release. Review provider settings.",
+    "The latest provider version is incompatible with this C3 Code release. Review provider settings.",
   "providerUpdate.message.timeout": "Update timed out.",
   "providerUpdate.message.command-failed": "Update command failed.",
   "providerUpdate.message.command-not-run": "Update command failed to run.",
   "providerUpdate.message.unverified":
-    "Update command completed, but T3 Code could not verify the provider version.",
+    "Update command completed, but C3 Code could not verify the provider version.",
   "providerUpdate.message.outdated":
-    "Update command completed, but T3 Code still detects an outdated provider version.",
+    "Update command completed, but C3 Code still detects an outdated provider version.",
   "providerUpdate.message.updated": "Provider updated.",
   "providerUpdate.message.exit-code": "Update command exited with code {{code}}.",
   "chat.traits.choice.none": "None",
@@ -7818,11 +7818,11 @@ export const en = {
   "update.architecture.title": "Intel build on Apple Silicon",
   "update.architecture.correct": "This install is using the correct architecture.",
   "update.architecture.download":
-    "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
+    "This Mac has Apple Silicon, but C3 Code is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
   "update.architecture.install":
-    "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
+    "This Mac has Apple Silicon, but C3 Code is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
   "update.architecture.next":
-    "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
+    "This Mac has Apple Silicon, but C3 Code is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
   "update.architecture.downloadAction": "Download ARM build",
   "update.architecture.installAction": "Install ARM build",
   "update.downloadStartFailed": "Could not start update download",
@@ -8484,13 +8484,13 @@ export const en = {
   "chat.tools.search.in": "Searched in {{target}}",
   "chat.tools.searchedFiles": "Searched files",
   "provider.status.codexTimeout": "Timed out while checking Codex app-server provider status.",
-  "provider.status.codexDisabled": "Codex is disabled in T3 Code settings.",
+  "provider.status.codexDisabled": "Codex is disabled in C3 Code settings.",
   "provider.status.codexUnchecked":
     "Codex provider status has not been checked in this session yet.",
   "provider.status.codexUnauthenticated":
     "Codex CLI is not authenticated. Run `codex login` and try again.",
   "provider.status.codexProbeFailed": "Codex app-server provider probe failed: {{detail}}",
-  "provider.status.claudeDisabled": "Claude is disabled in T3 Code settings.",
+  "provider.status.claudeDisabled": "Claude is disabled in C3 Code settings.",
   "provider.status.claudeUnchecked":
     "Claude provider status has not been checked in this session yet.",
   "provider.status.claudeMissing": "Claude Agent CLI (`claude`) was not found on PATH.",
@@ -8503,7 +8503,7 @@ export const en = {
   "provider.status.claudeUnauthenticated":
     "Claude Code is not authenticated. Run `claude auth login` and try again.",
   "provider.status.antigravityChecking": "Checking Antigravity availability.",
-  "provider.status.antigravityDisabled": "Antigravity is disabled in T3 Code settings.",
+  "provider.status.antigravityDisabled": "Antigravity is disabled in C3 Code settings.",
   "provider.status.antigravitySignIn": "Sign in with Google to use Antigravity.",
   "provider.status.antigravityUnchecked":
     "Antigravity is installed. Google account access is not checked yet.",
@@ -8516,7 +8516,7 @@ export const en = {
   "appearance.theme.error.jsonSyntax": "Theme JSON is invalid: {{detail}}",
   "diagnostics.monitor.binary.not-executable":
     "Resource monitor binary at '{{path}}' is not executable.",
-  "provider.status.cursorDisabled": "Cursor is disabled in T3 Code settings.",
+  "provider.status.cursorDisabled": "Cursor is disabled in C3 Code settings.",
   "provider.status.cursorChecking": "Checking Cursor SDK availability...",
   "provider.status.cursorSignIn": "Sign in with Cursor or add CURSOR_API_KEY in provider settings.",
   "provider.status.cursorSignInRejected":
@@ -8525,7 +8525,7 @@ export const en = {
   "provider.status.cursorCatalogFailed":
     "Cursor SDK catalog request failed. Check server logs for details.",
   "provider.status.cursorNoModels": "Cursor SDK model discovery returned no built-in models.",
-  "provider.status.grokDisabled": "Grok is disabled in T3 Code settings.",
+  "provider.status.grokDisabled": "Grok is disabled in C3 Code settings.",
   "provider.status.grokChecking": "Checking Grok CLI availability...",
   "provider.status.grokMissing": "Grok CLI (`grok`) is not installed or not on PATH.",
   "provider.status.grokHealthFailed": "Failed to execute Grok CLI health check.",
@@ -8536,9 +8536,9 @@ export const en = {
     "Grok CLI is installed but not logged in. Run `grok login`.",
   "provider.status.grokAcpFailed":
     "Grok CLI is installed but ACP initialize failed. Model options may be incomplete.",
-  "provider.status.opencodeDisabled": "OpenCode is disabled in T3 Code settings.",
+  "provider.status.opencodeDisabled": "OpenCode is disabled in C3 Code settings.",
   "provider.status.opencodeServerDisabled":
-    "OpenCode is disabled in T3 Code settings. A server URL is configured.",
+    "OpenCode is disabled in C3 Code settings. A server URL is configured.",
   "provider.status.opencodeUnchecked":
     "OpenCode provider status has not been checked in this session yet.",
   "provider.status.opencodeAuthFailed":
@@ -8557,7 +8557,7 @@ export const en = {
     "Connected to the configured OpenCode server, but it did not report any connected upstream providers.",
   "provider.status.opencodeNoUpstreams":
     "OpenCode is available, but it did not report any connected upstream providers.",
-  "provider.status.piDisabled": "Pi is disabled in T3 Code settings.",
+  "provider.status.piDisabled": "Pi is disabled in C3 Code settings.",
   "provider.status.piChecking": "Checking Pi CLI availability...",
   "provider.status.piMissing":
     "Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g @earendil-works/pi-coding-agent`.",
@@ -8565,7 +8565,7 @@ export const en = {
   "provider.status.piTimeout": "Pi CLI is installed but timed out while running `pi --version`.",
   "provider.status.piRunFailed": "Pi CLI is installed but failed to run.",
   "provider.status.piDiscoveryFailed":
-    "Pi is available, but T3 Code could not refresh its models and commands. The live session will retry startup.",
+    "Pi is available, but C3 Code could not refresh its models and commands. The live session will retry startup.",
   "provider.status.piDiscoveryInteractive":
     "Pi is available, but model and command discovery needs interactive input. The live session will handle it.",
   "provider.status.piNoModels":
@@ -8573,7 +8573,7 @@ export const en = {
   "provider.status.piNoPositionalPrompts": "Pi launch arguments cannot include positional prompts.",
   "provider.status.piProviderRequiresModel": "Pi launch argument '--provider' requires '--model'.",
   "provider.status.museChecking": "Checking Muse Code CLI availability...",
-  "provider.status.museDisabled": "Muse Code is disabled in T3 Code settings.",
+  "provider.status.museDisabled": "Muse Code is disabled in C3 Code settings.",
   "provider.status.museMissing":
     "Muse Code CLI (`muse`) was not found. Install Muse Code and run `muse login` on this T3 server host.",
   "provider.status.museHealthFailed":
@@ -8601,14 +8601,14 @@ export const en = {
   "provider.status.opencodeModelCount_one": "OpenCode {{version}} lists {{count}} model.",
   "provider.status.opencodeModelCount_other": "OpenCode {{version}} lists {{count}} models.",
   "provider.status.piUnknownVersion":
-    "T3 Code could not determine the Pi version. Pi {{minimum}} or newer is required.",
+    "C3 Code could not determine the Pi version. Pi {{minimum}} or newer is required.",
   "provider.status.piOldVersion":
     "Pi {{version}} is unsupported. Update to Pi {{minimum}} or newer.",
   "provider.status.piControlledArgument":
-    "Pi launch argument '{{argument}}' is controlled by T3 Code and cannot be overridden.",
+    "Pi launch argument '{{argument}}' is controlled by C3 Code and cannot be overridden.",
   "provider.status.piArgumentValue": "Pi launch argument '{{argument}}' requires a value.",
   "provider.status.piUnsupportedArgument":
-    "Pi launch argument '{{argument}}' is not supported by T3 Code.",
+    "Pi launch argument '{{argument}}' is not supported by C3 Code.",
   "provider.status.piPositionalPrompt":
     "Pi launch arguments cannot include positional prompt '{{prompt}}'.",
   "provider.auth.cursorAccount": "Cursor account",
@@ -8775,7 +8775,7 @@ export const en = {
   "update.track.allCurrent":
     "Every connected machine is already on {{channel}}. This only saves the track.",
   "update.track.manual": "This app's updates are off here, so reinstall it yourself to switch.",
-  "update.track.reopen": "If T3 Code does not reopen after it restarts, open it again.",
+  "update.track.reopen": "If C3 Code does not reopen after it restarts, open it again.",
   "update.track.cannotSwitch": "This app cannot switch: {{reason}}.",
   "update.track.wrongDownload": "This app downloaded {{downloaded}}, not {{version}} or newer.",
   "update.track.nothingDownloaded": "nothing",
@@ -8867,7 +8867,7 @@ export const en = {
   "chat.side.noNesting": "Side chats cannot start side chats.",
   "chat.side.noSubagents": "Subagent threads cannot start side chats.",
   "chat.side.notReady": "Side chats are not ready yet. Try again in a moment.",
-  "chat.side.updateServer": "Update this environment's T3 Code server to use side chats.",
+  "chat.side.updateServer": "Update this environment's C3 Code server to use side chats.",
   "chat.side.afterMessage": "Side chats start after the first message.",
   "chat.side.worktreePending": "Available once the thread's worktree is set up.",
   "chat.side.startFailed": "Could not start a side chat.",
@@ -8982,12 +8982,12 @@ export const en = {
     "In the simple sidebar, show a thread title on the first line and the details selected under Appearance on the second.",
   "settings.search.mcp-gateway-beta.title": "MCP gateway",
   "settings.mcpGateway.description":
-    "T3 Code signs in to the HTTP MCP servers you configure. Existing threads switch to the gateway after their agents restart.",
+    "C3 Code signs in to the HTTP MCP servers you configure. Existing threads switch to the gateway after their agents restart.",
   "promptLink.openPrompt": "Open this prompt",
   "promptLink.draftDescription": "It opens as a draft. Nothing runs until you press Send.",
   "promptLink.openThread": "Open this thread",
   "promptLink.threadDescription":
-    "It opens in T3 Code if you're connected to the machine it runs on.",
+    "It opens in C3 Code if you're connected to the machine it runs on.",
   "promptLink.existingThread": "Opens one of your threads.",
   "promptLink.pullRequest": "Pull request {{pullRequest}}",
   "promptLink.repository": "Repository {{repository}}",
@@ -8995,13 +8995,13 @@ export const en = {
   "promptLink.openFailed": "Could not open the link",
   "promptLink.hiddenCharactersWarning": "This prompt had hidden characters, it may be malicious",
   "promptLink.hiddenCharactersRemoved_one":
-    "T3 Code removed {{count}} hidden character. Read the prompt before you send it.",
+    "C3 Code removed {{count}} hidden character. Read the prompt before you send it.",
   "promptLink.hiddenCharactersRemoved_other":
-    "T3 Code removed {{count}} hidden characters. Read the prompt before you send it.",
+    "C3 Code removed {{count}} hidden characters. Read the prompt before you send it.",
   "promptLink.openApp": "Open in app",
   "promptLink.openDesktop": "Open in desktop app",
   "promptLink.continueHere": "Continue here",
-  "promptLink.getApp": "Get T3 Code",
+  "promptLink.getApp": "Get C3 Code",
   "promptLink.rememberChoice": "Remember my choice",
   "approval.fromThread": "Approval from {{title}}",
   "approval.neededFromThread": "Approval needed from {{title}}",
@@ -9021,7 +9021,7 @@ export const en = {
   "scheduled.onceAtDateTime": "Once, {{date}} at {{time}}",
   "scheduled.onceUnavailable": "Once is not available here",
   "scheduled.onceRequiresUpdate":
-    "This environment runs an older T3 Code. Update it to schedule a one-time task, or pick another schedule.",
+    "This environment runs an older C3 Code. Update it to schedule a one-time task, or pick another schedule.",
   "scheduled.runOn": "Run on",
   "scheduled.invalidRunTime": "Invalid run time",
   "scheduled.pickDateTime": "Pick a date and time.",

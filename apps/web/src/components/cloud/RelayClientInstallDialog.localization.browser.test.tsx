@@ -32,13 +32,13 @@ it("switches the open confirmation without losing the requested version and retu
     confirmation = requestRelayClientInstallConfirmation(version);
   });
   expect(document.body.textContent).toContain(
-    `T3 Code will download and install version ${version} locally.`,
+    `C3 Code will download and install version ${version} locally.`,
   );
   await act(async () => {
     await changeLanguage("zh");
   });
   expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("要安装中继客户端吗？");
-  expect(document.body.textContent).toContain(`T3 Code 将在本地下载并安装版本 ${version}。`);
+  expect(document.body.textContent).toContain(`C3 Code 将在本地下载并安装版本 ${version}。`);
   expect(readRelayClientInstallDialogState()).toEqual({ status: "confirming", version });
   await act(async () => button("取消").click());
   await expect(confirmation).resolves.toBe(false);

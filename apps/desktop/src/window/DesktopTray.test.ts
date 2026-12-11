@@ -169,7 +169,7 @@ describe("DesktopTray", () => {
             assert.equal(opens, 1);
             // The native menu uses the same reopen callback, not a new desktop/server.
             tray.menu
-              .find((entry) => entry.label === "Open T3 Code")
+              .find((entry) => entry.label === "Open C3 Code")
               ?.click?.(
                 {} as Electron.MenuItem,
                 {} as Electron.BaseWindow,
@@ -177,7 +177,7 @@ describe("DesktopTray", () => {
               );
             assert.equal(opens, 2);
             tray.menu
-              .find((entry) => entry.label === "Quit T3 Code completely")
+              .find((entry) => entry.label === "Quit C3 Code completely")
               ?.click?.(
                 {} as Electron.MenuItem,
                 {} as Electron.BaseWindow,

@@ -7,7 +7,7 @@ it("translates owned desktop guidance and retains native keys, paths and unknown
   const t = i18n.getFixedT("zh");
   expect(
     formatSnapShotMessage("Allow Screen Recording in System Settings, then restart T3 Code.", t),
-  ).toBe("请在系统设置中允许“屏幕录制”，然后重启 T3 Code。");
+  ).toBe("请在系统设置中允许“屏幕录制”，然后重启 C3 Code。");
   expect(
     formatSnapShotMessage(
       "Ctrl+Alt+Y is already used in /Raw Dir/config.kdl. Choose another shortcut.",

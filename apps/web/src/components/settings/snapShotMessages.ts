@@ -110,7 +110,7 @@ const messages: Readonly<Record<string, MessageKey>> = {
   "This shortcut is Undo in most apps.": "snapshots.native.common-undo",
 };
 export function formatSnapShotMessage(message: string, t: TFunction): string {
-  const key = messages[message];
+  const key = messages[message] ?? messages[message.replaceAll("C3 Code", "T3 Code")];
   if (key) return t(key);
   const gnome = /^The bundled extension supports GNOME (.+)\. This session runs GNOME (.+)\.$/.exec(
     message,

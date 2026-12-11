@@ -173,7 +173,7 @@ const patterns: ReadonlyArray<readonly [RegExp, string]> = [
     "connections.error.updateClient",
   ],
   [
-    /^This client requires a newer server\. Update T3 Code on (?<label>[\s\S]+) to connect\.$/u,
+    /^This client requires a newer server\. Update (?:T3|C3) Code on (?<label>[\s\S]+) to connect\.$/u,
     "connections.error.updateServer",
   ],
   [

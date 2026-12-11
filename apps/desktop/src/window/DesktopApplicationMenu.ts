@@ -83,7 +83,7 @@ const trackLabel = (channel: DesktopUpdateChannel) =>
     : m(msg({ context: "release track" })`Stable`);
 
 const describeUpdate = (version: string | null) =>
-  version === null ? "A new version of T3 Code" : `T3 Code ${version}`;
+  version === null ? "A new version of C3 Code" : `C3 Code ${version}`;
 
 type MenuTranslate = ReturnType<typeof createI18n>["t"];
 
@@ -126,7 +126,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
       type: "info",
       title: "Update available",
       message: `${describeUpdate(updateState.availableVersion)} is available.`,
-      detail: `You're running T3 Code ${updateState.currentVersion}.`,
+      detail: `You're running C3 Code ${updateState.currentVersion}.`,
       buttons: ["Download", "Later"],
       defaultId: 0,
       cancelId: 1,
@@ -144,7 +144,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
       type: "info",
       title: "Update ready",
       message: `${describeUpdate(updateState.downloadedVersion ?? updateState.availableVersion)} is ready to install.`,
-      detail: "T3 Code will restart to install it. Any running tasks will be interrupted.",
+      detail: "C3 Code will restart to install it. Any running tasks will be interrupted.",
       buttons: ["Restart", "Later"],
       defaultId: 0,
       cancelId: 1,

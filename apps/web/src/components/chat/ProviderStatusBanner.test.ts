@@ -48,7 +48,7 @@ describe("compatibility banners", () => {
     [
       "pi",
       "Pi launch argument '--mode' is controlled by T3 Code and cannot be overridden.",
-      "Pi 启动参数 '--mode' 由 T3 Code 管理，不能覆盖。",
+      "Pi 启动参数 '--mode' 由 C3 Code 管理，不能覆盖。",
     ],
     [
       "cursor",
@@ -72,7 +72,9 @@ describe("compatibility banners", () => {
     const key = getProviderStatusBannerKey(status);
     expect(shouldShowProviderStatusBanner(status, false)).toBe(true);
     expect(getProviderStatusMessage(status, createI18n({ lng: "zh" }).t)).toBe(chinese);
-    expect(getProviderStatusMessage(status, createI18n({ lng: "en" }).t)).toBe(message);
+    expect(getProviderStatusMessage(status, createI18n({ lng: "en" }).t)).toBe(
+      message.replaceAll("T3 Code", "C3 Code"),
+    );
     expect(getProviderStatusBannerKey(status)).toBe(key);
     expect(shouldShowProviderStatusBanner(status, key !== null)).toBe(false);
     expect(status.message).toBe(message);

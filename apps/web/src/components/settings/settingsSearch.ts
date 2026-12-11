@@ -1548,7 +1548,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "pull-request-links-open-in-app",
-    title: msg("Open pull requests in T3 Code"),
+    title: msg("Open pull requests in C3 Code"),
     to: "/settings/diffs",
     searchTerms: [
       "pr links github browser external click default pull request view panel PR 链接 打开 浏览器 应用内",

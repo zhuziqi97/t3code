@@ -1,20 +1,20 @@
 {
-  "eb8939d7f18bd058": "T3 Code failed to start",
+  "7c9d5e7e2c649b84": "C3 Code failed to start",
   "eb7a98801da6a8d7": "This T3 home is unavailable",
   "0d4569fb5cff90e0": "Checking for a newer version…",
   "be924a534cb8ecc5": ["Version ", ["version"], " is available. It can contain a fix."],
   "72dea87608e4858d": ["Update to ", ["version"]],
-  "f5d6ce2d99bfd656": [
+  "39cff59b75591d52": [
     "Downloading ",
     ["version"],
-    ". T3 Code restarts when the download is done."
+    ". C3 Code restarts when the download is done."
   ],
-  "0bd4046617777107": [
+  "a9478756840b55d5": [
     "Downloading ",
     ["version"],
     " (",
     ["percent"],
-    "%). T3 Code restarts when the download is done."
+    "%). C3 Code restarts when the download is done."
   ],
   "9028a1973476600f": [
     "Version ",
@@ -23,69 +23,69 @@
   ],
   "3267ad709167ff1c": "Open platform downloads",
   "04f4c3b0044c60ad": "Open Help → Desktop client in Convene and download the package for this computer.",
-  "d9798df2bfdb7606": "Your organization's managed policy stopped T3 Code from starting. Send the details below to your IT administrator.",
-  "c92718b6fe31d19d": "T3 Code could not start",
+  "70e01a96b26d6331": "Your organization's managed policy stopped C3 Code from starting. Send the details below to your IT administrator.",
+  "be5c0fab67e064ce": "C3 Code could not start",
   "2a1bb6d6e945a5e9": "Copy details",
   "36376190a4b2e0fa": "Quit",
   "8ac85f6f6b935f15": "The server wrote no output.",
-  "c7854618856ecd2f": [
+  "6d8a9612933db040": [
     "Version ",
     ["version"],
-    ". T3 Code tries again in the background. Logs: ",
+    ". C3 Code tries again in the background. Logs: ",
     ["logDir"]
   ],
   "4f12f349194f1c68": "WSL backend is still unavailable",
-  "1f0546c43b56fda7": "T3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
+  "796cc48625f17300": "C3 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
-  "c3833e8fb4e7d79b": "Falling back to the Windows backend so T3 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "f2fcf18e12c0e62e": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "f8a451b31416092a": [
-    "The T3 Code background service is using this T3 home (PID ",
+  "2bba6a3d850c5d9a": "Falling back to the Windows backend so C3 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
+  "3ccd2a434040f920": "Another C3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen C3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "7d17e56777876884": [
+    "The C3 Code background service is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen C3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "d330689bf4d09b3c": [
-    "The T3 Code background service is using this T3 home (PID ",
+  "e83b9e870403b11a": [
+    "The C3 Code background service is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen C3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "57a607f86f2e172e": [
-    "Another T3 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "1cda922e2203d5bd": [
+    "Another C3 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a C3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen C3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "ced465c680b76749": [
-    "Another T3 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "efcd2a4288981213": [
+    "Another C3 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a C3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen C3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "90ccaf218f2b1927": "Set up Screen Recording",
   "bec9cd92b8557fb9": "Set up Accessibility",
   "b4083a48aa3b4572": "Set up Full Disk Access",
   "399c67c8d01fcfa7": "Close permission helper",
-  "66f4021184b218f3": "↑ Drag T3 Code into the list above",
-  "0ba0dfc92fae4ea6": "Drag T3 Code to System Settings, or click to reveal in Finder",
+  "2464c61276ecf38a": "↑ Drag C3 Code into the list above",
+  "2910facaa00c6ffa": "Drag C3 Code to System Settings, or click to reveal in Finder",
   "8930286b4c6e67d8": "No trusted authority issued this certificate.",
   "fafa28a9a0c86ad8": "This certificate is not for this address.",
   "534feb3050ddeb82": "This certificate has expired or is not valid yet.",
   "b5c3a0e2519a5be0": [["origin"], " wants to use your camera and microphone"],
   "b1ae3d5ae4066f18": [["origin"], " wants to use your microphone"],
   "fae6dfa023d0a4a4": [["origin"], " wants to use your camera"],
-  "30a8ef3bc97aaaae": "macOS blocked T3 Code from using your camera and microphone",
-  "124158efd50f261b": "macOS blocked T3 Code from using your microphone",
-  "f000bce73720651f": "macOS blocked T3 Code from using your camera",
+  "119b996a2c9da982": "macOS blocked C3 Code from using your camera and microphone",
+  "1bbd1b98cf56b82f": "macOS blocked C3 Code from using your microphone",
+  "a4c6ef2bc6dcf9cf": "macOS blocked C3 Code from using your camera",
   "c345d00924a92be1": "Open",
   "744985ab3a0d1e4e": "Cancel",
   "7fbe6d61df6b59b8": ["Open this ", ["protocol"], " link?"],
@@ -98,13 +98,13 @@
   "b6885e2f5a4dda1a": ["Fingerprint: ", ["fingerprint"]],
   "adb80c5e0028772a": "Trust it only if you know this certificate belongs to the site. Clearing this browser profile's cookies forgets it.",
   "08b5d738539b7463": ["Could not trust the certificate for ", ["host"]],
-  "ee00a5e4bf95c9bf": "T3 Code could not save this approval, so the page stays blocked. Check that the disk is not full and its data folder is writable, then try again.",
+  "881609e0bafba559": "C3 Code could not save this approval, so the page stays blocked. Check that the disk is not full and its data folder is writable, then try again.",
   "68efd8afc5acda41": "Allow",
   "b99b41c2bbd45a69": "Block",
   "50f30c68d9047924": [["origin"], " wants to know your location"],
   "d2531b5fc19c58b3": [["origin"], " wants to see text and images copied to the clipboard"],
   "e65bbe9fcd576a10": "OK",
-  "3e5d36d1fd7f2bf4": "Allow T3 Code in System Settings › Privacy & Security, then restart T3 Code.",
+  "ea6da3f0064f9e66": "Allow C3 Code in System Settings › Privacy & Security, then restart C3 Code.",
   "2605288cfd106cc8": ["Preview · ", ["title"]],
   "5fc83e63e028cfed": "Browser preview",
   "9a977b37cce7d9ea": "Unnamed passkey",
