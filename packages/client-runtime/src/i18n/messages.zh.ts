@@ -904,12 +904,11 @@ export const zh: Partial<Messages> = {
   "convene.model.default": "默认模型",
   "convene.model.reported": "{{model}} · 默认",
   "convene.model.unavailableSuffix": "（不可用）",
-  "convene.cli.notInstalled":
-    "在任意终端运行 `t3code-convene`，即可使用 T3 Code for Convene 命令行。",
+  "convene.cli.notInstalled": "在任意终端运行 `c3-code`，即可使用 C3 Code 命令行。",
   "convene.cli.shadowed":
-    "新终端会优先运行 {{path}} 中的另一个 t3code-convene。移除它后即可使用本应用的命令。",
+    "新终端会优先运行 {{path}} 中的另一个 c3-code。移除它后即可使用本应用的命令。",
   "convene.cli.notOnPath":
-    "已安装到 {{path}}，但终端尚未优先使用此命令。请将所在目录放到 PATH 前部，重新打开终端后运行 `t3code-convene`。",
+    "已安装到 {{path}}，但终端尚未优先使用此命令。请将所在目录放到 PATH 前部，重新打开终端后运行 `c3-code`。",
 
   "pullRequest.flow.annotation.resolve": "标记为已解决",
   "pullRequest.flow.annotation.unresolve": "重新打开讨论",
@@ -8102,7 +8101,7 @@ export const zh: Partial<Messages> = {
   "chat.copy.thread": "复制会话",
   "chat.share.guest": "与访客共享",
   "command.triage.title": "排查问题",
-  "command.triage.description": "让智能体核对 T3 Code for Convene 问题证据并准备反馈草稿",
+  "command.triage.description": "让智能体核对 C3 Code 问题证据并准备反馈草稿",
   "command.settingsSection": "设置 · {{section}}",
   "command.focusNextArea": "聚焦下一个工作区区域",
   "command.focusPreviousArea": "聚焦上一个工作区区域",
@@ -8371,7 +8370,7 @@ export const zh: Partial<Messages> = {
   "triage.whatWentWrong": "遇到了什么问题？",
   "triage.thisMachine": "此机器",
   "triage.description":
-    "智能体会核对 T3 Code for Convene 的日志和源码并起草反馈，应用修复或提交内容前会先征求你的同意。",
+    "智能体会核对 C3 Code 的日志和源码并起草反馈，应用修复或提交内容前会先征求你的同意。",
   "triage.orRun": "或运行",
   "triage.copyHint": "复制命令，在终端中运行",
   "triage.copyCommand": "复制命令",
@@ -8379,7 +8378,7 @@ export const zh: Partial<Messages> = {
   "triage.startFailed": "无法开始问题排查",
   "triage.cliFallback": "请改为在该机器的终端中运行 {{command}}。",
   "triage.error": "发生了错误。",
-  "triage.openFailed": "T3 Code for Convene 无法打开新会话。",
+  "triage.openFailed": "C3 Code 无法打开新会话。",
   "triage.scratchUnavailable": "此机器无法启动不关联项目的会话。",
   "triage.starting": "正在准备问题排查…",
   "triage.prepareFailed": "服务端无法准备问题排查。",

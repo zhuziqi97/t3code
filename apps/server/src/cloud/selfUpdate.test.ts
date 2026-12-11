@@ -266,7 +266,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     Effect.gen(function* () {
       const { selfUpdate, urls } = yield* makeHarness({ noMirror: true });
       const failure = yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip);
-      expect(failure.message).toContain("Install the matching T3 Code for Convene");
+      expect(failure.message).toContain("Install the matching C3 Code");
       expect(urls).toEqual([]);
     }),
   );

@@ -145,20 +145,20 @@ describe("DesktopApplicationMenu language preference", () => {
           const template = templates[0]!;
           assert.deepEqual(
             template.map((item) => item.label),
-            ["T3 Code for Convene (Nightly)", "文件", "编辑", "视图", "窗口", "帮助"],
+            ["C3 Code (Nightly)", "文件", "编辑", "视图", "窗口", "帮助"],
           );
-          const application = submenu(template, "T3 Code for Convene (Nightly)");
+          const application = submenu(template, "C3 Code (Nightly)");
           assert.equal(
             application.find((item) => item.role === "about")?.label,
-            "关于 T3 Code for Convene (Nightly)",
+            "关于 C3 Code (Nightly)",
           );
           assert.equal(
             application.find((item) => item.role === "hide")?.label,
-            "隐藏 T3 Code for Convene (Nightly)",
+            "隐藏 C3 Code (Nightly)",
           );
           assert.equal(
             application.find((item) => item.role === "quit")?.label,
-            "退出 T3 Code for Convene (Nightly)",
+            "退出 C3 Code (Nightly)",
           );
           assert.equal(template.find((item) => item.label === "窗口")?.role, "windowMenu");
           assert.deepEqual(

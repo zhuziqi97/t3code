@@ -943,12 +943,11 @@ export const en = {
   "convene.model.default": "Default model",
   "convene.model.reported": "{{model}} · Agent default",
   "convene.model.unavailableSuffix": " (Unavailable)",
-  "convene.cli.notInstalled":
-    "Run T3 Code for Convene's CLI as `t3code-convene` from any terminal.",
+  "convene.cli.notInstalled": "Run C3 Code's CLI as `c3-code` from any terminal.",
   "convene.cli.shadowed":
-    "Another t3code-convene at {{path}} runs first in a new terminal. Remove it to use this app's.",
+    "Another c3-code at {{path}} runs first in a new terminal. Remove it to use this app's.",
   "convene.cli.notOnPath":
-    "Installed at {{path}}, but the terminal does not use it first. Put its directory earlier on PATH and reopen the terminal to run `t3code-convene`.",
+    "Installed at {{path}}, but the terminal does not use it first. Put its directory earlier on PATH and reopen the terminal to run `c3-code`.",
 
   "pullRequest.flow.annotation.resolve": "Resolve",
   "pullRequest.flow.annotation.unresolve": "Unresolve",
@@ -8647,8 +8646,7 @@ export const en = {
   "chat.copy.thread": "Copy thread",
   "chat.share.guest": "Share with guest",
   "command.triage.title": "Triage an issue",
-  "command.triage.description":
-    "Review evidence for T3 Code for Convene and prepare feedback with an agent",
+  "command.triage.description": "Review evidence for C3 Code and prepare feedback with an agent",
   "command.settingsSection": "Settings · {{section}}",
   "command.focusNextArea": "Focus Next Workspace Area",
   "command.focusPreviousArea": "Focus Previous Workspace Area",
@@ -8932,7 +8930,7 @@ export const en = {
   "triage.whatWentWrong": "What went wrong?",
   "triage.thisMachine": "This machine",
   "triage.description":
-    "The agent reviews T3 Code for Convene logs and source to draft feedback, and asks before applying a fix or posting anything.",
+    "The agent reviews C3 Code logs and source to draft feedback, and asks before applying a fix or posting anything.",
   "triage.orRun": "or run",
   "triage.copyHint": "Copy command, for a terminal",
   "triage.copyCommand": "Copy command",
@@ -8940,7 +8938,7 @@ export const en = {
   "triage.startFailed": "Could not start triage",
   "triage.cliFallback": "Run {{command}} in a terminal on that machine instead.",
   "triage.error": "An error occurred.",
-  "triage.openFailed": "T3 Code for Convene could not open a new thread.",
+  "triage.openFailed": "C3 Code could not open a new thread.",
   "triage.scratchUnavailable": "This machine cannot start threads without a project.",
   "triage.starting": "Starting triage…",
   "triage.prepareFailed": "The server could not prepare it.",

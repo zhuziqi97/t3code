@@ -18,51 +18,47 @@ const notOnPath = (launcherPath: string | null): DesktopCliCommandState => ({
 
 describe("resolveTriageCommand", () => {
   it("prefers the Convene CLI on PATH, then the desktop launcher", async () => {
-    const onPath = { ...notOnPath("/home/me/.convene-code/bin/t3code-convene"), onPath: true };
+    const onPath = { ...notOnPath("/home/me/.c3-code/bin/c3-code"), onPath: true };
     await expect(resolveTriageCommand(desktopWith(async () => onPath))).resolves.toBe(
-      "t3code-convene triage",
+      "c3-code triage",
     );
     await expect(
-      resolveTriageCommand(
-        desktopWith(async () => notOnPath("/home/me/.convene-code/bin/t3code-convene")),
-      ),
-    ).resolves.toBe("/home/me/.convene-code/bin/t3code-convene triage");
+      resolveTriageCommand(desktopWith(async () => notOnPath("/home/me/.c3-code/bin/c3-code"))),
+    ).resolves.toBe("/home/me/.c3-code/bin/c3-code triage");
   });
 
   it("quotes launcher paths for the shell that runs them", async () => {
     await expect(
       resolveTriageCommand(
-        desktopWith(async () => notOnPath("/Users/O'Neil/.convene-code/bin/t3code-convene")),
+        desktopWith(async () => notOnPath("/Users/O'Neil/.c3-code/bin/c3-code")),
       ),
-    ).resolves.toBe(`'/Users/O'"'"'Neil/.convene-code/bin/t3code-convene' triage`);
+    ).resolves.toBe(`'/Users/O'"'"'Neil/.c3-code/bin/c3-code' triage`);
     await expect(
       resolveTriageCommand(
-        desktopWith(async () => notOnPath("C:\\Users\\Me\\.convene-code\\bin\\t3code-convene.cmd")),
+        desktopWith(async () => notOnPath("C:\\Users\\Me\\.c3-code\\bin\\c3-code.cmd")),
       ),
-    ).resolves.toBe("C:\\Users\\Me\\.convene-code\\bin\\t3code-convene.cmd triage");
+    ).resolves.toBe("C:\\Users\\Me\\.c3-code\\bin\\c3-code.cmd triage");
     await expect(
       resolveTriageCommand(
-        desktopWith(async () =>
-          notOnPath("C:\\Users\\Jo O'Neil\\.convene-code\\bin\\t3code-convene.cmd"),
-        ),
+        desktopWith(async () => notOnPath("C:\\Users\\Jo O'Neil\\.c3-code\\bin\\c3-code.cmd")),
       ),
-    ).resolves.toBe("& 'C:\\Users\\Jo O''Neil\\.convene-code\\bin\\t3code-convene.cmd' triage");
+    ).resolves.toBe("& 'C:\\Users\\Jo O''Neil\\.c3-code\\bin\\c3-code.cmd' triage");
   });
 
   it("uses the Convene CLI without a usable desktop launcher", async () => {
     using _warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(resolveTriageCommand(undefined)).resolves.toBe("t3code-convene triage");
-    await expect(resolveTriageCommand({} as DesktopBridge)).resolves.toBe("t3code-convene triage");
+    await expect(resolveTriageCommand(undefined)).resolves.toBe("c3-code triage");
+    await expect(resolveTriageCommand({} as DesktopBridge)).resolves.toBe("c3-code triage");
     await expect(resolveTriageCommand(desktopWith(async () => notOnPath(null)))).resolves.toBe(
-      "t3code-convene triage",
+      "c3-code triage",
     );
     const staleWindowsPathEntry = { ...notOnPath(null), supported: true, onPath: true };
     await expect(
       resolveTriageCommand(desktopWith(async () => staleWindowsPathEntry)),
-    ).resolves.toBe("t3code-convene triage");
+    ).resolves.toBe("c3-code triage");
     await expect(
       resolveTriageCommand(desktopWith(() => Promise.reject(new Error("ipc closed")))),
-    ).resolves.toBe("t3code-convene triage");
+    ).resolves.toBe("c3-code triage");
   });
 });
 

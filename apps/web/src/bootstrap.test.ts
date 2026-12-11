@@ -97,7 +97,7 @@ describe("app startup failures", () => {
     await import("./bootstrap");
     await vi.dynamicImportSettled();
 
-    expect(bootShell?.text).toContain("T3 Code for Convene could not load.");
+    expect(bootShell?.text).toContain("C3 Code could not load.");
     const reloadButton = findElement(bootShell, (node) => node.id === "boot-error-reload");
     expect(reloadButton?.text).toBe("Reload");
     reloadButton?.dispatchEvent(new Event("click"));
@@ -136,7 +136,7 @@ describe("app startup failures", () => {
       await vi.dynamicImportSettled();
 
       expect(reload).toHaveBeenCalledTimes(reloaded ? 0 : 1);
-      expect(bootShell?.text.includes("T3 Code for Convene could not load.")).toBe(reloaded);
+      expect(bootShell?.text.includes("C3 Code could not load.")).toBe(reloaded);
     },
   );
 
@@ -145,14 +145,14 @@ describe("app startup failures", () => {
 
     showBootError(new Error("internal module path"));
 
-    expect(bootShell?.text).toContain("T3 Code for Convene could not load.");
+    expect(bootShell?.text).toContain("C3 Code could not load.");
     expect(bootShell?.text).toContain("internal module path");
   });
 
   it.each([
-    ["zh", ["en-US"], "T3 Code for Convene 无法加载。", "重新加载"],
-    ["en", ["zh-CN"], "T3 Code for Convene could not load.", "Reload"],
-    ["system", ["zh-CN"], "T3 Code for Convene 无法加载。", "重新加载"],
+    ["zh", ["en-US"], "C3 Code 无法加载。", "重新加载"],
+    ["en", ["zh-CN"], "C3 Code could not load.", "Reload"],
+    ["system", ["zh-CN"], "C3 Code 无法加载。", "重新加载"],
   ] as const)("honors %s before the main chunk can load", (preference, locales, title, button) => {
     const reload = vi.fn();
     const getItem = vi.fn((key: string) =>
@@ -183,7 +183,7 @@ describe("app startup failures", () => {
     });
     vi.stubGlobal("navigator", { languages: ["zh-CN"] });
     showBootError(new Error("Storage unavailable"));
-    expect(bootShell?.text).toContain("T3 Code for Convene 无法加载。");
+    expect(bootShell?.text).toContain("C3 Code 无法加载。");
     const reloadButton = findElement(bootShell, (node) => node.id === "boot-error-reload");
     reloadButton?.dispatchEvent(new Event("click"));
     expect(reload).toHaveBeenCalledOnce();
@@ -215,11 +215,11 @@ describe("app startup failures", () => {
     await rendered;
 
     expect(findElement(bootShell, (node) => node.id === "boot-error")).toBe(content);
-    expect(content?.text).toContain("T3 Code for Convene 无法加载。");
+    expect(content?.text).toContain("C3 Code 无法加载。");
     expect(content?.text).toContain("Module chunk failed: /src/main.tsx");
     expect(findElement(content, (node) => node.tagName === "h1")).toBe(heading);
     expect(findElement(content, (node) => node.tagName === "p")).toBe(explanation);
-    expect(heading?.text).toBe("T3 Code for Convene 无法加载。");
+    expect(heading?.text).toBe("C3 Code 无法加载。");
     expect(reloadButton?.text).toBe("重新加载");
     reload.mockClear();
     reloadButton?.dispatchEvent(new Event("click"));
@@ -227,8 +227,8 @@ describe("app startup failures", () => {
   });
 
   it.each([
-    ["en", "zh", "T3 Code for Convene could not load.", "Reload"],
-    ["system", "en", "T3 Code for Convene 无法加载。", "重新加载"],
+    ["en", "zh", "C3 Code could not load.", "Reload"],
+    ["system", "en", "C3 Code 无法加载。", "重新加载"],
   ] as const)(
     "uses desktop %s settings instead of legacy browser settings",
     async (preference, legacy, title, button) => {
@@ -260,7 +260,7 @@ describe("app startup failures", () => {
 
     await showBootError(new Error("Module chunk failed"));
 
-    expect(bootShell?.text).toContain("T3 Code for Convene 无法加载。");
+    expect(bootShell?.text).toContain("C3 Code 无法加载。");
     expect(bootShell?.text).toContain("Module chunk failed");
     const reloadButton = findElement(bootShell, (node) => node.id === "boot-error-reload");
     reloadButton?.dispatchEvent(new Event("click"));
@@ -302,7 +302,7 @@ describe("app startup failures", () => {
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(
       "https://platform.example/prefix/downloads/latest",
     );
-    expect(downloads?.text).toBe("下载并重新安装 T3 Code for Convene");
+    expect(downloads?.text).toBe("下载并重新安装 C3 Code");
   });
   it("keeps the native update action and pushed state when desktop language settings arrive", async () => {
     let pushState!: (state: DesktopUpdateState) => void;
