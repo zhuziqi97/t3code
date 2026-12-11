@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>tech.ziqi.t3code-convene</id>
+  <id>tech.ziqi.c3code</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>T3 Code for Convene</name>
+  <name>C3 Code</name>
   <summary>Desktop GUI for coding agents</summary>
   <developer id="tech.ziqi">
     <name>zhuziqi97</name>
   </developer>
   <description>
     <p>
-      T3 Code for Convene is an open-source desktop app for coding agents. Work with your
+      C3 Code is an open-source desktop app for coding agents. Work with your
       existing agent subscriptions, review code changes, and run commands in
       your projects.
     </p>
@@ -18,10 +18,10 @@
       Connect from desktop, web, or mobile to continue working remotely.
     </p>
   </description>
-  <launchable type="desktop-id">t3code-convene.desktop</launchable>
-  <icon type="stock">t3code-convene</icon>
+  <launchable type="desktop-id">c3-code.desktop</launchable>
+  <icon type="stock">c3-code</icon>
   <provides>
-    <binary>t3code-convene</binary>
+    <binary>c3-code</binary>
   </provides>
   <categories>
     <category>Development</category>

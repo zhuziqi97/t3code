@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024" role="img" aria-labelledby="title">
+  <title id="title">C3 Code · 汇合</title>
+  <rect id="background" width="64" height="64" rx="10" fill="#162E58"/>
+  <g id="mark">
+    <path fill="#EDF8FF" d="M12 30 26 16h16L22 36l4 4-6 6-8-8Z"/>
+    <path fill="#80E4CE" d="M52 34 38 48H22l20-20-4-4 6-6 8 8Z"/>
+  </g>
+</svg>

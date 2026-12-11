@@ -14,8 +14,8 @@ export function InstallT3Commands({
     <div className={cn("space-y-2", className)}>
       <p className="text-xs text-muted-foreground">
         <T>
-          On the host, install T3 Code for Convene from the platform's desktop client downloads or
-          use a matching CLI provided by your organization. Add the installed
+          On the host, install C3 Code from the platform's desktop client downloads or use a
+          matching CLI provided by your organization. Add the installed
           <code className="font-mono"> t3 </code> command to PATH, then run:
         </T>
       </p>

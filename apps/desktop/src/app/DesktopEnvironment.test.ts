@@ -14,9 +14,9 @@ const defaultInput = {
   platform: "darwin",
   processArch: "arm64",
   appVersion: "0.0.22",
-  appPath: "/Applications/T3 Code for Convene.app/Contents/Resources/app.asar",
+  appPath: "/Applications/C3 Code.app/Contents/Resources/app.asar",
   isPackaged: false,
-  resourcesPath: "/Applications/T3 Code for Convene.app/Contents/Resources",
+  resourcesPath: "/Applications/C3 Code.app/Contents/Resources",
   runningUnderArm64Translation: false,
 } satisfies DesktopEnvironment.MakeDesktopEnvironmentInput;
 
@@ -76,9 +76,9 @@ describe("DesktopEnvironment", () => {
       assert.equal(environment.serverRoot, "/repo");
       assert.equal(environment.backendEntryPath, "/repo/apps/server/dist/bin.mjs");
       assert.equal(environment.backendCwd, "/repo");
-      assert.equal(environment.appUserModelId, "tech.ziqi.t3code-convene.dev");
-      assert.equal(environment.linuxDesktopEntryName, "tech.ziqi.t3code-convene.dev.desktop");
-      assert.equal(environment.linuxDesktopEntryName, "tech.ziqi.t3code-convene.dev.desktop");
+      assert.equal(environment.appUserModelId, "tech.ziqi.c3code.dev");
+      assert.equal(environment.linuxDesktopEntryName, "tech.ziqi.c3code.dev.desktop");
+      assert.equal(environment.linuxDesktopEntryName, "tech.ziqi.c3code.dev.desktop");
       assert.deepEqual(
         Option.map(environment.devServerUrl, (url) => url.href),
         Option.some("http://localhost:5173/"),
@@ -150,7 +150,7 @@ describe("DesktopEnvironment", () => {
         resourcesPath: "/tmp/.mount_t3code/resources",
       });
 
-      assert.equal(environment.linuxDesktopEntryName, "tech.ziqi.t3code-convene.desktop");
+      assert.equal(environment.linuxDesktopEntryName, "tech.ziqi.c3code.desktop");
     }),
   );
 
@@ -162,8 +162,8 @@ describe("DesktopEnvironment", () => {
       );
       const production = yield* makeEnvironment();
 
-      assert.equal(development.stateDir, "/Users/alice/.convene-code/dev");
-      assert.equal(production.stateDir, "/Users/alice/.convene-code/userdata");
+      assert.equal(development.stateDir, "/Users/alice/.c3-code/dev");
+      assert.equal(production.stateDir, "/Users/alice/.c3-code/userdata");
     }),
   );
 
@@ -172,12 +172,12 @@ describe("DesktopEnvironment", () => {
       const environment = yield* makeEnvironment(
         {},
         {
-          T3CODE_DESKTOP_APP_USER_MODEL_ID: " tech.ziqi.t3code-convene.dev.local ",
+          T3CODE_DESKTOP_APP_USER_MODEL_ID: " tech.ziqi.c3code.dev.local ",
           VITE_DEV_SERVER_URL: "http://localhost:5173",
         },
       );
 
-      assert.equal(environment.appUserModelId, "tech.ziqi.t3code-convene.dev.local");
+      assert.equal(environment.appUserModelId, "tech.ziqi.c3code.dev.local");
     }),
   );
 

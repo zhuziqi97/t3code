@@ -165,19 +165,19 @@ describe("DesktopClerk", () => {
       name: "packaged macOS",
       isDevelopment: false,
       platform: "darwin" as const,
-      userData: "/tmp/app-data/t3code-convene-v2",
+      userData: "/tmp/app-data/c3-code",
     },
     {
       name: "packaged Linux",
       isDevelopment: false,
       platform: "linux" as const,
-      userData: "/tmp/app-data/t3code-convene-v2",
+      userData: "/tmp/app-data/c3-code",
     },
     {
       name: "packaged Windows",
       isDevelopment: false,
       platform: "win32" as const,
-      userData: "/tmp/app-data/t3code-convene-v2",
+      userData: "/tmp/app-data/c3-code",
     },
     {
       name: "development",
@@ -327,7 +327,7 @@ describe("DesktopClerk", () => {
 
         assert.isTrue(Exit.hasInterrupts(exit));
         assert.deepEqual(events, [
-          "setPath:userData:/tmp/app-data/t3code-convene-v2",
+          "setPath:userData:/tmp/app-data/c3-code",
           "requestSingleInstanceLock",
           "quit",
         ]);

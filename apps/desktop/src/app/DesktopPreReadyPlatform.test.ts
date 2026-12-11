@@ -194,7 +194,7 @@ describe("DesktopPreReadyPlatform", () => {
     let iconInstalled = false;
     let handler: string | undefined;
     const iconSource = "/tmp/.mount_T3/resources/app.asar/apps/desktop/prod-resources/icon.png";
-    const iconPath = "/xdg/icons/tech.ziqi.t3code-convene.desktop.png";
+    const iconPath = "/xdg/icons/tech.ziqi.c3code.desktop.png";
     const iconBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
     readFileSyncMock.mockImplementation((path: string) => {
       if (path === iconSource) return iconBytes;
@@ -204,9 +204,8 @@ describe("DesktopPreReadyPlatform", () => {
       desktopName = name;
     });
     writeFileSyncMock.mockImplementation((path: string, contents: string | Buffer) => {
-      if (path === "/xdg/applications/tech.ziqi.t3code-convene.desktop")
-        desktopEntry = String(contents);
-      if (path === "/xdg/tech.ziqi.t3code-convene/open-url") handler = String(contents);
+      if (path === "/xdg/applications/tech.ziqi.c3code.desktop") desktopEntry = String(contents);
+      if (path === "/xdg/tech.ziqi.c3code/open-url") handler = String(contents);
       if (path === iconPath) iconInstalled = Buffer.compare(Buffer.from(contents), iconBytes) === 0;
     });
 
@@ -230,18 +229,12 @@ describe("DesktopPreReadyPlatform", () => {
           ),
         );
         const identity = yield* Effect.promise(() => portalIdentity);
-        assert.equal(identity.desktopName, "tech.ziqi.t3code-convene.desktop");
-        assert.include(
-          identity.desktopEntry ?? "",
-          "Exec=/xdg/tech.ziqi.t3code-convene/open-url %U",
-        );
+        assert.equal(identity.desktopName, "tech.ziqi.c3code.desktop");
+        assert.include(identity.desktopEntry ?? "", "Exec=/xdg/tech.ziqi.c3code/open-url %U");
         assert.include(identity.handler ?? "", "app='/Applications/current build.AppImage'");
-        assert.include(identity.desktopEntry ?? "", "Name=T3 Code for Convene (Beta)");
+        assert.include(identity.desktopEntry ?? "", "Name=C3 Code (Beta)");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/t3code-convene;");
-        assert.include(
-          identity.desktopEntry ?? "",
-          "Icon=/xdg/icons/tech.ziqi.t3code-convene.desktop.png",
-        );
+        assert.include(identity.desktopEntry ?? "", "Icon=/xdg/icons/tech.ziqi.c3code.desktop.png");
         assert.equal(
           copyFileSyncMock.mock.calls.length,
           0,
@@ -272,7 +265,7 @@ describe("DesktopPreReadyPlatform", () => {
     ({ relaunchedByUpdater, restored }) => {
       vi.stubEnv("VITE_DEV_SERVER_URL", "");
       getSwitchValueMock.mockReturnValue("");
-      const entryPath = "/xdg/applications/tech.ziqi.t3code-convene.desktop";
+      const entryPath = "/xdg/applications/tech.ziqi.c3code.desktop";
       const files = new Map([[entryPath, "Exec=/Applications/T3-Code-0.1.8-x86_64.AppImage %U\n"]]);
       readFileSyncMock.mockImplementation((path: string) => files.get(path) ?? "{}");
       writeFileSyncMock.mockImplementation((path: string, contents: string | Buffer) => {
@@ -300,7 +293,7 @@ describe("DesktopPreReadyPlatform", () => {
               : [],
           );
           assert.include(
-            files.get("/xdg/tech.ziqi.t3code-convene/open-url"),
+            files.get("/xdg/tech.ziqi.c3code/open-url"),
             "app='/Applications/T3-Code-x86_64.AppImage'",
           );
         }),
@@ -327,7 +320,7 @@ describe("DesktopPreReadyPlatform", () => {
           ),
         );
         const entry = writeFileSyncMock.mock.calls.find(
-          ([path]) => path === "/xdg/applications/tech.ziqi.t3code-convene.desktop",
+          ([path]) => path === "/xdg/applications/tech.ziqi.c3code.desktop",
         )?.[1];
         assert.include(entry, 'Exec="/opt/T3 Code/t3code" %U');
       }),

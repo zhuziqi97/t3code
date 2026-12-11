@@ -1,0 +1,23 @@
+pkgname=c3-code
+pkgver=0.1.15
+pkgrel=2
+pkgdesc='C3 Code desktop client'
+arch=('x86_64')
+url='https://github.com/zhuziqi97/t3code'
+license=('MIT')
+depends=('alsa-lib' 'at-spi2-core' 'mesa' 'gtk3' 'libnotify' 'nss' 'libsecret' 'util-linux-libs' 'libxss' 'libxtst' 'xdg-utils')
+makedepends=('dpkg')
+conflicts=('t3code-convene')
+replaces=('t3code-convene')
+options=('!strip' '!debug')
+_deb="C3-Code-${pkgver}-${pkgrel}-amd64.deb"
+source=("${_deb}")
+noextract=("${_deb}")
+sha256sums=("${C3_CODE_DEB_SHA256:?Set C3_CODE_DEB_SHA256 from the matching release manifest}")
+
+package() {
+  dpkg-deb -x "${srcdir}/${_deb}" "${pkgdir}"
+  install -d "${pkgdir}/usr/bin"
+  ln -s '/opt/c3-code/c3-code' "${pkgdir}/usr/bin/c3-code"
+  chmod 0755 "${pkgdir}/opt/c3-code/chrome-sandbox"
+}

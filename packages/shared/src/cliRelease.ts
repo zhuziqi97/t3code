@@ -41,7 +41,7 @@ export function cliArchiveFileName(version: string, platformKey: CliArchivePlatf
 }
 
 export const CONVENE_CLI_INSTALL_GUIDANCE =
-  "Install the matching T3 Code for Convene on the host and add its t3 command to PATH, or configure a CLI archive mirror provided by your organization with T3CODE_RELEASE_BASE_URL.";
+  "Install the matching C3 Code on the host and add its c3-code command to PATH, or configure a CLI archive mirror provided by your organization with T3CODE_RELEASE_BASE_URL.";
 
 export function configuredCliReleaseBaseUrl(value: string | null | undefined): string | undefined {
   const text = value?.trim();

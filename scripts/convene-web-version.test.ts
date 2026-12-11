@@ -65,6 +65,6 @@ it.each([true, false])(
     expect(module.exports.UPSTREAM_VERSION).toBe(CONVENE_UPSTREAM_VERSION);
     expect(module.exports.CONVENE_BUILD_ID).toBe(fixture.metadata?.build_id ?? "");
     expect(module.exports.CONVENE_SOURCE_COMMIT).toBe(fixture.metadata?.source_commit ?? "");
-    expect(module.exports.APP_DISPLAY_NAME).toBe("T3 Code for Convene (Beta)");
+    expect(module.exports.APP_DISPLAY_NAME).toBe("C3 Code (Beta)");
   },
 );

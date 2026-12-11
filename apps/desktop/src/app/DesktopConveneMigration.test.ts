@@ -1,0 +1,113 @@
+// @effect-diagnostics nodeBuiltinImport:off - Real files and SQLite locks exercise the synchronous Electron migration.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
+import { expect, it } from "vite-plus/test";
+
+import { migrateConveneHome } from "./DesktopConveneMigration.ts";
+
+function fixture() {
+  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-convene-migration-"));
+  const source = NodePath.join(home, ".convene-code", "userdata");
+  const target = NodePath.join(home, ".c3-code", "userdata");
+  const profiles = NodePath.join(home, "profiles");
+  NodeFS.mkdirSync(source, { recursive: true });
+  NodeFS.mkdirSync(profiles);
+  return {
+    home,
+    source,
+    target,
+    profiles,
+    [Symbol.dispose]() {
+      NodeFS.rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
+it("keeps the live data, native profile and Git checkout paths through a restart", () => {
+  using f = fixture();
+  using sourceDb = new NodeSqlite.DatabaseSync(NodePath.join(f.source, "statev2.sqlite"));
+  sourceDb.exec(
+    "PRAGMA journal_mode=WAL; CREATE TABLE projects (id TEXT); INSERT INTO projects VALUES ('old-project');",
+  );
+  const worktrees = NodePath.join(f.home, ".convene-code", "worktrees");
+  NodeFS.mkdirSync(NodePath.join(worktrees, "current"), { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(worktrees, "current", "unsaved.txt"), "work in progress");
+  const oldSettings =
+    '{\n  // Keep the existing setting\n  "responseStreamingMode": "paragraph",\n}';
+  NodeFS.writeFileSync(NodePath.join(f.source, "settings.json"), oldSettings);
+  NodeFS.mkdirSync(NodePath.join(f.source, "attachments"));
+  NodeFS.writeFileSync(NodePath.join(f.source, "attachments", "original.txt"), "attachment");
+  NodeFS.writeFileSync(NodePath.join(f.source, "server-runtime.json"), "old endpoint");
+  const oldProfile = NodePath.join(f.profiles, "t3code-convene-v2");
+  NodeFS.mkdirSync(NodePath.join(oldProfile, "GPUCache"), { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(oldProfile, "Local State"), "test native credentials");
+
+  expect(migrateConveneHome(f.home, f.profiles)).toBe("migrated");
+  using migratedDb = new NodeSqlite.DatabaseSync(NodePath.join(f.target, "statev2.sqlite"), {
+    readOnly: true,
+  });
+  expect(migratedDb.prepare("SELECT id FROM projects").get()).toEqual({ id: "old-project" });
+  expect(NodeFS.readFileSync(NodePath.join(f.target, "attachments", "original.txt"), "utf8")).toBe(
+    "attachment",
+  );
+  expect(NodeFS.existsSync(NodePath.join(f.target, "server-runtime.json"))).toBe(false);
+  expect(NodeFS.existsSync(NodePath.join(f.target, "server-owner.sqlite"))).toBe(false);
+  expect(JSON.parse(NodeFS.readFileSync(NodePath.join(f.target, "settings.json"), "utf8"))).toEqual(
+    {
+      responseStreamingMode: "paragraph",
+      previousWorktreesDirectories: [worktrees],
+    },
+  );
+  expect(NodeFS.readFileSync(NodePath.join(f.source, "settings.json"), "utf8")).toBe(oldSettings);
+  expect(NodeFS.readFileSync(NodePath.join(worktrees, "current", "unsaved.txt"), "utf8")).toBe(
+    "work in progress",
+  );
+  expect(NodeFS.readFileSync(NodePath.join(f.profiles, "c3-code", "Local State"), "utf8")).toBe(
+    "test native credentials",
+  );
+  expect(NodeFS.existsSync(NodePath.join(f.profiles, "c3-code", "GPUCache"))).toBe(false);
+  expect(migrateConveneHome(f.home, f.profiles)).toBe("nothing-to-migrate");
+});
+
+it("waits for the old server to exit and can retry without an incomplete destination", () => {
+  using f = fixture();
+  {
+    using oldServer = new NodeSqlite.DatabaseSync(NodePath.join(f.source, "server-owner.sqlite"));
+    oldServer.exec("BEGIN EXCLUSIVE");
+    expect(() => migrateConveneHome(f.home, f.profiles)).toThrow(
+      "Quit T3 Code for Convene completely",
+    );
+    expect(NodeFS.existsSync(f.target)).toBe(false);
+  }
+  expect(migrateConveneHome(f.home, f.profiles)).toBe("migrated");
+});
+
+it("preserves existing independent C3 data and the previous installation", () => {
+  using f = fixture();
+  NodeFS.mkdirSync(f.target, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(f.target, "settings.json"), "C3 settings");
+  NodeFS.writeFileSync(NodePath.join(f.source, "settings.json"), "previous settings");
+  expect(migrateConveneHome(f.home, f.profiles)).toBe("destination-exists");
+  expect(NodeFS.readFileSync(NodePath.join(f.target, "settings.json"), "utf8")).toBe("C3 settings");
+  expect(NodeFS.readFileSync(NodePath.join(f.source, "settings.json"), "utf8")).toBe(
+    "previous settings",
+  );
+});
+
+it("preserves an existing C3 Electron profile and leaves the old database available", () => {
+  using f = fixture();
+  const oldProfile = NodePath.join(f.profiles, "t3code-convene-v2");
+  const newProfile = NodePath.join(f.profiles, "c3-code");
+  NodeFS.mkdirSync(oldProfile);
+  NodeFS.mkdirSync(newProfile);
+  NodeFS.writeFileSync(NodePath.join(oldProfile, "Local State"), "previous keys");
+  NodeFS.writeFileSync(NodePath.join(newProfile, "Local State"), "C3 keys");
+  expect(migrateConveneHome(f.home, f.profiles)).toBe("destination-exists");
+  expect(NodeFS.existsSync(f.target)).toBe(false);
+  expect(NodeFS.readFileSync(NodePath.join(oldProfile, "Local State"), "utf8")).toBe(
+    "previous keys",
+  );
+  expect(NodeFS.readFileSync(NodePath.join(newProfile, "Local State"), "utf8")).toBe("C3 keys");
+});

@@ -20,7 +20,7 @@ it.effect("does not reuse upstream's Chromium profile or credential state", () =
       isDevelopment: false,
       platform: "win32",
     });
-    assert.equal(destination, path.join(directory, "t3code-convene-v2"));
+    assert.equal(destination, path.join(directory, "c3-code"));
     assert.isFalse(yield* fs.exists(path.join(destination, "Local State")));
     assert.equal(
       yield* fs.readFileString(path.join(upstream, "Local State")),
@@ -67,7 +67,7 @@ it.effect.each(["t3code-convene", "T3 Code for Convene (Alpha)"])(
       const path = yield* Path.Path;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-v2-profile-" });
       const source = path.join(directory, sourceName);
-      const destination = path.join(directory, "t3code-convene-v2");
+      const destination = path.join(directory, "c3-code");
       const state = '{"os_crypt":{"encrypted_key":"test-encrypted-key"}}';
       yield* fs.makeDirectory(path.join(directory, "T3 Code for Convene (Alpha)"), {
         recursive: true,

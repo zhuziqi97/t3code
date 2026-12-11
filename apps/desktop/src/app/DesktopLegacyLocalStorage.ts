@@ -1,4 +1,4 @@
-import { CONVENE_DESKTOP_IDENTITY } from "@t3tools/shared/conveneDesktopIdentity";
+import { LEGACY_CONVENE_DESKTOP_IDENTITY } from "@t3tools/shared/conveneDesktopIdentity";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,8 +24,8 @@ export class DesktopLegacyLocalStorage extends Context.Service<
 const MARKER_FILE_NAME = "v1-local-storage-imported";
 // Only import this fork's previous profiles; upstream app state stays separate.
 const V1_PROFILE_NAMES = [
-  `${CONVENE_DESKTOP_IDENTITY.name} (Alpha)`,
-  CONVENE_DESKTOP_IDENTITY.executableName,
+  `${LEGACY_CONVENE_DESKTOP_IDENTITY.name} (Alpha)`,
+  LEGACY_CONVENE_DESKTOP_IDENTITY.executableName,
 ];
 
 const make = Effect.gen(function* () {

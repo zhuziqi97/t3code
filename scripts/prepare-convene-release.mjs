@@ -69,7 +69,7 @@ export async function prepareConveneRelease({
       NodePath.join(directory, "build-info.json"),
       JSON.stringify(
         {
-          product: "T3 Code for Convene",
+          product: "C3 Code",
           client_type: "t3",
           ...build,
           version,

@@ -44,7 +44,7 @@ import { createModelSelection, pickModelSelection } from "@t3tools/shared/model"
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { APP_VERSION, HOSTED_APP_CHANNEL } from "../../branding";
+import { APP_BASE_NAME, APP_VERSION, HOSTED_APP_CHANNEL } from "../../branding";
 
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
@@ -2656,6 +2656,7 @@ export function AboutSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="legal" title={t("section.legal")}>
+        <SettingsRow title={APP_BASE_NAME} description={t("about.convene.attribution")} />
         <SettingsRow
           {...searchableSetting("open-source-licenses", t)}
           description={t("about.licenses.description")}

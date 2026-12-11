@@ -34,6 +34,7 @@ import * as ElectronTheme from "./electron/ElectronTheme.ts";
 import * as ElectronUpdater from "./electron/ElectronUpdater.ts";
 import * as ElectronWindow from "./electron/ElectronWindow.ts";
 import * as DesktopApp from "./app/DesktopApp.ts";
+import { migrateConveneHome } from "./app/DesktopConveneMigration.ts";
 import * as DesktopAppActivation from "./app/DesktopAppActivation.ts";
 import * as DesktopWebLinks from "./app/DesktopWebLinks.ts";
 import * as DesktopAppIdentity from "./app/DesktopAppIdentity.ts";
@@ -83,7 +84,8 @@ import * as DesktopWslBackend from "./wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./wsl/DesktopWslEnvironment.ts";
 import * as DesktopWslServerTree from "./wsl/DesktopWslServerTree.ts";
 
-if (process.argv.includes("--version")) {
+const printVersion = process.argv.includes("--version");
+if (printVersion) {
   try {
     NodeFS.writeSync(process.stdout.fd, `${Electron.app.getVersion()}\n`);
   } catch (error) {
@@ -258,4 +260,25 @@ const layerDesktopRuntime = layerDesktopClerk.pipe(
   Layer.provideMerge(DesktopPreReadyPlatform.layer),
 );
 
-DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);
+function prepareConveneUpgrade(): boolean {
+  if (!Electron.app.isPackaged || process.env.T3CODE_HOME?.trim()) return true;
+  try {
+    const result = migrateConveneHome(NodeOS.homedir(), Electron.app.getPath("appData"));
+    if (result !== "destination-exists") return true;
+    Electron.dialog.showErrorBox(
+      "Choose a C3 Code data directory",
+      "C3 Code and the previous Convene installation have separate data or profiles. Set T3CODE_HOME to the data directory you want C3 Code to use and open it again. Both copies have been preserved.",
+    );
+  } catch (error) {
+    Electron.dialog.showErrorBox(
+      "C3 Code could not migrate the previous installation",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  Electron.app.exit(1);
+  return false;
+}
+
+if (!printVersion && prepareConveneUpgrade()) {
+  DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);
+}

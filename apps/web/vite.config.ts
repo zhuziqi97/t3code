@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off - Build bootstrap reads existing optional build metadata before an Effect runtime exists.
 import {
+  CONVENE_DESKTOP_IDENTITY,
   CONVENE_UPSTREAM_VERSION,
   resolveConveneVersion,
 } from "@t3tools/shared/conveneDesktopIdentity";
@@ -437,7 +438,7 @@ function bootstrapTitlePlugin(): Plugin {
         hostedAppChannel: configuredHostedAppChannel,
         development,
       });
-      const title = formatAppDisplayName({ baseName: "T3 Code", stageLabel });
+      const title = formatAppDisplayName({ baseName: CONVENE_DESKTOP_IDENTITY.name, stageLabel });
       return html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
     },
   };
@@ -471,6 +472,7 @@ export default defineConfig(({ mode }) => {
       builtDev
         ? undefined
         : thirdPartyLicensesPlugin({
+            upstreamLicenseFile: new URL("../../LICENSE", import.meta.url),
             bundleName: "web",
             configFile: new URL("../../third-party-licenses.config.json", import.meta.url),
             packageManifests: [

@@ -12,10 +12,10 @@ async function fixture(t) {
   const output = NodePath.join(root, "published");
   const version = "0.0.45-convene.23";
   const files = [
-    ["desktop-linux-x64", `T3-Code-for-Convene-${version}-amd64.deb`],
-    ["desktop-linux-x64", `T3-Code-for-Convene-${version}-x86_64.AppImage`],
-    ["desktop-win-x64", `T3-Code-for-Convene-${version}-x64.exe`],
-    ["desktop-mac-arm64", `T3-Code-for-Convene-${version}-arm64.dmg`],
+    ["desktop-linux-x64", `C3-Code-${version}-amd64.deb`],
+    ["desktop-linux-x64", `C3-Code-${version}-x86_64.AppImage`],
+    ["desktop-win-x64", `C3-Code-${version}-x64.exe`],
+    ["desktop-mac-arm64", `C3-Code-${version}-arm64.dmg`],
   ];
   for (const [artifact, name] of files) {
     await NodeFSP.mkdir(NodePath.join(artifacts, artifact), { recursive: true });
@@ -49,7 +49,7 @@ NodeTest.test(
     const linux = JSON.parse(
       await NodeFSP.readFile(NodePath.join(input.output, "linux-x64", "build-info.json"), "utf8"),
     );
-    NodeAssert.equal(linux.product, "T3 Code for Convene");
+    NodeAssert.equal(linux.product, "C3 Code");
     NodeAssert.equal(linux.source_commit, input.commit);
     NodeAssert.equal(linux.github_run_id, input.runId);
     NodeAssert.deepEqual(linux.integration_protocols, [{ major: 1, max_minor: 1 }]);

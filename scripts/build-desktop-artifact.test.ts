@@ -309,7 +309,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-deb-metadata-" });
       const stage = path.join(root, "stage");
-      const appOutDir = path.join(stage, "opt/t3code-convene");
+      const appOutDir = path.join(stage, "opt/c3-code");
       yield* fs.makeDirectory(path.join(stage, "DEBIAN"), { recursive: true });
       yield* fs.makeDirectory(path.join(appOutDir, "resources"), { recursive: true });
       yield* fs.writeFileString(
@@ -317,7 +317,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         "Package: convene-permission-fixture\nVersion: 0.1.5-2\nArchitecture: all\nMaintainer: Test <test@example.test>\nDescription: Permission metadata fixture\n",
       );
       for (const [name, mode] of Object.entries({
-        "t3code-convene": 0o777,
+        "c3-code": 0o777,
         "chrome-sandbox": 0o755,
         "resources/data.pak": 0o666,
       })) {
@@ -348,7 +348,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       yield* Effect.promise(() => removeSharedWriteAccess(appOutDir));
       yield* pack();
       yield* validateLinuxDebArtifact(archive);
-      yield* fs.chmod(path.join(appOutDir, "t3code-convene"), 0o644);
+      yield* fs.chmod(path.join(appOutDir, "c3-code"), 0o644);
       yield* pack();
       const nonExecutable = yield* Effect.flip(validateLinuxDebArtifact(archive));
       assert.instanceOf(nonExecutable, LinuxDebPermissionsError);
@@ -369,7 +369,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       const appOutDir = path.join(root, "linux-unpacked");
       yield* fs.makeDirectory(path.join(appOutDir, "resources"), { recursive: true });
       const modes = {
-        "t3code-convene": 0o777,
+        "c3-code": 0o777,
         "chrome-sandbox": 0o4777,
         "libffmpeg.so": 0o775,
         "resources/data.pak": 0o666,
@@ -377,7 +377,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       };
       for (const [name, mode] of Object.entries(modes)) {
         const payloadPath = path.join(appOutDir, name);
-        if (name === "t3code-convene") {
+        if (name === "c3-code") {
           yield* fs.writeFile(payloadPath, glibcElfFixture(62, "2.34"));
         } else {
           yield* fs.writeFileString(payloadPath, "fixture");
@@ -386,9 +386,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       }
       yield* fs.chmod(path.join(appOutDir, "resources"), 0o775);
       yield* fs.symlink("data.pak", path.join(appOutDir, "resources/current.pak"));
-      const before = yield* Effect.promise(() =>
-        NodeFSP.stat(path.join(appOutDir, "t3code-convene")),
-      );
+      const before = yield* Effect.promise(() => NodeFSP.stat(path.join(appOutDir, "c3-code")));
       const config = yield* createBuildConfig(
         "linux",
         "AppImage",
@@ -423,9 +421,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         const info = yield* Effect.promise(() => NodeFSP.stat(path.join(appOutDir, name)));
         assert.equal(info.mode & 0o7777, mode & ~0o022, name);
       }
-      const after = yield* Effect.promise(() =>
-        NodeFSP.stat(path.join(appOutDir, "t3code-convene")),
-      );
+      const after = yield* Effect.promise(() => NodeFSP.stat(path.join(appOutDir, "c3-code")));
       assert.equal(after.uid, before.uid);
       assert.equal(after.gid, before.gid);
       assert.equal(
@@ -706,18 +702,15 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
   });
 
   it("switches desktop packaging product names to nightly for nightly builds", () => {
-    assert.equal(resolveDesktopProductName("0.1.0"), "T3 Code for Convene (Beta)");
-    assert.equal(
-      resolveDesktopProductName("0.0.17-nightly.20260413.42"),
-      "T3 Code for Convene (Nightly)",
-    );
+    assert.equal(resolveDesktopProductName("0.1.0"), "C3 Code");
+    assert.equal(resolveDesktopProductName("0.0.17-nightly.20260413.42"), "C3 Code (Nightly)");
   });
 
   it("switches desktop packaging icons to the nightly artwork for nightly versions", () => {
     assert.deepStrictEqual(resolveDesktopBuildIconAssets("0.0.17"), {
-      macIconPng: BRAND_ASSET_PATHS.productionMacIconPng,
-      linuxIconPng: BRAND_ASSET_PATHS.productionLinuxIconPng,
-      windowsIconIco: BRAND_ASSET_PATHS.productionWindowsIconIco,
+      macIconPng: "assets/c3/icon-macos.png",
+      linuxIconPng: "assets/c3/icon-1024.png",
+      windowsIconIco: "assets/c3/icon.ico",
     });
 
     assert.deepStrictEqual(resolveDesktopBuildIconAssets("0.0.17-nightly.20260413.42"), {
@@ -850,7 +843,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
       );
 
-      assert.nestedPropertyVal(linux, "linux.desktop.entry.StartupWMClass", "t3code-convene");
+      assert.nestedPropertyVal(linux, "linux.desktop.entry.StartupWMClass", "c3-code");
     }),
   );
 
@@ -1108,7 +1101,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         "**/*.map",
       ]);
       assert.deepStrictEqual(mac.dmg, {
-        title: "T3 Code for Convene (Beta) 1.2.3 Installer",
+        title: "C3 Code 1.2.3 Installer",
         background: "dmg/dmg-background-latest.png",
         window: { width: 640, height: 432 },
         contents: [
@@ -1120,10 +1113,10 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       });
       assert.deepStrictEqual((linux.linux as Record<string, unknown>).target, ["AppImage", "deb"]);
       assert.deepStrictEqual((linux.linux as Record<string, unknown>).protocols, [
-        { name: "T3 Code for Convene", schemes: ["t3code-convene", "t3code-convene-dev"] },
+        { name: "C3 Code", schemes: ["t3code-convene", "t3code-convene-dev"] },
       ]);
       assert.deepStrictEqual((mac.mac as Record<string, unknown>).protocols, [
-        { name: "T3 Code for Convene", schemes: ["t3code-convene", "t3code-convene-dev"] },
+        { name: "C3 Code", schemes: ["t3code-convene", "t3code-convene-dev"] },
         { name: "Web site URL", schemes: ["http", "https"], role: "Viewer" },
       ]);
       const macInfo = (mac.mac as { extendInfo: Record<string, unknown> }).extendInfo;
@@ -1849,7 +1842,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     });
 
     assert.deepStrictEqual(configuration, {
-      appId: "tech.ziqi.t3code-convene",
+      appId: "tech.ziqi.c3code",
       teamId: "ABC1234567",
       rpDomains: ["example.clerk.accounts.dev"],
       provisioningProfilePath: "/tmp/t3code.provisionprofile",
@@ -1872,7 +1865,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       "clerk.example.com",
       "example.clerk.accounts.dev",
     ]);
-    assert.include(entitlements, "<string>ABC1234567.tech.ziqi.t3code-convene</string>");
+    assert.include(entitlements, "<string>ABC1234567.tech.ziqi.c3code</string>");
     assert.include(entitlements, "<string>webcredentials:clerk.example.com</string>");
     assert.include(entitlements, "<string>webcredentials:example.clerk.accounts.dev</string>");
     assert.include(entitlements, "<key>com.apple.security.cs.allow-jit</key>");
@@ -2031,12 +2024,12 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       });
 
       const mac = config.mac as Record<string, unknown>;
-      assert.equal(config.appId, "tech.ziqi.t3code-convene");
+      assert.equal(config.appId, "tech.ziqi.c3code");
       assert.equal(mac.entitlements, "/tmp/entitlements.mac.plist");
       assert.equal(mac.provisioningProfile, "/tmp/t3code.provisionprofile");
       assert.match(String(mac.sign), /[\\/]scripts[\\/]sign-macos\.ts$/);
       assert.deepStrictEqual(mac.protocols, [
-        { name: "T3 Code for Convene", schemes: ["t3code-convene", "t3code-convene-dev"] },
+        { name: "C3 Code", schemes: ["t3code-convene", "t3code-convene-dev"] },
         { name: "Web site URL", schemes: ["http", "https"], role: "Viewer" },
       ]);
     }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),

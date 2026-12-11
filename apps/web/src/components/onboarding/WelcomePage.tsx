@@ -52,7 +52,7 @@ import { msg, T, useGT, useLocale, useMessages, Var, plural, part } from "gt-rea
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
-import { MOBILE_APP_URL } from "../../branding";
+import { APP_BASE_NAME, MOBILE_APP_URL } from "../../branding";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
@@ -139,7 +139,6 @@ const ConveneConnectionPanel = lazy(() =>
   })),
 );
 
-const WELCOME_PRODUCT_NAME = "T3 Code for Convene";
 const CONVENE_SERVICE_NAME = "Convene";
 const LANGUAGE_PICKER_LABEL = "语言 / Language";
 const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
@@ -328,7 +327,7 @@ export function WelcomePage({
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-2xl font-semibold tracking-tight text-foreground">
-                {WELCOME_PRODUCT_NAME}
+                {APP_BASE_NAME}
               </p>
               <Select
                 value={language}
@@ -967,8 +966,8 @@ function FindProjectsSection({
           </span>
           <span className="block text-xs text-muted-foreground">
             <T>
-              T3 Code can read your <Var>{importSourcesLabel}</Var> session history to find the
-              folders you worked in, and their git remotes.
+              <Var>{APP_BASE_NAME}</Var> can read your <Var>{importSourcesLabel}</Var> session
+              history to find the folders you worked in, and their git remotes.
             </T>
           </span>
         </span>

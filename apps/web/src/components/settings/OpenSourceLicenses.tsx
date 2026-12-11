@@ -1,3 +1,4 @@
+import { useTranslate } from "../../i18n";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ChevronRightIcon, ExternalLinkIcon, SearchIcon } from "lucide-react";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
@@ -249,6 +250,7 @@ function LicenseManifestError({ message, onRetry }: { message: string; onRetry: 
 }
 
 export function OpenSourceLicensesPanel() {
+  const t = useTranslate();
   const gt = useGT();
   const messages = useMessages();
   const result = useAtomValue(licenseManifestAtom);
@@ -269,6 +271,23 @@ export function OpenSourceLicensesPanel() {
 
   return (
     <SettingsPageContainer>
+      <SettingsSection title={t("about.licenses.application")}>
+        <Button
+          className="m-3"
+          render={
+            <a
+              href={`${webAssetBasePath()}/upstream-license.txt`}
+              rel="noreferrer noopener"
+              target="_blank"
+            />
+          }
+          size="sm"
+          variant="outline"
+        >
+          {t("about.licenses.upstream")}
+          <ExternalLinkIcon />
+        </Button>
+      </SettingsSection>
       <SettingsSection
         title={gt`Third-party notices`}
         headerAction={

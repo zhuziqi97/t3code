@@ -2134,7 +2134,11 @@ export const zh: Partial<Messages> = {
   "about.diagnostics.description": "查看此执行环境中的进程、资源使用情况和日志。",
   "about.diagnostics.oneEnvironment": "每次可查看一个执行环境中的进程、资源使用情况和日志。",
   "about.diagnostics.view": "查看诊断",
-  "about.licenses.description": "T3 Code 使用的依赖、资源和可选工具的许可声明。",
+  "about.licenses.application": "应用许可证",
+  "about.licenses.upstream": "T3 Code MIT 许可证",
+  "about.convene.attribution":
+    "C3 Code 由 Convene 独立维护，基于 T3 Code 源码，属于非官方派生版本，与 T3 Tools, Inc. 无隶属关系，也未经其背书。",
+  "about.licenses.description": "C3 Code 使用的依赖、资源和可选工具的许可声明。",
   "about.licenses.view": "查看许可证",
   "background.title": "后台活动",
   "background.description": "调整共享电源策略与各项后台活动间隔。",

@@ -8,6 +8,7 @@ import * as NodeModule from "node:module";
 import type { Plugin } from "vite-plus";
 
 const THIRD_PARTY_LICENSES_FILE_NAME = "third-party-licenses.json";
+const UPSTREAM_LICENSE_FILE_NAME = "upstream-license.txt";
 const SPDX_LICENSE_LIST_VERSION = "v3.28.0";
 const SPDX_LICENSE_LIST_REVISION = "c4a7237ec8f4654e867546f9f409749300f1bf4c";
 const SPDX_TEMPLATE_DIRECTORY = "third-party-licenses/spdx";
@@ -33,6 +34,7 @@ export interface ThirdPartyLicensePackageManifest {
 }
 
 export interface ThirdPartyLicensesPluginOptions {
+  readonly upstreamLicenseFile: URL;
   readonly configFile?: string | URL;
   readonly packageManifests: ReadonlyArray<ThirdPartyLicensePackageManifest>;
   readonly bundleName: string;
@@ -1036,7 +1038,15 @@ export function thirdPartyLicensesPlugin(options: ThirdPartyLicensesPluginOption
     configureServer(server) {
       let manifestPromise: Promise<ThirdPartyLicenseManifest> | null = null;
       server.middlewares.use((request, response, next) => {
-        if (request.url?.split("?", 1)[0] !== `/${THIRD_PARTY_LICENSES_FILE_NAME}`) {
+        const pathname = request.url?.split("?", 1)[0];
+        if (pathname === `/${UPSTREAM_LICENSE_FILE_NAME}`) {
+          void NodeFSP.readFile(options.upstreamLicenseFile).then((license) => {
+            response.setHeader("Content-Type", "text/plain; charset=utf-8");
+            response.end(license);
+          }, next);
+          return;
+        }
+        if (pathname !== `/${THIRD_PARTY_LICENSES_FILE_NAME}`) {
           next();
           return;
         }
@@ -1062,6 +1072,11 @@ export function thirdPartyLicensesPlugin(options: ThirdPartyLicensesPluginOption
       });
     },
     async generateBundle(_outputOptions, bundle) {
+      this.emitFile({
+        type: "asset",
+        fileName: UPSTREAM_LICENSE_FILE_NAME,
+        source: await NodeFSP.readFile(options.upstreamLicenseFile),
+      });
       const manifest = await generateThirdPartyLicenseManifest({
         packageManifests: options.packageManifests,
         bundledModuleIds: moduleIdsFromBundle(bundle),

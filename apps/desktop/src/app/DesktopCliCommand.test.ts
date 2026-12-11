@@ -116,7 +116,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
       const command = yield* commandIn({ home, env });
-      const link = path.join(home, ".local", "bin", "t3code-convene");
+      const link = path.join(home, ".local", "bin", "c3-code");
       const upstream = path.join(home, ".local", "bin", "t3");
       yield* fs.makeDirectory(path.dirname(upstream), { recursive: true });
       yield* fs.writeFileString(upstream, "upstream CLI\n");
@@ -131,9 +131,9 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       expect((yield* command.state).installedPath).toBe(link);
       const installed = yield* command.install;
       expect(installed.installedPath).toBe(link);
-      expect(installed.launcherPath).toBe(path.join(home, ".t3", "bin", "t3code-convene"));
+      expect(installed.launcherPath).toBe(path.join(home, ".t3", "bin", "c3-code"));
       expect(installed.pathSetup).toEqual({ file: "~/.zshrc", added: false });
-      expect(yield* fs.readLink(link)).toBe(path.join(home, ".t3", "bin", "t3code-convene"));
+      expect(yield* fs.readLink(link)).toBe(path.join(home, ".t3", "bin", "c3-code"));
       expect((yield* command.install).installedPath).toBe(link);
 
       // Add to PATH appends one line, once, and keeps a final line with no newline intact.
@@ -153,7 +153,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       expect((yield* command.uninstall).installedPath).toBeNull();
       expect(yield* fs.exists(link)).toBe(false);
       expect(yield* fs.readFileString(upstream)).toBe("upstream CLI\n");
-      expect(yield* fs.exists(path.join(home, ".t3", "bin", "t3code-convene"))).toBe(true);
+      expect(yield* fs.exists(path.join(home, ".t3", "bin", "c3-code"))).toBe(true);
       // Removed stays removed: first launch never installs again.
       yield* command.installOnFirstLaunch;
       expect(yield* fs.exists(link)).toBe(false);
@@ -164,18 +164,18 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       yield* later.install;
       yield* later.uninstall;
       yield* later.installOnFirstLaunch;
-      expect(yield* fs.exists(path.join(laterHome, ".local", "bin", "t3code-convene"))).toBe(false);
+      expect(yield* fs.exists(path.join(laterHome, ".local", "bin", "c3-code"))).toBe(false);
 
       // An app that ran before left its settings or launcher. Its user may have removed t3 or
       // chosen another, so first launch leaves it to Settings, where Install still works.
-      for (const left of ["userdata/desktop-settings.json", "bin/t3code-convene"]) {
+      for (const left of ["userdata/desktop-settings.json", "bin/c3-code"]) {
         const upgradedHome = yield* fs.makeTempDirectoryScoped();
         const leftFile = path.join(upgradedHome, ".t3", left);
         yield* fs.makeDirectory(path.dirname(leftFile), { recursive: true });
         yield* fs.writeFileString(leftFile, `#!/bin/sh\n# ${DesktopCliShim.MARKER}\n`);
         const upgraded = yield* commandIn({ home: upgradedHome, env });
         yield* upgraded.installOnFirstLaunch;
-        const upgradedLink = path.join(upgradedHome, ".local", "bin", "t3code-convene");
+        const upgradedLink = path.join(upgradedHome, ".local", "bin", "c3-code");
         expect(yield* fs.exists(upgradedLink)).toBe(false);
         expect((yield* upgraded.install).installedPath).toBe(upgradedLink);
       }
@@ -189,34 +189,32 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
       const command = yield* commandIn({ home, env });
-      const theirs = path.join(home, ".local", "bin", "t3code-convene");
+      const theirs = path.join(home, ".local", "bin", "c3-code");
       yield* fs.makeDirectory(path.dirname(theirs), { recursive: true });
       yield* fs.writeFileString(theirs, "npm's t3\n");
       yield* fs.makeDirectory(path.join(home, "bin"), { recursive: true });
-      yield* fs.symlink(path.join(home, "gone"), path.join(home, "bin", "t3code-convene"));
+      yield* fs.symlink(path.join(home, "gone"), path.join(home, "bin", "c3-code"));
 
       const error = yield* Effect.flip(command.install);
-      expect(error.message).toContain("Another t3code-convene command is already installed");
+      expect(error.message).toContain("Another c3-code command is already installed");
       yield* command.uninstall;
       expect(yield* fs.readFileString(theirs)).toBe("npm's t3\n");
-      expect(yield* fs.readLink(path.join(home, "bin", "t3code-convene"))).toBe(
-        path.join(home, "gone"),
-      );
+      expect(yield* fs.readLink(path.join(home, "bin", "c3-code"))).toBe(path.join(home, "gone"));
 
       // A fresh install beside someone else's t3 (even off PATH or a dangling link) adds no second
       // t3 in ~/bin.
       for (const dangling of [false, true]) {
         const besideHome = yield* fs.makeTempDirectoryScoped();
-        const other = path.join(besideHome, ".local", "bin", "t3code-convene");
+        const other = path.join(besideHome, ".local", "bin", "c3-code");
         yield* fs.makeDirectory(path.dirname(other), { recursive: true });
         yield* dangling
           ? fs.symlink(path.join(besideHome, "gone"), other)
           : fs.writeFileString(other, "npm's t3\n");
         yield* (yield* commandIn({ home: besideHome })).installOnFirstLaunch;
-        expect(yield* fs.exists(path.join(besideHome, "bin", "t3code-convene"))).toBe(false);
+        expect(yield* fs.exists(path.join(besideHome, "bin", "c3-code"))).toBe(false);
       }
 
-      const launcher = path.join(home, ".t3", "bin", "t3code-convene");
+      const launcher = path.join(home, ".t3", "bin", "c3-code");
       yield* fs.writeFileString(launcher, "npm's t3\n");
       env.PATH = path.dirname(launcher);
       expect(yield* command.state).toMatchObject({ onPath: false, shadowedBy: launcher });
@@ -238,7 +236,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const after = yield* commandIn({ home, baseDir: path.join(home, "new-t3"), env });
       // A first launch leaves another home's command alone; only Install takes it over.
       yield* after.installOnFirstLaunch;
-      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-t3", "bin", "t3code-convene"));
+      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-t3", "bin", "c3-code"));
       // On PATH, it runs the other home's launcher. Settings offers Install (not Remove, and not
       // "another t3 runs first"), which updates that link in place.
       env.PATH = path.dirname(link!);
@@ -252,38 +250,38 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       // Behind another t3 the install fails, and the old link still works.
       const shadow = path.join(home, "shadow");
       yield* fs.makeDirectory(shadow);
-      yield* fs.writeFileString(path.join(shadow, "t3code-convene"), "#!/bin/sh\n", {
+      yield* fs.writeFileString(path.join(shadow, "c3-code"), "#!/bin/sh\n", {
         mode: 0o755,
       });
       env.PATH = shadow;
       yield* Effect.flip(after.install);
-      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-t3", "bin", "t3code-convene"));
+      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-t3", "bin", "c3-code"));
       // Install takes it over, also with its folder first on PATH.
       env.PATH = path.dirname(link!);
       expect((yield* after.install).installedPath).toBe(link);
-      expect(yield* fs.readLink(link!)).toBe(path.join(home, "new-t3", "bin", "t3code-convene"));
+      expect(yield* fs.readLink(link!)).toBe(path.join(home, "new-t3", "bin", "c3-code"));
       env.PATH = "";
       yield* after.uninstall;
-      expect(yield* fs.exists(path.join(home, ".local", "bin", "t3code-convene"))).toBe(false);
-      expect(yield* fs.exists(path.join(home, "bin", "t3code-convene"))).toBe(false);
+      expect(yield* fs.exists(path.join(home, ".local", "bin", "c3-code"))).toBe(false);
+      expect(yield* fs.exists(path.join(home, "bin", "c3-code"))).toBe(false);
 
       // A folder already on PATH wins, even written with a trailing slash.
       env.PATH = `${path.join(home, "bin")}/`;
-      expect((yield* after.install).installedPath).toBe(path.join(home, "bin", "t3code-convene"));
+      expect((yield* after.install).installedPath).toBe(path.join(home, "bin", "c3-code"));
 
       // An old link of ours is updated where it is, not moved to a folder that may be off PATH.
       yield* fs.writeFileString(path.join(home, "bin", "t3.staging"), "mine");
-      yield* fs.remove(path.join(home, "bin", "t3code-convene"));
+      yield* fs.remove(path.join(home, "bin", "c3-code"));
       yield* fs.symlink(
-        path.join(home, "old-t3", "bin", "t3code-convene"),
-        path.join(home, "bin", "t3code-convene"),
+        path.join(home, "old-t3", "bin", "c3-code"),
+        path.join(home, "bin", "c3-code"),
       );
       env.PATH = "";
-      expect((yield* after.install).installedPath).toBe(path.join(home, "bin", "t3code-convene"));
-      expect(yield* fs.readLink(path.join(home, "bin", "t3code-convene"))).toBe(
-        path.join(home, "new-t3", "bin", "t3code-convene"),
+      expect((yield* after.install).installedPath).toBe(path.join(home, "bin", "c3-code"));
+      expect(yield* fs.readLink(path.join(home, "bin", "c3-code"))).toBe(
+        path.join(home, "new-t3", "bin", "c3-code"),
       );
-      expect(yield* fs.exists(path.join(home, ".local", "bin", "t3code-convene"))).toBe(false);
+      expect(yield* fs.exists(path.join(home, ".local", "bin", "c3-code"))).toBe(false);
       expect(yield* fs.readFileString(path.join(home, "bin", "t3.staging"))).toBe("mine");
     }),
   );
@@ -296,11 +294,11 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const binary = path.join(home, "native-t3");
       yield* fs.writeFileString(binary, `${"\0".repeat(64 * 1024)}${DesktopCliShim.MARKER}`);
       yield* fs.makeDirectory(path.join(home, ".local", "bin"), { recursive: true });
-      yield* fs.symlink(binary, path.join(home, ".local", "bin", "t3code-convene"));
+      yield* fs.symlink(binary, path.join(home, ".local", "bin", "c3-code"));
       const command = yield* commandIn({ home });
       expect((yield* command.state).installedPath).toBeNull();
       yield* command.uninstall;
-      expect(yield* fs.readLink(path.join(home, ".local", "bin", "t3code-convene"))).toBe(binary);
+      expect(yield* fs.readLink(path.join(home, ".local", "bin", "c3-code"))).toBe(binary);
     }).pipe(Effect.scoped),
   );
 
@@ -312,28 +310,28 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const home = yield* fs.makeTempDirectoryScoped();
       const shadow = path.join(home, "shadow");
       yield* fs.makeDirectory(shadow);
-      yield* fs.writeFileString(path.join(shadow, "t3code-convene"), "#!/bin/sh\n", {
+      yield* fs.writeFileString(path.join(shadow, "c3-code"), "#!/bin/sh\n", {
         mode: 0o755,
       });
       env.PATH = [shadow, `${path.join(home, ".local", "bin")}/`].join(":");
 
       const command = yield* commandIn({ home, env });
-      const theirs = path.join(shadow, "t3code-convene");
+      const theirs = path.join(shadow, "c3-code");
       expect((yield* command.state).shadowedBy).toBe(theirs);
       const error = yield* Effect.flip(command.install);
       expect(error.message).toContain(theirs);
       yield* command.installOnFirstLaunch;
-      expect(yield* fs.exists(path.join(home, ".local", "bin", "t3code-convene"))).toBe(false);
+      expect(yield* fs.exists(path.join(home, ".local", "bin", "c3-code"))).toBe(false);
       expect(yield* fs.readFileString(theirs)).toBe("#!/bin/sh\n");
 
       // Its folder is already on PATH behind theirs; adding it again would change which t3 runs.
       yield* fs.makeDirectory(path.join(home, ".local", "bin"), { recursive: true });
       yield* fs.symlink(
-        path.join(home, ".t3", "bin", "t3code-convene"),
-        path.join(home, ".local", "bin", "t3code-convene"),
+        path.join(home, ".t3", "bin", "c3-code"),
+        path.join(home, ".local", "bin", "c3-code"),
       );
       const behind = yield* command.state;
-      expect(behind.installedPath).toBe(path.join(home, ".local", "bin", "t3code-convene"));
+      expect(behind.installedPath).toBe(path.join(home, ".local", "bin", "c3-code"));
       expect(behind.pathSetup).toBeUndefined();
       // Off PATH behind theirs, adding the folder would still put ours first.
       env.PATH = shadow;
@@ -341,16 +339,16 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       yield* Effect.flip(command.addToPath);
       expect(yield* fs.exists(path.join(home, ".zshrc"))).toBe(false);
       env.PATH = [shadow, `${path.join(home, ".local", "bin")}/`].join(":");
-      yield* fs.remove(path.join(home, ".local", "bin", "t3code-convene"));
+      yield* fs.remove(path.join(home, ".local", "bin", "c3-code"));
 
       // A first-launch install that failed is not retried behind the user's back.
       yield* fs.remove(theirs);
       yield* command.installOnFirstLaunch;
-      expect(yield* fs.exists(path.join(home, ".local", "bin", "t3code-convene"))).toBe(false);
+      expect(yield* fs.exists(path.join(home, ".local", "bin", "c3-code"))).toBe(false);
       const installed = yield* command.install;
       expect(installed).toMatchObject({
         onPath: true,
-        installedPath: path.join(home, ".local", "bin", "t3code-convene"),
+        installedPath: path.join(home, ".local", "bin", "c3-code"),
       });
       expect(installed.shadowedBy).toBeUndefined();
     }),
@@ -367,30 +365,27 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         const folder = path.join(home, "folder");
         const plain = path.join(home, "plain");
         const shadow = path.join(home, "shadow");
-        yield* fs.makeDirectory(path.join(folder, "t3code-convene"), { recursive: true });
+        yield* fs.makeDirectory(path.join(folder, "c3-code"), { recursive: true });
         yield* fs.makeDirectory(plain);
-        yield* fs.writeFileString(path.join(plain, "t3code-convene"), "notes\n");
+        yield* fs.writeFileString(path.join(plain, "c3-code"), "notes\n");
         // Root can execute mode 0o601; other users must honor the owner permissions.
-        yield* fs.chmod(
-          path.join(plain, "t3code-convene"),
-          process.getuid?.() === 0 ? 0o600 : 0o601,
-        );
+        yield* fs.chmod(path.join(plain, "c3-code"), process.getuid?.() === 0 ? 0o600 : 0o601);
         yield* fs.makeDirectory(shadow);
-        yield* fs.writeFileString(path.join(shadow, "t3code-convene"), "#!/bin/sh\n", {
+        yield* fs.writeFileString(path.join(shadow, "c3-code"), "#!/bin/sh\n", {
           mode: 0o755,
         });
         env.PATH = [folder, plain, shadow, path.join(home, ".local", "bin")].join(":");
 
         const command = yield* commandIn({ home, env });
-        expect((yield* command.state).shadowedBy).toBe(path.join(shadow, "t3code-convene"));
+        expect((yield* command.state).shadowedBy).toBe(path.join(shadow, "c3-code"));
 
         const error = yield* Effect.flip(command.install);
-        expect(error.message).toContain(path.join(shadow, "t3code-convene"));
+        expect(error.message).toContain(path.join(shadow, "c3-code"));
 
         yield* fs.remove(shadow, { recursive: true });
         expect(yield* command.install).toMatchObject({
           onPath: true,
-          installedPath: path.join(home, ".local", "bin", "t3code-convene"),
+          installedPath: path.join(home, ".local", "bin", "c3-code"),
         });
       }),
   );
@@ -401,7 +396,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
-      const launcher = path.join(home, ".t3", "bin", "t3code-convene");
+      const launcher = path.join(home, ".t3", "bin", "c3-code");
       env.PATH = [path.dirname(launcher), path.join(home, ".local", "bin")].join(":");
 
       const command = yield* commandIn({ home, env });
@@ -410,7 +405,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       expect(yield* fs.exists(launcher)).toBe(true);
       expect(installed).toMatchObject({
         onPath: true,
-        installedPath: path.join(home, ".local", "bin", "t3code-convene"),
+        installedPath: path.join(home, ".local", "bin", "c3-code"),
       });
       expect(installed.shadowedBy).toBeUndefined();
       expect(yield* command.state).toEqual(installed);
@@ -440,7 +435,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       registry.failReads = false;
       const launcherDir = DesktopCliShim.launcherPath(
         environmentFor(yield* Path.Path, { home, baseDir: `${home}/.t3`, platform: "win32" }),
-      ).replace(/[\\/]t3code-convene\.cmd$/, "");
+      ).replace(/[\\/]c3-code\.cmd$/, "");
       yield* command.install;
       expect(registry.path).toBe(`${userPath};${launcherDir}`);
       yield* command.uninstall;
@@ -486,7 +481,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const besideHome = yield* fs.makeTempDirectoryScoped();
       yield* fs.makeDirectory(path.join(besideHome, ".local", "bin"), { recursive: true });
       yield* fs.writeFileString(
-        path.join(besideHome, ".local", "bin", "t3code-convene.cmd"),
+        path.join(besideHome, ".local", "bin", "c3-code.cmd"),
         "@echo off\r\n",
       );
       const beside = fakePowerShell("C:\\Tools");
@@ -502,10 +497,10 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const home = yield* fs.makeTempDirectoryScoped();
-        const executable = path.join(home, "packaged", "t3code-convene");
+        const executable = path.join(home, "packaged", "c3-code");
         const systemBin = path.join(home, "usr", "bin");
-        const alternatives = path.join(home, "etc", "alternatives", "t3code-convene");
-        const systemLink = path.join(systemBin, "t3code-convene");
+        const alternatives = path.join(home, "etc", "alternatives", "c3-code");
+        const systemLink = path.join(systemBin, "c3-code");
         const userBin = path.join(home, ".local", "bin");
         yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
         yield* fs.makeDirectory(path.dirname(alternatives), { recursive: true });
@@ -528,15 +523,15 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         });
         expect(yield* command.install).toEqual({
           supported: true,
-          installedPath: path.join(userBin, "t3code-convene"),
+          installedPath: path.join(userBin, "c3-code"),
           onPath: userDirectoryFirst,
-          launcherPath: path.join(home, ".t3", "bin", "t3code-convene"),
+          launcherPath: path.join(home, ".t3", "bin", "c3-code"),
           ...(userDirectoryFirst ? {} : { pathSetup: { file: "~/.zshrc", added: false } }),
         });
         expect(yield* fs.realPath(systemLink)).toBe(executable);
 
         expect((yield* command.uninstall).installedPath).toBeNull();
-        expect(yield* fs.exists(path.join(userBin, "t3code-convene"))).toBe(false);
+        expect(yield* fs.exists(path.join(userBin, "c3-code"))).toBe(false);
         expect(yield* fs.realPath(systemLink)).toBe(executable);
       }).pipe(Effect.scoped),
   );

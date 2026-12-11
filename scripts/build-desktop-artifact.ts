@@ -39,6 +39,7 @@ import {
 import { applyWebBrandAssets } from "./apply-web-brand-assets.ts";
 import {
   BRAND_ASSET_PATHS,
+  C3_BRAND_ASSET_PATHS,
   resolveWebAssetBrandForChannel,
   type WebAssetBrand,
 } from "./lib/brand-assets.ts";
@@ -2848,9 +2849,9 @@ export function resolveDesktopBuildIconAssets(version: string): DesktopBuildIcon
   }
 
   return {
-    macIconPng: BRAND_ASSET_PATHS.productionMacIconPng,
-    linuxIconPng: BRAND_ASSET_PATHS.productionLinuxIconPng,
-    windowsIconIco: BRAND_ASSET_PATHS.productionWindowsIconIco,
+    macIconPng: C3_BRAND_ASSET_PATHS.macIconPng,
+    linuxIconPng: C3_BRAND_ASSET_PATHS.linuxIconPng,
+    windowsIconIco: C3_BRAND_ASSET_PATHS.windowsIconIco,
   };
 }
 
@@ -2872,7 +2873,7 @@ export function resolvePackageManagerUserAgent(packageManager: string): string {
 export function resolveDesktopProductName(version: string): string {
   return resolveDesktopUpdateChannel(version) === "nightly"
     ? `${CONVENE_DESKTOP_IDENTITY.name} (Nightly)`
-    : `${CONVENE_DESKTOP_IDENTITY.name} (Beta)`;
+    : CONVENE_DESKTOP_IDENTITY.name;
 }
 
 export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
@@ -2896,7 +2897,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
     appId: DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
-    artifactName: "T3-Code-for-Convene-${version}-${arch}.${ext}",
+    artifactName: "C3-Code-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
     // binary as Node, and that mode still accepts inspector flags.
@@ -3074,15 +3075,19 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     if (buildConfig.publish) {
       buildConfig.appImage = {
         artifactName:
-          updateChannel === "nightly" ? "T3-Code-Nightly-${arch}.${ext}" : "T3-Code-${arch}.${ext}",
+          updateChannel === "nightly" ? "C3-Code-Nightly-${arch}.${ext}" : "C3-Code-${arch}.${ext}",
       };
     }
     buildConfig.deb = {
       // FPM runs outside the staged app directory, so source paths must be absolute.
       fpm: [
         `${path.join(repoRoot, "apps/desktop/resources/linux/deb-package-type")}=/opt/${CONVENE_DESKTOP_IDENTITY.executableName}/resources/package-type`,
-        `${path.join(repoRoot, "apps/desktop/resources/linux/tech.ziqi.t3code-convene.metainfo.xml")}=/usr/share/metainfo/tech.ziqi.t3code-convene.metainfo.xml`,
-        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/t3code-convene/copyright`,
+        `${path.join(repoRoot, "apps/desktop/resources/linux/tech.ziqi.c3code.metainfo.xml")}=/usr/share/metainfo/tech.ziqi.c3code.metainfo.xml`,
+        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/c3-code/copyright`,
+        "--conflicts",
+        "t3code-convene",
+        "--replaces",
+        "t3code-convene",
       ],
       // Debian 13 and Ubuntu 24.04 use 64-bit-time names; retain old-name fallbacks.
       depends: [
