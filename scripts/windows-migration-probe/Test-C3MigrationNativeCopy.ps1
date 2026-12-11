@@ -1,5 +1,10 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$SourceFile)
+param(
+    [string]$SourceFile,
+    [string]$ProfilePrefix = 'ac0a3',
+    [string]$FileName = '00000001.jsonl',
+    [string]$LegacyHome
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -120,92 +125,165 @@ function Format-NativeResult($Result) {
     }
 }
 
-$sourcePath = [IO.Path]::GetFullPath($SourceFile)
-$sourceDirectory = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($sourcePath))
-$legacy = $sourceDirectory
-while ($null -ne $legacy -and $legacy.Name -ine '.convene-code') { $legacy = $legacy.Parent }
-$base = if ($null -ne $legacy) { $legacy.Parent.FullName } else { $sourceDirectory.FullName }
-$temp = Join-Path $base ('.c3-home-probe-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-$targetDirectory = $temp
-if ($null -ne $legacy -and $sourceDirectory.FullName.Length -gt $legacy.FullName.Length) {
-    $targetDirectory = Join-Path $temp $sourceDirectory.FullName.Substring($legacy.FullName.Length + 1)
-}
-$sourceName = [IO.Path]::GetFileName($sourcePath)
-$copyTarget = Join-Path $targetDirectory $sourceName
-$writeTarget = Join-Path $targetDirectory 'write-probe.bin'
-
-$metadata = $null
-$metadataHResult = $null
-try {
-    $metadata = Get-Item -LiteralPath $sourcePath -Force
-} catch {
-    $metadataHResult = '0x' + $_.Exception.HResult.ToString('X8')
-}
-if ($null -ne $metadata -and $metadata.PSIsContainer) { throw 'Select the file named in the migration error.' }
-
-$report = [ordered]@{
-    fileName = $sourceName
-    sourcePathLength = $sourcePath.Length
-    targetPathLength = $copyTarget.Length
-    targetBesideLegacyHome = ($null -ne $legacy)
-    sourceAttributes = if ($null -ne $metadata) { [string]$metadata.Attributes } else { $null }
-    sourceLength = if ($null -ne $metadata) { $metadata.Length } else { $null }
-    sourceMetadataHResult = $metadataHResult
-    stages = [ordered]@{}
-}
-$sourceNative = ConvertTo-ExtendedPath $sourcePath
-$readResult = [C3NativeCopyDiagnostic]::Read($sourceNative)
-$report.stages.sourceRead = Format-NativeResult $readResult
-
-$writeLength = if ($readResult.Ok) {
-    [Math]::Max(1L, $readResult.Bytes)
-} elseif ($null -ne $metadata) {
-    [Math]::Max(1L, $metadata.Length)
-} else { 4096L }
-$ownsTemp = $false
-try {
-    [IO.Directory]::CreateDirectory($temp) | Out-Null
-    $ownsTemp = $true
-    [IO.Directory]::CreateDirectory((ConvertTo-ExtendedPath $targetDirectory)) | Out-Null
-    $report.stages.targetDirectory = [ordered]@{ ok = $true }
-} catch {
-    $cause = $_.Exception
-    while ($null -ne $cause.InnerException) { $cause = $cause.InnerException }
-    $report.stages.targetDirectory = [ordered]@{ ok = $false; hresult = ('0x' + $cause.HResult.ToString('X8')) }
-}
-
-try {
-    $report.stages.targetWrite = Format-NativeResult ([C3NativeCopyDiagnostic]::Write((ConvertTo-ExtendedPath $writeTarget), $writeLength))
-    $report.stages.targetWrite.requestedBytes = $writeLength
-    if ($ownsTemp) {
-        # Free the test file before the native copy so the probes do not compete for space.
-        try {
-            [IO.File]::Delete((ConvertTo-ExtendedPath $writeTarget))
-        } catch {
-            $report.stages.freeWriteTarget = [ordered]@{ ok = $false; hresult = ('0x' + $_.Exception.HResult.ToString('X8')) }
-        }
+function Invoke-C3NativeCopyProbe([string]$File) {
+    $sourcePath = [IO.Path]::GetFullPath($File)
+    $sourceDirectory = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($sourcePath))
+    $legacy = $sourceDirectory
+    while ($null -ne $legacy -and $legacy.Name -ine '.convene-code') { $legacy = $legacy.Parent }
+    $base = if ($null -ne $legacy) { $legacy.Parent.FullName } else { $sourceDirectory.FullName }
+    $temp = Join-Path $base ('.c3-home-probe-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $targetDirectory = $temp
+    if ($null -ne $legacy -and $sourceDirectory.FullName.Length -gt $legacy.FullName.Length) {
+        $targetDirectory = Join-Path $temp $sourceDirectory.FullName.Substring($legacy.FullName.Length + 1)
     }
-    $report.stages.nativeCopy = Format-NativeResult ([C3NativeCopyDiagnostic]::Copy($sourceNative, (ConvertTo-ExtendedPath $copyTarget)))
-    if ($sourcePath.Length -ge 260 -or $copyTarget.Length -ge 260) {
-        $plainTarget = Join-Path $targetDirectory 'native-plain-copy.bin'
-        if ($report.stages.nativeCopy.ok) {
+    $sourceName = [IO.Path]::GetFileName($sourcePath)
+    $copyTarget = Join-Path $targetDirectory $sourceName
+    $writeTarget = Join-Path $targetDirectory 'write-probe.bin'
+
+    $metadata = $null
+    $metadataHResult = $null
+    try {
+        $metadata = Get-Item -LiteralPath $sourcePath -Force
+    } catch {
+        $metadataHResult = '0x' + $_.Exception.HResult.ToString('X8')
+    }
+    if ($null -ne $metadata -and $metadata.PSIsContainer) { throw 'Select the file named in the migration error.' }
+
+    $report = [ordered]@{
+        fileName = $sourceName
+        sourcePathLength = $sourcePath.Length
+        targetPathLength = $copyTarget.Length
+        targetBesideLegacyHome = ($null -ne $legacy)
+        sourceAttributes = if ($null -ne $metadata) { [string]$metadata.Attributes } else { $null }
+        sourceLength = if ($null -ne $metadata) { $metadata.Length } else { $null }
+        sourceMetadataHResult = $metadataHResult
+        stages = [ordered]@{}
+    }
+    $sourceNative = ConvertTo-ExtendedPath $sourcePath
+    $readResult = [C3NativeCopyDiagnostic]::Read($sourceNative)
+    $report.stages.sourceRead = Format-NativeResult $readResult
+
+    $writeLength = if ($readResult.Ok) {
+        [Math]::Max(1L, $readResult.Bytes)
+    } elseif ($null -ne $metadata) {
+        [Math]::Max(1L, $metadata.Length)
+    } else { 4096L }
+    $ownsTemp = $false
+    try {
+        [IO.Directory]::CreateDirectory($temp) | Out-Null
+        $ownsTemp = $true
+        [IO.Directory]::CreateDirectory((ConvertTo-ExtendedPath $targetDirectory)) | Out-Null
+        $report.stages.targetDirectory = [ordered]@{ ok = $true }
+    } catch {
+        $cause = $_.Exception
+        while ($null -ne $cause.InnerException) { $cause = $cause.InnerException }
+        $report.stages.targetDirectory = [ordered]@{ ok = $false; hresult = ('0x' + $cause.HResult.ToString('X8')) }
+    }
+
+    try {
+        $report.stages.targetWrite = Format-NativeResult ([C3NativeCopyDiagnostic]::Write((ConvertTo-ExtendedPath $writeTarget), $writeLength))
+        $report.stages.targetWrite.requestedBytes = $writeLength
+        if ($ownsTemp) {
+            # Free the test file before the native copy so the probes do not compete for space.
             try {
-                [IO.File]::Delete((ConvertTo-ExtendedPath $copyTarget))
+                [IO.File]::Delete((ConvertTo-ExtendedPath $writeTarget))
             } catch {
-                $report.stages.freeFirstCopy = [ordered]@{ ok = $false; hresult = ('0x' + $_.Exception.HResult.ToString('X8')) }
+                $report.stages.freeWriteTarget = [ordered]@{ ok = $false; hresult = ('0x' + $_.Exception.HResult.ToString('X8')) }
             }
         }
-        $report.stages.nativeCopyPlainPath = Format-NativeResult ([C3NativeCopyDiagnostic]::Copy($sourcePath, $plainTarget))
-    }
-} finally {
-    if ($ownsTemp) {
-        try {
-            Remove-Item -LiteralPath $temp -Recurse -Force
-            $report.cleanup = [ordered]@{ ok = $true }
-        } catch {
-            $report.cleanup = [ordered]@{ ok = $false; tempDirectoryName = [IO.Path]::GetFileName($temp) }
+        $report.stages.nativeCopy = Format-NativeResult ([C3NativeCopyDiagnostic]::Copy($sourceNative, (ConvertTo-ExtendedPath $copyTarget)))
+        if ($sourcePath.Length -ge 260 -or $copyTarget.Length -ge 260) {
+            $plainTarget = Join-Path $targetDirectory 'native-plain-copy.bin'
+            if ($report.stages.nativeCopy.ok) {
+                try {
+                    [IO.File]::Delete((ConvertTo-ExtendedPath $copyTarget))
+                } catch {
+                    $report.stages.freeFirstCopy = [ordered]@{ ok = $false; hresult = ('0x' + $_.Exception.HResult.ToString('X8')) }
+                }
+            }
+            $report.stages.nativeCopyPlainPath = Format-NativeResult ([C3NativeCopyDiagnostic]::Copy($sourcePath, $plainTarget))
         }
+    } finally {
+        if ($ownsTemp) {
+            try {
+                Remove-Item -LiteralPath $temp -Recurse -Force
+                $report.cleanup = [ordered]@{ ok = $true }
+            } catch {
+                $report.cleanup = [ordered]@{ ok = $false; tempDirectoryName = [IO.Path]::GetFileName($temp) }
+            }
+        }
+    }
+
+    return $report
+}
+
+function Find-AgyDiagnosticFiles([string]$HomePath, [string]$Prefix, [string]$LeafName) {
+    $providerRoot = Join-Path $HomePath 'userdata\providers\antigravity'
+    $directories = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $files = [Collections.Generic.List[string]]::new()
+    $scanErrors = @()
+    $skippedLinks = 0
+    $profiles = @(Get-ChildItem -LiteralPath $providerRoot -Force -Directory -ErrorAction SilentlyContinue -ErrorVariable +scanErrors |
+        Where-Object {
+            $_.Name.StartsWith($Prefix, [StringComparison]::OrdinalIgnoreCase)
+        })
+    foreach ($profile in $profiles) {
+        if ($profile.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            $skippedLinks++
+        } else {
+            $directories.Push($profile)
+        }
+    }
+    while ($directories.Count -gt 0) {
+        $directory = $directories.Pop()
+        foreach ($item in Get-ChildItem -LiteralPath $directory.FullName -Force -ErrorAction SilentlyContinue -ErrorVariable +scanErrors) {
+            if ($item.PSIsContainer) {
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    $skippedLinks++
+                } else {
+                    $directories.Push($item)
+                }
+            } elseif ($item.Name -ieq $LeafName) {
+                $files.Add($item.FullName)
+            }
+        }
+    }
+    return [PSCustomObject]@{
+        profiles = $profiles.Count
+        files = @($files | Sort-Object)
+        skippedDirectoryLinks = $skippedLinks
+        scanErrorCount = $scanErrors.Count
     }
 }
 
-[PSCustomObject]$report | ConvertTo-Json -Depth 8
+if ($PSBoundParameters.ContainsKey('SourceFile')) {
+    [PSCustomObject](Invoke-C3NativeCopyProbe -File $SourceFile) | ConvertTo-Json -Depth 8
+    return
+}
+if (!$LegacyHome) { $LegacyHome = Join-Path $env:USERPROFILE '.convene-code' }
+$search = Find-AgyDiagnosticFiles -HomePath $LegacyHome -Prefix $ProfilePrefix -LeafName $FileName
+$number = 0
+$reports = foreach ($file in $search.files) {
+    $number++
+    try {
+        $result = Invoke-C3NativeCopyProbe -File $file
+        $result.candidateNumber = $number
+        [PSCustomObject]$result
+    } catch {
+        [PSCustomObject]@{
+            candidateNumber = $number
+            diagnosticHResult = '0x' + $_.Exception.HResult.ToString('X8')
+        }
+    }
+}
+[PSCustomObject]@{
+    search = [ordered]@{
+        profilePrefix = $ProfilePrefix
+        fileName = $FileName
+        matchedProfiles = $search.profiles
+        matchedFiles = $search.files.Count
+        skippedDirectoryLinks = $search.skippedDirectoryLinks
+        scanErrorCount = $search.scanErrorCount
+    }
+    candidates = @($reports)
+} | ConvertTo-Json -Depth 9

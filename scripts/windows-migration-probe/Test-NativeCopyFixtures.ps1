@@ -7,7 +7,7 @@ $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('c3-native-fixtures-' + [Gu
 [IO.Directory]::CreateDirectory($fixtureRoot) | Out-Null
 
 try {
-    $provider = "providers\antigravity\$('a' * 64)"
+    $provider = "providers\antigravity\ac0a3$('a' * 59)"
     $legacy = Join-Path $fixtureRoot '.convene-code\userdata'
     $source = Join-Path $legacy "$provider\antigravity-acp\sessions\test\00000001.jsonl"
     $sourceDir = [IO.Path]::GetDirectoryName($source)
@@ -26,9 +26,32 @@ try {
     $missingTarget = Join-Path $fixtureRoot 'absent\child\output.bin'
     $targetFailure = [C3NativeCopyDiagnostic]::Write($missingTarget, 16)
 
+
+    $longDirectory = Join-Path $sourceDir (('d' * 100) + '\nested')
+    $longSource = Join-Path $longDirectory '00000001.jsonl'
+    [IO.Directory]::CreateDirectory('\\?\' + $longDirectory) | Out-Null
+    [IO.File]::WriteAllText(('\\?\' + $longSource), '{"synthetic":true,"long":true}')
+    $otherProfile = Join-Path $legacy 'providers\antigravity\another-profile'
+    [IO.Directory]::CreateDirectory($otherProfile) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $otherProfile '00000001.jsonl'), $content)
+    [IO.File]::WriteAllText((Join-Path $sourceDir '00000002.jsonl'), $content)
+    $outside = Join-Path $fixtureRoot 'outside-legacy'
+    [IO.Directory]::CreateDirectory($outside) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $outside '00000001.jsonl'), $content)
+    New-Item -ItemType Junction -Path (Join-Path $sourceDir 'linked-dir') -Target $outside | Out-Null
+    $userRoot = $env:USERPROFILE
+    try {
+        $env:USERPROFILE = $fixtureRoot
+        $discovered = (& $probe) | ConvertFrom-Json
+        $noMatch = (& $probe -ProfilePrefix 'unknown-profile') | ConvertFrom-Json
+    } finally {
+        $env:USERPROFILE = $userRoot
+    }
     $report = [ordered]@{
         powershellVersion = [string]$PSVersionTable.PSVersion
         normal = $normal
+        discovered = $discovered
+        noMatch = $noMatch
         locked = $locked
         missing = $missing
         missingTarget = $targetFailure
@@ -50,6 +73,17 @@ try {
     }
     if ($targetFailure.Win32Code -ne 3 -or $targetFailure.Operation -ne 'CreateFileW(create target)') {
         throw 'The native writer did not report which call failed at the target.'
+    }
+    if ($discovered.search.matchedProfiles -ne 1 -or $discovered.search.matchedFiles -ne 2 -or
+        $discovered.search.skippedDirectoryLinks -ne 1 -or $discovered.search.scanErrorCount -ne 0) {
+        throw 'Automatic discovery missed a matching file or searched outside the matching profile.'
+    }
+    if (@($discovered.candidates | Where-Object { $_.stages.nativeCopy.ok }).Count -ne 2 -or
+        @($discovered.candidates | Where-Object { $_.sourcePathLength -gt 260 }).Count -ne 1) {
+        throw 'Automatic discovery did not diagnose both the normal and long-path candidates.'
+    }
+    if ($noMatch.search.matchedFiles -ne 0 -or $noMatch.candidates.Count -ne 0) {
+        throw 'The diagnostic reported a file after a non-matching search.'
     }
     if (!$report.sourcePreserved -or $report.remainingTempCount -ne 0) {
         throw 'Preservation or cleanup check failed.'
