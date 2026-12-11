@@ -18,8 +18,13 @@ function Measure-Fixture([string]$File) {
 }
 try {
     $agy = "providers\antigravity\$('a' * 64)\antigravity-acp"
+    $shortFile = New-Fixture "$agy\sessions\session-1\00000001.jsonl"
+    $externalSkills = Join-Path $root 'external-skills'
+    [IO.Directory]::CreateDirectory($externalSkills) | Out-Null
+    $junction = Join-Path $root ".convene-code\userdata\$agy\linked-skills"
+    New-Item -ItemType Junction -Path $junction -Target $externalSkills | Out-Null
     $results = [ordered]@{
-        agy = Measure-Fixture (New-Fixture "$agy\sessions\session-1\00000001.jsonl")
+        agy = (& $probe -SourceFile $shortFile -ElectronExecutable $ElectronExecutable -Junction $junction) | ConvertFrom-Json
         agyLongPath = Measure-Fixture (New-Fixture "$agy\sessions\$('s' * 70)\$('r' * 85)\00000001.jsonl")
         codexShadow = Measure-Fixture (New-Fixture 'providers\codex\example-instance\shadow\sessions\2026\12\12\rollout-example.jsonl')
         sharedDb = Measure-Fixture (New-Fixture 'statev2.sqlite')
@@ -33,6 +38,10 @@ try {
         if (!$control.stages.nativeCopyFileW.ok -or !$control.electron.stages.cpSync.ok) {
             throw 'A normal control file did not copy.'
         }
+    }
+    $junctionResult = $results.agy.electron.stages.cpSyncJunction
+    if (!$junctionResult.ok -or !$junctionResult.result.isLink -or !$junctionResult.result.sameTarget) {
+        throw 'The AGY junction was not preserved by recursive copy.'
     }
     if ($results.agySharingLock.stages.nativeCopyFileW.ok -or $results.agySharingLock.electron.stages.copyFileSync.ok) {
         throw 'The controlled sharing lock did not block copying.'

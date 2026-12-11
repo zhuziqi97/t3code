@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$SourceFile,
-    [string]$ElectronExecutable
+    [string]$ElectronExecutable,
+    [string]$Junction
 )
 
 Set-StrictMode -Version Latest
@@ -93,7 +94,7 @@ try {
         @'
 const fs = require("node:fs");
 const { basename, join } = require("node:path");
-const [source, destFolder] = process.argv.slice(2);
+const [source, destFolder, junction] = process.argv.slice(2);
 const stages = {};
 function inspect(name, doWork) {
   try {
@@ -123,18 +124,43 @@ for (const [name, copy] of [
     return fs.statSync(destination).size;
   });
 }
+if (junction) {
+  inspect("cpSyncJunction", () => {
+    const destination = join(destFolder, "junction-probe");
+    fs.cpSync(junction, destination, { recursive: true, verbatimSymlinks: true });
+    return {
+      isLink: fs.lstatSync(destination).isSymbolicLink(),
+      sameTarget: fs.realpathSync(destination) === fs.realpathSync(junction),
+    };
+  });
+}
 console.log(JSON.stringify({
   versions: { electron: process.versions.electron, node: process.versions.node, uv: process.versions.uv },
   stages,
 }));
 '@ | Set-Content -LiteralPath $program -Encoding UTF8
-        try {
-            $prior = $env:ELECTRON_RUN_AS_NODE
-            $env:ELECTRON_RUN_AS_NODE = '1'
-            $raw = & $ElectronExecutable $program $source.FullName $destFolder
-            if ($LASTEXITCODE -ne 0) { throw "Electron exited $LASTEXITCODE" }
-            $report.electron = ($raw -join "`n") | ConvertFrom-Json
-        } finally { $env:ELECTRON_RUN_AS_NODE = $prior }
+        Invoke-ProbeStage 'startingElectronProbe' {
+            $info = [Diagnostics.ProcessStartInfo]::new()
+            $info.FileName = $ElectronExecutable
+            $info.Arguments = '"' + $program + '" "' + $source.FullName + '" "' + $destFolder + '"'
+            if ($Junction) { $info.Arguments += ' "' + $Junction + '"' }
+            $info.UseShellExecute = $false
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            $info.EnvironmentVariables['ELECTRON_RUN_AS_NODE'] = '1'
+            $process = [Diagnostics.Process]::Start($info)
+            try {
+                $stdout = $process.StandardOutput.ReadToEndAsync()
+                $stderr = $process.StandardError.ReadToEndAsync()
+                $process.WaitForExit()
+                $report.electron = if ($process.ExitCode -eq 0) {
+                    $stdout.GetAwaiter().GetResult() | ConvertFrom-Json
+                } else {
+                    [ordered]@{ probeExitCode = $process.ExitCode; stderrLength = $stderr.GetAwaiter().GetResult().Length }
+                }
+                $process.ExitCode
+            } finally { $process.Dispose() }
+        }
     }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
