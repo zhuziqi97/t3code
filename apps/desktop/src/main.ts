@@ -264,7 +264,24 @@ function prepareConveneUpgrade(): boolean {
   if (!Electron.app.isPackaged || process.env.T3CODE_HOME?.trim()) return true;
   try {
     const result = migrateConveneHome(NodeOS.homedir(), Electron.app.getPath("appData"));
-    if (result !== "destination-exists") return true;
+    if (result.status !== "destination-exists") {
+      if (result.status === "migrated" && result.unreadableLogs.length > 0) {
+        void Electron.app
+          .whenReady()
+          .then(() =>
+            Electron.dialog.showMessageBox({
+              type: "warning",
+              title: "C3 Code migration",
+              message: "C3 Code could not read some Antigravity session logs",
+              detail: `Your previous files were kept. The affected Antigravity sessions may have incomplete history or fail to resume.\n\n${result.unreadableLogs.join("\n")}`,
+            }),
+          )
+          .catch((error: unknown) =>
+            Effect.runSync(Effect.logWarning("Could not show the C3 migration warning", error)),
+          );
+      }
+      return true;
+    }
     Electron.dialog.showErrorBox(
       "Choose a C3 Code data directory",
       "C3 Code and the previous Convene installation have separate data or profiles. Set T3CODE_HOME to the data directory you want C3 Code to use and open it again. Both copies have been preserved.",
