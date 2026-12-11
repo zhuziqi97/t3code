@@ -1199,7 +1199,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "cli-command",
-    title: msg("t3 command"),
+    title: msg("c3-code command"),
     to: "/settings/about",
     searchTerms: [
       "t3code-convene 命令 cli terminal shell path install command line",

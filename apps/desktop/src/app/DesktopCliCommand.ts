@@ -318,7 +318,7 @@ export const make = Effect.gen(function* () {
       // PATH would split the folder at the `;`, leaving two wrong entries behind.
       if (binDirectory.includes(";")) {
         return yield* fail(
-          `T3 Code cannot put ${binDirectory} on PATH because it has a ";". Run ${launcher} directly.`,
+          `C3 Code cannot put ${binDirectory} on PATH because it has a ";". Run ${launcher} directly.`,
         );
       }
       const entries = pathEntries(yield* readUserPath, ";");
@@ -328,7 +328,7 @@ export const make = Effect.gen(function* () {
           .writeFileString(pendingPathMarker, `${binDirectory}\n`)
           .pipe(
             Effect.mapError(() =>
-              fail("Could not record t3 on your PATH, so it was left unchanged."),
+              fail("Could not record c3-code on your PATH, so it was left unchanged."),
             ),
           );
         // PowerShell can fail after setting PATH (e.g. on the change notification), so the pending
@@ -441,14 +441,14 @@ export const make = Effect.gen(function* () {
   const addToPath: DesktopCliCommand["Service"]["addToPath"] = Effect.gen(function* () {
     const installed = yield* installedAt;
     if (Option.isNone(installed) || !(yield* leadsHere(installed.value))) {
-      return yield* fail("Install the t3 command first.");
+      return yield* fail("Install the c3-code command first.");
     }
     const setup = startupLine(installed.value);
-    if (setup === undefined) return yield* fail("T3 Code cannot add t3 to this shell's PATH.");
+    if (setup === undefined) return yield* fail("C3 Code cannot add c3-code to this shell's PATH.");
     const shadowedBy = yield* foreignFirstOnPath;
     if (Option.isSome(shadowedBy)) {
       return yield* fail(
-        `Another t3 at ${shadowedBy.value} runs first; T3 Code leaves it in place.`,
+        `Another c3-code at ${shadowedBy.value} runs first. C3 Code keeps it in place.`,
       );
     }
     if (!(yield* folderOnPath(installed.value)) && !(yield* hasLine(setup))) {
@@ -456,7 +456,7 @@ export const make = Effect.gen(function* () {
         Effect.andThen(
           fs.writeFileString(setup.path, `\n# Added by T3 Code\n${setup.line}\n`, { flag: "a" }),
         ),
-        Effect.mapError(() => fail(`Could not add t3 to ${setup.file}.`)),
+        Effect.mapError(() => fail(`Could not add c3-code to ${setup.file}.`)),
       );
     }
     return yield* state;

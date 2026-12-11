@@ -2,7 +2,7 @@
 
 **C3 Code** is independently maintained for Convene and based on T3 Code. Its default data directory is `~/.c3-code`. To bring over a previous T3 Code for Convene installation, see [Updating C3 Code](./updating.md). An explicit `T3CODE_HOME` selects your own data directory.
 
-In **Settings → General**, install the `c3-code` command to run the bundled CLI from a terminal. The original `t3` command remains separate. Download the Convene installer from the platform's desktop client help page and keep the data directory when updating. The Convene build has no automatic update feed. Windows and macOS packages are previews.
+In **Settings → About**, install the `c3-code` command to run the bundled CLI from a terminal. The original `t3` command remains separate. Download the Convene installer from the platform's desktop client help page and keep the data directory when updating. The Convene build has no automatic update feed. Windows and macOS packages are previews.
 
 Connecting Convene is optional. Local projects, providers and sessions remain available without it.
 

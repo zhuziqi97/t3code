@@ -40,3 +40,17 @@ it("finds the desktop relay installation through its original Chinese query", as
     }),
   );
 });
+
+it("names the installed C3 CLI and still finds its settings under the old command", async () => {
+  for (const [language, title] of [
+    ["en", "c3-code command"],
+    ["zh", "c3-code 命令"],
+  ] as const) {
+    await changeLanguage(language);
+    for (const query of ["c3-code", "t3code-convene"]) {
+      expect(searchSettings(query)).toContainEqual(
+        expect.objectContaining({ id: "cli-command", title, to: "/settings/about" }),
+      );
+    }
+  }
+});

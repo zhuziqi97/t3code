@@ -2525,7 +2525,7 @@ export const en = {
   "settings.search.delete-confirmation.title": "Delete confirmation",
   "settings.search.quit-confirmation.title": "Quit shortcut",
   "settings.search.text-generation-model.title": "Text generation model",
-  "settings.search.cli-command.title": "t3 command",
+  "settings.search.cli-command.title": "c3-code command",
   "settings.search.privacy-policy.title": "Privacy policy",
   "settings.search.diagnostics.title": "Diagnostics",
   "settings.search.open-source-licenses.title": "Open source licenses",

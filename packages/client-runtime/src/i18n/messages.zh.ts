@@ -2376,7 +2376,7 @@ export const zh: Partial<Messages> = {
   "settings.search.delete-confirmation.title": "删除确认",
   "settings.search.quit-confirmation.title": "退出快捷键",
   "settings.search.text-generation-model.title": "文本生成模型",
-  "settings.search.cli-command.title": "t3 命令",
+  "settings.search.cli-command.title": "c3-code 命令",
   "settings.search.privacy-policy.title": "隐私政策",
   "settings.search.diagnostics.title": "诊断",
   "settings.search.open-source-licenses.title": "开源许可证",
