@@ -1,8 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off - Real files and SQLite locks exercise the synchronous Electron migration.
 import * as NodeFS from "node:fs";
+import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expect, it } from "vite-plus/test";
 
 import { archivePreviousConveneState, migrateConveneHome } from "./DesktopConveneMigration.ts";
@@ -86,6 +88,34 @@ it("keeps the live data, native profile and Git checkout paths through a restart
   );
   expect(NodeFS.readFileSync(NodePath.join(archive, "settings.json"), "utf8")).toBe(oldSettings);
 });
+
+it.runIf(HostProcess.Platform.defaultValue() !== "win32")(
+  "keeps Code Server data without copying a stale Unix socket",
+  async () => {
+    using f = fixture();
+    const data = NodePath.join(f.source, "..", "tools", "code-server", "data");
+    const socket = NodePath.join(data, "code-server-ipc.sock");
+    const listenerPath = NodePath.join(f.home, "ipc");
+    NodeFS.mkdirSync(data, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(data, "settings.json"), '{"fixture": true}');
+    {
+      await using listener = NodeNet.createServer();
+      await new Promise<void>((resolve, reject) => {
+        listener.once("error", reject);
+        listener.listen(listenerPath, resolve);
+      });
+      NodeFS.renameSync(listenerPath, socket);
+    }
+
+    expect(migrateConveneHome(f.home, f.profiles)).toBe("migrated");
+    expect(NodeFS.lstatSync(socket).isSocket()).toBe(true);
+    const migratedData = NodePath.join(f.target, "..", "tools", "code-server", "data");
+    expect(NodeFS.existsSync(NodePath.join(migratedData, "code-server-ipc.sock"))).toBe(false);
+    expect(NodeFS.readFileSync(NodePath.join(migratedData, "settings.json"), "utf8")).toBe(
+      '{"fixture": true}',
+    );
+  },
+);
 
 it("waits for the old server to exit and can retry without an incomplete destination", () => {
   using f = fixture();

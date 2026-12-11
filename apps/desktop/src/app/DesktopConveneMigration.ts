@@ -117,7 +117,8 @@ export function migrateConveneHome(homeDirectory: string, appDataDirectory: stri
             entry !== "bin" &&
             entry !== "runtime" &&
             !file.startsWith(ownerFile) &&
-            file !== NodePath.join(sourceState, "server-runtime.json")
+            file !== NodePath.join(sourceState, "server-runtime.json") &&
+            !NodeFS.lstatSync(file).isSocket()
           );
         },
       });
