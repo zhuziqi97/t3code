@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: 8eb72280d27833c54b86998dc9c3bbc7cf96bdb2
+          ref: 4b7bb2865f65f01c910227afb27b2a2b7a78fa2b
           sparse-checkout: |
             /*
             !/.repos/
@@ -29,6 +29,6 @@ jobs:
       - name: Run the migration cases on native Windows
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD) -ne '8eb72280d27833c54b86998dc9c3bbc7cf96bdb2') { throw 'Unexpected migration source' }
+          if ((git rev-parse HEAD) -ne '4b7bb2865f65f01c910227afb27b2a2b7a78fa2b') { throw 'Unexpected migration source' }
           vp test run apps/desktop/src/app/DesktopConveneMigration.test.ts
           exit $LASTEXITCODE
