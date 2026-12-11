@@ -97,7 +97,7 @@ describe("createI18n", () => {
     // first frame of a fresh client flashes untranslated text.
     const i18n = createI18n();
     expect(i18n.isInitialized).toBe(true);
-    expect(i18n.t("wizard.header.title")).toBe("Set up T3 Code");
+    expect(i18n.t("wizard.header.title")).toBe("Set up C3 Code");
   });
 
   it("translates the Chinese catalog and uses one form for every count", () => {
