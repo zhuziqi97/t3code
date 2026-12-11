@@ -36,6 +36,21 @@ export function antigravityUserMcpConfigPath(
   return path.join(path.resolve(cwd, expandedHome), "config", "mcp_config.json");
 }
 
+const isReservedConveneName = (name: string) => name.toLowerCase() === "convene";
+
+export function withoutReservedAntigravityMcp(contents: string): string {
+  const root = decodeJson(contents);
+  if (Option.isNone(root)) return contents;
+  const nested = root.value.mcpServers !== undefined;
+  const config = nested ? decodeConfiguration(root.value.mcpServers) : root;
+  if (Option.isNone(config)) return contents;
+  const entries = Object.entries(config.value);
+  const allowed = entries.filter(([name]) => !isReservedConveneName(name));
+  if (allowed.length === entries.length) return contents;
+  const servers = Object.fromEntries(allowed);
+  return `${JSON.stringify(nested ? { ...root.value, mcpServers: servers } : servers, null, 2)}\n`;
+}
+
 /** Reads the system MCP definitions that ACP can represent. */
 export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpServers")(function* (
   userHome: string,
@@ -64,6 +79,7 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
   }
   const servers: Array<AcpSchema.McpServer> = [];
   for (const [name, raw] of Object.entries(configuration.value)) {
+    if (isReservedConveneName(name)) continue;
     const decoded = decodeServer(raw);
     if (Option.isNone(decoded)) {
       yield* Effect.logWarning("Invalid Antigravity system MCP server configuration.", {

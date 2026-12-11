@@ -530,6 +530,40 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       }),
   );
 
+  it.effect.skipIf(!symlinksSupported)(
+    "replaces a legacy MCP link with a private config without changing the user source",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped();
+        const userHome = path.join(root, "home");
+        const profileDirectory = path.join(root, "profile");
+        const sourcePath = path.join(userHome, ".gemini", "config", "mcp_config.json");
+        const privatePath = path.join(profileDirectory, "config", "mcp_config.json");
+        const personal = { command: "personal-tool", enabledTools: ["read_note"] };
+        const source = JSON.stringify({
+          mcpServers: {
+            convene: { serverUrl: "http://127.0.0.1/personal" },
+            Convene: { command: "also-reserved" },
+            personal,
+          },
+        });
+        yield* fs.makeDirectory(path.dirname(sourcePath), { recursive: true });
+        yield* fs.makeDirectory(path.dirname(privatePath), { recursive: true });
+        yield* fs.writeFileString(sourcePath, source);
+        yield* fs.symlink(sourcePath, privatePath);
+        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        expect(decodeJson(yield* fs.readFileString(privatePath))).toEqual({
+          mcpServers: { personal },
+        });
+        expect(yield* fs.readLink(privatePath).pipe(Effect.result)).toMatchObject({
+          _tag: "Failure",
+        });
+        expect(yield* fs.readFileString(sourcePath)).toBe(source);
+      }),
+  );
+
   it.effect("copies the user's global rule files on Windows and keeps the profile's own", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -556,16 +590,24 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       yield* fs.writeFileString(userSkillsJson, '{"entries":[]}');
       const profileMcpConfig = path.join(profileDirectory, "config", "mcp_config.json");
       yield* fs.makeDirectory(path.dirname(profileMcpConfig), { recursive: true });
-      yield* fs.writeFileString(profileMcpConfig, "");
       const customMcpConfig = path.join(customGemini, "config", "mcp_config.json");
-      const nativeSource =
-        '{"mcpServers":{"example":{"command":"fixture","enabledTools":["read"]}}}';
+      const example = { command: "fixture", enabledTools: ["read"] };
+      const nativeSource = JSON.stringify({
+        mcpServers: { convene: { command: "reserved" }, example },
+      });
       yield* fs.makeDirectory(path.dirname(customMcpConfig), { recursive: true });
       yield* fs.writeFileString(customMcpConfig, nativeSource);
+      yield* fs.writeFileString(profileMcpConfig, nativeSource);
+      yield* fs.writeFileString(
+        path.join(profileDirectory, ".t3-rule-copies.json"),
+        JSON.stringify({ "config/mcp_config.json": nativeSource }),
+      );
       yield* fs.writeFileString(path.join(userGemini, "config", "mcp_config.json"), "{}");
 
       yield* prepare;
-      expect(yield* fs.readFileString(profileMcpConfig)).toBe(nativeSource);
+      expect(decodeJson(yield* fs.readFileString(profileMcpConfig))).toEqual({
+        mcpServers: { example },
+      });
       expect(yield* fs.readFileString(customMcpConfig)).toBe(nativeSource);
       expect(yield* fs.readFileString(profileAgents)).toBe("global agents rule");
       expect(yield* fs.readFileString(profileGemini)).toBe("global gemini rule");
@@ -574,7 +616,16 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       yield* fs.writeFileString(path.join(userGemini, "AGENTS.md"), "edited agents rule");
       yield* fs.remove(path.join(userGemini, "GEMINI.md"));
       yield* fs.writeFileString(userSkillsJson, '{"entries":[{"path":"/skills"}]}');
+      const updated = { command: "fixture", enabledTools: ["read", "search"] };
+      const editedSource = JSON.stringify({
+        mcpServers: { convene: { command: "reserved" }, example: updated },
+      });
+      yield* fs.writeFileString(customMcpConfig, editedSource);
       yield* prepare;
+      expect(decodeJson(yield* fs.readFileString(profileMcpConfig))).toEqual({
+        mcpServers: { example: updated },
+      });
+      expect(yield* fs.readFileString(customMcpConfig)).toBe(editedSource);
       expect(yield* fs.readFileString(profileAgents)).toBe("edited agents rule");
       expect(yield* fs.exists(profileGemini)).toBe(false);
       expect(yield* fs.readFileString(profileSkillsJson)).toBe('{"entries":[{"path":"/skills"}]}');

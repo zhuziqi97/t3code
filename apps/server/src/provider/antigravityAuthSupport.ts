@@ -1,4 +1,3 @@
-import { antigravityUserMcpConfigPath } from "./antigravityMcpSupport.ts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - Effect's symlink has no type argument, and Windows needs a junction to link without elevation.
 import * as NodeFSP from "node:fs/promises";
 
@@ -20,6 +19,10 @@ import * as AcpErrors from "effect-acp/errors";
 
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import {
+  antigravityUserMcpConfigPath,
+  withoutReservedAntigravityMcp,
+} from "./antigravityMcpSupport.ts";
 import {
   antigravityUserSkillDirectories,
   resolveAntigravityUserHome,
@@ -310,15 +313,13 @@ const antigravityUserConfigFiles = [
   ["AGENTS.md"],
   ["GEMINI.md"],
   ["config", "skills.json"],
-  ["config", "mcp_config.json"],
 ] as const;
 
-/** Private GEMINI_HOME isolates credentials and hooks; link global skills, rules and MCP servers from the real ~/.gemini. */
+/** Private GEMINI_HOME isolates credentials and hooks; link the user's global skills and rules. */
 const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(function* (input: {
   readonly profileDirectory: string;
   readonly userHome: string;
   readonly platform: NodeJS.Platform;
-  readonly mcpConfigPath: string;
 }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -336,9 +337,7 @@ const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(functio
           (segments) =>
             [
               path.join(input.profileDirectory, ...segments),
-              segments[1] === "mcp_config.json"
-                ? input.mcpConfigPath
-                : path.join(userGemini, ...segments),
+              path.join(userGemini, ...segments),
               "file",
             ] as const,
         )),
@@ -357,8 +356,7 @@ const linkAntigravityUserConfig = Effect.fn("linkAntigravityUserConfig")(functio
       const existing = yield* fs.readLink(link).pipe(
         Effect.map((value): string | undefined => path.resolve(path.dirname(link), value)),
         Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined),
-        // An empty folder or file is the harness's placeholder from a launch without the link
-        // (the CLI writes a 0-byte mcp_config.json). rmdir refuses a non-empty folder.
+        // The harness can leave an empty placeholder. rmdir refuses a non-empty folder.
         Effect.catch((error) =>
           Effect.tryPromise({
             try: async () => {
@@ -398,13 +396,58 @@ const RuleCopiesJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema
 const decodeRuleCopies = Schema.decodeUnknownOption(RuleCopiesJson);
 const encodeRuleCopies = Schema.encodeSync(RuleCopiesJson);
 
-/** Copies refresh each launch; the recorded copy keeps a file the profile owns or edited untouched. */
+const preparePrivateMcpConfig = Effect.fn("preparePrivateMcpConfig")(function* (input: {
+  readonly profileDirectory: string;
+  readonly sourcePath: string;
+  readonly previousCopy: string | undefined;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const destination = path.join(input.profileDirectory, "config", "mcp_config.json");
+  const readOptional = (file: string) =>
+    fs
+      .readFileString(file)
+      .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));
+  const legacyLink = yield* fs.readLink(destination).pipe(Effect.option);
+  const current = Option.isSome(legacyLink) ? undefined : yield* readOptional(destination);
+  const ownsConfig = current !== undefined && current !== "" && current !== input.previousCopy;
+  const contents = ownsConfig ? current : yield* readOptional(input.sourcePath);
+  if (destination === input.sourcePath) {
+    if (contents !== undefined && withoutReservedAntigravityMcp(contents) !== contents) {
+      return yield* authSupportError(
+        "Use a GEMINI_HOME outside the C3 profile to keep the original Antigravity MCP configuration and reserve convene for the paired project.",
+      );
+    }
+    return undefined;
+  }
+  if (contents === undefined) {
+    yield* fs.remove(destination, { force: true });
+    return undefined;
+  }
+  const filtered = withoutReservedAntigravityMcp(contents);
+  if (filtered !== current || Option.isSome(legacyLink)) {
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const directory = path.dirname(destination);
+        yield* fs.makeDirectory(directory, { recursive: true });
+        const temp = yield* fs.makeTempFileScoped({ directory, prefix: "t3-mcp-" });
+        yield* fs.writeFileString(temp, filtered, { mode: 0o600 });
+        // Replace legacy profile links instead of writing through them to the user's source.
+        yield* fs.rename(temp, destination);
+      }),
+    );
+  }
+  return ownsConfig ? undefined : filtered;
+});
+
+/** Copies refresh each launch and preserve the profile's own settings. */
 const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles")(
   function* (input: {
     readonly profileDirectory: string;
     readonly userHome: string;
+    readonly platform: NodeJS.Platform;
     readonly mcpConfigPath: string;
-  }): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+  }): Effect.fn.Return<void, AcpErrors.AcpTransportError, FileSystem.FileSystem | Path.Path> {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const manifestPath = path.join(input.profileDirectory, ".t3-rule-copies.json");
@@ -414,13 +457,11 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
     const copies: Record<string, string> = {
       ...Option.getOrElse(decodeRuleCopies(manifestText), () => ({})),
     };
-    for (const segments of antigravityUserConfigFiles) {
+    const files = input.platform === "win32" ? antigravityUserConfigFiles : [];
+    for (const segments of files) {
       const key = segments.join("/");
       const link = path.join(input.profileDirectory, ...segments);
-      const target =
-        segments[1] === "mcp_config.json"
-          ? input.mcpConfigPath
-          : path.join(input.userHome, ".gemini", ...segments);
+      const target = path.join(input.userHome, ".gemini", ...segments);
       if (link === target) continue;
       yield* Effect.gen(function* () {
         const current = yield* readOptional(link);
@@ -447,8 +488,27 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
         ),
       );
     }
+    const mcpKey = "config/mcp_config.json";
+    const managedMcpCopy = yield* preparePrivateMcpConfig({
+      profileDirectory: input.profileDirectory,
+      sourcePath: input.mcpConfigPath,
+      previousCopy: copies[mcpKey],
+    }).pipe(
+      Effect.mapError((cause) =>
+        cause._tag === "AcpTransportError"
+          ? cause
+          : new AcpErrors.AcpTransportError({
+              detail: "Could not prepare the private Antigravity MCP configuration.",
+              cause,
+            }),
+      ),
+    );
+    if (managedMcpCopy === undefined) delete copies[mcpKey];
+    else copies[mcpKey] = managedMcpCopy;
+    const manifest = encodeRuleCopies(copies);
+    if (manifest === (manifestText ?? "{}")) return;
     yield* fs
-      .writeFileString(manifestPath, encodeRuleCopies(copies))
+      .writeFileString(manifestPath, manifest)
       .pipe(
         Effect.catch((error) =>
           Effect.logWarning("Antigravity rule copy record could not be written.", { error }),
@@ -587,6 +647,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
   const configSource = {
     profileDirectory: geminiHome,
     userHome,
+    platform,
     mcpConfigPath: antigravityUserMcpConfigPath(
       path,
       userHome,
@@ -594,8 +655,8 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
       input.sourceCwd,
     ),
   };
-  yield* linkAntigravityUserConfig({ ...configSource, platform });
-  if (platform === "win32") yield* copyAntigravityUserConfigFiles(configSource);
+  yield* linkAntigravityUserConfig(configSource);
+  yield* copyAntigravityUserConfigFiles(configSource);
   return profile;
 });
 

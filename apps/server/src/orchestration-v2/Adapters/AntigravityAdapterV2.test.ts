@@ -458,7 +458,7 @@ describe("AntigravityAdapterV2 session open", () => {
 
 describe("AntigravityAdapterV2 client file system", () => {
   it.live.each([{ transport: "stdio" }, { transport: "http" }] as const)(
-    "loads system MCP without project pairing and refreshes it on native $transport fork and resume",
+    "reserves convene for project MCP on native $transport new, fork and resume",
     ({ transport }) =>
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -533,12 +533,6 @@ describe("AntigravityAdapterV2 client file system", () => {
         const initial = (yield* readRequests()).find((request) => request.method === "session/new");
         assert.deepEqual(initial?.params?.mcpServers, [
           { type: "stdio", name: "personal", command: "personal-tool", args: ["read"], env: [] },
-          {
-            type: "http",
-            name: "convene",
-            url: "http://127.0.0.1/personal",
-            headers: [{ name: "Authorization", value: "Bearer personal" }],
-          },
         ]);
         assert.equal(yield* fs.readFileString(configPath), source);
         const edited =
@@ -593,14 +587,15 @@ describe("AntigravityAdapterV2 client file system", () => {
             value: "Bearer project",
           });
         }
-        yield* fs.writeFileString(configPath, "{}");
+        const reservedOnly = '{"mcpServers":{"convene":{"serverUrl":"http://127.0.0.1/personal"}}}';
+        yield* fs.writeFileString(configPath, reservedOnly);
         yield* runtime.readThreadSnapshot({ providerThread });
         const resumed = (yield* readRequests()).findLast(
           (request) => request.method === "session/resume",
         );
         assert.isDefined(resumed, "Expected native resume");
         assert.deepEqual(resumed.params?.mcpServers, []);
-        assert.equal(yield* fs.readFileString(configPath), "{}");
+        assert.equal(yield* fs.readFileString(configPath), reservedOnly);
       }).pipe(Effect.provide(layerSession), Effect.scoped),
   );
 
