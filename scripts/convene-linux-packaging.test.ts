@@ -66,17 +66,14 @@ it.layer(NodeServices.layer)("Convene Linux packaging", (it) => {
         assert.equal(`${helper.getDesktopFileName()}.desktop`, "c3-code.desktop");
         assert.equal(packager.appInfo.sanitizedProductName, "c3-code");
         assert.equal(config.appId, "tech.ziqi.c3code");
-        assert.include(
-          (config.deb as { fpm: string[] }).fpm[0],
-          "=/opt/c3-code/resources/package-type",
-        );
-
-        assert.deepEqual((config.deb as { fpm: string[] }).fpm.slice(-4), [
+        const { fpm } = config.deb as { fpm: string[] };
+        assert.deepEqual(fpm.slice(0, 4), [
           "--conflicts",
           "t3code-convene",
           "--replaces",
           "t3code-convene",
         ]);
+        assert.include(fpm[4], "=/opt/c3-code/resources/package-type");
 
         const scripts = yield* Effect.promise(
           () =>

@@ -3079,15 +3079,15 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       };
     }
     buildConfig.deb = {
-      // FPM runs outside the staged app directory, so source paths must be absolute.
+      // FPM stops parsing options at the first source mapping, which must use an absolute path.
       fpm: [
-        `${path.join(repoRoot, "apps/desktop/resources/linux/deb-package-type")}=/opt/${CONVENE_DESKTOP_IDENTITY.executableName}/resources/package-type`,
-        `${path.join(repoRoot, "apps/desktop/resources/linux/tech.ziqi.c3code.metainfo.xml")}=/usr/share/metainfo/tech.ziqi.c3code.metainfo.xml`,
-        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/c3-code/copyright`,
         "--conflicts",
         "t3code-convene",
         "--replaces",
         "t3code-convene",
+        `${path.join(repoRoot, "apps/desktop/resources/linux/deb-package-type")}=/opt/${CONVENE_DESKTOP_IDENTITY.executableName}/resources/package-type`,
+        `${path.join(repoRoot, "apps/desktop/resources/linux/tech.ziqi.c3code.metainfo.xml")}=/usr/share/metainfo/tech.ziqi.c3code.metainfo.xml`,
+        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/c3-code/copyright`,
       ],
       // Debian 13 and Ubuntu 24.04 use 64-bit-time names; retain old-name fallbacks.
       depends: [
