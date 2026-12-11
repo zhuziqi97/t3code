@@ -98,7 +98,7 @@ interface StubbedDesktop {
 const runStubbedDesktop = (stub: StubbedDesktop) =>
   Effect.gen(function* () {
     const quitting = yield* Ref.make(false);
-    const runApp = DesktopApp.program
+    const runApp = DesktopApp.program(Effect.void)
       .pipe(
         Effect.provide(
           Layer.mergeAll(

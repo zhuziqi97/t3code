@@ -1,33 +1,33 @@
-# Install T3 Code for Convene
+# Install C3 Code
 
-T3 Code runs coding agents on your computer (or server) and lets you control them from the desktop app, web app, or mobile app. Install T3 Code on the machine where your agents will run first.
+C3 Code runs coding agents on your computer (or server) and lets you control them from the desktop app, web app, or mobile app. Install T3 Code on the machine where your agents will run first.
 
 ## Requirements
 
-You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch T3 Code first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
+You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch C3 Code first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.
 
 ## Command line
 
-Install T3 Code for Convene from your platform's **Help → Desktop client** page.
-On the host, use **Settings → About → t3 command → Add to PATH** and open a
+Install C3 Code from your platform's **Help → Desktop client** page.
+On the host, use **Settings → About → c3-code command → Add to PATH** and open a
 new shell. On a headless host, install a matching Convene CLI build provided by
-your administrator and put `t3` on the login shell's `PATH`.
+your administrator and put `c3-code` on the login shell's `PATH`.
 
 A standalone CLI can download an update when your administrator configures a
 CLI archive mirror with `T3CODE_RELEASE_BASE_URL`. Without a mirror, update
 the host through its existing installation method.
 
-| Task                          | Command                                                                 |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| Start server and open web app | `t3` (or `t3 ./my-project`)                                             |
-| Start server without browser  | `t3 serve`                                                              |
-| Set up remote access          | `t3 up` ([Remote access](./remote-access.md))                           |
-| Run in the background         | `t3 service install` ([Background service](./background-service.md))    |
-| Update                        | `t3 update`                                                             |
-| Reclaim database space        | `t3 doctor` ([Details](./background-service.md#reclaim-database-space)) |
-| Uninstall                     | `t3 uninstall`                                                          |
+| Task                          | Command                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------- |
+| Start server and open web app | `c3-code` (or `c3-code ./my-project`)                                        |
+| Start server without browser  | `c3-code serve`                                                              |
+| Set up remote access          | `c3-code up` ([Remote access](./remote-access.md))                           |
+| Run in the background         | `c3-code service install` ([Background service](./background-service.md))    |
+| Update                        | `c3-code update`                                                             |
+| Reclaim database space        | `c3-code doctor` ([Details](./background-service.md#reclaim-database-space)) |
+| Uninstall                     | `c3-code uninstall`                                                          |
 
-If `t3` reports a server is already running, connect with `t3 pair` or pass a separate `--base-dir`. Run `t3 --help` for all commands.
+If `c3-code` reports a server is already running, connect with `c3-code pair` or pass a separate `--base-dir`. Run `c3-code --help` for all commands.
 
 ## Desktop app
 
@@ -36,11 +36,11 @@ system. Open the DMG on macOS or run the EXE on Windows. On Debian or Ubuntu,
 install the downloaded DEB with `sudo apt install ./<file>.deb`. To run the
 Linux AppImage, make the downloaded file executable and open it.
 
-### The `t3` command
+### The `c3-code` command
 
-The desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
+The desktop app bundles `c3-code` and sets it up on first launch (manage anytime under **Settings → About → c3-code command**). Use **Add to PATH** if needed, then open a new terminal.
 
-- **Open a folder in the running desktop app**: Run `t3 app` (or `t3 app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
+- **Open a folder in the running desktop app**: Run `c3-code app` (or `c3-code app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
 
 ### Windows Subsystem for Linux
 

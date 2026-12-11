@@ -1,8 +1,8 @@
 # Convene
 
-**T3 Code for Convene** installs alongside T3 Code. Its desktop data is stored in `~/.convene-code`, with a separate desktop profile and `t3code-convene://` links. An explicit `T3CODE_HOME` still selects a different data directory. Existing T3 Code data is not imported automatically.
+**C3 Code** is independently maintained for Convene and based on T3 Code. Its default data directory is `~/.c3-code`. To bring over a previous T3 Code for Convene installation, see [Updating C3 Code](./updating.md). An explicit `T3CODE_HOME` selects your own data directory.
 
-In **Settings → General**, install the `t3code-convene` command to run the bundled CLI from a terminal. The original `t3` command remains separate. Download the Convene installer from the platform's T3 Code help page and keep the data directory when updating. The Convene build has no automatic update feed. Windows and macOS packages are previews.
+In **Settings → General**, install the `c3-code` command to run the bundled CLI from a terminal. The original `t3` command remains separate. Download the Convene installer from the platform's desktop client help page and keep the data directory when updating. The Convene build has no automatic update feed. Windows and macOS packages are previews.
 
 Connecting Convene is optional. Local projects, providers and sessions remain available without it.
 
@@ -12,7 +12,7 @@ When your platform's address changes, choose **Change address** in **Settings �
 
 **Disconnect Convene** unpairs that environment and removes its platform associations and MCP configuration. It closes its platform access, while local projects and provider sessions remain available. Pairing again creates a new platform client and requires configuring its projects again.
 
-If the platform is unavailable or no longer accepts the credential, choose **Unpair locally** to remove this environment's pairing and connect again. This does not revoke the client record or access on the previous platform. The CLI equivalent is `t3code-convene convene disconnect --local-only`; restart a running server afterward to close its existing connection.
+If the platform is unavailable or no longer accepts the credential, choose **Unpair locally** to remove this environment's pairing and connect again. This does not revoke the client record or access on the previous platform. The CLI equivalent is `c3-code convene disconnect --local-only`; restart a running server afterward to close its existing connection.
 
 Adding a folder, creating a project or starting a clone offers optional Convene configuration after the native project has been created. Closing the dialog or a platform failure keeps the native project. Reopen it from **Settings → choose the project → Project → Configure Convene**. Grouped repositories configure each native project and environment separately.
 

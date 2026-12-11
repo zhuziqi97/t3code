@@ -610,7 +610,7 @@ function ConnectAccountOption({
             <p className="text-sm text-muted-foreground">
               {t("wizard.connection.runOnEachComputer")}
             </p>
-            <CommandBlock command="npx t3 connect" className="mt-3" />
+            <CommandBlock command="c3-code connect" className="mt-3" />
             <p className="mt-3 text-xs text-muted-foreground">
               {t("wizard.connection.keepRunning")}
             </p>
@@ -721,7 +721,7 @@ function PairingForm({
             <p className="pt-3 text-sm text-muted-foreground">
               {t("wizard.connection.runOnCodeComputer")}
             </p>
-            <CommandBlock command="npx t3 pair" className="mt-2" />
+            <CommandBlock command="c3-code pair" className="mt-2" />
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
               <Trans
                 t={t}

@@ -7139,19 +7139,19 @@
   "ae659281075cedc6": "No computer connected",
   "3ad17519c118edf8": "Turn it back on, or connect a different computer.",
   "1fa714c0c7855545": "Your agents run on your computer.",
-  "5ba39b13f1bfe4f5": "Your agents run on your computer. Start T3 Code there first.",
+  "ddf5a088a67e444f": "Your agents run on your computer. Start C3 Code there first.",
   "0e2f68b7c6915c72": "Open Environments",
   "6b4bbecf3df324fa": "Retry sign-in",
   "665d27df5960e6b2": "Waiting for your computer…",
   "c65de112b48a66ed": "Add pairing link",
   "bc8ab792af1d656f": "Run on your computer:",
   "0ba14e4e920cfa00": "Or download the desktop app",
-  "f8deda29a1d50972": [
-    "On the host, install T3 Code for Convene from the platform's desktop client downloads or use a matching CLI provided by your organization. Add the installed",
+  "98b8f46ab82f7293": [
+    "On the host, install C3 Code from the platform's desktop client downloads or use a matching CLI provided by your organization. Add the installed",
     {
       "t": "code",
       "i": 1,
-      "c": " t3 "
+      "c": " c3-code "
     },
     " command to PATH, then run:"
   ],
@@ -12222,10 +12222,14 @@
   "41c978af6006ea19": "More agents in the ACP Registry",
   "2e2db5059c528f47": "Browse",
   "53d6f3510e1d2505": "Bring in your projects",
-  "01c6bbc1f4d6794d": [
-    "T3 Code can read your ",
+  "9a104df0a71d6dd8": [
     {
       "i": 1,
+      "v": "v"
+    },
+    " can read your ",
+    {
+      "i": 2,
       "v": "v"
     },
     " session history to find the folders you worked in, and their git remotes."
@@ -16115,7 +16119,7 @@
     ["target"],
     " at full access, so it gets the pairing code. No code to paste."
   ],
-  "d7417ba9f3a49bf5": "From Sharing & access there, or t3 pair",
+  "bfbf0b4137b274d9": "From Sharing & access there, or c3-code pair",
   "6cb06b0b48367329": ["Also link ", ["target"], " back to ", ["source"]],
   "0af6c0790a164197": ["Agents on ", ["target"], " can then work on ", ["source"], " too."],
   "390b19792f7b1601": [

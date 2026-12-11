@@ -69,19 +69,7 @@ function copyChromiumProfile(appDataDirectory: string) {
   }
 }
 
-export function migrateConveneHome(homeDirectory: string, appDataDirectory: string) {
-  const source = NodePath.join(homeDirectory, LEGACY_CONVENE_DESKTOP_IDENTITY.homeDirectoryName);
-  const target = NodePath.join(homeDirectory, CONVENE_DESKTOP_IDENTITY.homeDirectoryName);
-  const sourceState = NodePath.join(source, "userdata");
-  if (
-    !NodeFS.existsSync(sourceState) ||
-    NodeFS.existsSync(NodePath.join(target, MIGRATION_MARKER))
-  ) {
-    return "nothing-to-migrate";
-  }
-  if (NodeFS.existsSync(target)) return "destination-exists";
-
-  const ownerFile = NodePath.join(sourceState, "server-owner.sqlite");
+function withPreviousStateLock<A>(ownerFile: string, use: () => A): A {
   const lock = new NodeSqlite.DatabaseSync(ownerFile, { timeout: 0 });
   try {
     try {
@@ -95,6 +83,26 @@ export function migrateConveneHome(homeDirectory: string, appDataDirectory: stri
       }
       throw error;
     }
+    return use();
+  } finally {
+    lock.close();
+  }
+}
+
+export function migrateConveneHome(homeDirectory: string, appDataDirectory: string) {
+  const source = NodePath.join(homeDirectory, LEGACY_CONVENE_DESKTOP_IDENTITY.homeDirectoryName);
+  const target = NodePath.join(homeDirectory, CONVENE_DESKTOP_IDENTITY.homeDirectoryName);
+  const sourceState = NodePath.join(source, "userdata");
+  if (
+    !NodeFS.existsSync(sourceState) ||
+    NodeFS.existsSync(NodePath.join(target, MIGRATION_MARKER))
+  ) {
+    return "nothing-to-migrate";
+  }
+  if (NodeFS.existsSync(target)) return "destination-exists";
+
+  const ownerFile = NodePath.join(sourceState, "server-owner.sqlite");
+  return withPreviousStateLock(ownerFile, () => {
     if (NodeFS.existsSync(target)) return "destination-exists";
     const staged = NodeFS.mkdtempSync(NodePath.join(homeDirectory, ".c3-home-"));
     try {
@@ -121,7 +129,32 @@ export function migrateConveneHome(homeDirectory: string, appDataDirectory: stri
       NodeFS.rmSync(staged, { recursive: true, force: true });
     }
     return "migrated";
-  } finally {
-    lock.close();
+  });
+}
+
+export function archivePreviousConveneState(homeDirectory: string) {
+  const source = NodePath.join(
+    homeDirectory,
+    LEGACY_CONVENE_DESKTOP_IDENTITY.homeDirectoryName,
+    "userdata",
+  );
+  const targetMarker = NodePath.join(
+    homeDirectory,
+    CONVENE_DESKTOP_IDENTITY.homeDirectoryName,
+    MIGRATION_MARKER,
+  );
+  const archive = NodePath.join(homeDirectory, ".convene-code-rollback");
+  const stateBackup = NodePath.join(archive, "userdata");
+  if (
+    !NodeFS.existsSync(targetMarker) ||
+    !NodeFS.existsSync(source) ||
+    NodeFS.existsSync(stateBackup)
+  ) {
+    return;
   }
+
+  withPreviousStateLock(NodePath.join(source, "server-owner.sqlite"), () => {
+    NodeFS.mkdirSync(archive, { recursive: true, mode: 0o700 });
+    NodeFS.renameSync(source, stateBackup);
+  });
 }

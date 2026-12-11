@@ -345,7 +345,7 @@ it("updates connection status and pairing instructions without changing commands
   await click("Add a computer");
   await click("Need a pairing link?");
   expect(document.body.textContent).toContain(
-    "Start T3 Code first, or run npx t3 serve. Add --tailscale to use your tailnet.",
+    "Start C3 Code first, or run c3-code serve. Add --tailscale to use your tailnet.",
   );
 
   await act(async () => {
@@ -353,10 +353,10 @@ it("updates connection status and pairing instructions without changing commands
   });
   expect(document.body.textContent).toContain("已连接");
   expect(document.body.textContent).toContain(
-    "请先启动 T3 Code，或运行 npx t3 serve。添加 --tailscale 参数即可使用你的 Tailscale 网络。",
+    "请先启动 C3 Code，或运行 c3-code serve。添加 --tailscale 参数即可使用你的 Tailscale 网络。",
   );
   expect([...document.body.querySelectorAll("code")].map((element) => element.textContent)).toEqual(
-    expect.arrayContaining(["npx t3 serve", "--tailscale"]),
+    expect.arrayContaining(["c3-code serve", "--tailscale"]),
   );
 
   await act(async () => {
@@ -364,7 +364,7 @@ it("updates connection status and pairing instructions without changing commands
   });
   expect(document.body.textContent).toContain("Connected");
   expect(document.body.textContent).toContain(
-    "Start T3 Code first, or run npx t3 serve. Add --tailscale to use your tailnet.",
+    "Start C3 Code first, or run c3-code serve. Add --tailscale to use your tailnet.",
   );
 });
 

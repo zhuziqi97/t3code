@@ -16,7 +16,7 @@ export function InstallT3Commands({
         <T>
           On the host, install C3 Code from the platform's desktop client downloads or use a
           matching CLI provided by your organization. Add the installed
-          <code className="font-mono"> t3 </code> command to PATH, then run:
+          <code className="font-mono"> c3-code </code> command to PATH, then run:
         </T>
       </p>
       <CommandBlock command={command} />

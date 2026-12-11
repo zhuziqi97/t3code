@@ -201,7 +201,9 @@ const restartOnFeatureFlagChange = Effect.fn("desktop.restartOnFeatureFlagChange
   );
 });
 
-const startLocalBackend = Effect.gen(function* () {
+const startLocalBackend = Effect.fn("desktop.startLocalBackend")(function* (
+  completeUpgrade: Effect.Effect<void>,
+) {
   const state = yield* DesktopState.DesktopState;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
@@ -301,11 +303,12 @@ const startLocalBackend = Effect.gen(function* () {
   // The renderer asks for this token first; minting it at readiness saves a round trip.
   yield* Effect.forkScoped(
     (yield* DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth).getBearerToken.pipe(
+      Effect.andThen(completeUpgrade),
       Effect.ignore,
     ),
   );
   return true;
-}).pipe(Effect.withSpan("desktop.startLocalBackend"));
+});
 
 const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: boolean) {
   const state = yield* DesktopState.DesktopState;
@@ -365,7 +368,7 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
   yield* Effect.forkScoped((yield* DesktopWslBackend.DesktopWslBackend).reconcile);
 });
 
-const startup = Effect.gen(function* () {
+const startup = Effect.fn("desktop.startup")(function* (completeUpgrade: Effect.Effect<void>) {
   const appIdentity = yield* DesktopAppIdentity.DesktopAppIdentity;
   const applicationMenu = yield* DesktopApplicationMenu.DesktopApplicationMenu;
   const electronApp = yield* ElectronApp.ElectronApp;
@@ -447,7 +450,7 @@ const startup = Effect.gen(function* () {
   yield* updates.configure;
   yield* DesktopRemoteUpdates.listen;
   yield* DesktopStartupRecovery.listen;
-  const backendStarted = yield* startLocalBackend.pipe(
+  const backendStarted = yield* startLocalBackend(completeUpgrade).pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
   );
   yield* previewPasskeys.configure;
@@ -457,29 +460,28 @@ const startup = Effect.gen(function* () {
   yield* bootstrap(backendStarted).pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
   );
-}).pipe(Effect.withSpan("desktop.startup"));
+});
 
-const scopedProgram = Effect.scoped(
-  Effect.gen(function* () {
-    const runId = yield* makeDesktopRunId;
-    yield* Effect.annotateLogsScoped({ scope: "desktop", runId });
-    yield* Effect.annotateCurrentSpan({ scope: "desktop", runId });
+export const program = (completeUpgrade: Effect.Effect<void>) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const runId = yield* makeDesktopRunId;
+      yield* Effect.annotateLogsScoped({ scope: "desktop", runId });
+      yield* Effect.annotateCurrentSpan({ scope: "desktop", runId });
 
-    const shutdown = yield* DesktopShutdown.DesktopShutdown;
-    const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
+      const shutdown = yield* DesktopShutdown.DesktopShutdown;
+      const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
 
-    yield* Effect.addFinalizer(() =>
-      // Quit can outrun layer finalizers; stop pooled backends here so they receive SIGTERM before OS teardown.
-      stopAllPoolInstances().pipe(
-        Effect.ensuring(rendererHistory.shutdown),
-        Effect.ensuring(shutdown.markComplete),
-        Effect.withSpan("desktop.app.shutdown"),
-      ),
-    );
+      yield* Effect.addFinalizer(() =>
+        // Quit can outrun layer finalizers; stop pooled backends here so they receive SIGTERM before OS teardown.
+        stopAllPoolInstances().pipe(
+          Effect.ensuring(rendererHistory.shutdown),
+          Effect.ensuring(shutdown.markComplete),
+          Effect.withSpan("desktop.app.shutdown"),
+        ),
+      );
 
-    yield* startup;
-    yield* shutdown.awaitRequest;
-  }),
-);
-
-export const program = scopedProgram.pipe(Effect.withSpan("desktop.app"));
+      yield* startup(completeUpgrade);
+      yield* shutdown.awaitRequest;
+    }),
+  ).pipe(Effect.withSpan("desktop.app"));

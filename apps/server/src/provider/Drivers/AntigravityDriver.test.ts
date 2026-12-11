@@ -129,10 +129,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const bundledCatalog = yield* ModelCatalog.ModelCatalog;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-antigravity-driver-" });
   const userHome = path.join(root, "user-home");
-  yield* fs.makeDirectory(path.join(userHome, ".gemini", "config"), { recursive: true });
+  const systemGeminiHome = path.join(root, "system-gemini-settings");
   if (options.systemMcp) {
+    yield* fs.makeDirectory(path.join(systemGeminiHome, "config"), { recursive: true });
     yield* fs.writeFileString(
-      path.join(userHome, ".gemini", "config", "mcp_config.json"),
+      path.join(systemGeminiHome, "config", "mcp_config.json"),
       '{"mcpServers":{"personal":{"command":"must-not-run-in-helper"}}}',
     );
   }
@@ -343,7 +344,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       { name: "google_api_key", value: "must-not-be-used" },
       { name: "GOOGLE_APPLICATION_CREDENTIALS", value: "/must-not-be-used.json" },
       { name: "GOOGLE_GENAI_USE_VERTEXAI", value: "true" },
-      { name: "GEMINI_HOME", value: "/must-not-be-used" },
+      { name: "GEMINI_HOME", value: systemGeminiHome },
       { name: "BROWSER", value: "must-not-run" },
       ...(options.environment ?? []),
     ].map((variable) => ({ ...variable, sensitive: false })),

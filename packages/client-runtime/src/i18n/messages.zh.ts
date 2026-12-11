@@ -1803,7 +1803,7 @@ export const zh: Partial<Messages> = {
   "wizard.connection.needPairingLink": "需要配对链接？",
   "wizard.connection.runOnCodeComputer": "在存放你代码的电脑上运行此命令。",
   "wizard.connection.serveInstructions":
-    "请先启动 T3 Code，或运行 <serve>npx t3 serve</serve>。添加 <tailscale>--tailscale</tailscale> 参数即可使用你的 Tailscale 网络。",
+    "请先启动 C3 Code，或运行 <serve>c3-code serve</serve>。添加 <tailscale>--tailscale</tailscale> 参数即可使用你的 Tailscale 网络。",
   "wizard.connection.pair": "配对",
   "wizard.connection.pairing": "配对中…",
   "wizard.connection.pairingFailed": "配对失败。",

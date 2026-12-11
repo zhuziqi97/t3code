@@ -1901,7 +1901,7 @@ export const en = {
   "wizard.connection.needPairingLink": "Need a pairing link?",
   "wizard.connection.runOnCodeComputer": "Run this on the computer with your code.",
   "wizard.connection.serveInstructions":
-    "Start T3 Code first, or run <serve>npx t3 serve</serve>. Add <tailscale>--tailscale</tailscale> to use your tailnet.",
+    "Start C3 Code first, or run <serve>c3-code serve</serve>. Add <tailscale>--tailscale</tailscale> to use your tailnet.",
   "wizard.connection.pair": "Pair",
   "wizard.connection.pairing": "Pairing...",
   "wizard.connection.pairingFailed": "Pairing failed.",

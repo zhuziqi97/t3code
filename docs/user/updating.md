@@ -1,4 +1,4 @@
-# Updating T3 Code for Convene
+# Updating C3 Code
 
 The desktop app checks the Convene platform paired with this computer's primary
 environment when the connection is configured, then periodically while it runs.
@@ -17,41 +17,23 @@ package is published, open **Platform downloads** for the available packages.
 An older client without update reminders needs one manual download from
 **Convene → Help → Desktop client** before it can check for future releases.
 
-## Linux menu entries after an Alpha or Beta upgrade
+## Upgrading from T3 Code for Convene 0.1.15-1
 
-Each server checks that it can install the release before it restarts. If the
-release is not available to a server yet, its update fails, the server keeps
-running, and you can retry. The confirmation lists each machine it skips and
-why, such as a machine that is offline or needs a manual update. Use
-**Settings → Environments** for those.
+Quit T3 Code for Convene from its app menu or tray before opening C3 Code. If
+you also run the old server as a background service, stop that service first.
+C3 Code imports the default desktop profile and local data when you open it.
+If C3 Code already has data, it keeps both copies. Use `T3CODE_HOME` to choose
+the data directory explicitly.
 
-The next DEB release uses `/opt/t3code-convene/t3code-convene` regardless of its
-version or Beta/Nightly display name. The recovery steps below are pending
-verification with that release's candidate package.
+On Linux, open C3 Code from the app menu after installing the DEB. If you use
+AppImage, open the new AppImage and update your pinned shortcut to its location.
+Once the new local server is ready, the old data is kept under
+`~/.convene-code-rollback/userdata`. Existing Git worktrees stay in their current
+directories.
 
-1. Finish installing the new DEB. Launch `/opt/t3code-convene/t3code-convene`
-   as your normal user to confirm the new installation opens. This also refreshes
-   the app's own hidden URL handler entry.
-2. If a copied shortcut or user menu entry still names an old
-   `/opt/T3 Code for Convene (Alpha)/` or `(Beta)/` directory, back up that specific
-   T3 entry, then correct its `Exec` to
-   `Exec=/opt/t3code-convene/t3code-convene %U`. Correct an old `TryExec` too, if
-   present. A user entry in `${XDG_DATA_HOME:-$HOME/.local/share}/applications`
-   can override the system entry. Only edit or move aside the identified T3 file;
-   reinstall the DEB to restore a missing system entry.
-3. After correcting the entry, refresh desktop registration with
-   `update-desktop-database "${XDG_DATA_HOME:-$HOME/.local/share}/applications"`.
-   To refresh the DEB's system registration, use
-   `sudo update-desktop-database /usr/share/applications`. These commands are
-   provided by `desktop-file-utils`.
-4. Remove the old T3 item from GNOME favorites, find the updated application in
-   the menu, and pin it again. If GNOME still shows the old item, log out and back in.
-
-Refreshing registration cannot rewrite an incorrect `Exec`. Fix or recreate the
-entry first; refreshing the MIME database alone does not repair copied shortcuts
-or GNOME favorites. Keep your T3 data, sessions, projects, credentials and desktop
-profile. AppImage locations remain your choice; update their integration entry
-to the actual AppImage path instead of using the DEB path above.
+On Windows and macOS, keep the previous installation while trying the preview.
+If the operating system asks you to authorize access to credentials, follow the
+prompt and check your Convene connection before removing the previous app.
 
 ## Where updates come from
 
@@ -72,7 +54,7 @@ The app and the server running your agents can be on different machines. A
 version mismatch notice names the machine that needs an update. Updating this
 desktop also replaces its bundled server. A separately installed server must be
 updated on its own host using its installation method. To let a standalone
-`t3 update` download an archive, configure your organization's CLI archive
+`c3-code update` download an archive, configure your organization's CLI archive
 mirror with `T3CODE_RELEASE_BASE_URL` on that host.
 
 The sidebar's **Update everything** can update providers and servers that support

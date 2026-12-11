@@ -34,7 +34,7 @@ import * as ElectronTheme from "./electron/ElectronTheme.ts";
 import * as ElectronUpdater from "./electron/ElectronUpdater.ts";
 import * as ElectronWindow from "./electron/ElectronWindow.ts";
 import * as DesktopApp from "./app/DesktopApp.ts";
-import { migrateConveneHome } from "./app/DesktopConveneMigration.ts";
+import { archivePreviousConveneState, migrateConveneHome } from "./app/DesktopConveneMigration.ts";
 import * as DesktopAppActivation from "./app/DesktopAppActivation.ts";
 import * as DesktopWebLinks from "./app/DesktopWebLinks.ts";
 import * as DesktopAppIdentity from "./app/DesktopAppIdentity.ts";
@@ -280,5 +280,21 @@ function prepareConveneUpgrade(): boolean {
 }
 
 if (!printVersion && prepareConveneUpgrade()) {
-  DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);
+  const completeUpgrade =
+    Electron.app.isPackaged &&
+    HostProcess.Platform.defaultValue() === "linux" &&
+    !process.env.T3CODE_HOME?.trim()
+      ? Effect.suspend(() => {
+          try {
+            archivePreviousConveneState(NodeOS.homedir());
+            return Effect.void;
+          } catch (error) {
+            return Effect.logWarning("Could not archive the previous Convene state", error);
+          }
+        })
+      : Effect.void;
+  DesktopApp.program(completeUpgrade).pipe(
+    Effect.provide(layerDesktopRuntime),
+    NodeRuntime.runMain,
+  );
 }

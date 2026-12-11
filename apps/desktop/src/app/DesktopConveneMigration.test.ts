@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import { expect, it } from "vite-plus/test";
 
-import { migrateConveneHome } from "./DesktopConveneMigration.ts";
+import { archivePreviousConveneState, migrateConveneHome } from "./DesktopConveneMigration.ts";
 
 function fixture() {
   const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-convene-migration-"));
@@ -69,6 +69,22 @@ it("keeps the live data, native profile and Git checkout paths through a restart
   );
   expect(NodeFS.existsSync(NodePath.join(f.profiles, "c3-code", "GPUCache"))).toBe(false);
   expect(migrateConveneHome(f.home, f.profiles)).toBe("nothing-to-migrate");
+  archivePreviousConveneState(f.home);
+  const archive = NodePath.join(f.home, ".convene-code-rollback", "userdata");
+  expect(NodeFS.existsSync(f.source)).toBe(false);
+  expect(NodeFS.readFileSync(NodePath.join(archive, "settings.json"), "utf8")).toBe(oldSettings);
+  using rollbackDb = new NodeSqlite.DatabaseSync(NodePath.join(archive, "statev2.sqlite"), {
+    readOnly: true,
+  });
+  expect(rollbackDb.prepare("SELECT id FROM projects").get()).toEqual({ id: "old-project" });
+
+  NodeFS.mkdirSync(f.source);
+  NodeFS.writeFileSync(NodePath.join(f.source, "settings.json"), "restored separately");
+  archivePreviousConveneState(f.home);
+  expect(NodeFS.readFileSync(NodePath.join(f.source, "settings.json"), "utf8")).toBe(
+    "restored separately",
+  );
+  expect(NodeFS.readFileSync(NodePath.join(archive, "settings.json"), "utf8")).toBe(oldSettings);
 });
 
 it("waits for the old server to exit and can retry without an incomplete destination", () => {
@@ -82,6 +98,16 @@ it("waits for the old server to exit and can retry without an incomplete destina
     expect(NodeFS.existsSync(f.target)).toBe(false);
   }
   expect(migrateConveneHome(f.home, f.profiles)).toBe("migrated");
+  {
+    using restartedServer = new NodeSqlite.DatabaseSync(
+      NodePath.join(f.source, "server-owner.sqlite"),
+    );
+    restartedServer.exec("BEGIN EXCLUSIVE");
+    expect(() => archivePreviousConveneState(f.home)).toThrow("Quit T3 Code for Convene");
+    expect(NodeFS.existsSync(f.source)).toBe(true);
+  }
+  archivePreviousConveneState(f.home);
+  expect(NodeFS.existsSync(f.source)).toBe(false);
 });
 
 it("preserves existing independent C3 data and the previous installation", () => {
