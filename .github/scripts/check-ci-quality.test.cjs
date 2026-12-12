@@ -20,7 +20,6 @@ function fixture() {
   results.changes.outputs = {
     source_sha: sha,
     build: "true",
-    typecheck: "true",
     test: "true",
     test_web: "true",
     test_server: "true",
@@ -79,12 +78,13 @@ test("preserves a PR's explicitly unaffected test job", () => {
   input.results.changes.outputs.test_web = "false";
   assert.doesNotThrow(() => assertCiQuality(input));
 });
-test("requires both build and typecheck to be unaffected before a PR can skip their job", () => {
+test("allows PRs to skip an unaffected desktop build while still running lint", () => {
   const input = fixture();
   input.full = false;
   input.results.build = { result: "skipped", outputs: {} };
-  input.results.changes.outputs.build = "false";
   assert.throws(() => assertCiQuality(input));
-  input.results.changes.outputs.typecheck = "false";
+  input.results.changes.outputs.build = "false";
   assert.doesNotThrow(() => assertCiQuality(input));
+  input.results.lint = { result: "skipped", outputs: {} };
+  assert.throws(() => assertCiQuality(input), /CI job did not pass: lint/);
 });

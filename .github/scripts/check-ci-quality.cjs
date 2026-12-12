@@ -9,7 +9,7 @@ const requiredJobs = [
   "mobile_native_static_analysis",
   "release_smoke",
 ];
-const renamed = { build: ["build", "typecheck"], mobile_native_static_analysis: ["mobile_native"] };
+const renamed = { mobile_native_static_analysis: ["mobile_native"] };
 
 function assertCiQuality({ results, expectedSha, full }) {
   if (!expectedSha) throw new Error("Missing candidate SHA");
