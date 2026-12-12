@@ -30,6 +30,7 @@ const testState = vi.hoisted(() => {
   } | null = null;
   let openDraftRoute: { readonly kind: "draft"; readonly draftId: string } | null = null;
   let draftsWithUserText = new Set<string>();
+  let openDraftGroup: { readonly id: string; readonly name: string } | undefined;
   let draftHasExplicitModelPick = false;
   const router = {
     latestLoadPromise: undefined as Promise<void> | undefined,
@@ -83,7 +84,7 @@ const testState = vi.hoisted(() => {
         options: Pick<
           NonNullable<typeof storedDraft>,
           "threadId" | "envMode" | "workspaceExplicit"
-        >,
+        > & { readonly group?: NonNullable<typeof openDraftGroup> },
       ) => {
         storedDraft = { ...projectRef, ...options, draftId, promotedTo: null };
       },
@@ -140,9 +141,10 @@ const testState = vi.hoisted(() => {
     registerDraft(draft: NonNullable<typeof storedDraft>) {
       storedDraft = draft;
     },
-    openEmptyDraft(draftId: string) {
+    openEmptyDraft(draftId: string, group?: typeof openDraftGroup) {
       openDraftRoute = { kind: "draft", draftId };
       router.state.location = { href: `/draft/${draftId}`, pathname: `/draft/${draftId}` };
+      openDraftGroup = group;
     },
     get targetSettings() {
       return targetSettings;
@@ -158,6 +160,7 @@ const testState = vi.hoisted(() => {
       openDraftRoute = null;
       draftsWithUserText = new Set();
       projectRemoved = false;
+      openDraftGroup = undefined;
       draftHasExplicitModelPick = false;
       connectedEnvironmentIds = ["environment-primary", "environment-ssh"];
       targetSettings = {
@@ -646,6 +649,37 @@ describe("useNewThreadHandler", () => {
       "draft-open",
       "Read the playbook. ",
     );
+  });
+});
+
+describe("useNewThreadHandler with a thread group", () => {
+  const projectRef = { environmentId: "environment-ssh", projectId: "project-remote" } as never;
+  const group = { id: "group-1", name: "Launch" };
+
+  it.each([
+    // An ordinary New thread never takes over the group's open draft, nor the reverse.
+    { name: "an ordinary thread from a group draft", open: group, ask: undefined, reuses: false },
+    { name: "a group thread from an ordinary draft", open: undefined, ask: group, reuses: false },
+    {
+      name: "a group thread from another group's draft",
+      open: { ...group, id: "group-2" },
+      ask: group,
+      reuses: false,
+    },
+    { name: "a group thread from that group's draft", open: group, ask: group, reuses: true },
+  ])("$name reuses the open empty draft: $reuses", async ({ open, ask, reuses }) => {
+    testState.reset(null);
+    testState.openEmptyDraft("draft-open", open);
+
+    const opened = await useNewThreadHandler()(projectRef, ask ? { group: ask } : undefined);
+
+    expect(opened?.draftId).toBe(reuses ? "draft-open" : "draft-delayed");
+    expect(testState.draftStore.getDraftSessionByLogicalProjectKey).toHaveBeenLastCalledWith(
+      "remote-project",
+      ask?.id,
+    );
+    const written = testState.draftStore.setLogicalProjectDraftThreadId.mock.lastCall?.[3];
+    expect(written?.group).toEqual(reuses ? undefined : ask);
   });
 });
 

@@ -202,6 +202,10 @@ export function getDesktopUpdateButtonTooltip(
       ? translate("update.failed")
       : formatDesktopUpdateMessage(state.message, translate);
   }
+  const disabledReason = getDesktopUpdateDisabledReason(state, translate);
+  if (disabledReason) {
+    return disabledReason;
+  }
   const build = desktopUpdateChannelOf(state.currentVersion);
   if (state.status === "up-to-date" && build !== state.channel) {
     return m(

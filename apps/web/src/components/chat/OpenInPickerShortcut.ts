@@ -12,6 +12,7 @@ import {
 import { editorLabelForPlatform } from "../../editorLabels";
 import { isOpenFavoriteEditorShortcut } from "../../keybindings";
 import { announce } from "../../lib/announce";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { toastManager } from "../ui/toast";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useTranslate } from "../../i18n";
@@ -63,6 +64,7 @@ export function useOpenFavoriteEditorShortcut({
 }) {
   const action = useEditorAction(environmentId, availableEditors, workspace);
   const t = useTranslate();
+  const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Register the window keydown listener while this editor shortcut target is enabled, and remove it on replacement or unmount.
   useEffect(() => {
     if (!enabled || !openInCwd) return;
@@ -90,7 +92,7 @@ export function useOpenFavoriteEditorShortcut({
       });
     };
     // File pickers run before the chat fallback and claim the shortcut once.
-    window.addEventListener("keydown", handler, capture);
-    return () => window.removeEventListener("keydown", handler, capture);
-  }, [enabled, keybindings, openInCwd, action, isFile, capture, t]);
+    view.addEventListener("keydown", handler, capture);
+    return () => view.removeEventListener("keydown", handler, capture);
+  }, [view, enabled, keybindings, openInCwd, action, isFile, capture, t]);
 }

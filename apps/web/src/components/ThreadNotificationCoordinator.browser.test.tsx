@@ -164,7 +164,7 @@ import { startThreadNotifications } from "./ThreadNotificationCoordinator";
 
 const { notificationEnvironmentIds, notificationShell, notificationThreadShells } =
   await vi.hoisted(async () => {
-    const { Atom } = await import("effect/reactivity");
+    const { AsyncResult, Atom } = await import("effect/reactivity");
     const Option = await import("effect/Option");
     const { createEnvironmentThreadShellAtoms } =
       await import("@t3tools/client-runtime/state/threads");
@@ -180,6 +180,14 @@ const { notificationEnvironmentIds, notificationShell, notificationThreadShells 
       catalogValueAtom: Atom.make<EnvironmentCatalogState>({ isReady: true, entries: new Map() }),
       snapshotAtom: () => notificationSnapshot,
       connectionPhaseAtom: () => Atom.make("connected" as const),
+      shellStateAtom: () =>
+        Atom.make((get) => ({
+          status:
+            (get(notificationShell) as { status?: "live" | "empty" } | null)?.status ?? "empty",
+          removedAt: new Map(),
+        })),
+      threadFamilyAtom: () => Atom.make(AsyncResult.initial()),
+      threadGroupsEnabledAtom: () => Atom.make(false),
       hiddenThreadTagsAtom: () => Atom.make(null),
     });
     return { notificationEnvironmentIds, notificationShell, notificationThreadShells };

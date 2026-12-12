@@ -121,6 +121,7 @@ it("preserves SSH drafts and independent pending checks through language changes
   await render(
     <DeviceHostEditor
       host={host}
+      removed={false}
       isNew={false}
       targets={targets}
       busy={false}
@@ -198,6 +199,7 @@ it("retranslates a retained local permission failure and cancel does not save or
   await render(
     <DeviceHostEditor
       host={host}
+      removed={false}
       isNew={true}
       targets={[targets[0]!]}
       busy={false}

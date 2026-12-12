@@ -1,6 +1,5 @@
 import { AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
-import { releaseDraftAttachments } from "./attachmentUploadQueue";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -11,7 +10,8 @@ import {
   useComposerDraftStore,
 } from "../composerDraftStore";
 import { showThreadUndoNotice } from "../hooks/showThreadUndoNotice";
-import { discardComposerDraft } from "./discardComposerDraft";
+import { releaseDraftAttachments } from "./attachmentUploadQueue";
+import { discardComposerDraft, discardComposerDraftContent } from "./discardComposerDraft";
 import { changeLanguage } from "../i18n";
 
 vi.mock("./attachmentUploadQueue", () => ({ releaseDraftAttachments: vi.fn() }));
@@ -133,4 +133,23 @@ describe("discardComposerDraft", () => {
       expect(releaseDraftAttachments).toHaveBeenCalledOnce();
     },
   );
+});
+
+describe("discardComposerDraftContent", () => {
+  it("drops an image-only draft and releases its upload while keeping the draft thread", async () => {
+    using preview = imagePreview();
+    const store = useComposerDraftStore.getState();
+    store.setProjectDraftThreadId(projectRef, draftId);
+    store.addImage(draftId, preview.image);
+    const session = store.getDraftSession(draftId);
+
+    discardComposerDraftContent(draftId);
+
+    const after = useComposerDraftStore.getState();
+    expect(after.getComposerDraft(draftId)?.images ?? []).toEqual([]);
+    expect(after.getDraftSession(draftId)).toEqual(session);
+    expect(releaseDraftAttachments).toHaveBeenCalledWith([preview.image]);
+    expect(showThreadUndoNotice).not.toHaveBeenCalled();
+    await expect(fetch(preview.image.previewUrl)).rejects.toThrow();
+  });
 });

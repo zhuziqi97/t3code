@@ -46,7 +46,6 @@ import {
   pullRequestRoutingConnectionKey,
 } from "./pullRequestRoutingPermissions.ts";
 import {
-  RELAY_ROUTE_ID,
   connectionRouteId,
   connectionRoutes,
   credentialConnectionId,
@@ -56,6 +55,7 @@ import {
   hasSavedBearerRoute,
   mergeLearnedRoutes,
   routesAfterRemoving,
+  routesAfterSignOut,
   routesWithLabel,
   upsertRoute,
   type ReportedEndpoint,
@@ -608,11 +608,11 @@ export const make = Effect.gen(function* () {
           yield* assertKnownAddress(incoming);
         }
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
+        const existing = previous === undefined ? [] : connectionRoutes(previous);
+        const sameAddress = findRouteToSameAddress(existing, incoming);
         const pinned = (yield* Ref.get(pinnedEnvironmentIds)).has(environmentId);
         let entry: ConnectionCatalogEntry = pinned ? { ...registered, pinned: true } : registered;
         if (previous !== undefined) {
-          const existing = connectionRoutes(previous);
-          const sameAddress = findRouteToSameAddress(existing, incoming);
           const routes = existing.filter(
             (existing) =>
               existing !== sameAddress ||
@@ -926,12 +926,12 @@ export const make = Effect.gen(function* () {
       next.delete(environmentId);
       return next;
     });
-    yield* closeServiceScope(environmentId);
     yield* SubscriptionRef.update(entries, (current) => {
       const next = new Map(current);
       next.delete(environmentId);
       return next;
     });
+    yield* closeServiceScope(environmentId);
     yield* Effect.all(
       [
         cache.clear(environmentId).pipe(
@@ -1020,6 +1020,7 @@ export const make = Effect.gen(function* () {
         yield* registrations.setRoutes(input.environmentId, persistedRoutes(next));
         const lease = (yield* SubscriptionRef.get(serviceScopes)).get(input.environmentId);
         if (lease !== undefined) {
+          yield* lease.supervisor.updateEntry?.(next) ?? Effect.void;
           yield* SubscriptionRef.update(serviceScopes, (current) =>
             new Map(current).set(input.environmentId, { ...lease, entry: next }),
           );
@@ -1119,17 +1120,24 @@ export const make = Effect.gen(function* () {
   const removeRelayEnvironments = Effect.fn("EnvironmentRegistry.removeRelayEnvironments")(
     function* () {
       const relayEnvironmentIds = [...(yield* SubscriptionRef.get(entries)).values()]
-        .filter((entry) =>
-          connectionRoutes(entry).some((route) => route.target._tag === "RelayConnectionTarget"),
-        )
+        .filter((entry) => {
+          const routes = connectionRoutes(entry);
+          return routesAfterSignOut(routes).length !== routes.length;
+        })
         .map((entry) => entry.target.environmentId);
 
       yield* Effect.forEach(
         relayEnvironmentIds,
         (environmentId) =>
-          removeRoute(environmentId, RELAY_ROUTE_ID).pipe(
-            Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }),
-          ),
+          withLeaseLock(
+            environmentId,
+            Effect.gen(function* () {
+              const entry = yield* userEntry(environmentId);
+              const remaining = routesAfterSignOut(connectionRoutes(entry));
+              if (remaining.length === 0) return yield* removeLocked(environmentId);
+              yield* replaceRoutesLocked(entry, remaining);
+            }),
+          ).pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void })),
         {
           concurrency: "unbounded",
           discard: true,

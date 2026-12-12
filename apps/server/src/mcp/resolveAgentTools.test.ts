@@ -8,6 +8,7 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
 import { describe, expect, it } from "vite-plus/test";
 
 import { listAgentTools, resolveAgentTools } from "./resolveAgentTools.ts";
@@ -105,4 +106,18 @@ it("reserves the pairing name in environment and project MCP settings", () => {
     expect(decode({ docs: config })).toHaveProperty("docs");
     expect(() => decode({ convene: config })).toThrow();
   }
+});
+
+describe("resolveAgentTools", () => {
+  it("turns off only the agents' own servers, never one T3 gives them", () => {
+    const off = { ...settings, disabledAgentMcpServers: ["figma", "docs", "tracker", "figma"] };
+    const tools = resolveAgentTools(off, projectId);
+    expect(tools.disabledAgentMcpServers).toEqual(["figma"]);
+    expect(tools.servers.map((server) => server.name)).toEqual(["docs", "tracker"]);
+    // The notice and every project agree: a name T3 defines in a project is never "turned off".
+    expect(resolveAgentTools(off, null).disabledAgentMcpServers).toEqual(["figma"]);
+    expect(["figma", "docs", "tracker"].filter((name) => isAgentMcpServerOff(off, name))).toEqual([
+      "figma",
+    ]);
+  });
 });

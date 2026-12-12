@@ -75,8 +75,8 @@ jobs:
         uses: ./.github/actions/ci-changes
 
   # Lint and the desktop build each get a runner so they run side by side.
-  # Typecheck shares the build's install. Lint always runs: it formats every
-  # file, docs included. The `Check` job at the end of this file passes only
+  # Lint always runs: it formats every file, docs included, and type checks
+  # the whole workspace. The `Check` job at the end of this file passes only
   # when every other job passes or was skipped by `changes`.
   lint:
     permissions:
@@ -145,8 +145,9 @@ jobs:
       - name: Check i18n catalogs
         run: vp run i18n:check
 
+      # Format, lint and type errors in one pass, with the Effect diagnostics.
       - name: Check
-        run: vp check
+        run: vpr check
 
   build:
     permissions:
@@ -189,9 +190,14 @@ jobs:
             /etc/apt/sources.list.d/ubuntu.sources
           (
             set +e
-            sudo apt-get update -o Acquire::Languages=none \
-              -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
-              -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+            update() {
+              sudo apt-get update -o Acquire::Languages=none \
+                -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false
+            }
+            # A mirror host mid-sync can serve an index that does not match its InRelease
+            # ("Mirror sync in progress?"). A later try usually reaches a synced host.
+            { update || { sleep 10 && update; } || { sleep 10 && update; }; } &&
               sudo apt-get install -y libsecret-1-dev pkg-config xvfb
             echo "$?" > "$RUNNER_TEMP/apt-status"
           ) > "$RUNNER_TEMP/apt.log" 2>&1 < /dev/null &
@@ -342,9 +348,14 @@ jobs:
             /etc/apt/sources.list.d/ubuntu.sources
           (
             set +e
-            sudo apt-get update -o Acquire::Languages=none \
-              -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
-              -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+            update() {
+              sudo apt-get update -o Acquire::Languages=none \
+                -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+                -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false
+            }
+            # A mirror host mid-sync can serve an index that does not match its InRelease
+            # ("Mirror sync in progress?"). A later try usually reaches a synced host.
+            { update || { sleep 10 && update; } || { sleep 10 && update; }; } &&
               sudo apt-get install -y --no-install-recommends build-essential libsecret-1-dev pkg-config
             echo "$?" > "$RUNNER_TEMP/apt-status"
           ) > "$RUNNER_TEMP/apt.log" 2>&1 < /dev/null &

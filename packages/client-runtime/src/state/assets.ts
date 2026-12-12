@@ -3,7 +3,7 @@ import {
   type AssetCreateUrlInput,
   type AssetCreateUrlResult,
   type AssetImageDimensions,
-  AssetResource,
+  type AssetResource,
   EnvironmentAuthorizationError,
   EnvironmentId,
   type ProjectCloneSnapshot,
@@ -37,30 +37,10 @@ const isAssetRequestError = Schema.is(
   Schema.Union([AssetAccessError, EnvironmentAuthorizationError, RpcClientError.RpcClientError]),
 );
 
-export class InvalidAssetCollectionKeyError extends Schema.TaggedError<InvalidAssetCollectionKeyError>()(
-  "InvalidAssetCollectionKeyError",
-  {
-    key: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `Invalid asset collection atom key: ${JSON.stringify(this.key)}.`;
-  }
-}
-
-const decodeAssetCollectionKey = Schema.decodeUnknownSync(
-  Schema.Tuple([EnvironmentId, Schema.Array(AssetResource)]),
-);
-
-export function parseAssetCollectionKey(
-  key: string,
-): readonly [EnvironmentId, ReadonlyArray<AssetResource>] {
-  try {
-    return decodeAssetCollectionKey(JSON.parse(key));
-  } catch (cause) {
-    throw new InvalidAssetCollectionKeyError({ key, cause });
-  }
+// Family keys are built here from typed values. Re-decoding them against the wire schema would
+// throw in render on a resource the server is the one to reject, such as an over-long path.
+function parseAssetCollectionKey(key: string) {
+  return JSON.parse(key) as readonly [EnvironmentId, ReadonlyArray<AssetResource>];
 }
 
 export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): string | null {
@@ -148,9 +128,8 @@ type AssetUrlTarget = {
   readonly input: { readonly resource: AssetResource };
 };
 
-const decodeRevisionedAssetUrlKey = Schema.decodeUnknownSync(
-  Schema.Tuple([EnvironmentId, AssetResource, Schema.NullOr(Schema.String)]),
-);
+const parseRevisionedAssetUrlKey = (key: string) =>
+  JSON.parse(key) as readonly [EnvironmentId, AssetResource, string | null];
 
 const isSettled = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
   !AsyncResult.isInitial(result) && !result.waiting;
@@ -202,7 +181,7 @@ export function makeRevisionedAssetUrlFamily(
     Map<string, AsyncResult.AsyncResult<AssetCreateUrlResult, unknown>>
   >();
   const family = Atom.family((key: string) => {
-    const [environmentId, resource, revision] = decodeRevisionedAssetUrlKey(JSON.parse(key));
+    const [environmentId, resource, revision] = parseRevisionedAssetUrlKey(key);
     const resourceKey = JSON.stringify([environmentId, resource]);
     const query = createUrl({ environmentId, input: { resource } });
     return Atom.transform(

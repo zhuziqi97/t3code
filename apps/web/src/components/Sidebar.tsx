@@ -3918,6 +3918,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )
                             : null;
                         }
+                        if (item.kind === "group") return null;
                         const id = sidebarListItemId(item);
                         const group =
                           item.projectKey === undefined

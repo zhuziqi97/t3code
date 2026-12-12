@@ -1,9 +1,5 @@
 import { type ServerInstallation } from "@t3tools/contracts";
-import {
-  readConfirmDialogState,
-  subscribeConfirmDialogHost,
-  respondToConfirmDialog,
-} from "~/confirmDialog";
+import { confirmDialogsFor } from "~/confirmDialog";
 import { ServerUpdateProgress } from "./ServerUpdateAction";
 import "~/index.css";
 import { act, render, type Screen } from "../../test/render";
@@ -320,7 +316,8 @@ describe("ServerUpdateAction", () => {
     await using _lifecycle = await setupLifecycle();
 
     using _state = setup();
-    subscribeConfirmDialogHost(() => {});
+    const dialogs = confirmDialogsFor(window);
+    dialogs.subscribe(() => {});
     testState.updateServer.mockResolvedValue(success("desktop-app", "0.0.34"));
 
     await using screen = await renderAction({
@@ -328,13 +325,13 @@ describe("ServerUpdateAction", () => {
       desktopAppUpdate: true,
     });
     await click(screen, "Update");
-    expect(readConfirmDialogState()).toEqual(
+    expect(dialogs.read()).toEqual(
       expect.objectContaining({
         status: "confirming",
         message: expect.stringContaining("Test server"),
       }),
     );
-    await act(async () => respondToConfirmDialog(true));
+    await act(async () => dialogs.respond(dialogs.read(), true));
 
     expect(testState.updateServer).toHaveBeenCalledWith({
       environmentId: "env-test",
@@ -506,21 +503,22 @@ describe("ServerUpdatesAction", () => {
     await using _lifecycle = await setupLifecycle();
 
     using _state = setup();
-    subscribeConfirmDialogHost(() => {});
+    const dialogs = confirmDialogsFor(window);
+    dialogs.subscribe(() => {});
     await using screen = await mount(
       targets.map((target, index) =>
         index < 2 ? { ...target, selfUpdate: "desktop-managed", desktopAppUpdate: true } : target,
       ),
     );
     await click(screen, "Update all");
-    expect(readConfirmDialogState()).toEqual(
+    expect(dialogs.read()).toEqual(
       expect.objectContaining({
         status: "confirming",
         message: expect.stringContaining("Laptop, Office"),
       }),
     );
     expect(testState.updateServer).not.toHaveBeenCalled();
-    await act(async () => respondToConfirmDialog(false));
+    await act(async () => dialogs.respond(dialogs.read(), false));
     expect(testState.updateServer).not.toHaveBeenCalled();
     expect(button(screen, "Update all")!.disabled).toBe(false);
   });

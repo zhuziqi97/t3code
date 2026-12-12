@@ -1,6 +1,7 @@
 import * as Layer from "effect/Layer";
 import * as UsageLimitSources from "../../usage/UsageLimitSources.ts";
 import { claudeUsageLimitFailure } from "./fixtures/usage_limit/claude_output.ts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -46,7 +47,9 @@ function readClaudeTranscriptFixture(path: string) {
 }
 
 function runClaudeReplayFixture(input: ReplayFixtureCase) {
-  return runReplayFixture({ ...input, harness: ClaudeOrchestratorReplayHarness });
+  return runReplayFixture({ ...input, harness: ClaudeOrchestratorReplayHarness }).pipe(
+    Effect.provide(NodeCrypto.layerSecureRandom),
+  );
 }
 
 describe("Claude Agent SDK replay fixtures", () => {
@@ -123,9 +126,10 @@ describe("Claude Agent SDK replay fixtures", () => {
           ProviderReplayHarness.layerProviderReplay(scenario, ClaudeOrchestratorReplayHarness),
         ),
         provideDeterministicTestRuntime,
+        Effect.provide(NodeCrypto.layer),
         Effect.scoped,
       );
-    }),
+    }).pipe(Effect.provide(NodeCrypto.layerSecureRandom)),
   );
 
   it.effect("takes the reset of the hub accounts that serve the model the hub refused", () =>
@@ -206,7 +210,7 @@ describe("Claude Agent SDK replay fixtures", () => {
           ),
         ),
       );
-    }),
+    }).pipe(Effect.provide(NodeCrypto.layerSecureRandom)),
   );
 
   const afterRootFixture = findReplayFixture("claude_background_subagent_after_root");
@@ -354,7 +358,7 @@ describe("Claude Agent SDK replay fixtures", () => {
               }),
             ),
           }),
-        }),
+        }).pipe(Effect.provide(NodeCrypto.layerSecureRandom)),
     );
   }
 });

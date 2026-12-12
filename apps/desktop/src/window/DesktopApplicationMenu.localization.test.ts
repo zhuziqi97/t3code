@@ -1,3 +1,7 @@
+import * as DesktopCustomFrontend from "../app/DesktopCustomFrontend.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_CLIENT_SETTINGS,
@@ -74,6 +78,13 @@ function layerMenu(input: {
   readonly download?: DesktopUpdates.DesktopUpdates["Service"]["download"];
 }) {
   const dependencies = Layer.mergeAll(
+    DesktopAppSettings.layerTest(),
+    Layer.mock(ElectronShell.ElectronShell, {}),
+    Layer.mock(ElectronWindow.ElectronWindow, {}),
+    Layer.mock(DesktopCustomFrontend.DesktopCustomFrontend)({
+      current: () => undefined,
+      onChange: () => Effect.void,
+    }),
     input.settings
       ? Layer.succeed(DesktopClientSettings.DesktopClientSettings, input.settings)
       : DesktopClientSettings.layerTest(Option.fromNullishOr(input.initialSettings)),

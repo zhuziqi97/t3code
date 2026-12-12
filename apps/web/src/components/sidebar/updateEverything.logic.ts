@@ -9,6 +9,8 @@ import {
   type DesktopUpdateState,
   type DesktopUpdateChannel,
   type EnvironmentId,
+  PROVIDER_DISPLAY_NAMES,
+  type ProviderDriverKind,
   type ServerConfig,
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
@@ -22,6 +24,10 @@ import {
   resolveVersionMismatch,
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
+import {
+  countUpdatedProviders,
+  type ProviderUpdateRunOutcome,
+} from "../ProviderUpdateLaunchNotification.logic";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 import {
   canCheckForUpdate,
@@ -738,15 +744,12 @@ export function collectUpdateEverythingResult(input: {
     readonly label: string;
     readonly outcome: ServerUpdateOutcome;
   }>;
-  readonly providers: ReadonlyArray<
-    | { readonly status: "interrupted" | "updated" }
-    | { readonly status: "failed"; readonly line: string }
-  >;
+  readonly providers: ReadonlyArray<ProviderUpdateRunOutcome>;
 }): UpdateEverythingResult {
   return {
     localVersion: input.localVersion,
     updatedServers: input.servers.filter(({ outcome }) => outcome.status === "updated").length,
-    updatedProviders: input.providers.filter((outcome) => outcome.status === "updated").length,
+    updatedProviders: countUpdatedProviders(input.providers),
     restarting: [],
     failures: [
       ...input.localFailures.map((failure) => `${i18n.t("update.run.thisApp")}: ${failure}`),
@@ -813,7 +816,7 @@ export interface UpdateEverythingPlan {
   readonly providerMachines: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
-    readonly providers: ReadonlyArray<string>;
+    readonly candidates: ReadonlyArray<{ readonly driver: ProviderDriverKind }>;
   }>;
   readonly skipped: ReadonlyArray<SkippedMachine>;
 }
@@ -847,20 +850,6 @@ export function describeUpdateEverything(
   readonly providerCount: number;
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
 } {
-  const providerCount = plan.providerMachines.reduce(
-    (count, machine) => count + machine.providers.length,
-    0,
-  );
-  const summary = t("update.everything.update", {
-    items: joinList(
-      [
-        plan.localVersion ? t("update.everything.thisApp") : null,
-        countLabel(plan.servers.length, "server", t),
-        countLabel(providerCount, "provider", t),
-      ].filter((part) => part !== null),
-    ),
-  });
-
   const rows = new Map<EnvironmentId | null, UpdateEverythingRow>();
   const update = (
     environmentId: EnvironmentId | null,
@@ -889,12 +878,28 @@ export function describeUpdateEverything(
       app: server.selfUpdate === "desktop-managed" ? "desktop-app" : "server",
     });
   }
+  const drivers = new Set<ProviderDriverKind>();
   for (const machine of plan.providerMachines) {
-    update(machine.environmentId, machine.label, { providers: machine.providers });
+    const providers = machine.candidates.map(({ driver }) => {
+      drivers.add(driver);
+      return PROVIDER_DISPLAY_NAMES[driver] ?? driver;
+    });
+    update(machine.environmentId, machine.label, { providers });
   }
   for (const machine of plan.skipped) {
     update(machine.environmentId, machine.label, { skipped: machine.reason });
   }
+
+  const providerCount = drivers.size;
+  const summary = t("update.everything.update", {
+    items: joinList(
+      [
+        plan.localVersion ? t("update.everything.thisApp") : null,
+        countLabel(plan.servers.length, "server", t),
+        countLabel(providerCount, "provider", t),
+      ].filter((part) => part !== null),
+    ),
+  });
 
   return {
     summary,

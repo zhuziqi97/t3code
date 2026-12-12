@@ -18,7 +18,7 @@ vi.mock("../SidebarStageBackdrop", () => ({
 }));
 
 import { act, fakeTimers, render } from "../../../test/render";
-import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
+import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
 
 function actionProps(
   overrides: Partial<React.ComponentProps<typeof ComposerPrimaryActions>> = {},
@@ -201,16 +201,70 @@ it("can keep the full history without dispatching the draft", async () => {
   expect(onKeepHistory).toHaveBeenCalledOnce();
   expect(onSubmit).not.toHaveBeenCalled();
   await screen.rerender(
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      <ComposerPrimaryActions {...props} keepFullHistory />
-    </form>,
+    <ComposerPrimaryActions {...props} isRunning={false} canInterrupt={false} canResume />,
   );
-  await userEvent.click(screen.getByRole("button", { name: "Submit message", exact: true }));
-  expect(onSubmit).toHaveBeenCalledOnce();
-  expect(onKeepHistory).toHaveBeenCalledOnce();
+  await act(() =>
+    (screen.getByRole("button", { name: "Resume thread" }).element() as HTMLButtonElement).click(),
+  );
+  expect(props.onInterrupt).toHaveBeenCalledTimes(2);
+  expect(props.onResume).not.toHaveBeenCalled();
+});
+
+it("keeps a pending stop when the run id clears and resets it for a different run", async () => {
+  const props = actionProps({
+    compact: true,
+    isRunning: true,
+    canInterrupt: true,
+    onInterrupt: vi.fn(),
+  });
+  await using screen = await render(<ComposerPrimaryActions {...props} runId="first" />);
+  await act(() =>
+    (
+      screen.getByRole("button", { name: "Stop generation" }).element() as HTMLButtonElement
+    ).click(),
+  );
+  await screen.rerender(<ComposerPrimaryActions {...props} runId={null} />);
+  expect(screen.getByRole("button", { name: "Stopping", exact: true }).element()).toBeDisabled();
+  await screen.rerender(<ComposerPrimaryActions {...props} runId="second" />);
+  expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBeEnabled();
+});
+
+it("swaps the collapsed composer's send button for Stop while a turn can be stopped", async () => {
+  const onInterrupt = vi.fn();
+  const onSend = vi.fn();
+  const collapsed = (overrides: { canInterrupt?: boolean; hasSendableContent?: boolean } = {}) => (
+    <CollapsedComposerStopAction
+      canOperateThread
+      canInterrupt={overrides.canInterrupt ?? true}
+      runId="run"
+      hasSendableContent={overrides.hasSendableContent ?? false}
+      isEditingQueuedMessage={false}
+      onInterrupt={onInterrupt}
+    >
+      <button type="button" onClick={onSend}>
+        Send message
+      </button>
+    </CollapsedComposerStopAction>
+  );
+  await using screen = await render(collapsed({ hasSendableContent: true }));
+  await expect.element(screen.getByRole("button", { name: "Send message" })).toBeVisible();
+  await screen.rerender(collapsed());
+  using _timers = fakeTimers();
+  await act(() =>
+    (
+      screen.getByRole("button", { name: "Stop generation" }).element() as HTMLButtonElement
+    ).click(),
+  );
+  expect(onInterrupt).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Stopping", exact: true }).element()).toBeDisabled();
+  await screen.rerender(collapsed({ canInterrupt: false }));
+  const send = screen.getByRole("button", { name: "Send message" }).element() as HTMLButtonElement;
+  await act(() => send.click());
+  await act(() => vi.advanceTimersByTime(499));
+  await act(() => send.click());
+  expect(onSend).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTime(1));
+  await act(() => send.click());
+  expect(onSend).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Send message" }).element()).toBe(send);
 });

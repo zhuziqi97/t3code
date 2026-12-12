@@ -132,18 +132,14 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       catalogService
         .current(DRIVER_KIND)
         .pipe(
-          Effect.flatMap((catalog) =>
-            Ref.get(reportedModels).pipe(
-              Effect.map((reported) =>
-                scopeClaudeModelCatalog(
-                  withClaudeReportedModels(
-                    resolveClaudeModelCatalog(catalog),
-                    reported.get(workspaceCwd)?.models ?? [],
-                    reported.get(workspaceCwd)?.defaultModel,
-                  ),
-                  config.customModels,
-                ),
+          Effect.zipWith(Ref.get(reportedModels), (catalog, reported) =>
+            scopeClaudeModelCatalog(
+              withClaudeReportedModels(
+                resolveClaudeModelCatalog(catalog),
+                reported.get(workspaceCwd)?.models ?? [],
+                reported.get(workspaceCwd)?.defaultModel,
               ),
+              config.customModels,
             ),
           ),
         );
@@ -226,21 +222,16 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           ? ClaudeResetCredits.readClaudeOrganizationId(accountConfigPath)
           : Effect.undefined;
         return modelSettingsKey(workspaceCwd).pipe(
-          Effect.flatMap((modelRouteKey) =>
-            probeClaudeCapabilities(effectiveConfig, processEnv, workspaceCwd).pipe(
-              Effect.map((capabilities) => ({ capabilities, modelRouteKey })),
-            ),
+          Effect.zipWith(
+            probeClaudeCapabilities(effectiveConfig, processEnv, workspaceCwd),
+            (modelRouteKey, capabilities) => ({ capabilities, modelRouteKey }),
           ),
-          Effect.flatMap(({ capabilities, modelRouteKey }) =>
-            organizationId.pipe(
-              Effect.map((workspaceId) => ({
-                _tag: "fresh" as const,
-                modelRouteKey,
-                capabilities:
-                  workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
-              })),
-            ),
-          ),
+          Effect.zipWith(organizationId, ({ capabilities, modelRouteKey }, workspaceId) => ({
+            _tag: "fresh" as const,
+            modelRouteKey,
+            capabilities:
+              workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
+          })),
           Effect.tap(({ capabilities }) =>
             Ref.update(lastGoodCapabilities, (previous) =>
               new Map(previous).set(key, capabilities),
@@ -477,12 +468,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               enableProviderUpdateChecks: settings.enableProviderUpdateChecks,
             }),
           ),
-          Effect.flatMap((enrichedSnapshot) =>
-            modelCatalog.pipe(
-              Effect.map((catalog) =>
-                scopeClaudeUpgradeMessageToChannel(catalog, enrichedSnapshot),
-              ),
-            ),
+          Effect.zipWith(modelCatalog, (enrichedSnapshot, catalog) =>
+            scopeClaudeUpgradeMessageToChannel(catalog, enrichedSnapshot),
           ),
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
@@ -636,6 +623,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         ),
       orchestrationAdapter,
       textGeneration,
+      investigatesCheckout: true,
       consumeResetCredit,
       auth,
     } satisfies ProviderInstance;

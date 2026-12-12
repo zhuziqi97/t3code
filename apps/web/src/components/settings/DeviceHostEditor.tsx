@@ -32,6 +32,7 @@ const EXAMPLE_HOST_NAME = "Mac mini";
 export function DeviceHostEditor({
   host,
   isNew,
+  removed,
   targets,
   busy,
   onSave,
@@ -39,6 +40,8 @@ export function DeviceHostEditor({
 }: {
   host: SshDeviceHostConfig;
   isNew: boolean;
+  /** Another client or an agent removed the host being edited, and saving would add it back. */
+  removed: boolean;
   targets: ReadonlyArray<DeviceHostCheckTarget>;
   busy: boolean;
   onSave: (host: SshDeviceHostConfig) => void;
@@ -56,6 +59,7 @@ export function DeviceHostEditor({
         <DeviceHostEditorForm
           host={host}
           isNew={isNew}
+          removed={removed}
           targets={targets}
           busy={busy}
           onSave={onSave}
@@ -69,6 +73,7 @@ export function DeviceHostEditor({
 function DeviceHostEditorForm({
   host,
   isNew,
+  removed,
   targets,
   busy,
   onSave,
@@ -76,6 +81,7 @@ function DeviceHostEditorForm({
 }: {
   host: SshDeviceHostConfig;
   isNew: boolean;
+  removed: boolean;
   targets: ReadonlyArray<DeviceHostCheckTarget>;
   busy: boolean;
   onSave: (host: SshDeviceHostConfig) => void;
@@ -107,7 +113,8 @@ function DeviceHostEditorForm({
       className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        if (Option.isSome(input) && draft.label.trim() && !busy && !checking) onSave(input.value);
+        if (Option.isSome(input) && draft.label.trim() && !busy && !checking && !removed)
+          onSave(input.value);
       }}
     >
       <DialogHeader>
@@ -301,12 +308,20 @@ function DeviceHostEditorForm({
             </CollapsiblePanel>
           ) : null}
         </Collapsible>
+        {removed ? (
+          <p className="text-xs text-destructive" role="alert">
+            <T>This device host no longer exists.</T>
+          </p>
+        ) : null}
       </DialogPanel>
       <DialogFooter>
         <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
           <T>Cancel</T>
         </Button>
-        <Button type="submit" disabled={busy || checking || !valid || !draft.label.trim()}>
+        <Button
+          type="submit"
+          disabled={busy || checking || !valid || !draft.label.trim() || removed}
+        >
           {busy ? <Spinner size="xs" /> : null} <T>Save host</T>
         </Button>
       </DialogFooter>

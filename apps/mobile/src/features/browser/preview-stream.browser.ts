@@ -231,6 +231,7 @@ export function start(configuration: PreviewStreamConfiguration) {
         onStatus: (status) => post({ type: "readiness", status }),
         onGone: () => post({ type: "gone" }),
         onHostSetup: (setup) => post({ type: "hostSetup", ...setup }),
+        onUnavailable: (reason) => post({ type: "status", status: "error", detail: reason }),
       },
     );
     client = next;
@@ -250,7 +251,8 @@ export function start(configuration: PreviewStreamConfiguration) {
     const height = Math.round((interactive ? next.height : side) * ratio);
     if (cap && cap.width >= width && cap.height >= height) return;
     cap = { width: Math.max(width, cap?.width ?? 0), height: Math.max(height, cap?.height ?? 0) };
-    connect();
+    // Reconnecting makes this a new viewer and drops the control it holds; older servers need it.
+    if (!client?.setFrameCap(cap.width, cap.height)) connect();
   };
   const observer = new ResizeObserver(() => {
     if (resizeTimer !== null) clearTimeout(resizeTimer);

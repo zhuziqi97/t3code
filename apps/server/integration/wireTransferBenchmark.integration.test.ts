@@ -5,7 +5,7 @@ import { ConveneResources } from "../src/convene/ConveneResources.ts";
 import { ConveneSettings } from "../src/convene/ConveneSettings.ts";
 import { ProviderSessionRuntimeRepository } from "../src/persistence/ProviderSessionRuntime.ts";
 import { ThreadWorkspaceRecovery } from "../src/orchestration-v2/ThreadWorkspaceRecovery.ts";
-// @effect-diagnostics nodeBuiltinImport:off - Measures real local HTTP, SSE, and WebSocket sockets.
+// oxlint-disable effecttsgo/node-builtin-import -- Measures real local HTTP, SSE, and WebSocket sockets.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";

@@ -19,10 +19,15 @@ import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { applyLanguage, m } from "../i18n/messages.ts";
+import * as DesktopCustomFrontend from "../app/DesktopCustomFrontend.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
+import { pickCustomFrontend } from "./DesktopFrontendPicker.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 
 export class DesktopApplicationMenuActionError extends Schema.TaggedError<DesktopApplicationMenuActionError>()(
@@ -48,6 +53,9 @@ export class DesktopApplicationMenu extends Context.Service<
 type DesktopApplicationMenuRuntimeServices =
   | DesktopUpdates.DesktopUpdates
   | DesktopWindow.DesktopWindow
+  | ElectronShell.ElectronShell
+  | ElectronWindow.ElectronWindow
+  | DesktopEnvironment.DesktopEnvironment
   | ElectronDialog.ElectronDialog;
 
 const { logInfo: logUpdaterInfo } = makeComponentLogger("desktop-updater");
@@ -199,6 +207,8 @@ const handleCheckForUpdatesMenuClick = Effect.fn("desktop.menu.handleCheckForUpd
 /** @public */
 export const make = Effect.gen(function* () {
   const electronMenu = yield* ElectronMenu.ElectronMenu;
+  const frontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
+  const settings = yield* DesktopAppSettings.DesktopAppSettings;
   const electronApp = yield* ElectronApp.ElectronApp;
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
@@ -225,12 +235,23 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  const syncLanguage = Effect.fn("desktop.menu.syncLanguage")(function* (settings: ClientSettings) {
+  const syncLanguage = Effect.fn("desktop.menu.syncLanguage")(function* (
+    preferences: ClientSettings,
+    refresh = false,
+  ) {
     const systemLocale = yield* electronApp.systemLocale;
-    const language = resolveLanguage(settings.languagePreference, [systemLocale]);
-    if (language === menuLanguage) return;
+    const language = resolveLanguage(preferences.languagePreference, [systemLocale]);
+    if (language === menuLanguage && !refresh) return;
     yield* applyLanguage(language);
     const t = i18n.getFixedT(language);
+    const saved = (yield* settings.get).customFrontend;
+    const active = frontend.current() !== undefined;
+    const source = saved && ("server" in saved ? saved.server : saved.directory);
+    const chooseFrontend = pickCustomFrontend(
+      settings.get.pipe(Effect.map((current) => current.customFrontend)),
+      frontend.choose,
+    );
+
     const checkForUpdatesClick = () => {
       runMenuEffect(
         "check-for-updates",
@@ -374,6 +395,26 @@ export const make = Effect.gen(function* () {
             accelerator: environment.platform === "darwin" ? "Alt+Command+I" : "Ctrl+Shift+I",
             click: mainContentsClick("toggleDevTools"),
           },
+          ...(environment.isDevelopment
+            ? [
+                {
+                  label: m(msg("Use Custom Frontend…")),
+                  click: () => runMenuEffect("use-custom-frontend", chooseFrontend),
+                },
+                ...(source
+                  ? [
+                      { label: source.replaceAll("&", "&&"), enabled: false },
+                      ...(!active
+                        ? [{ label: m(msg("Saved frontend unavailable")), enabled: false }]
+                        : []),
+                      {
+                        label: m(msg("Restore Default Frontend")),
+                        click: () => runMenuEffect("restore-frontend", frontend.restore),
+                      },
+                    ]
+                  : []),
+              ]
+            : []),
           { type: "separator" },
           { label: t("menu.actualSize"), accelerator: "CmdOrCtrl+0", click: zoomClick("reset") },
           { label: t("menu.zoomIn"), accelerator: "CmdOrCtrl+=", click: zoomClick("in") },
@@ -450,8 +491,12 @@ export const make = Effect.gen(function* () {
 
   const configure = Effect.gen(function* () {
     const settings = yield* clientSettings.get;
-    yield* syncLanguage(Option.getOrElse(settings, () => DEFAULT_CLIENT_SETTINGS));
+    yield* syncLanguage(
+      Option.getOrElse(settings, () => DEFAULT_CLIENT_SETTINGS),
+      true,
+    );
   }).pipe(Effect.withSpan("desktop.menu.configure"));
+  yield* frontend.onChange(() => runMenuEffect("custom-frontend", configure));
 
   return DesktopApplicationMenu.of({
     configure,

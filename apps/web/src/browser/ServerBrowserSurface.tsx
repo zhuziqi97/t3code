@@ -36,7 +36,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { msg, T, useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 
 import { AgentCursorMark } from "~/components/preview/AgentBrowserCursor";
 import { CommandBlock } from "~/components/CommandBlock";
@@ -45,6 +45,7 @@ import { Input } from "~/components/ui/input";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem } from "~/components/ui/menu";
 import { toastManager } from "~/components/ui/toast";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
@@ -162,7 +163,7 @@ const historyDeltaOf = (button: number): -1 | 1 | null =>
 /** Browsers may refuse a write that arrives after the key press; a toast button is a fresh gesture. */
 async function copyPageText(text: string) {
   try {
-    await navigator.clipboard.writeText(text);
+    await writeTextToClipboard(text);
   } catch {
     const id = toastManager.add({
       type: "info",
@@ -171,7 +172,7 @@ async function copyPageText(text: string) {
         children: i18n.t("common.copy"),
         onClick: () => {
           toastManager.close(id);
-          void navigator.clipboard.writeText(text).catch(() => undefined);
+          void writeTextToClipboard(text).catch(() => undefined);
         },
       },
     });
@@ -246,17 +247,24 @@ export function ServerBrowserSurface(props: {
   const [agentCursor, setAgentCursor] = useState<AgentCursorPlacement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectMenu, setSelectMenu] = useState<PreviewStreamSelectMenu | null>(null);
+  const [uploadingChooser, setUploadingChooser] = useState<PreviewStreamFileChooser | null>(null);
+  const fileChooserBusy = fileChooser !== null && uploadingChooser === fileChooser;
   const answerFileChooser = (files: ReadonlyArray<File>) => {
     const chooser = fileChooser;
-    if (!chooser) return;
-    setFileChooser(null);
-    void uploadPreviewStreamFiles(chooser, files).catch((cause: unknown) =>
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not send the files to the page")),
-        description: thrownErrorMessage(cause, m) ?? undefined,
-      }),
-    );
+    if (!chooser || fileChooserBusy) return;
+    setUploadingChooser(chooser);
+    // A rejected upload leaves the page's chooser open, so keep offering it until one succeeds.
+    void uploadPreviewStreamFiles(chooser, files)
+      .then(
+        () => setFileChooser((current) => (current === chooser ? null : current)),
+        (cause: unknown) =>
+          toastManager.add({
+            type: "error",
+            title: gt`Could not send the files to the page`,
+            description: thrownErrorMessage(cause, m) ?? undefined,
+          }),
+      )
+      .finally(() => setUploadingChooser((current) => (current === chooser ? null : current)));
   };
   const connectedRef = useRef(false);
   const noFrameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -280,6 +288,7 @@ export function ServerBrowserSurface(props: {
     streamStatus?.state === "failed" ||
     streamStatus?.state === "installing",
   );
+  const [unavailable, setUnavailable] = useState<string | null>(null);
   const pendingMoveRef = useRef<MouseInput | null>(null);
   const pendingWheelRef = useRef<WheelInput | null>(null);
   const inputFrameRef = useRef<number | null>(null);
@@ -314,7 +323,10 @@ export function ServerBrowserSurface(props: {
   );
   const controlChanged = useEffectEvent((next: PreviewStreamControl | null) => onControl?.(next));
   const popupOpened = useEffectEvent((popupTabId: string) => onPopup?.(popupTabId));
-  const [cap, setCap] = useState<{ width: number; height: number } | null>(null);
+  // A ref, not state: a new cap goes to the open stream, since reconnecting drops control.
+  // Bumping the generation reconnects with it when the stream cannot take it in place.
+  const capRef = useRef<{ width: number; height: number } | null>(null);
+  const [capGeneration, setCapGeneration] = useState(0);
 
   // Keep clearInput stable: a new identity reconnects the stream.
   const send = (input: PreviewStreamInput) => {
@@ -470,20 +482,22 @@ export function ServerBrowserSurface(props: {
       const ratio = window.devicePixelRatio || 1;
       const width = Math.max(1, Math.round(size.width * ratio));
       const height = Math.max(1, Math.round(size.height * ratio));
-      setCap((current) => {
-        if (current === null) return { width, height };
-        const nextWidth =
-          width > current.width || width <= current.width * CAP_SHRINK_HYSTERESIS
-            ? width
-            : current.width;
-        const nextHeight =
-          height > current.height || height <= current.height * CAP_SHRINK_HYSTERESIS
-            ? height
-            : current.height;
-        return nextWidth === current.width && nextHeight === current.height
-          ? current
-          : { width: nextWidth, height: nextHeight };
-      });
+      const current = capRef.current;
+      const nextWidth =
+        current === null || width > current.width || width <= current.width * CAP_SHRINK_HYSTERESIS
+          ? width
+          : current.width;
+      const nextHeight =
+        current === null ||
+        height > current.height ||
+        height <= current.height * CAP_SHRINK_HYSTERESIS
+          ? height
+          : current.height;
+      if (current?.width === nextWidth && current.height === nextHeight) return;
+      capRef.current = { width: nextWidth, height: nextHeight };
+      if (!clientRef.current?.setFrameCap(nextWidth, nextHeight)) {
+        setCapGeneration((generation) => generation + 1);
+      }
     };
     const measure = () => {
       timer = null;
@@ -494,7 +508,7 @@ export function ServerBrowserSurface(props: {
       if (previous?.width === size.width && previous.height === size.height) return;
       sizeRef.current = size;
       if (followSize) clientRef.current?.send({ type: "resize", ...size });
-      // Updating the cap reconnects the stream; wait until resizing settles.
+      // Updating the cap restarts the screencast; wait until resizing settles.
       if (capTimer !== null) clearTimeout(capTimer);
       capTimer = setTimeout(updateCap, previous === null ? 0 : RESIZE_THROTTLE_MS * 2);
     };
@@ -512,8 +526,17 @@ export function ServerBrowserSurface(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the preview stream client and paints its frames onto the canvas while visible
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!visible || streamBlocked || !access || !cap || !canvas) return;
-    setStreamStatus(null);
+    const cap = capRef.current;
+    if (
+      !visible ||
+      streamBlocked ||
+      unavailable !== null ||
+      !access ||
+      capGeneration === 0 ||
+      !cap ||
+      !canvas
+    )
+      return;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     const painter = createPreviewFramePainter(canvas, () => {
       if (hasFrameRef.current) return;
@@ -621,6 +644,7 @@ export function ServerBrowserSurface(props: {
           clearInput();
         },
         onHostSetup: setHostSetup,
+        onUnavailable: setUnavailable,
         onStatus: setStreamStatus,
         onConnectionFailure: () => retryConnection("connection"),
         onUnauthorized: () => retryConnection("unauthorized"),
@@ -639,7 +663,18 @@ export function ServerBrowserSurface(props: {
       controlChanged(null);
       clearInput();
     };
-  }, [access, streamBlocked, cap, clearInput, environmentId, followSize, tabId, threadId, visible]);
+  }, [
+    access,
+    streamBlocked,
+    capGeneration,
+    clearInput,
+    environmentId,
+    followSize,
+    tabId,
+    threadId,
+    unavailable,
+    visible,
+  ]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pauses frame streaming while the document is hidden without detaching viewer presence
   useEffect(() => {
@@ -1083,10 +1118,19 @@ export function ServerBrowserSurface(props: {
               }}
             />
             <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => answerFileChooser([])}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={fileChooserBusy}
+                onClick={() => answerFileChooser([])}
+              >
                 {t("common.cancel")}
               </Button>
-              <Button size="sm" onClick={() => fileInputRef.current?.click()}>
+              <Button
+                size="sm"
+                disabled={fileChooserBusy}
+                onClick={() => fileInputRef.current?.click()}
+              >
                 {t(fileChooser.multiple ? "browser.chooseFiles" : "browser.chooseFile")}
               </Button>
             </div>
@@ -1185,6 +1229,16 @@ export function ServerBrowserSurface(props: {
           <CommandBlock command={hostSetup.command} className="w-full max-w-md text-left" />
           <Button variant="outline" size="sm" onClick={() => setHostSetup(null)}>
             {t("common.tryAgain")}
+          </Button>
+        </div>
+      ) : null}
+      {visible && unavailable !== null ? (
+        <div className="visible absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background p-4 text-center">
+          <p role="alert" className="max-w-sm text-sm text-muted-foreground">
+            {unavailable}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => setUnavailable(null)}>
+            <T>Try again</T>
           </Button>
         </div>
       ) : null}

@@ -1,6 +1,6 @@
 pkgname=c3-code
-pkgver=0.1.15
-pkgrel=3
+pkgver=0.1.16
+pkgrel=1
 pkgdesc='C3 Code desktop client'
 arch=('x86_64')
 url='https://github.com/zhuziqi97/t3code'

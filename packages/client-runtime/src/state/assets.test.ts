@@ -37,9 +37,7 @@ import {
   ASSET_URL_MAX_IN_FLIGHT,
   createAssetEnvironmentAtoms,
   createProjectFaviconUrlAtomFamily,
-  InvalidAssetCollectionKeyError,
   makeRevisionedAssetUrlFamily,
-  parseAssetCollectionKey,
   resolveAssetUrl,
 } from "./assets.ts";
 
@@ -54,25 +52,6 @@ describe("asset collection keys", () => {
     expect(
       resolveAssetUrl("https://convene.test/client-web/one/", "https://media.test/file.png"),
     ).toBe("https://media.test/file.png");
-  });
-  it("preserves malformed JSON and its native cause", () => {
-    const key = "not-json";
-    let error: unknown;
-
-    try {
-      parseAssetCollectionKey(key);
-    } catch (cause) {
-      error = cause;
-    }
-
-    expect(error).toBeInstanceOf(InvalidAssetCollectionKeyError);
-    expect(error).toMatchObject({ key, cause: expect.any(SyntaxError) });
-  });
-
-  it("rejects invalid asset collection shapes", () => {
-    const key = JSON.stringify(["environment-1", [{ _tag: "unknown" }]]);
-
-    expect(() => parseAssetCollectionKey(key)).toThrowError(InvalidAssetCollectionKeyError);
   });
 });
 
@@ -733,5 +712,20 @@ describe("makeRevisionedAssetUrlFamily", () => {
     settle("file-b");
     expect(url("mutation-4")).toBe("/a/5");
     edited();
+  });
+
+  it("hands a path the contract would reject to the server instead of throwing", () => {
+    const resource: AssetResource = { ...revisionedResource, path: `/${"d/".repeat(2100)}x.png` };
+    const requested: Array<AssetResource> = [];
+    const revisioned = makeRevisionedAssetUrlFamily(({ input }) => {
+      requested.push(input.resource);
+      return Atom.make(AsyncResult.failure<AssetCreateUrlResult, string>(Cause.fail("too long")));
+    });
+    const result = AtomRegistry.make().get(
+      revisioned({ environmentId: revisionedEnvironmentId, input: { resource }, revision: null }),
+    );
+
+    expect(requested).toEqual([resource]);
+    expect(result._tag).toBe("Failure");
   });
 });

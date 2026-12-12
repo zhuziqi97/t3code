@@ -1,3 +1,4 @@
+import { T } from "gt-react";
 import { useAuth } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
@@ -42,7 +43,10 @@ import {
   type T3ConnectAccountPageUrl,
   useT3ConnectAccountPage,
 } from "../clerk/T3ConnectAccountPages";
-import { CloudEnvironmentConnectRows } from "./CloudEnvironmentConnectList";
+import {
+  CloudEnvironmentConnectRows,
+  RemoteEnvironmentRowsSkeleton,
+} from "./CloudEnvironmentConnectList";
 import { TunnelLimitAlert } from "./TunnelUsage";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -446,12 +450,12 @@ function OnboardingToggleRow({
 }
 
 function DevicesStep() {
-  const t = useTranslate();
   const { environments } = useEnvironments();
   const primaryEnvironment = usePrimaryEnvironment();
   const savedEnvironments = environments.filter(
     (environment) => environment.entry.target._tag !== "PrimaryConnectionTarget",
   );
+  const [discoveryReady, setDiscoveryReady] = useState(false);
 
   return (
     <div className="overflow-hidden rounded-lg border">
@@ -459,10 +463,20 @@ function DevicesStep() {
         primaryEnvironmentId={primaryEnvironment?.environmentId ?? null}
         savedEnvironments={savedEnvironments}
         showSavedEnvironments
+        refreshWhileEmpty
+        onDiscoveryReady={() => setDiscoveryReady(true)}
         empty={
-          <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-            {t("connect.onboarding.empty")}
-          </p>
+          // Polling skips the skeleton, but "none published" is false until the first list returns.
+          discoveryReady ? (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+              <T>
+                No other environments are published to your account yet. Publish one from another
+                device and it will show up here.
+              </T>
+            </p>
+          ) : (
+            <RemoteEnvironmentRowsSkeleton />
+          )
         }
       />
     </div>

@@ -46,6 +46,7 @@ import {
   fileChangeInspectorPaths,
   fileReadNotFoundText,
   fileSearchInspectorShowsPattern,
+  labelNamesFile,
 } from "./V2ItemInspector.logic";
 
 interface V2ItemInspectorProps {
@@ -56,6 +57,7 @@ interface V2ItemInspectorProps {
   readonly onOpenToolDiff?: ((target: ToolCallDiffTarget) => void) | undefined;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
   readonly source?: TurnItemSource | undefined;
+  readonly rowLabel?: string | undefined;
 }
 
 function jsonWithWrapPoints(text: string): ReactNode {
@@ -201,7 +203,6 @@ export function TurnItemDetailStatus(props: {
   readonly error: string | null;
   readonly unavailable?: boolean;
 }) {
-  const gt = useGT();
   if (props.pending) {
     return (
       <div className="text-muted-foreground text-xs italic">
@@ -212,7 +213,7 @@ export function TurnItemDetailStatus(props: {
   if (props.unavailable) {
     return (
       <div className="text-muted-foreground text-xs italic">
-        {gt`Output is no longer available.`}
+        <T>Output is no longer available.</T>
       </div>
     );
   }
@@ -369,6 +370,7 @@ function ToolCallBody(
 
 export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspectorProps) {
   const t = useTranslate();
+  const gt = useGT();
   // Command rows stream their output, including the final output, from the server.
   const environmentStreamsOutput = useCommandOutputStreaming(props.environmentId);
   const streamsOutput =
@@ -387,6 +389,8 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
     item.type === "file_change" ? fileChangeInspectorPaths(item, props.workspaceRoot) : null;
   const showFileChangeCounts =
     item.type === "file_change" && (item.additions !== undefined || item.deletions !== undefined);
+  const rowNamesFile =
+    filePaths?.filePath != null && labelNamesFile(props.rowLabel ?? "", filePaths.filePath);
   const fileSearchFailure = item.type === "file_search" ? fileSearchFailureText(item) : null;
   const outputState = fetched.output;
   return (
@@ -440,7 +444,9 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               ))}
             </ul>
           ) : null}
-          {filePaths.filePath ? (
+          {/* Skipped only when the row's label names the file and the panel shows something else. */}
+          {filePaths.filePath &&
+          !(rowNamesFile && (showFileChangeCounts || props.onOpenToolDiff)) ? (
             <div className={cn("wrap-anywhere text-foreground", monoClassName)}>
               {filePaths.filePath}
             </div>
@@ -448,11 +454,14 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
           {showFileChangeCounts || props.onOpenToolDiff ? (
             <div className="flex items-center gap-2">
               {showFileChangeCounts ? (
-                <span>
-                  <span className="text-diff-addition">
+                <span
+                  role="group"
+                  aria-label={gt`${{ additions: item.additions ?? 0 }} additions, ${{ deletions: item.deletions ?? 0 }} deletions`}
+                >
+                  <span aria-hidden="true" className="text-diff-addition">
                     +{formatDiffCount(item.additions ?? 0)}
                   </span>{" "}
-                  <span className="text-diff-deletion">
+                  <span aria-hidden="true" className="text-diff-deletion">
                     -{formatDiffCount(item.deletions ?? 0)}
                   </span>
                 </span>

@@ -26,7 +26,6 @@ import { useEditorMenuIcons } from "./editorMenuIcons";
 import { serverEnvironment } from "./state/server";
 import { shellEnvironment } from "./state/shell";
 import { useAtomCommand } from "./state/use-atom-command";
-import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
 import { toastManager } from "./components/ui/toast";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
@@ -195,7 +194,8 @@ export function useFileContextMenu(
         ? await openInEditor({
             environmentId,
             input: {
-              cwd: splitFilePathPosition(absolutePath).path,
+              cwd: absolutePath,
+              position: {},
               editor: "file-manager",
               ...(reveal ? { reveal: true } : {}),
             },

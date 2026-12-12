@@ -137,6 +137,7 @@ export async function openServerPictureInPicture(input: {
           if (status.state === "failed" || status.state === "installing") onLeave();
         },
         onGone: onLeave,
+        onUnavailable: onLeave,
       },
     );
   };

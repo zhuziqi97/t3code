@@ -217,6 +217,7 @@ function layerSessions(
     ProviderSessionManager.ProviderSessionManagerV2.of({
       shutdown: Effect.void,
       checkCompatible: () => Effect.void,
+      holdForTurnStart: (_input, use) => use,
       open: () => Effect.die("unused open"),
       get: (providerSessionId) =>
         Effect.succeed(providerSessionId === liveSessionId ? Option.some(runtime) : Option.none()),

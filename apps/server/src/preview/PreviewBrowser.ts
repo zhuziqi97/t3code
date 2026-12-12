@@ -5,7 +5,6 @@ import {
   downloadPreviewBrowserArchive,
   wrapPreviewBrowserFailure as wrapFailure,
 } from "@t3tools/shared/previewBrowserArchive";
-// @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest.
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";

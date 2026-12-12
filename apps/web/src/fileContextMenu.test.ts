@@ -147,7 +147,12 @@ it("uses browser by default, remembers explicit editors and keeps system open an
   await menu.activate("reveal-in-folder", BASE_TARGET);
   expect(state.native).toHaveBeenLastCalledWith({
     environmentId: BASE_TARGET.environmentId,
-    input: { cwd: "/workspace/project/src/index.ts", editor: "file-manager", reveal: true },
+    input: {
+      cwd: "/workspace/project/src/index.ts",
+      editor: "file-manager",
+      position: {},
+      reveal: true,
+    },
   });
   expect(state.preference).toBe("vscode");
 });

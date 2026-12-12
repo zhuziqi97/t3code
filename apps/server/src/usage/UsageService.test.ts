@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the suite seeds and grows real
+// oxlint-disable effecttsgo/node-builtin-import -- the suite seeds and grows real
 // transcript trees on disk, outside the service's Effect FileSystem.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -2611,8 +2611,8 @@ describe("UsageService", () => {
       const sources = summary.sources.filter(
         (source) => source.fingerprint.provider === "opencode",
       );
-      const expectedRoots = yield* Effect.promise(() =>
-        Promise.all(histories.map(({ root }) => NodeFSP.realpath(root))),
+      const expectedRoots = yield* Effect.forEach(histories, ({ root }) =>
+        Effect.promise(() => NodeFSP.realpath(root)),
       );
       assert.deepStrictEqual(
         sources.map((source) => source.fingerprint.resolvedHomePath).sort(),
@@ -4068,7 +4068,10 @@ describe("UsageService", () => {
           const first = yield* service.readSummary(window);
           assert.strictEqual(totalOutputTokens(first), 15);
           yield* service.awaitPersisted;
-          yield* Effect.promise(() => Promise.all(files.map((file) => NodeFSP.rm(file.path))));
+          yield* Effect.forEach(files, (file) => Effect.promise(() => NodeFSP.rm(file.path)), {
+            concurrency: "unbounded",
+            discard: true,
+          });
           const restarted = yield* UsageService.make;
           const saved = yield* restarted.readSummary(window);
           assert.strictEqual(totalOutputTokens(saved), expected);
@@ -4296,9 +4299,7 @@ describe("UsageService", () => {
         yield* service.readSummary(NARROW_WINDOW);
         yield* Effect.sync(() => release.resolve());
         yield* Fiber.join(wide);
-        yield* Effect.promise(() =>
-          Promise.all([transcript, hold].map((path) => NodeFSP.rm(path))),
-        );
+        yield* Effect.forEach([transcript, hold], (path) => Effect.promise(() => NodeFSP.rm(path)));
         assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 12);
       }).pipe(
         Effect.ensuring(Effect.sync(() => release.resolve())),

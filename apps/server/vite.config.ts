@@ -1,8 +1,8 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - Build bootstrap reads metadata before an Effect runtime exists.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Build bootstrap reads metadata before an Effect runtime exists.
 import * as NodeFS from "node:fs";
 import { resolveConveneVersion } from "@t3tools/shared/conveneDesktopIdentity";
 import "vite-plus/test/config";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- tsdown needs the asset path when it reads this config.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
 
@@ -91,11 +91,6 @@ export default mergeConfig(
           command: "node scripts/cli.ts build",
           dependsOn: ["@t3tools/web#build"],
           cache: false,
-        },
-        // A local tsbuildinfo is leftover build state, not a typecheck input.
-        typecheck: {
-          command: "effect-tsgo tsrs --noEmit",
-          cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
         },
       },
     },

@@ -106,7 +106,12 @@ export function useEditorAction(
               : null;
   const open = async (
     targetPath: string,
-    options: { editor?: ClientEditorId; isFile?: boolean; reveal?: boolean } = {},
+    options: {
+      editor?: ClientEditorId;
+      isFile?: boolean;
+      reveal?: boolean;
+      exactPath?: boolean;
+    } = {},
   ) => {
     if (environmentId === null)
       return AsyncResult.failure(
@@ -170,12 +175,15 @@ export function useEditorAction(
     }
     const uri = /^file:\/\//iu.test(targetPath) ? parseFileUrlHref(targetPath) : null;
     const { line, column } = uri ? splitFilePathPosition("", uri.hash) : {};
-    const path = uri ? safeDecodeURIComponent(uri.path) : targetPath;
     const result = await openInEditor({
       environmentId,
       input: {
-        cwd: editor === "file-manager" ? splitFilePathPosition(path).path : path,
-        ...(uri && editor !== "file-manager" ? { position: { line, column } } : {}),
+        cwd: uri ? safeDecodeURIComponent(uri.path) : targetPath,
+        ...(uri && editor !== "file-manager"
+          ? { position: { line, column } }
+          : options?.exactPath
+            ? { position: {} }
+            : {}),
         editor,
         ...(options.reveal ? { reveal: true } : {}),
         ...(workspace?.workspacePath ? { projectRoot: workspace.workspacePath } : {}),

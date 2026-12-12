@@ -38,6 +38,8 @@ Linux AppImage, make the downloaded file executable and open it.
 
 ### The `c3-code` command
 
+If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
+
 The desktop app bundles `c3-code` and sets it up on first launch (manage anytime under **Settings → About → c3-code command**). Use **Add to PATH** if needed, then open a new terminal.
 
 - **Open a folder in the running desktop app**: Run `c3-code app` (or `c3-code app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
