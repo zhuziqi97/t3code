@@ -5,7 +5,19 @@ import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@t3tools/contrac
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
-const state = vi.hoisted(() => ({ settings: null as UnifiedSettings | null, update: vi.fn() }));
+const state = vi.hoisted(() => ({
+  settings: null as UnifiedSettings | null,
+  update: vi.fn(),
+  confirm: vi.fn(),
+}));
+vi.mock("../../env", async (original) => ({
+  ...(await original<typeof import("../../env")>()),
+  isElectron: true,
+}));
+vi.mock("../../localApi", async (original) => ({
+  ...(await original<typeof import("../../localApi")>()),
+  ensureLocalApi: () => ({ dialogs: { confirm: state.confirm } }),
+}));
 vi.mock("./useScopedSettings", async (original) => ({
   ...(await original<typeof import("./useScopedSettings")>()),
   useScopedSettings: (selector?: (settings: UnifiedSettings) => unknown) =>
@@ -91,6 +103,23 @@ it("updates the actual General rows in both directions without remounting", asyn
   expect(reset).not.toBeNull();
   await act(async () => reset.click());
   expect(state.update).toHaveBeenCalledWith({ languagePreference: "system" });
+});
+
+it("quits the desktop from General only after confirmation", async () => {
+  await using _lifecycle = await setupLifecycle();
+  const quitApplication = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("desktopBridge", {
+    quitApplication,
+    getLocalEnvironmentEnabled: () => true,
+    getLocalEnvironmentBootstraps: () => [],
+  });
+  state.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await act(async () => root.rerender(<GeneralSettingsPanel />));
+  const quit = root.getByRole("button", { name: "Quit C3 Code completely" });
+  await userEvent.click(quit);
+  expect(quitApplication).not.toHaveBeenCalled();
+  await userEvent.click(quit);
+  expect(quitApplication).toHaveBeenCalledTimes(1);
 });
 
 it("keeps an uncommitted snooze amount and field focus while changing language", async () => {

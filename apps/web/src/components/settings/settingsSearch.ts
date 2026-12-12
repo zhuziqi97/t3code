@@ -1162,7 +1162,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Quit shortcut"),
     to: "/settings/general",
     searchTerms: [
-      "Quit shortcut 退出快捷键",
+      "Quit shortcut 退出快捷键 完全退出 C3 Code Quit C3 Code completely",
       msg("confirmation desktop app exit direct hold double click press twice"),
     ],
     desktopOnly: true,

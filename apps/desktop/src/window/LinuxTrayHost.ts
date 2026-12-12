@@ -16,6 +16,7 @@ const decodePid = Schema.decodeUnknownSync(Schema.Tuple([Schema.Int]));
 
 /** Electron's Linux Tray object alone does not establish a usable shell entry. */
 export class LinuxTrayHost {
+  onHostReady?: () => void;
   private readonly bus: MessageBus;
   private readonly ready: Promise<void>;
   private readonly onUnavailable: () => void;
@@ -138,6 +139,13 @@ export class LinuxTrayHost {
       message.body[1] !== message.body[2]
     ) {
       this.unavailable();
+      if (message.body[2]) this.onHostReady?.();
+    } else if (
+      message.path === WATCHER_PATH &&
+      message.interface === WATCHER &&
+      message.member === "StatusNotifierHostRegistered"
+    ) {
+      this.onHostReady?.();
     } else if (
       message.sender === this.owner &&
       message.path === WATCHER_PATH &&
@@ -146,6 +154,7 @@ export class LinuxTrayHost {
         (message.member === "StatusNotifierItemUnregistered" && message.body[0] === this.item))
     ) {
       this.unavailable();
+      if (message.member === "StatusNotifierItemUnregistered") this.onHostReady?.();
     }
   };
 }

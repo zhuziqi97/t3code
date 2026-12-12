@@ -73,6 +73,7 @@ it("keeps the live data, native profile and Git checkout paths through a restart
   );
   expect(NodeFS.existsSync(NodePath.join(f.profiles, "c3-code", "GPUCache"))).toBe(false);
   expect(migrateConveneHome(f.home, f.profiles).status).toBe("nothing-to-migrate");
+  if (HostProcess.Platform.defaultValue() === "win32") return;
   archivePreviousConveneState(f.home);
   const archive = NodePath.join(f.home, ".convene-code-rollback", "userdata");
   expect(NodeFS.existsSync(f.source)).toBe(false);
@@ -97,7 +98,14 @@ it.each([
   "failed destination write",
   "unreadable C3 database",
   "unreadable native session database",
-])("isolates only an unreadable Antigravity transcript chunk (%s)", async (failure) => {
+  "codex credential",
+  "legacy transcript",
+  "provider log",
+  "attachment",
+  "terminal history",
+  "target full",
+  "locked credential",
+] as const)("separates source damage from unsafe migration failures (%s)", async (failure) => {
   using f = fixture();
   const provider = NodePath.join(
     f.source,
@@ -127,13 +135,51 @@ it.each([
   NodeFS.writeFileSync(database, "C3 session database");
 
   const actualFs = await vi.importActual<typeof NodeFS>("node:fs");
-  const failedFile =
-    failure === "unreadable C3 database"
-      ? database
-      : failure === "unreadable native session database"
-        ? nativeSession
-        : chunk;
-  const ioError = Object.assign(new Error("I/O error"), { code: "EIO", path: failedFile });
+  const other = NodePath.join(f.source, "providers", "codex", "second", "shadow", "auth.json");
+  NodeFS.mkdirSync(NodePath.dirname(other), { recursive: true });
+  NodeFS.writeFileSync(other, "independent");
+  const failedFile = {
+    "unreadable C3 database": database,
+    "unreadable native session database": nativeSession,
+    "codex credential": NodePath.join(
+      f.source,
+      "providers",
+      "codex",
+      "first",
+      "shadow",
+      "auth.json",
+    ),
+    "locked credential": NodePath.join(
+      f.source,
+      "providers",
+      "codex",
+      "first",
+      "shadow",
+      "auth.json",
+    ),
+    "provider log": NodePath.join(
+      f.source,
+      "providers",
+      "codex",
+      "second",
+      "shadow",
+      "log",
+      "codex.log",
+    ),
+    "legacy transcript": NodePath.join(chunk, "../../..", "transcript.jsonl"),
+    attachment: NodePath.join(f.source, "attachments", "doc"),
+    "terminal history": NodePath.join(f.source, "logs", "terminals", "history.log"),
+    "unreadable source log": chunk,
+    "unreadable full source log": chunk,
+    "failed destination write": chunk,
+    "target full": chunk,
+  }[failure]!;
+  NodeFS.mkdirSync(NodePath.dirname(failedFile), { recursive: true });
+  NodeFS.writeFileSync(failedFile, "preserve");
+  const ioError = Object.assign(new Error("I/O error"), {
+    code: failure === "target full" ? "ENOSPC" : failure === "locked credential" ? "EACCES" : "EIO",
+    path: failedFile,
+  });
   using _copy = vi.spyOn(NodeFS, "cpSync").mockImplementation((source, target, options) => {
     if (source === failedFile) {
       actualFs.writeFileSync(target, "partial output");
@@ -148,30 +194,45 @@ it.each([
       },
     });
   });
-  using _read = vi.spyOn(NodeFS, "readFileSync").mockImplementation((file, options) => {
-    if (file === failedFile && failure !== "failed destination write") throw ioError;
-    return actualFs.readFileSync(file, options);
-  });
-
-  if (failure !== "unreadable source log" && failure !== "unreadable full source log") {
+  using _read = vi
+    .spyOn(NodeFS, "readSync")
+    .mockImplementation((...args: Parameters<typeof NodeFS.readSync>) => {
+      if (failure !== "failed destination write") throw ioError;
+      return actualFs.readSync(...args);
+    });
+  if (
+    [
+      "failed destination write",
+      "unreadable C3 database",
+      "target full",
+      "locked credential",
+    ].includes(failure)
+  ) {
     expect(() => migrateConveneHome(f.home, f.profiles)).toThrow(ioError);
     expect(NodeFS.existsSync(f.target)).toBe(false);
     return;
   }
-
-  expect(migrateConveneHome(f.home, f.profiles)).toEqual({
-    status: "migrated",
-    unreadableLogs: [chunk],
-  });
+  const result = migrateConveneHome(f.home, f.profiles);
+  expect(result.status).toBe("migrated");
   const migrated = (file: string) => NodePath.join(f.target, NodePath.relative(f.source, file));
-  expect(NodeFS.existsSync(migrated(chunk))).toBe(false);
-  expect(actualFs.readFileSync(chunk, "utf8")).toBe("old chunk");
-  expect(NodeFS.readFileSync(migrated(goodChunk), "utf8")).toBe("readable chunk");
-  expect(NodeFS.readFileSync(migrated(nativeSession), "utf8")).toBe("native session");
-  expect(NodeFS.readFileSync(migrated(database), "utf8")).toBe("C3 session database");
+  expect(NodeFS.existsSync(migrated(failedFile))).toBe(false);
+  expect(actualFs.readFileSync(failedFile, "utf8")).toBe("preserve");
+  expect(actualFs.readFileSync(migrated(other), "utf8")).toBe("independent");
+  if (failure === "unreadable native session database") {
+    expect(NodeFS.existsSync(migrated(provider))).toBe(false);
+  } else {
+    expect(actualFs.readFileSync(migrated(goodChunk), "utf8")).toBe("readable chunk");
+    expect(actualFs.readFileSync(migrated(nativeSession), "utf8")).toBe("native session");
+  }
+  expect(actualFs.readFileSync(migrated(database), "utf8")).toBe("C3 session database");
+  const report = actualFs.readFileSync(
+    NodePath.join(f.home, ".c3-code", "convene-home-imported"),
+    "utf8",
+  );
+  expect(report).toContain(failedFile);
   expect(migrateConveneHome(f.home, f.profiles).status).toBe("nothing-to-migrate");
   archivePreviousConveneState(f.home);
-  expect(NodeFS.existsSync(chunk)).toBe(true);
+  expect(NodeFS.existsSync(failedFile)).toBe(true);
 });
 
 it.runIf(HostProcess.Platform.defaultValue() !== "win32")(
@@ -213,6 +274,7 @@ it("waits for the old server to exit and can retry without an incomplete destina
     expect(NodeFS.existsSync(f.target)).toBe(false);
   }
   expect(migrateConveneHome(f.home, f.profiles).status).toBe("migrated");
+  if (HostProcess.Platform.defaultValue() === "win32") return;
   {
     using restartedServer = new NodeSqlite.DatabaseSync(
       NodePath.join(f.source, "server-owner.sqlite"),
@@ -251,4 +313,88 @@ it("preserves an existing C3 Electron profile and leaves the old database availa
     "previous keys",
   );
   expect(NodeFS.readFileSync(NodePath.join(newProfile, "Local State"), "utf8")).toBe("C3 keys");
+});
+
+it("leaves disposable files behind and keeps terminal history and unknown user files", () => {
+  using f = fixture();
+  const disposable = [
+    "caches/native-app-icons/a.png",
+    "userdata/logs/server.trace.ndjson",
+    "userdata/logs/desktop.trace.ndjson.1",
+    "userdata/logs/server-child.log",
+    "userdata/logs/provider/events.log",
+    "userdata/usage-opencode-cache-v1.json",
+    "userdata/usage-cursor-account-cache-v2.json",
+    "userdata/antigravity-tmp/run/pid",
+    "userdata/opencode-servers/pid.json",
+  ];
+  const keep = [
+    "userdata/logs/terminals/history.log",
+    "userdata/attachments/logs/test.jsonl",
+    "userdata/secrets/key",
+    "tools/code-server/data/settings.json",
+  ];
+  for (const entry of [...disposable, ...keep]) {
+    const path = NodePath.join(f.home, ".convene-code", entry);
+    NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
+    NodeFS.writeFileSync(path, "original");
+  }
+  const shader = NodePath.join(f.profiles, "t3code-convene-v2", "ShaderCache");
+  NodeFS.mkdirSync(shader, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(shader, "data"), "cache");
+  expect(migrateConveneHome(f.home, f.profiles).status).toBe("migrated");
+  for (const entry of disposable)
+    expect(NodeFS.existsSync(NodePath.join(f.home, ".c3-code", entry)), entry).toBe(false);
+  for (const entry of keep)
+    expect(NodeFS.readFileSync(NodePath.join(f.home, ".c3-code", entry), "utf8")).toBe("original");
+  expect(NodeFS.existsSync(NodePath.join(f.profiles, "c3-code", "ShaderCache"))).toBe(false);
+});
+
+it("reimports current browser state after home promotion fails", async () => {
+  using f = fixture();
+  const old = NodePath.join(f.profiles, "t3code-convene-v2");
+  NodeFS.mkdirSync(old);
+  NodeFS.writeFileSync(NodePath.join(old, "Local State"), "v1");
+  const actual = await vi.importActual<typeof NodeFS>("node:fs");
+  {
+    using _rename = vi.spyOn(NodeFS, "renameSync").mockImplementation((a, b) => {
+      if (b === NodePath.join(f.home, ".c3-code")) throw new Error("promotion failed");
+      actual.renameSync(a, b);
+    });
+    expect(() => migrateConveneHome(f.home, f.profiles)).toThrow("promotion failed");
+  }
+  NodeFS.writeFileSync(NodePath.join(old, "Local State"), "v2");
+  expect(migrateConveneHome(f.home, f.profiles).status).toBe("migrated");
+  expect(NodeFS.readFileSync(NodePath.join(f.profiles, "c3-code", "Local State"), "utf8")).toBe(
+    "v2",
+  );
+});
+
+it.runIf(HostProcess.Platform.defaultValue() !== "win32")(
+  "never archives a restored installation on a subsequent launch",
+  () => {
+    using f = fixture();
+    NodeFS.writeFileSync(NodePath.join(f.source, "settings.json"), "{}");
+    expect(migrateConveneHome(f.home, f.profiles).status).toBe("migrated");
+    archivePreviousConveneState(f.home);
+    NodeFS.renameSync(NodePath.join(f.home, ".convene-code-rollback", "userdata"), f.source);
+    NodeFS.writeFileSync(NodePath.join(f.source, "settings.json"), '{"new":true}');
+    expect(migrateConveneHome(f.home, f.profiles).status).toBe("previous-data-changed");
+    archivePreviousConveneState(f.home);
+    expect(NodeFS.readFileSync(NodePath.join(f.source, "settings.json"), "utf8")).toBe(
+      '{"new":true}',
+    );
+  },
+);
+
+it("recognizes writes to the retained old database without overwriting either copy", () => {
+  using f = fixture();
+  const db = NodePath.join(f.source, "statev2.sqlite");
+  NodeFS.writeFileSync(db, "before");
+  expect(migrateConveneHome(f.home, f.profiles).status).toBe("migrated");
+  NodeFS.writeFileSync(db, "after");
+  NodeFS.utimesSync(NodePath.join(f.home, ".c3-code", "convene-home-imported"), 1, 1);
+  expect(migrateConveneHome(f.home, f.profiles).status).toBe("previous-data-changed");
+  expect(NodeFS.readFileSync(NodePath.join(f.target, "statev2.sqlite"), "utf8")).toBe("before");
+  expect(NodeFS.readFileSync(db, "utf8")).toBe("after");
 });

@@ -1262,6 +1262,29 @@ export function GeneralSettingsPanel() {
             }
           />
         ) : null}
+        {isElectron && window.desktopBridge?.quitApplication ? (
+          <SettingsRow
+            title={t("desktop.tray.quitTitle")}
+            description={t("desktop.tray.quitDescription")}
+            control={
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  if (
+                    await ensureLocalApi().dialogs.confirm(t("desktop.tray.confirmQuit"), {
+                      variant: "destructive",
+                    })
+                  ) {
+                    await window.desktopBridge?.quitApplication?.();
+                  }
+                }}
+              >
+                {t("desktop.tray.quit")}
+              </Button>
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection id="display" title={t("section.display")}>

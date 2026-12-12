@@ -320,7 +320,7 @@ export const make = Effect.gen(function* () {
             ? { label: t("menu.closeWindow"), click: (_item, window) => window?.close() }
             : {
                 role: "quit",
-                label: t(environment.platform === "win32" ? "menu.exit" : "menu.quit"),
+                label: t("desktop.tray.quit"),
               },
         ],
       },

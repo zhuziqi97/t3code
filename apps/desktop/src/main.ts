@@ -260,22 +260,69 @@ const layerDesktopRuntime = layerDesktopClerk.pipe(
   Layer.provideMerge(DesktopPreReadyPlatform.layer),
 );
 
+let importedHome = false;
 function prepareConveneUpgrade(): boolean {
   if (!Electron.app.isPackaged || process.env.T3CODE_HOME?.trim()) return true;
   try {
     const result = migrateConveneHome(NodeOS.homedir(), Electron.app.getPath("appData"));
-    if (result.status !== "destination-exists") {
-      if (result.status === "migrated" && result.unreadableLogs.length > 0) {
+    if (result.status === "nothing-to-migrate") return true;
+    if (result.status === "previous-data-changed") {
+      // Clerk must register its protocol synchronously. Decide before starting the backend.
+      Electron.app.once("ready", () => {
+        const zh = Electron.app.getLocale().startsWith("zh");
+        const choice = Electron.dialog.showMessageBoxSync({
+          type: "warning",
+          title: "C3 Code",
+          message: zh
+            ? "旧版数据已恢复或更新，要继续使用 C3 Code 的现有数据吗？"
+            : "Previous installation data changed. Continue with the existing C3 Code data?",
+          detail: zh
+            ? "两份数据都会保留，不会自动合并。要查看旧版新增的会话，请退出并打开旧版。"
+            : "Both copies will be kept separately. To view sessions created in the previous app, quit and open that app.",
+          buttons: zh ? ["继续使用 C3 Code", "退出"] : ["Continue with C3 Code", "Quit"],
+          defaultId: 1,
+          cancelId: 1,
+        });
+        if (choice !== 0) Electron.app.exit(0);
+      });
+      return true;
+    }
+    if (result.status === "migrated") {
+      importedHome = true;
+      const missing = result.missingFiles.length;
+      const profiles = result.isolatedProviders.length;
+      if (missing || profiles) {
         void Electron.app
           .whenReady()
-          .then(() =>
-            Electron.dialog.showMessageBox({
+          .then(() => {
+            const zh = Electron.app.getLocale().startsWith("zh");
+            return Electron.dialog.showMessageBox({
               type: "warning",
-              title: "C3 Code migration",
-              message: "C3 Code could not read some Antigravity session logs",
-              detail: `Your previous files were kept. The affected Antigravity sessions may have incomplete history or fail to resume.\n\n${result.unreadableLogs.join("\n")}`,
-            }),
-          )
+              title: zh ? "C3 Code 迁移" : "C3 Code migration",
+              message: zh
+                ? "部分数据无法读取，已保留原始目录。"
+                : "Some files could not be imported. Your original data was preserved.",
+              detail: [
+                missing
+                  ? zh
+                    ? "有 " + missing + " 个文件未导入，部分附件或历史记录可能不完整。"
+                    : "Missing files: " +
+                      missing +
+                      ". Some attachments or history may be incomplete."
+                  : "",
+                profiles
+                  ? zh
+                    ? "有 " + profiles + " 个提供方实例未导入，继续会话前请先恢复对应的原生数据。"
+                    : "Skipped " +
+                      profiles +
+                      " provider profiles. Restore their original data before resuming affected sessions."
+                  : "",
+                (zh ? "迁移报告\n" : "Migration report\n") + result.marker,
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
+            });
+          })
           .catch((error: unknown) =>
             Effect.runSync(Effect.logWarning("Could not show the C3 migration warning", error)),
           );
@@ -298,9 +345,7 @@ function prepareConveneUpgrade(): boolean {
 
 if (!printVersion && prepareConveneUpgrade()) {
   const completeUpgrade =
-    Electron.app.isPackaged &&
-    HostProcess.Platform.defaultValue() === "linux" &&
-    !process.env.T3CODE_HOME?.trim()
+    importedHome && HostProcess.Platform.defaultValue() === "linux"
       ? Effect.suspend(() => {
           try {
             archivePreviousConveneState(NodeOS.homedir());

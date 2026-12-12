@@ -23,11 +23,19 @@ Quit T3 Code for Convene from its app menu or tray before opening C3 Code. If
 you also run the old server as a background service, stop that service first.
 C3 Code imports the default desktop profile and local data when you open it.
 If C3 Code already has data, it keeps both copies. Use `T3CODE_HOME` to choose
-the data directory explicitly.
+the data directory explicitly. If you restore or change the old installation's
+data after importing it, C3 Code asks before opening its existing copy. The two
+copies stay separate.
+
+If a damaged file prevents importing an attachment, a log, or a provider
+profile, C3 Code keeps the originals in place and lists the affected paths in
+`~/.c3-code/convene-home-imported`. Restore any missing provider data from
+backup before resuming those sessions. If the main database cannot be copied,
+the upgrade stops. Keep the old data and resolve the error before retrying.
 
 On Linux, open C3 Code from the app menu after installing the DEB. If you use
 AppImage, open the new AppImage and update your pinned shortcut to its location.
-Once the new local server is ready, the old data is kept under
+After a complete import and successful server startup, Linux keeps the old data in
 `~/.convene-code-rollback/userdata`. Existing Git worktrees stay in their current
 directories.
 

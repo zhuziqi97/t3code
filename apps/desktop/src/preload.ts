@@ -326,6 +326,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.SNAP_SHOT_EVENT_CHANNEL, wrappedListener);
     };
   },
+  quitApplication: () => ipcRenderer.invoke(IpcChannels.QUIT_APPLICATION_CHANNEL),
   onQuitShortcut: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, hint: unknown) => {
       if (typeof hint !== "object" || hint === null || !("state" in hint)) return;

@@ -377,6 +377,16 @@ export const setTheme = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const quitApplication = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.QUIT_APPLICATION_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.quitApplication")(function* () {
+    const app = yield* ElectronApp.ElectronApp;
+    yield* app.quit;
+  }),
+});
+
 export const showContextMenu = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.CONTEXT_MENU_CHANNEL,
   payload: ContextMenuInput,

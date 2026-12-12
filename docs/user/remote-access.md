@@ -4,20 +4,20 @@ Connect from Convene in your browser or from another T3 client while your agents
 
 ## Keep a desktop host running
 
-Closing the desktop window keeps its hosted environments and tasks running. Reopen
-it from the tray or menu bar, or launch the app again. On Linux the window stays
-in the taskbar or application list so you can find it even without a visible tray.
-The app explains this the first time you close its window.
+Closing the desktop window keeps hosted environments and tasks running in the
+tray or menu bar. Reopen the window from the icon or launch C3 Code again.
+If no tray is available, choose whether to minimize to the taskbar, quit
+completely, or cancel.
 
-Use the app's Quit command or **Quit T3 Code completely** in the tray menu to stop
-the desktop and the environments it hosts. Independently running remote servers
-continue running.
+To stop the desktop and its locally hosted environments, choose **Quit C3 Code
+completely** in **Settings → General** or the tray menu. Independently running
+remote servers continue running.
 
 ## T3 Connect
 
 T3 Connect links your host to your other devices without router port-forwarding.
 
-- **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect** (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access).
+- **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect**. For unattended access after quitting the app, use the [background service](./background-service.md).
 - **CLI / headless host**: Run `t3 up` (or `t3 connect` / `t3 up --connect --lan --yes` for non-interactive scripts) and complete the printed sign-in link on any device. Check status with `t3 status [--json]`.
 - **Other devices**: Sign in to the same T3 Connect account. Every environment on the account is added and connects by itself. To leave one out on a device, switch it off or remove it in **Settings → Environments**. A removed environment stays removed on that device until you add it again or sign out.
 

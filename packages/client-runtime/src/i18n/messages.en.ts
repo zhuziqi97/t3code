@@ -558,10 +558,17 @@ export const en = {
   "desktop.tray.notice.title": "C3 Code keeps running",
   "desktop.tray.notice.message":
     "Closing the window keeps your hosted environments and tasks running.",
+  "desktop.tray.quitTitle": "Quit application",
+  "desktop.tray.quitDescription":
+    "Stop C3 Code and the environments and tasks it hosts on this computer.",
+  "desktop.tray.choice": "Keep C3 Code running after closing the window?",
+  "desktop.tray.background": "Keep running",
+  "desktop.tray.confirmQuit":
+    "Quitting C3 Code will stop environments and tasks hosted on this computer. Quit now?",
   "desktop.tray.notice.taskbar":
-    "Reopen C3 Code from the taskbar or app launcher. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
+    "Reopen the window from the taskbar. Quitting stops environments and tasks hosted on this computer.",
   "desktop.tray.notice.tray":
-    "Reopen C3 Code from its tray or menu bar icon, or launch the app again. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
+    "Reopen C3 Code from its tray or menu bar icon, or launch it again. Choose Quit C3 Code completely in Settings → General or the tray menu to stop locally hosted environments and tasks.",
   "chat.timeline.runEnded": "Turn ended",
   "chat.timeline.runFailed": "Turn failed",
   "chat.timeline.runStopped": "Turn stopped",

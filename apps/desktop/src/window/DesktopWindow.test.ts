@@ -339,6 +339,7 @@ function layerTest(input: {
         Layer.succeed(DesktopTray.DesktopTray, {
           configure: () => Effect.void,
           syncLanguage: () => Effect.void,
+          recover: Effect.void,
           closeMain: input.onBackgroundClose ?? (() => Effect.void),
         }),
         layerDesktopAssets,
@@ -469,6 +470,7 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
           Layer.succeed(DesktopTray.DesktopTray, {
             configure: () => Effect.void,
             syncLanguage: () => Effect.void,
+            recover: Effect.void,
             closeMain: () => Effect.void,
           }),
           layerDesktopAssets,

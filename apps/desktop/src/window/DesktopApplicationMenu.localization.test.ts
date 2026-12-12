@@ -225,7 +225,7 @@ describe("DesktopApplicationMenu language preference", () => {
         assert.equal(templates[2]?.[0]?.label, "File");
         assert.equal(
           submenu(templates[2]!, "File").find((item) => item.role === "quit")?.label,
-          "Exit",
+          "Quit C3 Code completely",
         );
         assert.equal(Option.getOrNull(yield* settings.get)?.languagePreference, "en");
         assert.deepEqual(snapShots, [chineseSettings, chineseSettings, englishSettings]);

@@ -82,6 +82,7 @@ function setup(
   native.hostAvailable = true;
   native.hostLost = undefined;
   native.trays = [];
+  let response = 0;
   let notices = 0;
   let detail = "";
   let visible = true;
@@ -125,14 +126,26 @@ function setup(
             Effect.sync(() => {
               notices += 1;
               detail = options.detail ?? "";
-            }).pipe(Effect.andThen(notice), Effect.as({ response: 0, checkboxChecked: false })),
+            }).pipe(
+              Effect.andThen(notice),
+              Effect.map(() => ({ response, checkboxChecked: false })),
+            ),
         }),
         DesktopAppSettings.layerTest(),
         DesktopState.layer,
       ),
     ),
   );
-  return { layer, window, quit, notices: () => notices, detail: () => detail };
+  return {
+    layer,
+    window,
+    quit,
+    choose: (value: number) => {
+      response = value;
+    },
+    notices: () => notices,
+    detail: () => detail,
+  };
 }
 
 describe("DesktopTray", () => {
@@ -204,10 +217,45 @@ describe("DesktopTray", () => {
           assert.equal(h.window.hide.mock.calls.length, 0);
           assert.deepEqual(h.window.setSkipTaskbar.mock.calls, [[false]]);
           assert.equal(h.window.minimize.mock.calls.length, 1);
-          assert.include(h.detail(), "taskbar or app launcher");
+          assert.include(h.detail(), "taskbar");
+          assert.isTrue(native.trays[0]!.destroyed);
+          assert.lengthOf(native.trays, 2);
+          h.choose(2);
+          yield* service.closeMain(h.window as unknown as Electron.BrowserWindow);
+          assert.equal(h.window.minimize.mock.calls.length, 1);
+          assert.equal(h.quit.mock.calls.length, 0);
+          h.choose(1);
+          yield* service.closeMain(h.window as unknown as Electron.BrowserWindow);
+          assert.equal(h.quit.mock.calls.length, 1);
+          assert.equal(h.notices(), 3);
         }).pipe(Effect.provide(h.layer)),
       );
     }),
+  );
+
+  it.effect(
+    "recovers from an initial tray failure and offers quit even after the first notice",
+    () =>
+      Effect.gen(function* () {
+        const h = setup("linux");
+        native.fail = true;
+        yield* Effect.gen(function* () {
+          const service = yield* DesktopTray.DesktopTray;
+          yield* service.configure(() => {});
+          const settings = yield* DesktopAppSettings.DesktopAppSettings;
+          yield* settings.markTrayCloseNoticeShown;
+          h.choose(2);
+          yield* service.closeMain(h.window as unknown as Electron.BrowserWindow);
+          assert.equal(h.notices(), 1);
+          assert.equal(h.window.minimize.mock.calls.length, 0);
+          native.fail = false;
+          yield* service.recover;
+          assert.lengthOf(native.trays, 1);
+          yield* service.closeMain(h.window as unknown as Electron.BrowserWindow);
+          assert.equal(h.window.hide.mock.calls.length, 1);
+          assert.lengthOf(native.trays, 1);
+        }).pipe(Effect.provide(h.layer));
+      }),
   );
 
   it.effect("restores a taskbar entry if Linux loses its tray while the window is hidden", () =>

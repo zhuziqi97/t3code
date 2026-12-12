@@ -28,6 +28,7 @@ export class DesktopTray extends Context.Service<
   {
     readonly configure: (open: () => void) => Effect.Effect<void>;
     readonly syncLanguage: (settings: ClientSettings) => Effect.Effect<void>;
+    readonly recover: Effect.Effect<void>;
     readonly closeMain: (window: Electron.BrowserWindow) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/window/DesktopTray") {}
@@ -124,70 +125,86 @@ const make = Effect.gen(function* () {
 
   yield* Effect.addFinalizer(() => discardTray);
 
-  return DesktopTray.of({
-    configure: Effect.fn("desktop.tray.configure")(
-      function* (open) {
-        openMain = open;
-        if (tray && !tray.isDestroyed()) return;
-        const icons = yield* assets.iconPaths;
-        const path = environment.platform === "win32" ? icons.ico : icons.png;
-        if (Option.isNone(path)) {
-          yield* logWarning("tray icon missing; retaining a window recovery entry");
-          return;
-        }
-        yield* Effect.try({
-          try: () => {
-            const image = Electron.nativeImage.createFromPath(path.value);
-            if (image.isEmpty()) throw new Error("Tray icon is empty");
-            tray = new Electron.Tray(
-              environment.platform === "darwin" ? image.resize({ width: 18, height: 18 }) : image,
-            );
-            tray.on("click", () => openMain?.());
-            tray.on("double-click", () => openMain?.());
-          },
-          catch: (cause) => new DesktopTraySetupError({ platform: environment.platform, cause }),
-        });
-        const settings = yield* clientSettings.get.pipe(
-          Effect.orElseSucceed(() => Option.none<ClientSettings>()),
-        );
-        yield* syncLanguage(Option.getOrElse(settings, () => DEFAULT_CLIENT_SETTINGS));
-        if (environment.platform === "linux" && tray && !tray.isDestroyed()) {
-          linuxHost = new LinuxTrayHost(restoreTaskbarEntry);
-        }
-      },
-      Effect.catchCause((cause) =>
-        discardTray.pipe(
-          Effect.andThen(
-            logWarning("tray unavailable; retaining a window recovery entry", { cause }),
-          ),
+  const configure = Effect.fn("desktop.tray.configure")(
+    function* (open: () => void) {
+      openMain = open;
+      if (tray && !tray.isDestroyed()) return;
+      const icons = yield* assets.iconPaths;
+      const path = environment.platform === "win32" ? icons.ico : icons.png;
+      if (Option.isNone(path)) {
+        yield* logWarning("tray icon missing; retaining a window recovery entry");
+        return;
+      }
+      yield* Effect.try({
+        try: () => {
+          const image = Electron.nativeImage.createFromPath(path.value);
+          if (image.isEmpty()) throw new Error("Tray icon is empty");
+          tray = new Electron.Tray(
+            environment.platform === "darwin" ? image.resize({ width: 18, height: 18 }) : image,
+          );
+          tray.on("click", () => openMain?.());
+          tray.on("double-click", () => openMain?.());
+        },
+        catch: (cause) => new DesktopTraySetupError({ platform: environment.platform, cause }),
+      });
+      const settings = yield* clientSettings.get.pipe(
+        Effect.orElseSucceed(() => Option.none<ClientSettings>()),
+      );
+      yield* syncLanguage(Option.getOrElse(settings, () => DEFAULT_CLIENT_SETTINGS));
+      if (environment.platform === "linux" && tray && !tray.isDestroyed()) {
+        linuxHost = new LinuxTrayHost(restoreTaskbarEntry);
+        linuxHost.onHostReady = () => {
+          void runPromise(recoverTray());
+        };
+      }
+    },
+    Effect.catchCause((cause) =>
+      discardTray.pipe(
+        Effect.andThen(
+          logWarning("tray unavailable; retaining a window recovery entry", { cause }),
         ),
       ),
     ),
+  );
+
+  // A Tray object can outlive its shell registration. Make one attempt per recovery event.
+  let recovering = false;
+  const recoverTray = Effect.fn("desktop.tray.recover")(function* () {
+    const open = openMain;
+    if (recovering || !open || (yield* Ref.get(state.quitting))) return false;
+    recovering = true;
+    return yield* Effect.gen(function* () {
+      if (yield* canUseTray()) return true;
+      if (yield* Ref.get(state.quitting)) return false;
+      yield* discardTray;
+      yield* configure(open);
+      return yield* canUseTray();
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          recovering = false;
+        }),
+      ),
+    );
+  });
+
+  return DesktopTray.of({
+    configure,
     syncLanguage,
+    recover: Effect.asVoid(recoverTray()),
     closeMain: Effect.fn("desktop.tray.closeMain")(function* (window) {
       if (closing || window.isDestroyed() || (yield* Ref.get(state.quitting))) return;
       closing = true;
       yield* Effect.gen(function* () {
-        if (!(yield* settings.get).trayCloseNoticeShown) {
+        let available = yield* recoverTray();
+        if (available && !(yield* settings.get).trayCloseNoticeShown) {
           const t = yield* translate();
-          const taskbarRecovery = !(yield* canUseTray());
           yield* dialog.showMessageBox(
             {
               type: "info",
-              title: t("desktop.tray.notice.title", { defaultValue: "C3 Code keeps running" }),
-              message: t("desktop.tray.notice.message", {
-                defaultValue:
-                  "Closing the window keeps your hosted environments and tasks running.",
-              }),
-              detail: taskbarRecovery
-                ? t("desktop.tray.notice.taskbar", {
-                    defaultValue:
-                      "Reopen C3 Code from the taskbar or app launcher. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
-                  })
-                : t("desktop.tray.notice.tray", {
-                    defaultValue:
-                      "Reopen C3 Code from its tray or menu bar icon, or launch the app again. Use Quit C3 Code completely in the app or tray menu to stop this desktop and its hosted environments.",
-                  }),
+              title: t("desktop.tray.notice.title"),
+              message: t("desktop.tray.notice.message"),
+              detail: t("desktop.tray.notice.tray"),
               buttons: [t("common.ok")],
             },
             window,
@@ -195,14 +212,32 @@ const make = Effect.gen(function* () {
           yield* settings.markTrayCloseNoticeShown.pipe(
             Effect.catch((cause) => logWarning("could not persist the close notice", { cause })),
           );
+          available = yield* canUseTray();
         }
         if (window.isDestroyed() || (yield* Ref.get(state.quitting))) return;
-        if (!(yield* canUseTray())) {
-          window.setSkipTaskbar(false);
-          window.minimize();
-        } else {
+        if (available) {
           hiddenWindow = window;
           window.hide();
+          return;
+        }
+        const t = yield* translate();
+        const { response } = yield* dialog.showMessageBox(
+          {
+            type: "question",
+            title: environment.displayName,
+            message: t("desktop.tray.choice"),
+            detail: t("desktop.tray.notice.taskbar"),
+            buttons: [t("desktop.tray.background"), t("desktop.tray.quit"), t("common.cancel")],
+            defaultId: 0,
+            cancelId: 2,
+          },
+          window,
+        );
+        if (window.isDestroyed() || (yield* Ref.get(state.quitting))) return;
+        if (response === 1) yield* app.quit;
+        else if (response === 0) {
+          window.setSkipTaskbar(false);
+          window.minimize();
         }
       }).pipe(
         Effect.catch((cause) =>

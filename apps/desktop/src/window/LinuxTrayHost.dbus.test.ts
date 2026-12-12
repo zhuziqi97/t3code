@@ -89,8 +89,13 @@ it.runIf(hasDbus)(
         onLoss = resolve;
       });
       items = [];
+      let needsRegistration = false;
+      host.onHostReady = () => {
+        needsRegistration = true;
+      };
       server.send(Message.newSignal(PATH, WATCHER, "StatusNotifierItemUnregistered", "s", [ITEM]));
       await lost;
+      expect(needsRegistration).toBe(true);
       expect(await host.isAvailable()).toBe(false);
       items = [ITEM];
       expect(await host.isAvailable()).toBe(true);
@@ -101,7 +106,10 @@ it.runIf(hasDbus)(
       await server.releaseName(WATCHER);
       await lost;
       expect(await host.isAvailable()).toBe(false);
+      const restored = Promise.withResolvers<void>();
+      host.onHostReady = restored.resolve;
       await server.requestName(WATCHER, NameFlag.DO_NOT_QUEUE);
+      await restored.promise;
       expect(await host.isAvailable()).toBe(true);
     } finally {
       host?.close();

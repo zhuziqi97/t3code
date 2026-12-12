@@ -898,6 +898,9 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
+    if (environment.platform === "linux") {
+      window.once("show", () => runFork(tray.recover));
+    }
     window.on("close", (event) => {
       runFork(flushBoundsPersist);
       if (!Effect.runSyncWith(context)(Ref.get(desktopState.quitting))) {

@@ -539,10 +539,15 @@ export const zh: Partial<Messages> = {
   "desktop.tray.quit": "完全退出 C3 Code",
   "desktop.tray.notice.title": "C3 Code 会继续运行",
   "desktop.tray.notice.message": "关闭窗口后，托管的环境和任务仍会继续运行。",
+  "desktop.tray.quitTitle": "退出应用",
+  "desktop.tray.quitDescription": "停止此电脑上的 C3 Code 和它托管的环境及任务。",
+  "desktop.tray.choice": "关闭窗口后，要让 C3 Code 继续运行吗？",
+  "desktop.tray.background": "后台运行",
+  "desktop.tray.confirmQuit": "完全退出 C3 Code 将停止本机托管的环境和任务。确定退出吗？",
   "desktop.tray.notice.taskbar":
-    "可从任务栏或应用启动器重新打开 C3 Code。在应用或托盘菜单中选择“完全退出 C3 Code”，即可停止此桌面应用及其托管的环境。",
+    "后台运行时可从任务栏恢复窗口。完全退出会停止本机托管的环境和任务。",
   "desktop.tray.notice.tray":
-    "可通过托盘或菜单栏图标，或再次启动应用来重新打开 C3 Code。在应用或托盘菜单中选择“完全退出 C3 Code”，即可停止此桌面应用及其托管的环境。",
+    "从托盘或菜单栏重新打开窗口，也可以再次启动应用。在「设置 → 通用」或托盘菜单中选择「完全退出 C3 Code」可停止本机托管的环境和任务。",
   "chat.timeline.runEnded": "本轮已结束",
   "chat.timeline.runFailed": "本轮失败",
   "chat.timeline.runStopped": "本轮已停止",
