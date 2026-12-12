@@ -85,12 +85,25 @@ function request(name: string, error?: string): ProjectScriptEditorRequest {
 }
 
 function editor(nextRequest: ProjectScriptEditorRequest) {
+  const { scriptId, initial } = nextRequest;
+  const scripts =
+    scriptId === null
+      ? []
+      : [
+          {
+            id: scriptId,
+            name: initial.name,
+            command: initial.command,
+            icon: initial.icon,
+            runOnWorktreeCreate: initial.runOnWorktreeCreate,
+          },
+        ];
   return (
     <StrictMode>
       <ProjectScriptEditorDialog
         environmentId={EnvironmentId.make("test")}
         request={nextRequest}
-        scripts={[]}
+        scripts={scripts}
         onSubmit={onSubmit}
         onClose={onClose}
         onDelete={onDelete}

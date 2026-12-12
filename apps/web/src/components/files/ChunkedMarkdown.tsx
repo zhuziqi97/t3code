@@ -501,12 +501,14 @@ export function ChunkedMarkdown(props: {
         key={positionKey}
         ref={listRef}
         data={items}
-        {...(saved && {
-          initialScrollIndex: {
-            index: Math.min(saved.index, Math.max(items.length - 1, 0)),
-            viewOffset: saved.viewOffset,
-          },
-        })}
+        {...(saved?.index === 0
+          ? { initialScrollOffset: -saved.viewOffset }
+          : saved && {
+              initialScrollIndex: {
+                index: Math.min(saved.index, Math.max(items.length - 1, 0)),
+                viewOffset: saved.viewOffset,
+              },
+            })}
         onScroll={() => {
           const list = listRef.current?.getState();
           if (!list) return;

@@ -36,7 +36,13 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 async function openBootstrapThread(codex: Record<string, unknown>) {
   const thread = { ...threadWithHistory("thread-bootstrap", 0), title: "New thread" };
   const environment = installFakeEnvironment([thread], {
-    providers: [codex, CLAUDE_PROVIDER],
+    providers: [
+      codex,
+      {
+        ...CLAUDE_PROVIDER,
+        models: CLAUDE_PROVIDER.models.map((model) => ({ ...model, isDefault: true })),
+      },
+    ],
     acceptCommands: true,
   });
   __setClientSettingsForTests({

@@ -5106,6 +5106,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   </div>
                 ) : null}
               </div>
+              {!isComposerCollapsedMobile ? predictionControls : null}
             </div>
 
             <ComposerPromptLengthValidation

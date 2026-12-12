@@ -480,8 +480,9 @@ describe("searchSettings", () => {
   it("sends commands without a default binding to the section", () => {
     expect(searchSettings("thread.stop")[0]).toMatchObject({
       id: "keybinding-thread.stop",
-      targetId: "keybindings",
+      to: "/settings/keybindings",
     });
+    expect(searchSettings("thread.stop")[0]?.targetId).toBeUndefined();
     expect(searchSettings("sidebar.toggle")[0]?.targetId).toBeUndefined();
   });
 
@@ -744,7 +745,7 @@ it("finds appearance and typography controls by Chinese terms with their existin
   });
   expect(
     searchSettings("环境标识").find((item) => item.id === "environment-identification"),
-  ).toMatchObject({ targetId: "appearance-interface" });
+  ).toMatchObject({ id: "environment-identification", to: "/settings/appearance" });
 });
 
 it("retranslates command results and keeps bilingual and native searches at the same destinations", async () => {

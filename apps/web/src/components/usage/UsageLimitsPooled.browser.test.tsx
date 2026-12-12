@@ -27,6 +27,8 @@ vi.mock("../../hooks/useSettings", async () => {
     getClientSettings: () => DEFAULT_CLIENT_SETTINGS,
     subscribeClientSettings: () => () => {},
     updateClientSettings: async () => {},
+    useClientSettings: (select: (settings: typeof DEFAULT_CLIENT_SETTINGS) => unknown) =>
+      select(DEFAULT_CLIENT_SETTINGS),
     usePrimarySettings: () => "24h",
   };
 });

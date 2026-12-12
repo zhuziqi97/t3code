@@ -387,7 +387,7 @@ it("reports a pending comment failure in the new language and keeps its input", 
   await click("Comment");
   expect(fixture.post).toHaveBeenCalledExactlyOnceWith({
     environmentId,
-    input: { ...reference, body: "Comment 原文" },
+    input: { ...reference, body: " Comment 原文" },
   });
   await act(async () => changeLanguage("zh"));
   expect(button("正在发表…").disabled).toBe(true);

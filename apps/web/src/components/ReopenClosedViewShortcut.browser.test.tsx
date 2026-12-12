@@ -435,6 +435,7 @@ describe("root reopen shortcut", () => {
       expect.objectContaining({ command: "rightPanel.toggleMaximized" }),
       expect.objectContaining({ command: "rightPanel.new" }),
       expect.objectContaining({ command: "rightPanel.close" }),
+      expect.objectContaining({ command: "thread.copyReference" }),
       expect.objectContaining({ command: "preview.focusUrl" }),
       expect.objectContaining({ command: "preview.zoomIn" }),
       expect.objectContaining({ command: "preview.zoomIn" }),

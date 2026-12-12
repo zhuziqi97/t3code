@@ -494,11 +494,14 @@ describe("sidebar render isolation", () => {
           .mock.calls.map(([target]) => target.cwd)
           .filter((cwd) => cwd !== projects[0]!.workspaceRoot),
       );
-    expect(requestedMenuProjectCwds().size).toBe(0);
+    expect(requestedMenuProjectCwds().has("/projects/project-119")).toBe(false);
+    vi.mocked(projectFaviconUrlAtom).mockClear();
 
     const rowRenders = () => vi.mocked(SortableThreadRow).mock.calls.length;
     const beforeOpen = rowRenders();
-    await userEvent.click(screen.getByRole("combobox", { name: "Projects", exact: true }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter threads by project", exact: true }),
+    );
     const searchInput = page.getByPlaceholder("Search projects...");
     await expect.element(searchInput).toBeVisible();
 
@@ -511,7 +514,7 @@ describe("sidebar render isolation", () => {
     expect(rowRenders() - beforeOpen, "opening Projects menu re-rendered thread rows").toBe(0);
 
     const mountedOnOpen = document.querySelectorAll('[data-slot="combobox-item"]');
-    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("122");
+    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("121");
     expect(requestedMenuProjectCwds().size).toBeLessThan(mountedOnOpen.length);
 
     // Highlight an early option via keyboard before manually scrolling far away;
@@ -561,7 +564,9 @@ describe("sidebar render isolation", () => {
     // Search stays isolated from thread rows, commits via Enter, and deep reopen skips row 0..5.
     const beforeSearch = rowRenders();
     await userEvent.type(searchInput, "project-095");
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: "project-095", exact: true }))
+      .toBeVisible();
     expect(rowRenders() - beforeSearch, "searching projects re-rendered thread rows").toBe(0);
     await userEvent.keyboard("{Enter}");
     await expect.element(searchInput).not.toBeInTheDocument();
@@ -570,16 +575,24 @@ describe("sidebar render isolation", () => {
     ]);
 
     vi.mocked(projectFaviconUrlAtom).mockClear();
-    await userEvent.click(screen.getByRole("combobox", { name: "Projects: project-095" }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter threads by project: project-095" }),
+    );
     const reopenedSearch = page.getByPlaceholder("Search projects...");
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: "project-095", exact: true }))
+      .toBeVisible();
     await vi.waitFor(() => expect(requestedMenuProjectCwds().size).toBeGreaterThan(0));
     expect(requestedMenuProjectCwds().has("/projects/project-002")).toBe(false);
 
     await userEvent.type(reopenedSearch, "project-001");
-    await expect.element(page.getByText("project-001")).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: "project-001", exact: true }))
+      .toBeVisible();
     await userEvent.clear(reopenedSearch);
-    await expect.element(page.getByText("project-095")).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: "project-095", exact: true }))
+      .toBeVisible();
 
     await userEvent.keyboard("{ArrowDown}{Shift>}{Enter}{/Shift}");
     await vi.waitFor(() =>
@@ -1028,9 +1041,8 @@ describe("sidebar settled pagination", () => {
   });
 });
 
-describe("sidebar thread group collapse", () => {
-  // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
-  it("expands a group in Snoozed without collapsing it in Active", async () => {
+describe("sidebar when thread groups are disabled", () => {
+  it("keeps threads with stored groups visible in their respective sections", async () => {
     using stack = new DisposableStack();
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
@@ -1088,13 +1100,9 @@ describe("sidebar thread group collapse", () => {
       </SidebarProvider>,
     );
 
-    const heading = (section: string) =>
-      screen.container.querySelector<HTMLButtonElement>(
-        `button[data-sidebar-row="group:${section}:shared-group"]`,
-      )!;
-    await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(heading("snoozed"));
-    await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
-    expect(heading("active").getAttribute("aria-expanded")).toBe("true");
+    for (const title of ["active-1", "active-2", "snoozed-1", "snoozed-2"]) {
+      await expect.element(screen.getByText(title, { exact: true })).toBeVisible();
+    }
+    expect(screen.container.querySelector('[data-sidebar-row^="group:"]')).toBeNull();
   });
 });

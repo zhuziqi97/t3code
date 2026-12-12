@@ -106,7 +106,12 @@ it("uses the completion language for a failed reveal without repeating the opera
   await act(async () => changeLanguage("zh"));
   expect(state.command).toHaveBeenCalledExactlyOnceWith({
     environmentId,
-    input: { cwd: "/workspace/原始项目/原始文件.ts", editor: "file-manager", reveal: true },
+    input: {
+      cwd: "/workspace/原始项目/原始文件.ts",
+      editor: "file-manager",
+      reveal: true,
+      position: {},
+    },
   });
   await act(async () => finish({ _tag: "Failure" }));
   expect(state.toast).toHaveBeenCalledWith({

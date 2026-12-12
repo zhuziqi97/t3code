@@ -19,6 +19,8 @@ it.live(
       const browser = {
         location: { origin: "http://127.0.0.1:39999", href: "http://127.0.0.1:39999/" },
         __T3_BASE_PATH__: "",
+        addEventListener: () => {},
+        removeEventListener: () => {},
       };
       vi.stubGlobal("window", browser);
       vi.stubGlobal("fetch", fetch);

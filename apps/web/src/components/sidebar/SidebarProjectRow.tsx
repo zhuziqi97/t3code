@@ -106,7 +106,7 @@ export const SidebarProjectRow = memo(function SidebarProjectRow(props: {
           {props.isScratch ? (
             <FolderIcon aria-hidden className="size-4 shrink-0" />
           ) : (
-            <ProjectFavicon project={props.project} className="size-4 shrink-0" />
+            <ProjectFavicon project={props.project} className="size-4 shrink-0" defer />
           )}
           <span className="min-w-0 flex-1 truncate">{props.label}</span>
           {props.badge && <ProjectEnvironmentBadge {...props.badge} />}

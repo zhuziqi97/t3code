@@ -53,7 +53,7 @@ it.each([
   },
 );
 
-it("explains an unavailable provider response without showing a misleading active command", async () => {
+it("explains an unavailable provider response and preserves the command detail", async () => {
   await using cleanup = new AsyncDisposableStack();
   cleanup.defer(async () => {
     await changeLanguage("en");
@@ -73,11 +73,14 @@ it("explains an unavailable provider response without showing a misleading activ
     { router: false },
   );
   const detail = screen.container.querySelector("[data-approval-detail]");
-  expect(detail?.textContent).toBe(
-    "Provider process is gone. Interrupt or restart the run to respond.",
-  );
+  expect(detail?.textContent).toBe("cat /tmp/file");
+  await expect
+    .element(screen.getByText("Provider process is gone. Interrupt or restart the run to respond."))
+    .toBeVisible();
   await act(() => changeLanguage("zh"));
   expect(screen.container.querySelector("[data-approval-detail]")).toBe(detail);
-  expect(detail?.textContent).toBe("智能体提供方进程已退出。请中断或重新启动运行后再处理此请求。");
-  expect(screen.container.textContent).not.toContain("cat /tmp/file");
+  expect(detail?.textContent).toBe("cat /tmp/file");
+  await expect
+    .element(screen.getByText("智能体提供方进程已退出。请中断或重启本轮后再回复。"))
+    .toBeVisible();
 });

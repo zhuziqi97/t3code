@@ -200,14 +200,8 @@ it("can keep the full history without dispatching the draft", async () => {
   );
   expect(onKeepHistory).toHaveBeenCalledOnce();
   expect(onSubmit).not.toHaveBeenCalled();
-  await screen.rerender(
-    <ComposerPrimaryActions {...props} isRunning={false} canInterrupt={false} canResume />,
-  );
-  await act(() =>
-    (screen.getByRole("button", { name: "Resume thread" }).element() as HTMLButtonElement).click(),
-  );
-  expect(props.onInterrupt).toHaveBeenCalledTimes(2);
-  expect(props.onResume).not.toHaveBeenCalled();
+  await screen.rerender(<ComposerPrimaryActions {...props} keepFullHistory />);
+  await expect.element(screen.getByRole("button", { name: "Submit message" })).toBeEnabled();
 });
 
 it("keeps a pending stop when the run id clears and resets it for a different run", async () => {

@@ -356,6 +356,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       "Git 工作树位置 目录 磁盘 存放路径",
       msg("worktree location folder directory path drive external disk"),
+      "creation 创建",
     ],
   },
   {
@@ -1128,6 +1129,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       "Submodules 子模块",
       msg("git submodule init recursive top-level none worktree t3.json"),
+      "creation 创建",
     ],
   },
   {
@@ -1138,6 +1140,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       "Start from origin 从 origin 创建",
       msg("new worktrees start remote origin latest fetched branch local"),
+      "creation 创建",
     ],
   },
   {
@@ -1164,7 +1167,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "unpin-confirmation",
     title: msg("Unpin confirmation"),
     to: "/settings/general",
-    searchTerms: ["Unpin confirmation 取消置顶确认", msg("ask before thread pinned section")],
+    searchTerms: [
+      msg("Confirmations"),
+      "Unpin confirmation 取消置顶确认",
+      msg("ask before thread pinned section"),
+    ],
   },
   {
     id: "archive-confirmation",

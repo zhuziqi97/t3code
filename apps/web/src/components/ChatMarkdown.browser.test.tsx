@@ -1703,16 +1703,14 @@ it.each([
     cwd,
     environmentId: EnvironmentId.make("env-file-copy"),
   });
-  const { container } = screen;
-  const link = container.querySelector(".chat-markdown-file-link");
-  if (!link) throw new Error("File link unavailable");
+  const link = screen.getByRole("link", { name: "File", exact: true });
   for (const [action, expected] of [
     ["copy-full", full],
     ["copy-relative", relative],
   ] as const) {
     choose.mockResolvedValue(action);
     await act(async () => {
-      link.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      link.element().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     });
     expect(writeText).toHaveBeenLastCalledWith(expected);
     expect(toast).toHaveBeenLastCalledWith(

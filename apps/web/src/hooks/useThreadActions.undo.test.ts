@@ -44,6 +44,10 @@ vi.mock("react", async (original) => ({
   useMemo: (create: () => unknown) => create(),
   useRef: (value: unknown) => ({ current: value }),
 }));
+vi.mock("../i18n", async (original) => {
+  const translations = await original<typeof import("../i18n")>();
+  return { ...translations, useTranslate: () => translations.i18n.t };
+});
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => router }));
 vi.mock("./useSettings", () => ({ useClientSettings: () => false }));
 vi.mock("./useHandleNewThread", () => ({

@@ -210,11 +210,11 @@ it("keeps Chinese searches working after switching to English and preserves the 
   await render();
   await language("zh");
   await type(search(), "复制链接");
-  expect(container.textContent).toContain("Pull Request：复制链接或会话 ID");
+  expect(container.textContent).toContain("复制链接（右侧面板或会话 ID）");
   const row = container.querySelector("#keybinding-thread\\.copyReference");
   await language("en");
   expect(search().value).toBe("复制链接");
-  expect(container.textContent).toContain("Pull Request: Copy Link or Thread ID");
+  expect(container.textContent).toContain("Copy Link: Right Panel or Thread ID");
   expect(container.querySelector("#keybinding-thread\\.copyReference")).toBe(row);
   expect(state.upsert).not.toHaveBeenCalled();
 });

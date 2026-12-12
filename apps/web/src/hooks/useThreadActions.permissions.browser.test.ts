@@ -75,12 +75,6 @@ const state = vi.hoisted(() => ({
   sessionLookupFails: false,
 }));
 
-vi.mock("react", async (original) => ({
-  ...(await original<typeof import("react")>()),
-  useCallback: (callback: unknown) => callback,
-  useMemo: (factory: () => unknown) => factory(),
-  useRef: (current: unknown) => ({ current }),
-}));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({
     state: { matches: [], location: { href: "/" } },
@@ -806,6 +800,8 @@ describe("archived thread families", () => {
   });
 
   it("offers to delete an exclusive worktree when deleting an archived thread", async () => {
+    await using _lifecycle = await setupLifecycle();
+
     state.threads = [];
     state.scopes
       .get(secondary)!
@@ -814,7 +810,8 @@ describe("archived thread families", () => {
     state.archivedThreads = [archivedShell(target.threadId, "/worktrees/archived-thread")];
 
     expect(
-      (await useThreadActions().confirmAndDeleteThread(target, "Archived worktree thread"))._tag,
+      (await (await renderActions()).confirmAndDeleteThread(target, "Archived worktree thread"))
+        ._tag,
     ).toBe("Success");
     expect(state.confirm).toHaveBeenCalledTimes(2);
     expect(state.confirm).toHaveBeenNthCalledWith(
@@ -830,6 +827,8 @@ describe("archived thread families", () => {
   });
 
   it("keeps an archived thread's worktree when another thread or project uses it", async () => {
+    await using _lifecycle = await setupLifecycle();
+
     state.scopes
       .get(secondary)!
       .add(AuthOrchestrationOperateScope)
@@ -872,7 +871,7 @@ describe("archived thread families", () => {
         ];
       }
     };
-    expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+    expect((await (await renderActions()).deleteThread(target))._tag).toBe("Success");
     expect(state.confirm).toHaveBeenCalledOnce();
     expect(state.requests.map((request) => request.action)).toEqual(["delete"]);
     state.onArchivedSnapshotRead = undefined;
