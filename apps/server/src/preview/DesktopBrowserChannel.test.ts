@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Controlled duplex streams stand in for the desktop's inherited descriptors.
+// oxlint-disable effecttsgo/node-builtin-import -- controlled duplex streams stand in for the desktop's inherited descriptors
 import * as NodeStream from "node:stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";

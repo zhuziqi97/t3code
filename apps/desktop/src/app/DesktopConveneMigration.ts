@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The one-time copy must finish before Electron opens either profile or launches the new backend.
+// oxlint-disable effecttsgo/node-builtin-import -- the copy must finish before Electron opens either profile or launches the backend
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";

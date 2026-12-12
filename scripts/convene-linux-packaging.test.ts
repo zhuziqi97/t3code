@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Render the installed builder's templates and run them only against a temporary filesystem with mocked system helpers.
+// oxlint-disable effecttsgo/node-builtin-import -- builder templates execute in a temporary filesystem with mocked system binaries
 import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";

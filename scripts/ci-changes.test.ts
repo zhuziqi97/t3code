@@ -19,7 +19,6 @@ describe("CI dependency and full-run selection", () => {
     ]);
     const { outputs } = decide(["patches/@pierre%2Fdiffs@1.6.1.patch"], readWorkspace(), false);
     expect(outputs.test_web).toBe(true);
-    expect(outputs.typecheck).toBe(true);
     expect(outputs.build).toBe(true);
     expect(outputs.test_server).toBe(false);
   });

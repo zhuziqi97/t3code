@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Real files and SQLite locks exercise the synchronous Electron migration.
+// oxlint-disable effecttsgo/node-builtin-import -- real files and SQLite locks exercise the synchronous Electron migration
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The shipped Pi extension uses native fetch against an isolated HTTP fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- the shipped Pi extension uses native fetch against an isolated HTTP fixture
 import * as NodeHttp from "node:http";
 import { assert, describe, expect, it } from "@effect/vitest";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";

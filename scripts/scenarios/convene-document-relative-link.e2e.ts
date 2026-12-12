@@ -65,7 +65,8 @@ test(
             request = request.pipe(HttpClientRequest.setHeader("Authorization", `Bearer ${token}`));
           const response = yield* HttpClient.execute(request).pipe(
             Effect.mapError(
-              () => new ScenarioError({ message: `Convene scenario ${path}: transport failed` }),
+              (cause) =>
+                new ScenarioError({ message: `Convene scenario ${path}: transport failed`, cause }),
             ),
           );
           if (response.status < 200 || response.status >= 300)
@@ -74,7 +75,8 @@ test(
             });
           return yield* response.json.pipe(
             Effect.mapError(
-              () => new ScenarioError({ message: `Convene scenario ${path}: invalid JSON` }),
+              (cause) =>
+                new ScenarioError({ message: `Convene scenario ${path}: invalid JSON`, cause }),
             ),
           );
         }).pipe(Effect.provide(FetchHttpClient.layer), Effect.scoped),

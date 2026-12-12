@@ -50,7 +50,7 @@ export function shouldOpenMarkdownFileLinkInEditor(
   return isTerminalLinkActivation(event, platform);
 }
 
-export function rewriteMarkdownFileUriHref(href: string | undefined): string | null {
+function rewriteMarkdownFileUriHref(href: string | undefined): string | null {
   if (!href) return null;
   const normalized = normalizeMarkdownLinkDestination(href);
   const target = parseFileUrlHref(normalized);

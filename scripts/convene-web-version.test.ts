@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Compile only the branding module in memory with Vite's real define values; no server or browser is started.
+// oxlint-disable effecttsgo/node-builtin-import -- the test compiles the branding module from the filesystem using actual Vite define values
 import * as NodeFSP from "node:fs/promises";
 import * as NodeURL from "node:url";
 import { build } from "esbuild";

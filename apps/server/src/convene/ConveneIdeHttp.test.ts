@@ -1,5 +1,5 @@
 import * as NodeWS from "@effect/platform-node/NodeWS";
-// @effect-diagnostics nodeBuiltinImport:off - Real HTTP and WS peers exercise the adapter's streaming boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- real HTTP and WebSocket peers exercise the adapter's streaming boundary
 import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";

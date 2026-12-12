@@ -114,7 +114,7 @@ export function serializeConveneComposerItem(item: ConveneComposerItem): string 
 }
 
 const CONVENE_ISSUE_REFERENCE =
-  /\[Convene (#\d+) · ((?:\\[\\\[\]]|[^\\\[\]\r\n])*)\]\(<(convene:\/\/issues\/[^<>\s]+)>\)/g;
+  /\[Convene (#\d+) · ((?:\\[\\[\]]|[^\\[\]\r\n])*)\]\(<(convene:\/\/issues\/[^<>\s]+)>\)/g;
 
 export function collectConveneIssueReferences(text: string) {
   if (!text.includes("](<convene://issues/")) return [];

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off -- Bound native D-Bus calls so closing a window cannot hang on the shell.
+// oxlint-disable effecttsgo/global-timers -- timeouts bound native D-Bus calls when the shell does not answer
 import { Message, MessageType, sessionBus, type MessageBus, type MessageLike } from "dbus-next";
 import * as Schema from "effect/Schema";
 

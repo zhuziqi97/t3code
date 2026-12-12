@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Test an isolated D-Bus daemon, never the user's shell.
+// oxlint-disable effecttsgo/node-builtin-import -- this spawns a private D-Bus daemon to exercise the native protocol
 import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";
 import * as NodeFSP from "node:fs/promises";

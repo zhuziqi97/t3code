@@ -568,9 +568,9 @@ export function sidebarCardHeightRem(input: {
  * writes it in the commit that moves it, so the group moves in one frame. On the list, each move
  * would restyle every row.
  */
-export const SIDEBAR_GROUP_DRAG_OFFSET = "--sidebar-group-drag-y";
+const SIDEBAR_GROUP_DRAG_OFFSET = "--sidebar-group-drag-y";
 export const SIDEBAR_SORTABLE_DRAG_DISABLED = { draggable: true } as const;
-export const SIDEBAR_SORTABLE_DRAG_ENABLED = { draggable: false } as const;
+const SIDEBAR_SORTABLE_DRAG_ENABLED = { draggable: false } as const;
 
 // Takes the row's props rather than a render function: a closure from the
 // sidebar body is new on every sidebar render, which rebuilt the bag and

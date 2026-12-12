@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - The native vendor's JSON editing boundary returns filesystem Promises.
+// oxlint-disable effecttsgo/node-builtin-import -- the vendor's JSON installer runs with native filesystem promises inside its VM
 import * as NodeFSP from "node:fs/promises";
 import * as NodeVM from "node:vm";
 import * as NodeServices from "@effect/platform-node/NodeServices";

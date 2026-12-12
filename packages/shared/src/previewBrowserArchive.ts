@@ -1,11 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off - Pinned archives use an incremental digest and Electron's ASAR-aware fs.
+// oxlint-disable effecttsgo/node-builtin-import -- pinned archives use incremental digests and Electron's ASAR-aware filesystem
 import * as NodeStream from "@effect/platform-node/NodeStream";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import * as NodeCrypto from "node:crypto";
 // Electron patches the default fs object for ASAR, but its ESM named exports remain unpatched.
 // oxlint-disable-next-line t3code/namespace-node-imports -- ASAR reads need Electron's patched default export.
@@ -115,13 +115,9 @@ export const downloadPreviewBrowserArchive = Effect.fn("PreviewBrowser.downloadA
             ),
           onError: wrapPreviewBrowserFailure("Could not read the bundled browser component."),
         })
-      : (yield* Effect.gen(function* () {
-          const http = yield* HttpClient.HttpClient;
-          const response = yield* http
-            .execute(HttpClientRequest.get(release.url))
-            .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
-          return response.stream;
-        })).pipe(
+      : (yield* HttpClient.get(release.url).pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+        )).stream.pipe(
           Stream.mapError(wrapPreviewBrowserFailure("Could not download the browser component.")),
         );
     const hash = NodeCrypto.createHash("sha256");

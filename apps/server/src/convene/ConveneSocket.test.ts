@@ -1,6 +1,5 @@
 import * as NodeWS from "@effect/platform-node/NodeWS";
-// A held Node upgrade is needed to exercise ws's pre-open close error.
-// @effect-diagnostics-next-line nodeBuiltinImport:off
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- a held HTTP upgrade exercises the WebSocket pre-open close error
 import * as NodeHttp from "node:http";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";

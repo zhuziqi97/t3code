@@ -36,7 +36,7 @@ describe("ProviderStatusBanner", () => {
       message: "Antigravity is installed. Google account access is not checked yet.",
     };
 
-    expect(shouldShowProviderStatusBanner(status, null)).toBe(false);
+    expect(shouldShowProviderStatusBanner(status, false)).toBe(false);
     expect(
       shouldShowProviderStatusBanner(
         {
@@ -44,7 +44,7 @@ describe("ProviderStatusBanner", () => {
           auth: { status: "unauthenticated" },
           message: "Sign in with Google to use Antigravity.",
         },
-        null,
+        false,
       ),
     ).toBe(true);
   });
@@ -56,18 +56,23 @@ describe("ProviderStatusBanner", () => {
       auth: { status: "unknown" },
     };
 
-    expect(shouldShowProviderStatusBanner({ ...status, installed: false }, null)).toBe(true);
-    expect(shouldShowProviderStatusBanner({ ...status, status: "error" }, null)).toBe(true);
+    expect(shouldShowProviderStatusBanner({ ...status, installed: false }, false)).toBe(true);
+    expect(shouldShowProviderStatusBanner({ ...status, status: "error" }, false)).toBe(true);
     expect(
-      shouldShowProviderStatusBanner({ ...status, driver: ProviderDriverKind.make("codex") }, null),
+      shouldShowProviderStatusBanner(
+        { ...status, driver: ProviderDriverKind.make("codex") },
+        false,
+      ),
     ).toBe(true);
   });
 
   it("stays hidden after its current warning is dismissed", () => {
     const status = warningProvider();
 
-    expect(shouldShowProviderStatusBanner(status, null)).toBe(true);
-    expect(shouldShowProviderStatusBanner(status, getProviderStatusBannerKey(status))).toBe(false);
+    expect(shouldShowProviderStatusBanner(status, false)).toBe(true);
+    expect(
+      shouldShowProviderStatusBanner(status, getProviderStatusBannerKey(status) !== null),
+    ).toBe(false);
   });
 });
 
@@ -103,7 +108,7 @@ describe("getProviderStatusMessage", () => {
       expect(getProviderStatusMessage(status, createI18n({ lng: "zh" }).t)).toBe(chinese);
       expect(getProviderStatusMessage(status, createI18n({ lng: "en" }).t)).toBe(message);
       expect(getProviderStatusBannerKey(status)).toBe(key);
-      expect(shouldShowProviderStatusBanner(status, key)).toBe(false);
+      expect(shouldShowProviderStatusBanner(status, key !== null)).toBe(false);
       expect(status.message).toBe(message);
     },
   );
@@ -120,7 +125,7 @@ describe("getProviderStatusMessage", () => {
     );
     expect(getProviderStatusMessage(status, createI18n({ lng: "en" }).t)).toBe(status.message);
     expect(getProviderStatusBannerKey(status)).toBe(key);
-    expect(shouldShowProviderStatusBanner(status, key)).toBe(false);
+    expect(shouldShowProviderStatusBanner(status, key !== null)).toBe(false);
     expect(status.message).toBe("Timed out while checking Codex app-server provider status.");
   });
 

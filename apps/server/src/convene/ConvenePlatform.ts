@@ -173,12 +173,12 @@ const make = Effect.gen(function* () {
     return result.data;
   });
   const connection = readConnection.pipe(
-    Effect.flatMap((value) =>
-      Effect.fromOption(value).pipe(
-        Effect.mapError(
-          () => new ConvenePlatformError({ operation: "connection", code: "NOT_PAIRED" }),
-        ),
-      ),
+    Effect.flatMap(
+      Option.match({
+        onNone: () =>
+          Effect.fail(new ConvenePlatformError({ operation: "connection", code: "NOT_PAIRED" })),
+        onSome: Effect.succeed,
+      }),
     ),
   );
   const tokenFor = Effect.fn("ConvenePlatform.tokenFor")(function* (current: Connection) {
@@ -263,6 +263,7 @@ const make = Effect.gen(function* () {
         );
         return yield* http.get(current.baseUrl.replace(/\/$/, "") + url).pipe(
           Effect.withTracerEnabled(false),
+          // oxlint-disable-next-line t3code/require-error-cause -- the HTTP error contains the signed image URL
           Effect.mapError(() => new ConvenePlatformError({ operation: "document-image" })),
         );
       },

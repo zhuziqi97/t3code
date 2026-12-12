@@ -15,7 +15,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
-import type * as Schema from "effect/Schema";
 import { CodexPredictionConfig } from "./CodexPredictionPolicy.ts";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -100,7 +99,7 @@ const projectionFixture = () =>
     ],
   }) as unknown as OrchestrationV2ThreadProjection;
 
-const setup = (policy: Schema.Codec.Encoded<typeof CodexPredictionConfig> = config) =>
+const setup = (policy: typeof CodexPredictionConfig.Encoded = config) =>
   Effect.gen(function* () {
     let projection = projectionFixture();
     let currentToken = token("account-a");

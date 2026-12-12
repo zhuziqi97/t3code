@@ -482,6 +482,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         error: "Connection unavailable. Check the platform and reconnect.",
       }),
     ),
+    // oxlint-disable-next-line t3code/no-unbounded-retry -- the control link reconnects until its pairing scope closes
     Effect.retry({ schedule: Schedule.spaced("3 seconds") }),
   );
 });
