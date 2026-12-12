@@ -182,7 +182,7 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
     }
   };
   const addressInput = (
-    <div className="space-y-2">
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
       <Label htmlFor={urlId}>{t("convene.connection.url")}</Label>
       <Autocomplete
         items={platformUrls}
@@ -221,36 +221,44 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
     </div>
   );
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">{t("convene.connection.description")}</p>
-      {status ? (
-        <div className="space-y-1 text-sm">
-          <p role="status">
-            {status.phase === "online"
-              ? t("convene.connection.online")
-              : status.phase === "connecting"
-                ? t("convene.connection.connecting")
-                : status.phase === "offline"
-                  ? t("convene.connection.offline")
-                  : t("convene.connection.unpaired")}
-          </p>
-          {status.baseUrl && (
-            <p className="break-all text-xs text-muted-foreground">{status.baseUrl}</p>
-          )}
-          {status.runnerId && (
-            <p className="break-all text-xs text-muted-foreground">
-              {t("convene.connection.clientId", { id: status.runnerId })}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="text-sm text-muted-foreground">{t("convene.connection.description")}</p>
+        {status ? (
+          <div
+            className={
+              status.phase === "unpaired"
+                ? "min-w-0 space-y-1 text-xs text-muted-foreground"
+                : "w-full space-y-1 text-sm"
+            }
+          >
+            <p role="status">
+              {status.phase === "online"
+                ? t("convene.connection.online")
+                : status.phase === "connecting"
+                  ? t("convene.connection.connecting")
+                  : status.phase === "offline"
+                    ? t("convene.connection.offline")
+                    : t("convene.connection.unpaired")}
             </p>
-          )}
-          {status.error && <p className="text-sm text-destructive">{status.error}</p>}
-        </div>
-      ) : (
-        <p role="status" className="text-sm text-muted-foreground">
-          {result._tag === "Failure"
-            ? t("convene.connection.unavailable")
-            : t("convene.connection.loading")}
-        </p>
-      )}
+            {status.baseUrl && (
+              <p className="break-all text-xs text-muted-foreground">{status.baseUrl}</p>
+            )}
+            {status.runnerId && (
+              <p className="break-all text-xs text-muted-foreground">
+                {t("convene.connection.clientId", { id: status.runnerId })}
+              </p>
+            )}
+            {status.error && <p className="text-sm text-destructive">{status.error}</p>}
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {result._tag === "Failure"
+              ? t("convene.connection.unavailable")
+              : t("convene.connection.loading")}
+          </p>
+        )}
+      </div>
       {error && (
         <Alert variant="error">
           <AlertDescription>{error}</AlertDescription>
@@ -420,7 +428,7 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
         </div>
       ) : (
         <form
-          className="space-y-3"
+          className="flex flex-col gap-2 sm:flex-row sm:items-end"
           onSubmit={(event) => {
             event.preventDefault();
             void run({ operation: "pair", baseUrl });

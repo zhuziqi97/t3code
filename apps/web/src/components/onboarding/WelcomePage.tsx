@@ -44,6 +44,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   FolderSearchIcon,
+  LanguagesIcon,
   PlusIcon,
   SmartphoneIcon,
   TerminalIcon,
@@ -173,7 +174,7 @@ export function WelcomePage({
   const agentReady = readyCount > 0;
   // Projects and the phone wait for an agent, unless Settings opened the page to import projects.
   const projectsOpen = true;
-  // The phone and `t3` on PATH belong to the primary computer, so only it offers them.
+  // The phone and `c3-code` on PATH belong to the primary computer, so only it offers them.
   const isPrimary = usePrimaryEnvironmentId() === environmentId;
   // The same access Settings → Sharing & access checks.
   const canReadRelay = useEnvironmentScope(environmentId, AuthRelayReadScope);
@@ -324,8 +325,8 @@ export function WelcomePage({
         {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="mx-auto flex min-h-full w-full max-w-[40rem] flex-col px-5 pt-5 pb-8 sm:px-8 sm:pt-9">
+            <div className="mb-6 flex items-center justify-between gap-3">
               <p className="text-2xl font-semibold tracking-tight text-foreground">
                 {APP_BASE_NAME}
               </p>
@@ -344,7 +345,8 @@ export function WelcomePage({
                   );
                 }}
               >
-                <SelectTrigger size="sm" aria-label={LANGUAGE_PICKER_LABEL}>
+                <SelectTrigger variant="ghost" size="sm" aria-label={LANGUAGE_PICKER_LABEL}>
+                  <LanguagesIcon aria-hidden />
                   <SelectValue>{LANGUAGE_LABELS[language]}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -428,7 +430,6 @@ export function WelcomePage({
   );
 }
 
-/** A bright first sentence and a muted second one, as on the phone's Welcome. */
 function WelcomeHeadline({
   readyCount,
   label,
@@ -460,10 +461,11 @@ function WelcomeHeadline({
           gt`Install, sign in, paste a code.`,
         ];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-        {bright} <span className="text-muted-foreground">{muted}</span>
-      </h1>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-base font-semibold break-words">{bright}</h1>{" "}
+        <p className="mt-1 text-sm text-muted-foreground">{muted}</p>
+      </div>
       {action}
     </div>
   );
@@ -477,11 +479,9 @@ function WelcomeSection({
   readonly children: ReactNode;
 }) {
   return (
-    <section className="grid gap-x-10 border-b border-border/60 py-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
-      <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start sm:justify-start">
-        <h2 className="text-sm leading-10 text-muted-foreground">{title}</h2>
-      </div>
-      <div className="min-w-0">{children}</div>
+    <section className="mt-6 min-w-0 border-t border-border/60 pt-5">
+      <h2 className="mb-3 text-base font-semibold">{title}</h2>
+      {children}
     </section>
   );
 }
@@ -761,131 +761,129 @@ function AgentsSection({
           ) : null
         }
       />
-      <div className="mt-10 border-t border-border/60">
-        <WelcomeSection title={gt`Agents`}>
-          {firstClass.map((provider) => (
-            <SetupAgentRow
-              key={provider.instanceId}
-              environmentId={environmentId}
-              provider={provider}
-              settings={settings}
-              phase={stepOf(provider)}
-              open={openId === provider.instanceId}
-              waiting={
-                openId !== provider.instanceId &&
-                setup.queue.includes(provider.instanceId) &&
-                needsWork(provider.instanceId)
-              }
-              primary={toSetUp[0] === provider && openId === null}
-              canSetUp={canSetUp}
-              terminalAvailable={
-                canOperateTerminal && terminalCommandFor(provider, serverConfig) !== null
-              }
-              platform={serverConfig?.environment.platform.os ?? "unknown"}
-              setup={setup}
-              onOpenTerminal={() => openTerminal(provider)}
-              settingsLink={(actionLabel) => settingsAction(provider, actionLabel)}
-            />
-          ))}
-          {found.map((provider) => (
-            <AgentRow
-              key={provider.instanceId}
-              provider={provider}
-              state={stateOf(provider)}
-              action={actionFor(provider)}
-            />
-          ))}
-          {checking && firstClass.length === 0 && found.length === 0 ? (
-            <p className="text-sm leading-10 text-muted-foreground">
-              <T>
-                Checking <Var>{label}</Var>…
-              </T>
-            </p>
-          ) : null}
-          {notes.map((note) => (
-            <p key={note} className="pl-8 text-xs text-muted-foreground">
-              {note}
-            </p>
-          ))}
-          <Collapsible open={showMore} onOpenChange={setMoreOpen}>
-            <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-              <RowIcon>
-                <PlusIcon className="size-4" />
-              </RowIcon>
-              <span
-                className={cn(
-                  "text-sm group-hover:text-foreground",
-                  listsAgents ? "text-muted-foreground" : "text-foreground",
-                )}
-              >
-                {listsAgents ? gt`Add more agents` : gt`Set up an agent`}
-              </span>
-              {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
-              <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
-            </CollapsibleTrigger>
-            <CollapsiblePanel>
-              <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-                {available.map((provider) => (
-                  <AgentRow
-                    key={provider.instanceId}
-                    provider={provider}
-                    state={stateOf(provider)}
-                    compact
-                    action={actionFor(provider)}
-                  />
-                ))}
+      <section aria-label={gt`Agents`} className="rounded-xl border border-border/70 px-4 py-1.5">
+        {firstClass.map((provider) => (
+          <SetupAgentRow
+            key={provider.instanceId}
+            environmentId={environmentId}
+            provider={provider}
+            settings={settings}
+            phase={stepOf(provider)}
+            open={openId === provider.instanceId}
+            waiting={
+              openId !== provider.instanceId &&
+              setup.queue.includes(provider.instanceId) &&
+              needsWork(provider.instanceId)
+            }
+            primary={toSetUp[0] === provider && openId === null}
+            canSetUp={canSetUp}
+            terminalAvailable={
+              canOperateTerminal && terminalCommandFor(provider, serverConfig) !== null
+            }
+            platform={serverConfig?.environment.platform.os ?? "unknown"}
+            setup={setup}
+            onOpenTerminal={() => openTerminal(provider)}
+            settingsLink={(actionLabel) => settingsAction(provider, actionLabel)}
+          />
+        ))}
+        {found.map((provider) => (
+          <AgentRow
+            key={provider.instanceId}
+            provider={provider}
+            state={stateOf(provider)}
+            action={actionFor(provider)}
+          />
+        ))}
+        {checking && firstClass.length === 0 && found.length === 0 ? (
+          <p className="text-sm leading-10 text-muted-foreground">
+            <T>
+              Checking <Var>{label}</Var>…
+            </T>
+          </p>
+        ) : null}
+        {notes.map((note) => (
+          <p key={note} className="pl-8 text-xs text-muted-foreground">
+            {note}
+          </p>
+        ))}
+        <Collapsible open={showMore} onOpenChange={setMoreOpen}>
+          <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+            <RowIcon>
+              <PlusIcon className="size-4" />
+            </RowIcon>
+            <span
+              className={cn(
+                "text-sm group-hover:text-foreground",
+                listsAgents ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              {listsAgents ? gt`Add more agents` : gt`Set up an agent`}
+            </span>
+            {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
+            <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsiblePanel>
+            <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+              {available.map((provider) => (
+                <AgentRow
+                  key={provider.instanceId}
+                  provider={provider}
+                  state={stateOf(provider)}
+                  compact
+                  action={actionFor(provider)}
+                />
+              ))}
+            </div>
+            {acpAllowed ? (
+              <div className="flex min-h-9 items-center gap-3">
+                <RowIcon>
+                  <ACPRegistryIcon className="size-4" />
+                </RowIcon>
+                <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+                  <T>More agents in the ACP Registry</T>
+                </span>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!canManageProviders}
+                  onClick={() => setAddingProvider(true)}
+                >
+                  <T>Browse</T>
+                </Button>
               </div>
-              {acpAllowed ? (
-                <div className="flex min-h-9 items-center gap-3">
-                  <RowIcon>
-                    <ACPRegistryIcon className="size-4" />
-                  </RowIcon>
-                  <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-                    <T>More agents in the ACP Registry</T>
-                  </span>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={!canManageProviders}
-                    onClick={() => setAddingProvider(true)}
-                  >
-                    <T>Browse</T>
-                  </Button>
-                </div>
-              ) : null}
-            </CollapsiblePanel>
-          </Collapsible>
-          {isPrimary ? <CliPathSetup /> : null}
-          {terminalSession !== null ? (
-            <AgentInstallTerminal
-              key={`${terminalSession.environmentId}:${terminalSession.providerInstanceId}:${terminalSession.command}`}
-              session={terminalSession}
-              onCommandFinished={() =>
-                void refreshProviders({
-                  environmentId,
-                  input: { instanceId: terminalSession.providerInstanceId },
-                })
-              }
-              onClose={() => closeTerminalFor(terminalSession.providerInstanceId)}
-            />
-          ) : null}
-          {addingProvider ? (
-            <AddProviderInstanceDialog
-              open
-              environmentId={environmentId}
-              environmentLabel={label}
-              showMoreProviders
-              onOpenChange={setAddingProvider}
-              offerChatGptAccount={false}
-              onCreated={(_instanceId, driver) => {
-                void refreshProviders({ environmentId, input: {} });
-                // A new Claude Code, Codex, or Pi instance can bring more history to import.
-                if (isImportSource(driver)) onImportSourceEnabled();
-              }}
-            />
-          ) : null}
-        </WelcomeSection>
-      </div>
+            ) : null}
+          </CollapsiblePanel>
+        </Collapsible>
+        {isPrimary ? <CliPathSetup /> : null}
+        {terminalSession !== null ? (
+          <AgentInstallTerminal
+            key={`${terminalSession.environmentId}:${terminalSession.providerInstanceId}:${terminalSession.command}`}
+            session={terminalSession}
+            onCommandFinished={() =>
+              void refreshProviders({
+                environmentId,
+                input: { instanceId: terminalSession.providerInstanceId },
+              })
+            }
+            onClose={() => closeTerminalFor(terminalSession.providerInstanceId)}
+          />
+        ) : null}
+        {addingProvider ? (
+          <AddProviderInstanceDialog
+            open
+            environmentId={environmentId}
+            environmentLabel={label}
+            showMoreProviders
+            onOpenChange={setAddingProvider}
+            offerChatGptAccount={false}
+            onCreated={(_instanceId, driver) => {
+              void refreshProviders({ environmentId, input: {} });
+              // A new Claude Code, Codex, or Pi instance can bring more history to import.
+              if (isImportSource(driver)) onImportSourceEnabled();
+            }}
+          />
+        ) : null}
+      </section>
     </>
   );
 }
@@ -900,7 +898,7 @@ function AgentLogoStack({
 }) {
   if (providers.length === 0 && !acp) return null;
   return (
-    <span className="flex items-center gap-2 opacity-60 grayscale" aria-hidden>
+    <span className="hidden items-center gap-2 opacity-60 grayscale sm:flex" aria-hidden>
       {providers.slice(0, 6).map((provider) => (
         <ProviderInstanceIcon
           key={provider.instanceId}
@@ -2139,13 +2137,13 @@ function ImportRowMeta({
   );
 }
 
-/** The desktop app links `t3` on a fresh install; this puts its folder on PATH when it is not. */
+/** The desktop app links `c3-code` on a fresh install; this puts its folder on PATH when it is not. */
 function CliPathSetup() {
   const { state, busy, run } = useDesktopCliCommand();
   const setup = state?.pathSetup;
   if (!setup) return null;
   return (
-    <div className="flex min-h-10 items-center gap-3">
+    <div className="mt-1 flex min-h-11 items-center gap-3 border-t border-border/60 pt-1">
       <RowIcon>
         <TerminalIcon className="size-4" />
       </RowIcon>
@@ -2153,11 +2151,11 @@ function CliPathSetup() {
         {setup.added ? (
           <T>
             Added to <Var>{setup.file}</Var>. Open a new terminal to use{" "}
-            <code className="font-mono">t3</code>.
+            <code className="font-mono">c3-code</code>.
           </T>
         ) : (
           <T>
-            Use <code className="font-mono">t3</code> from any terminal. Adds one line to{" "}
+            Use <code className="font-mono">c3-code</code> from any terminal. Adds one line to{" "}
             <Var>{setup.file}</Var>.
           </T>
         )}

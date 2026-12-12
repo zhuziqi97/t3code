@@ -12275,7 +12275,7 @@
   ],
   "480646ceb98c7163": "Close",
   "9d9b9624c7bd95df": "Other folders",
-  "cf0f6af764c149e2": [
+  "4f152b69cfd013f8": [
     "Added to ",
     {
       "i": 1,
@@ -12286,16 +12286,16 @@
     {
       "t": "code",
       "i": 2,
-      "c": "t3"
+      "c": "c3-code"
     },
     "."
   ],
-  "aa11fcec9c893353": [
+  "0bbcb335e9158dfa": [
     "Use ",
     {
       "t": "code",
       "i": 1,
-      "c": "t3"
+      "c": "c3-code"
     },
     " from any terminal. Adds one line to",
     " ",

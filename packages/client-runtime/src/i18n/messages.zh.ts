@@ -749,8 +749,7 @@ export const zh: Partial<Messages> = {
   "convene.about.upstream": "上游基础版本 {{version}}",
   "convene.about.build": "构建 {{buildId}}",
   "convene.about.sourceCommit": "源码提交 {{commit}}",
-  "convene.connection.description":
-    "将此环境连接到 Convene 账户，即可配置项目模块与 MCP 访问权限。未连接时仍可进行本地开发。",
+  "convene.connection.description": "连接后可配置项目模块和 MCP 权限。本地开发可跳过。",
   "convene.error.connection": "无法更新 Convene 连接。",
   "convene.connection.online": "已连接 Convene",
   "convene.connection.connecting": "正在连接 Convene…",
