@@ -283,6 +283,22 @@ export function ChunkedMarkdown(props: {
     props.cwd,
     props.relativePath,
   );
+  const attachList = (list: LegendListRef | null) => {
+    listRef.current = list;
+    if (!list) return;
+    const scroller: HTMLElement | null = list.getScrollableNode();
+    return () => {
+      // The native position can move before the list publishes onScroll.
+      if (scroller && scroller.scrollTop > 0) {
+        const state = list.getState();
+        savedPositions.set(positionKey, {
+          index: state.start,
+          viewOffset: state.positionAtIndex(state.start) - scroller.scrollTop,
+        });
+      }
+      listRef.current = null;
+    };
+  };
   const saved = savedPositions.get(positionKey);
   // The list applies its initial index once, so wait for the saved chunk to stream in.
   const awaitingSaved = props.loading && saved !== undefined && saved.index >= items.length;
@@ -499,7 +515,7 @@ export function ChunkedMarkdown(props: {
       <LegendList<ChunkItem>
         // The panel keeps this mounted across threads; the initial index only applies on mount.
         key={positionKey}
-        ref={listRef}
+        ref={attachList}
         data={items}
         {...(saved?.index === 0
           ? { initialScrollOffset: -saved.viewOffset }
