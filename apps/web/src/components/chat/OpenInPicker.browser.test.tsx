@@ -154,13 +154,20 @@ async function setup() {
     return event;
   }
 
-  function FavoriteEditorFallback({ openInCwd = "/work/project" }: { openInCwd?: string }) {
+  function FavoriteEditorFallback({
+    openInCwd = "/work/project",
+    isFile = false,
+  }: {
+    openInCwd?: string;
+    isFile?: boolean;
+  }) {
     useOpenFavoriteEditorShortcut({
       enabled: true,
       environmentId: selected,
       keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
       availableEditors: editors,
       openInCwd,
+      isFile,
     });
     return null;
   }
@@ -321,13 +328,16 @@ describe("previewed file targets", () => {
       input: { cwd: "/work/report.txt:12", editor: "vscode", position: {} },
     };
 
-    await renderPicker(editors, false, { openInCwd: "/work/report.txt:12" });
+    await renderPicker(editors, false, {
+      openInCwd: "/work/report.txt:12",
+      fileManagerAction: "reveal",
+    });
     await click(primaryButton());
     expect(state.run).toHaveBeenLastCalledWith(exact);
 
     state.run.mockClear();
     await act(async () =>
-      screen.rerender(<FavoriteEditorFallback openInCwd="/work/report.txt:12" />),
+      screen.rerender(<FavoriteEditorFallback openInCwd="/work/report.txt:12" isFile />),
     );
     await pressOpenFavorite();
     expect(state.run).toHaveBeenLastCalledWith(exact);

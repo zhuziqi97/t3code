@@ -72,6 +72,7 @@ const makeStubInstance = (
       applyUsageLimits: () => Effect.die("unused"),
       streamChanges: Stream.empty,
     },
+    investigatesCheckout: driverKind === "claudeAgent" || driverKind === "codex",
     orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
     textGeneration,
   }) satisfies ProviderInstance;
@@ -116,6 +117,7 @@ describe("TextGeneration.make", () => {
             generateBranchName: () => Effect.succeed({ branch: "claude-fallback" }),
             generateReviewGuide: () => Effect.succeed({ stops: [] }),
           }),
+          ProviderDriverKind.make("claudeAgent"),
         );
         // The live snapshot may differ from the settings snapshot; ACP is still explicit-only.
         const heldAsCodex = makeStubInstance(

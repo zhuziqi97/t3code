@@ -1148,7 +1148,7 @@ function ProjectsSection({
                 variant="ghost"
                 size="xs"
                 disabled={selected.length === 0}
-                onClick={() => setSelectedKeys(new Set(), { optedOut: true })}
+                onClick={() => setSelectedKeys(new Set())}
               >
                 <T>Select none</T>
               </Button>

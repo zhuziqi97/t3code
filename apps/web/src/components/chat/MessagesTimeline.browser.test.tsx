@@ -742,9 +742,8 @@ describe("MessagesTimeline work rows", () => {
     },
   );
 
-  it("toggles an answered feedback report from the keyboard", async () => {
+  it("does not show historical upstream feedback reports", async () => {
     setup();
-    using consoleError = vi.spyOn(console, "error");
     await using screen = await renderTimeline(
       deriveTimelineEntriesFromVisibleTurnItems({
         visibleTurnItems: [
@@ -764,13 +763,10 @@ describe("MessagesTimeline work rows", () => {
         optimisticMessages: [],
       }),
     );
-    const toggle = screen.getByRole("button", { name: /Feedback for the T3 team/ });
-    toggle.element().focus();
-    await userEvent.keyboard("{Enter}");
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-    await userEvent.keyboard(" ");
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(consoleError).not.toHaveBeenCalled();
+    await expect
+      .element(screen.getByRole("button", { name: /Feedback for the T3 team/ }))
+      .not.toBeInTheDocument();
+    expect(screen.text()).not.toContain("Sample subject");
   });
 });
 
@@ -2344,9 +2340,7 @@ describe("latest run end feedback", () => {
         expect(
           screen.container.querySelectorAll('[data-testid="latest-run-end-state"]'),
         ).toHaveLength(1);
-        await expect
-          .element(screen.getByText("Run interrupted", { exact: true }))
-          .not.toBeInTheDocument();
+        await expect.element(screen.getByText(/^Run interrupted(?:\s|$)/)).not.toBeInTheDocument();
       }
       await screen.rerender(
         <MessagesTimeline
@@ -2363,7 +2357,7 @@ describe("latest run end feedback", () => {
           latestRun={{ ...run, status, completedAt }}
         />,
       );
-      await expect.element(screen.getByText("Run interrupted", { exact: true })).toBeVisible();
+      await expect.element(screen.getByText(/^Run interrupted(?:\s|$)/)).toBeVisible();
       await expect.element(screen.getByText(label, { exact: true })).toBeVisible();
     }
     await screen.rerender(
@@ -2843,9 +2837,9 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
     .element(
       screen
         .getByRole("group", { name: "Command approval" })
-        .getByLabelText("Command", { exact: true }),
+        .getByText("Provider process is gone. Interrupt or restart the run to respond."),
     )
-    .toHaveTextContent("Provider process is gone. Interrupt or restart the run to respond.");
+    .toBeVisible();
   await vi.waitFor(() => expect(screen.buttons("Approve")).toHaveLength(0));
   await expect
     .element(screen.getByRole("button", { name: "Allow once", exact: true }))

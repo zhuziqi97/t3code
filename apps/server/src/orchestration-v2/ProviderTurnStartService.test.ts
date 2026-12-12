@@ -1524,6 +1524,7 @@ function makeLocalCommandHarness(input: {
         }),
         Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
           open,
+          holdForTurnStart: (_input, effect) => effect,
           get: () =>
             Effect.succeed(
               input.previousTurn?.liveSession === false
@@ -1902,7 +1903,11 @@ effectIt.effect("preserves a replacement committed before exhausted start settle
     });
     const write = harness.writeIfRunCurrent.getMockImplementation()!;
     harness.writeIfRunCurrent.mockImplementation((input) =>
-      input.expectedStatus === "running" ? Effect.fail(storageFailure) : write(input),
+      input.events.some(
+        (event) => event.type === "run.updated" && event.payload.status === "failed",
+      )
+        ? Effect.fail(storageFailure)
+        : write(input),
     );
     harness.open.mockImplementationOnce(() =>
       Effect.fail(

@@ -303,6 +303,11 @@ it.effect(
               Ref.set(interruptedThread, target),
               Ref.update(projection, (current) => ({
                 ...current,
+                attempts: current.attempts.map((attempt) =>
+                  attempt.id === attemptId
+                    ? { ...attempt, status: "interrupted" as const, completedAt: now }
+                    : attempt,
+                ),
                 providerTurns: current.providerTurns.map((turn) =>
                   turn.id === providerTurnId
                     ? { ...turn, status: "interrupted" as const, completedAt: now }
@@ -336,7 +341,7 @@ it.effect(
           Layer.mergeAll(
             layerProjection,
             layerSessionManager,
-            Layer.mock(EventSink.EventSinkV2)({}),
+            Layer.mock(EventSink.EventSinkV2)({ latestSequence: () => Effect.succeed(0) }),
             McpAppModelContext.layerEmpty,
           ),
         ),

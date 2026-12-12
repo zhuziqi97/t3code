@@ -78,9 +78,15 @@ describe("SidebarUpdateReleaseNotes", () => {
     expect(openExternal).toHaveBeenLastCalledWith(`${PLATFORM}/downloads/versions`);
   });
 
-  it("does not fall back to a GitHub destination in the Convene build", async () => {
+  it("uses no release link when the Convene help and history destinations are absent", async () => {
     await using screen = await render(
-      <SidebarUpdateReleaseNotes shell={undefined} state={baseState} />,
+      <SidebarUpdateReleaseNotes
+        shell={undefined}
+        state={{
+          ...conveneState,
+          convene: { ...conveneState.convene!, baseUrl: null, helpUrl: null },
+        }}
+      />,
     );
     await expect.element(screen.getByText("Raw change 中文原文")).toBeVisible();
     expect(screen.getByRole("link").all()).toHaveLength(0);

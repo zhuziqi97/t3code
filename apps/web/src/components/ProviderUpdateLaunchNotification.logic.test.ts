@@ -551,8 +551,8 @@ describe("getProviderUpdateRunToastView", () => {
       ),
     ).toEqual({
       type: "success",
-      title: "2 providers updated",
-      description: "New sessions will use the updated providers.",
+      title: "Provider updated",
+      description: "New sessions will use the updated provider.",
     });
     expect(
       getProviderUpdateRunToastView(

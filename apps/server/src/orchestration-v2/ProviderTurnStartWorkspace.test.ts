@@ -99,6 +99,7 @@ const fixture = Effect.gen(function* () {
   yield* git(workspaceRoot, ["config", "user.name", "Test"]);
   yield* git(workspaceRoot, ["config", "user.email", "test@example.com"]);
   yield* git(workspaceRoot, ["commit", "--allow-empty", "-m", "base"]);
+  yield* git(workspaceRoot, ["branch", "feature/restore"]);
   const projectId = yield* registerProject(workspaceRoot);
   const restore = yield* WorktreeRestore.ThreadWorktreeRestore;
   const thread = {
@@ -110,181 +111,41 @@ const fixture = Effect.gen(function* () {
   return { fs, path, baseDir, worktreesDir, workspaceRoot, worktreePath, git, restore, thread };
 });
 
-it.effect(
-  "recovers the local or newest pushed thread tip, else the current branch, remote default, or detached HEAD",
-  () =>
-    Effect.gen(function* () {
-      const {
-        fs: fileSystem,
-        path,
-        baseDir: root,
-        workspaceRoot,
-        worktreePath,
-        git,
-        restore,
-        thread,
-      } = yield* fixture;
-      const originRoot = path.join(root, "origin.git");
-      const publishRoot = path.join(root, "publish.git");
-      const branchConfig = (key: string) =>
-        git(workspaceRoot, ["config", "--get", `branch.feature/restore.${key}`]).pipe(
-          Effect.orElseSucceed(() => ""),
-        );
-      yield* git(root, ["init", "--bare", "-b", "main", originRoot]);
-      const baseTip = yield* git(workspaceRoot, ["rev-parse", "HEAD"]);
-      yield* git(workspaceRoot, ["remote", "add", "origin", originRoot]);
-      yield* git(workspaceRoot, ["push", "origin", "main"]);
-      yield* git(workspaceRoot, ["remote", "set-head", "origin", "main"]);
-      yield* git(workspaceRoot, ["worktree", "add", "-b", "feature/restore", worktreePath]);
-      yield* fileSystem.writeFileString(path.join(worktreePath, "thread.txt"), "thread work");
-      yield* git(worktreePath, ["add", "."]);
-      yield* git(worktreePath, ["commit", "-m", "thread tip"]);
-      const threadTip = yield* git(worktreePath, ["rev-parse", "HEAD"]);
-      const newerTip = yield* git(workspaceRoot, [
-        "commit-tree",
-        `${threadTip}^{tree}`,
-        "-p",
-        threadTip,
-        "-m",
-        "newer thread tip",
-      ]);
-      yield* git(workspaceRoot, ["switch", "-c", "project-current"]);
-      yield* fileSystem.writeFileString(
-        path.join(workspaceRoot, "project.txt"),
-        "new project code",
-      );
-      yield* git(workspaceRoot, ["add", "."]);
-      yield* git(workspaceRoot, ["commit", "-m", "project tip"]);
-      const projectTip = yield* git(workspaceRoot, ["rev-parse", "HEAD"]);
-      assert.notEqual(projectTip, threadTip);
-      // Tags must neither hide the thread branch nor select a different recovery tip.
-      yield* git(workspaceRoot, ["tag", "feature/restore", projectTip]);
-      yield* git(workspaceRoot, ["tag", "project-current", threadTip]);
-      yield* git(workspaceRoot, ["tag", "origin/feature/restore", threadTip]);
+it.effect("recreates a managed checkout from the original local branch", () =>
+  Effect.gen(function* () {
+    const { fs, path, workspaceRoot, worktreePath, git, restore, thread } = yield* fixture;
+    yield* git(workspaceRoot, ["worktree", "add", worktreePath, thread.branch]);
+    yield* fs.writeFileString(path.join(worktreePath, "thread.txt"), "thread work");
+    yield* git(worktreePath, ["add", "."]);
+    yield* git(worktreePath, ["commit", "-m", "thread tip"]);
+    const threadTip = yield* git(worktreePath, ["rev-parse", "HEAD"]);
+    yield* git(workspaceRoot, ["tag", thread.branch, "HEAD"]);
 
-      const expectedTips = {
-        retained: { tip: threadTip, file: "thread.txt", upstream: null, base: "" },
-        // A failed removal can leave the folder behind with only dependencies inside.
-        leftover: { tip: threadTip, file: "thread.txt", upstream: null, base: "" },
-        deleted: { tip: projectTip, file: "project.txt", upstream: null, base: "project-current" },
-        "pushed-push-remote": {
-          tip: threadTip,
-          file: "thread.txt",
-          upstream: "refs/remotes/publish/feature/restore",
-          base: "",
-        },
-        // Deleting the branch also deletes its pushRemote override.
-        "pushed-branch-push-remote": {
-          tip: threadTip,
-          file: "thread.txt",
-          upstream: "refs/remotes/publish/feature/restore",
-          base: "",
-        },
-        "pushed-newer-primary": {
-          tip: newerTip,
-          file: "thread.txt",
-          upstream: "refs/remotes/origin/feature/restore",
-          base: "",
-        },
-        pushed: {
-          tip: threadTip,
-          file: "thread.txt",
-          upstream: "refs/remotes/origin/feature/restore",
-          base: "",
-        },
-        "pushed-detached": {
-          tip: threadTip,
-          file: "thread.txt",
-          upstream: "refs/remotes/origin/feature/restore",
-          base: "",
-        },
-        "pushed-sole-remote": {
-          tip: threadTip,
-          file: "thread.txt",
-          upstream: "refs/remotes/upstream/feature/restore",
-          base: "",
-        },
-        detached: { tip: baseTip, file: null, upstream: null, base: "main" },
-        "detached-no-remote": { tip: projectTip, file: "project.txt", upstream: null, base: "" },
-      };
-      // Reuse the workflow across turns so recovery cannot select a cached project branch.
-      for (const [scenario, expected] of Object.entries(expectedTips)) {
-        if (scenario === "pushed-push-remote") {
-          yield* git(root, ["init", "--bare", "-b", "main", publishRoot]);
-          yield* git(workspaceRoot, ["remote", "add", "publish", publishRoot]);
-          yield* git(workspaceRoot, ["config", "remote.pushDefault", "publish"]);
-          yield* git(workspaceRoot, ["push", "publish", `${threadTip}:refs/heads/feature/restore`]);
-          yield* git(workspaceRoot, ["push", "origin", `${baseTip}:refs/heads/feature/restore`]);
-          yield* git(workspaceRoot, ["fetch", "--all"]);
-        }
-        if (scenario === "pushed-branch-push-remote") {
-          yield* git(workspaceRoot, ["config", "--unset", "remote.pushDefault"]);
-          yield* git(workspaceRoot, ["config", "branch.feature/restore.pushRemote", "publish"]);
-        }
-        if (scenario === "pushed-newer-primary") {
-          yield* git(workspaceRoot, ["config", "remote.pushDefault", "publish"]);
-          yield* git(workspaceRoot, ["push", "origin", `${newerTip}:refs/heads/feature/restore`]);
-          yield* git(workspaceRoot, ["fetch", "origin"]);
-        }
-        if (scenario === "pushed") {
-          yield* git(workspaceRoot, ["config", "--unset", "remote.pushDefault"]);
-          yield* git(workspaceRoot, ["remote", "remove", "publish"]);
-          yield* git(workspaceRoot, ["push", "origin", `+${threadTip}:refs/heads/feature/restore`]);
-          yield* git(workspaceRoot, ["fetch", "origin"]);
-        }
-        if (scenario === "pushed-detached") {
-          yield* git(workspaceRoot, ["switch", "--detach"]);
-          assert.equal(yield* git(workspaceRoot, ["branch", "--show-current"]), "");
-        }
-        if (scenario === "pushed-sole-remote") {
-          yield* git(workspaceRoot, ["remote", "rename", "origin", "upstream"]);
-        }
-        if (scenario === "detached") {
-          yield* git(workspaceRoot, ["remote", "rename", "upstream", "origin"]);
-          yield* git(workspaceRoot, ["push", "origin", "--delete", "feature/restore"]);
-        }
-        if (scenario === "detached-no-remote") {
-          yield* git(workspaceRoot, ["remote", "remove", "origin"]);
-        }
-        yield* fileSystem.remove(worktreePath, { recursive: true });
-        if (scenario === "leftover") {
-          yield* fileSystem.makeDirectory(path.join(worktreePath, "node_modules"), {
-            recursive: true,
-          });
-        }
-        if (scenario !== "retained" && scenario !== "leftover") {
-          yield* git(workspaceRoot, ["worktree", "prune"]);
-          yield* git(workspaceRoot, ["branch", "-D", "feature/restore"]);
-        }
-        yield* restore.restore(thread);
-        assert.equal(
-          yield* git(worktreePath, ["branch", "--show-current"]),
-          "feature/restore",
-          scenario,
-        );
-        assert.equal(yield* git(worktreePath, ["rev-parse", "HEAD"]), expected.tip, scenario);
-        for (const file of ["thread.txt", "project.txt"]) {
-          assert.equal(
-            yield* fileSystem.exists(path.join(worktreePath, file)),
-            file === expected.file,
-            scenario,
-          );
-        }
-        assert.equal(
-          yield* branchConfig("merge"),
-          expected.upstream === null ? "" : "refs/heads/feature/restore",
-          scenario,
-        );
-        if (expected.upstream !== null) {
-          assert.equal(
-            yield* git(worktreePath, ["rev-parse", "--symbolic-full-name", "@{upstream}"]),
-            expected.upstream,
-            scenario,
-          );
-        }
-        assert.equal(yield* branchConfig("t3-merge-base"), expected.base, scenario);
+    for (const leftover of [false, true]) {
+      yield* fs.remove(worktreePath, { recursive: true });
+      if (leftover) {
+        yield* fs.makeDirectory(path.join(worktreePath, "node_modules"), { recursive: true });
       }
-    }).pipe(Effect.provide(layerTest)),
+      yield* restore.restore(thread);
+      assert.equal(yield* git(worktreePath, ["branch", "--show-current"]), thread.branch);
+      assert.equal(yield* git(worktreePath, ["rev-parse", "HEAD"]), threadTip);
+      assert.equal(yield* fs.readFileString(path.join(worktreePath, "thread.txt")), "thread work");
+    }
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("leaves a deleted local branch missing even when it was pushed", () =>
+  Effect.gen(function* () {
+    const { baseDir, fs, path, workspaceRoot, worktreePath, git, restore, thread } = yield* fixture;
+    const remote = path.join(baseDir, "origin.git");
+    yield* git(baseDir, ["init", "--bare", "-b", "main", remote]);
+    yield* git(workspaceRoot, ["remote", "add", "origin", remote]);
+    yield* git(workspaceRoot, ["push", "origin", thread.branch]);
+    yield* git(workspaceRoot, ["branch", "-D", thread.branch]);
+    const error = yield* Effect.flip(restore.restore(thread));
+    assert.equal(error._tag, "WorktreeRecreateMissingBranchError");
+    assert.isFalse(yield* fs.exists(worktreePath));
+  }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("leaves a managed non-Git directory with user files intact", () =>

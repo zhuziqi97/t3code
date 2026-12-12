@@ -560,6 +560,7 @@ it.effect.each([
       command: command ?? "sudo t3 browser setup",
     });
     expect(messages.map((message) => JSON.parse(message))).toEqual([
+      { type: "frameCapSupported" },
       { type: "status", status: { state: "preparing" } },
       { type: "hostSetup", need, command: error.setupCommand },
     ]);
@@ -685,6 +686,7 @@ it.effect.each([
     );
     expect(yield* Effect.promise(() => closed.promise)).toBe(code);
     expect(messages).toEqual([
+      { type: "frameCapSupported" },
       { type: "status", status: { state: "preparing" } },
       { type: "status", status },
     ]);

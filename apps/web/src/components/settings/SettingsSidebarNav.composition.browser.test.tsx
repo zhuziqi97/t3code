@@ -79,7 +79,10 @@ it("keeps the query after opening a result on a wide layout and clears it when n
   const search = page.getByRole("combobox", { name: "Search settings" });
   await search.fill("theme");
 
-  await page.getByRole("option", { name: /^Theme\s*Appearance/ }).click();
+  await page
+    .getByRole("option")
+    .filter({ has: page.getByText("Themes", { exact: true }) })
+    .click();
   await vi.waitFor(() => expect(screen.router?.state.location.hash).toBe("theme"));
   expect(screen.router?.state.location.pathname).toBe("/settings/appearance");
   await expect.element(search).toHaveValue("theme");
@@ -202,6 +205,7 @@ it("Esc clears a search of spaces and a held Esc keeps Settings open", async () 
     await expect.element(settings).toHaveAttribute("data-open");
   }
 
+  settings.element().focus();
   await userEvent.keyboard("{Escape}");
   await expect.element(settings).not.toBeInTheDocument();
 });

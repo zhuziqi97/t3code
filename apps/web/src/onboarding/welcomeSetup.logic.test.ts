@@ -98,8 +98,7 @@ describe("welcomeSetupStep", () => {
     expect(step({ ...notInstalled, setup: { canInstall: false, canAuthenticate: true } })).toBe(
       "done",
     );
-    // Claude Code and Codex report a missing sign-in. A failed check may be a working API key, so
-    // it keeps its message; Antigravity verifies credentials only on first use.
+    // An installed provider can be usable before a credential check. The session reports a missing sign-in.
     const unverified = {
       status: "warning",
       auth: { status: "unknown" },
@@ -107,7 +106,7 @@ describe("welcomeSetupStep", () => {
     } as const;
     expect(step(unverified)).toBe("done");
     expect(step({ ...unverified, driver: ProviderDriverKind.make("claudeAgent") })).toBe("done");
-    expect(step({ ...unverified, driver: ProviderDriverKind.make("antigravity") })).toBe("signIn");
+    expect(step({ ...unverified, driver: ProviderDriverKind.make("antigravity") })).toBe("done");
     // Signed in from its home files with the binary gone: the installer.
     expect(step({ installed: false, status: "error", setup: CAN_SET_UP })).toBe("install");
   });

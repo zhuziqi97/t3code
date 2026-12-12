@@ -164,7 +164,7 @@ it("retains a file request and reports an upload failure in the completion langu
   expect(state.upload).toHaveBeenLastCalledWith(chooser, [file]);
   expect(state.toast).toHaveBeenCalledExactlyOnceWith({
     type: "error",
-    title: "Could not send the files to the page",
+    title: "无法将文件发送到页面",
     description: "EACCES /raw/文件.txt",
   });
   expect(state.create).toHaveBeenCalledTimes(1);

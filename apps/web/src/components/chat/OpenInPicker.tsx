@@ -238,6 +238,7 @@ export const OpenInPicker = memo(function OpenInPicker({
     const result = await action.open(openInCwd, {
       editor,
       isFile: openInCwdIsFile,
+      exactPath: openInCwdIsFile && editor !== "file-manager",
       ...(revealFileManager && editor === "file-manager" ? { reveal: true } : {}),
     });
     if (result._tag === "Failure")

@@ -64,7 +64,7 @@ describe("terminal selection menus", () => {
       { id: "scroll-to-bottom", label: "跳到最新" },
     ]);
     expect(terminalSelectionMenuItems(undefined, resolveChineseMessage)).toEqual([
-      { id: "add-to-chat", label: "添加到对话" },
+      { id: "add-to-chat", label: "添加到聊天" },
       { id: "copy", label: "复制" },
     ]);
   });

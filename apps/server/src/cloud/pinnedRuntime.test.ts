@@ -489,6 +489,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
           );
           return Effect.succeed(Object.create(response, { stream: { value: trickle } }));
         }),
+        releaseBaseUrl: "https://releases.example/download",
         runner: extractingRunner(fs, path),
         validate: () => Effect.void,
       }).pipe(Effect.forkScoped);
@@ -558,6 +559,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
           const response = HttpClientResponse.fromWeb(request, new Response(null));
           return Effect.succeed(Object.create(response, { stream: { value: body } }));
         }),
+        releaseBaseUrl: "https://releases.example/download",
         runner: extractingRunner(fs, path),
         validate: () => Effect.void,
         onProgress: (event) => progress.push(event),

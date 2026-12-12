@@ -88,7 +88,7 @@ export function deriveImportedThreadTitle(
       ? text.slice(skipLeadingCodexContext(text))
       : source === "claudeAgent"
         ? text.replace(
-            /^<project id="chan_[^"\s]+" type="project">(?:[\s\S]*?<\/project>\s*|$)/,
+            /^(?:\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>|<project id="chan_[^"\s]+" type="project">(?:[\s\S]*?<\/project>|$)))+/,
             "",
           )
         : text;
