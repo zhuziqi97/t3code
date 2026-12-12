@@ -579,13 +579,16 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             modelSelection,
             runtimePolicy: cliPolicy,
           });
-          expect(h.launches.at(-1)?.args).toEqual([
+          const args = h.launches.at(-1)?.args;
+          expect(args?.slice(0, -1)).toEqual([
             "acp",
             "--gemini-dir",
             h.profileDirectory,
             "--app-data-dir",
             "antigravity-acp",
+            "--log-file",
           ]);
+          expect(args?.at(-1)).toMatch(/[/\\]antigravity-acp[/\\]log[/\\]acp-server-t3-.*\.log$/);
           expect(
             (yield* h.readRequests)
               .slice(requestsBefore)
