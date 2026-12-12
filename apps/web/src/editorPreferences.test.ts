@@ -176,6 +176,13 @@ it("uses the selected environment's SSH link and preserves position", async () =
   expect(state.openUrl).toHaveBeenCalledExactlyOnceWith(
     "vscode://vscode-remote/ssh-remote+dev%40workstation/work/tree/a%20b.ts:9:3",
   );
+  const open = useEditorAction(secondary, ["cursor"], workspace).open;
+  expect((await open("/work/tree/report.txt:12", { isFile: true, exactPath: true }))._tag).toBe(
+    "Success",
+  );
+  expect(state.openUrl).toHaveBeenLastCalledWith(
+    "vscode://vscode-remote/ssh-remote+dev%40workstation/work/tree/report.txt%3A12:1:1",
+  );
   expect(state.run).not.toHaveBeenCalled();
   expect(state.setPreference).not.toHaveBeenCalled();
 });

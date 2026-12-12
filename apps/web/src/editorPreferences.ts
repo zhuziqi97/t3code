@@ -160,7 +160,7 @@ export function useEditorAction(
       }
     }
     if (remote.mode === "remote-links") {
-      const position = splitFilePathPosition(targetPath);
+      const position = options.exactPath ? { path: targetPath } : splitFilePathPosition(targetPath);
       const url = buildRemoteOpenUrl({
         editor,
         ...remote.host,
@@ -175,15 +175,18 @@ export function useEditorAction(
     }
     const uri = /^file:\/\//iu.test(targetPath) ? parseFileUrlHref(targetPath) : null;
     const { line, column } = uri ? splitFilePathPosition("", uri.hash) : {};
+    const cwd = uri
+      ? safeDecodeURIComponent(uri.path)
+      : editor === "file-manager" && options.reveal && !options.exactPath
+        ? splitFilePathPosition(targetPath).path
+        : targetPath;
     const result = await openInEditor({
       environmentId,
       input: {
-        cwd: uri ? safeDecodeURIComponent(uri.path) : targetPath,
-        ...(uri && editor !== "file-manager"
+        cwd,
+        ...(editor !== "file-manager" && (uri || options.exactPath)
           ? { position: { line, column } }
-          : options?.exactPath
-            ? { position: {} }
-            : {}),
+          : {}),
         editor,
         ...(options.reveal ? { reveal: true } : {}),
         ...(workspace?.workspacePath ? { projectRoot: workspace.workspacePath } : {}),

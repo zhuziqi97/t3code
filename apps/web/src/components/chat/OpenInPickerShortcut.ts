@@ -81,17 +81,15 @@ export function useOpenFavoriteEditorShortcut({
         preferredEditor === "browser"
           ? t("chat.editor.browser")
           : editorLabelForPlatform(preferredEditor, navigator.platform);
-      void action
-        .open(openInCwd, { isFile, exactPath: isFile && preferredEditor !== "file-manager" })
-        .then((result) => {
-          if (result._tag === "Failure")
-            toastManager.add({
-              type: "error",
-              title: t("chat.editor.open"),
-              description: String(squashAtomCommandFailure(result)),
-            });
-          if (result._tag === "Success") announce(t("chat.editor.opened", { editor: label }));
-        });
+      void action.open(openInCwd, { isFile, exactPath: isFile }).then((result) => {
+        if (result._tag === "Failure")
+          toastManager.add({
+            type: "error",
+            title: t("chat.editor.open"),
+            description: String(squashAtomCommandFailure(result)),
+          });
+        if (result._tag === "Success") announce(t("chat.editor.opened", { editor: label }));
+      });
     };
     // File pickers run before the chat fallback and claim the shortcut once.
     view.addEventListener("keydown", handler, capture);
