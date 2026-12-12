@@ -6,6 +6,8 @@ import {
   GitCommandError,
   ConveneProjectConfiguration,
   type ConveneStatus,
+  ProviderRequestKind,
+  type ApplicationStoredEvent,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
@@ -99,6 +101,24 @@ export class ConveneConnection extends Context.Service<
 type ConnectionState = Omit<ConveneStatus, "platformUrls">;
 type ReportWaiter = Deferred.Deferred<void, ConveneIntegrationError>;
 
+const isApproval = Schema.is(ProviderRequestKind);
+const NotificationReceipt = Schema.Struct({ message: Schema.String });
+
+function isRunnerNotification(stored: ApplicationStoredEvent) {
+  if (!("event" in stored)) return false;
+  const { event } = stored;
+  if (event.type === "runtime-request.updated") {
+    return event.payload.status === "pending" && isApproval(event.payload.kind);
+  }
+  // Checkpoint and delegation updates can re-emit an already completed run.
+  return (
+    event.type === "run.updated" &&
+    event.payload.status === "completed" &&
+    event.payload.completedAt !== null &&
+    DateTime.toEpochMillis(event.payload.completedAt) === DateTime.toEpochMillis(event.occurredAt)
+  );
+}
+
 /** One module owns the outward connection; native commands remain in T3 services. */
 const start = Effect.fn("ConveneConnection.start")(function* (
   state: SubscriptionRef.SubscriptionRef<ConnectionState>,
@@ -131,6 +151,48 @@ const start = Effect.fn("ConveneConnection.start")(function* (
   });
   const url = new URL(`${paired.baseUrl.replace(/\/$/, "")}/api/v1/execution-runners/ws`);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+
+  // Follow this pairing across control socket reconnects. Only buffer notification IDs,
+  // never a backlog of conversation events while an HTTP request is outstanding.
+  yield* Effect.gen(function* () {
+    const afterSequence = yield* events.latestApplicationSequence;
+    yield* events
+      .streamProjectedApplicationEvents({
+        afterSequence,
+        filter: isRunnerNotification,
+        project: (stored) => ({
+          sequence: stored.sequence,
+          body:
+            "event" in stored
+              ? {
+                  kind:
+                    stored.event.type === "runtime-request.updated"
+                      ? "approval_required"
+                      : "task_completed",
+                  event_id: stored.event.id,
+                  thread_id: stored.event.threadId,
+                }
+              : null,
+        }),
+      })
+      .pipe(
+        Stream.runForEach(({ body }) =>
+          body === null
+            ? Effect.void
+            : platform
+                .request("execution-runner-notifications", body, NotificationReceipt, paired)
+                .pipe(
+                  Effect.timeout("10 seconds"),
+                  Effect.catch(() => Effect.logWarning("Convene runner notification failed.")),
+                ),
+        ),
+      );
+  }).pipe(
+    Effect.tapError(() => Effect.logWarning("Convene notification stream unavailable.")),
+    // oxlint-disable-next-line t3code/no-unbounded-retry -- the subscription follows the pairing scope until unpaired, individual deliveries never retry
+    Effect.retry({ schedule: Schedule.spaced("3 seconds") }),
+    Effect.forkChild,
+  );
 
   const connect = Effect.scoped(
     Effect.gen(function* () {
@@ -278,7 +340,9 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       yield* sendMessage("HELLO", {
         CLIENT_TYPE: "t3",
         CLIENT_VERSION: packageJson.version,
-        RUNNER_BUILD_ID: CONVENE_BUILD_INFO.buildId || `convene-t3-${packageJson.version}`,
+        RUNNER_BUILD_ID:
+          CONVENE_BUILD_INFO.buildId ||
+          `convene-t3-${packageJson.version.replace(/[^A-Za-z0-9_-]/g, "-")}`.slice(0, 128),
         SUPPORTED_PROTOCOLS: CONVENE_SUPPORTED_PROTOCOLS,
       });
       const configurations = new Map<string, ConvenePlatform.Configuration>();

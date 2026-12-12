@@ -107,6 +107,7 @@ export class ConvenePlatform extends Context.Service<
       path: string,
       body: Schema.Json,
       schema: Schema.Codec<A, I>,
+      expected?: Connection,
     ) => Effect.Effect<A, ConvenePlatformError>;
   }
 >()("t3/convene/ConvenePlatform") {}
@@ -241,8 +242,15 @@ const make = Effect.gen(function* () {
       path: string,
       body: Schema.Json,
       schema: Schema.Codec<A, I>,
+      expected?: Connection,
     ) {
       const current = yield* connection;
+      if (
+        expected &&
+        (expected.baseUrl !== current.baseUrl || expected.runnerId !== current.runnerId)
+      ) {
+        return yield* new ConvenePlatformError({ operation: path, code: "NOT_PAIRED" });
+      }
       return yield* post(current.baseUrl, path, body, schema, yield* tokenFor(current));
     }),
     fetchDocumentImage: Effect.fn("ConvenePlatform.fetchDocumentImage")(

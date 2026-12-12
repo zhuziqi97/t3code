@@ -2,6 +2,11 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
+  MessageId,
+  RunId,
+  RuntimeRequestId,
+  NodeId,
+  type OrchestrationV2DomainEvent,
   IsoDateTime,
   ProjectId,
   ProviderInstanceId,
@@ -34,6 +39,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
+import packageJson from "../../package.json" with { type: "json" };
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -50,6 +56,8 @@ import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetry
 const decode = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
+
+const decodeBuildId = Schema.decodeUnknownEffect(Schema.String);
 
 const decodeReportedTargets = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -210,6 +218,7 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
       Layer.mock(EventStore.OrchestrationEventStore)({
         latestApplicationSequence: Effect.succeed(0),
         streamApplicationEvents: () => Stream.never,
+        streamProjectedApplicationEvents: () => Stream.never,
       }),
       Layer.mock(ConveneWorkspaces.ConveneWorkspaces)({
         list: () =>
@@ -354,6 +363,7 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
     const updateSource = yield* Deferred.make<string>();
     const workspaceReported = yield* Deferred.make<void>();
     const workspaceChanges = yield* PubSub.unbounded<void>();
+    const notices = yield* Queue.unbounded<{ path: string; body: Schema.Json }>();
     const projectChanges = yield* PubSub.unbounded<ApplicationStoredEvent>();
     const platformChanges = yield* PubSub.unbounded<void>();
     const heartbeats = yield* Queue.unbounded<void>();
@@ -380,6 +390,7 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
     let holdAck = false;
     let reportCount = 0;
     let helloCount = 0;
+    let hello: Record<string, unknown> = {};
     const configuration: ConveneProjectConfiguration = {
       runner_id: "runner",
       runner_name: "Controlled",
@@ -420,11 +431,8 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
               if (message.TYPE === "DATA_CHANNEL_RESULT") yield* Queue.offer(dataResults, message);
               if (message.TYPE === "HELLO") {
                 helloCount++;
-                assert.deepEqual(
-                  message.PAYLOAD &&
-                    (message.PAYLOAD as Record<string, unknown>).SUPPORTED_PROTOCOLS,
-                  [{ MAJOR: 1, MAX_MINOR: 1 }],
-                );
+                hello = message.PAYLOAD as Record<string, unknown>;
+                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 1 }]);
                 yield* send({
                   TYPE: "OPEN_DATA_CHANNEL",
                   REQUEST_ID: "before-ack",
@@ -535,6 +543,14 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
           runnerId: "runner",
           refreshCredential: "credential",
         }),
+        request: (path, body) =>
+          Queue.offer(notices, { path, body }).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new ConvenePlatform.ConvenePlatformError({ operation: path, status: 503 }),
+              ),
+            ),
+          ),
         accessToken: Effect.suspend(() => {
           tokenReads++;
           return failDataToken
@@ -599,6 +615,11 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
       Layer.mock(EventStore.OrchestrationEventStore)({
         latestApplicationSequence: Effect.succeed(0),
         streamApplicationEvents: () => Stream.fromPubSub(projectChanges),
+        streamProjectedApplicationEvents: ({ filter, project }) =>
+          Stream.fromPubSub(projectChanges).pipe(
+            Stream.filter((stored) => filter?.(stored) ?? true),
+            Stream.map(project),
+          ),
       }),
       Layer.mock(ConveneWorkspaces.ConveneWorkspaces)({
         list: (requestedId) =>
@@ -668,6 +689,81 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
     yield* Effect.gen(function* () {
       const connection = yield* ConveneConnection.ConveneConnection;
       yield* Deferred.await(dataBound);
+      // A failed approval delivery must not stop a subsequent completion or control work.
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("notification-thread");
+      const publish = (event: OrchestrationV2DomainEvent) =>
+        PubSub.publish(projectChanges, { sequence: 1, commandId: null, event });
+      const approval = {
+        id: RuntimeRequestId.make("request"),
+        nodeId: NodeId.make("node"),
+        providerTurnId: null,
+        nativeRequestRef: null,
+        status: "pending" as const,
+        responseCapability: { type: "message" as const },
+        createdAt: now,
+        resolvedAt: null,
+        feedback: "private",
+      };
+      const request = { type: "runtime-request.updated" as const, threadId, occurredAt: now };
+      yield* publish({
+        ...request,
+        id: EventId.make("input"),
+        payload: { ...approval, kind: "user_input" },
+      });
+      yield* publish({
+        ...request,
+        id: EventId.make("resolved"),
+        payload: { ...approval, kind: "command", status: "resolved" },
+      });
+      yield* publish({
+        ...request,
+        id: EventId.make("ask"),
+        payload: { ...approval, kind: "command" },
+      });
+      const instanceId = ProviderInstanceId.make("codex");
+      const run = {
+        id: RunId.make("run"),
+        threadId,
+        ordinal: 1,
+        providerInstanceId: instanceId,
+        modelSelection: { instanceId, model: null },
+        providerThreadId: null,
+        userMessageId: MessageId.make("message"),
+        rootNodeId: null,
+        activeAttemptId: null,
+        requestedAt: now,
+        startedAt: now,
+        completedAt: now,
+        checkpointId: null,
+        contextHandoffId: null,
+      };
+      const update = { type: "run.updated" as const, threadId, occurredAt: now };
+      for (const status of ["interrupted", "failed", "cancelled"] as const) {
+        yield* publish({ ...update, id: EventId.make(status), payload: { ...run, status } });
+      }
+      yield* publish({
+        ...update,
+        id: EventId.make("checkpoint"),
+        occurredAt: DateTime.add(now, { seconds: 1 }),
+        payload: { ...run, status: "completed" },
+      });
+      yield* publish({
+        ...update,
+        id: EventId.make("finish"),
+        payload: { ...run, status: "completed" },
+      });
+      assert.deepStrictEqual(yield* Queue.take(notices), {
+        path: "execution-runner-notifications",
+        body: { kind: "approval_required", event_id: "ask", thread_id: threadId },
+      });
+      assert.deepStrictEqual(yield* Queue.take(notices), {
+        path: "execution-runner-notifications",
+        body: { kind: "task_completed", event_id: "finish", thread_id: threadId },
+      });
+      assert.equal(hello.CLIENT_VERSION, packageJson.version);
+      const buildId = yield* decodeBuildId(hello.RUNNER_BUILD_ID);
+      assert.match(buildId, /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
       yield* Queue.take(heartbeats);
       assert.include((yield* Queue.clear(dataResults))[0], {
         REQUEST_ID: "before-ack",
