@@ -496,7 +496,7 @@ export function presentConnectionDiagnosis(
       : headline(host, located, failure, resolve),
     hops,
     steps: conveneFailure
-      ? [resolve(msg("Refresh your computers in Environments to reconnect."))]
+      ? [resolve(msg("Refresh the list in My computers to reconnect."))]
       : steps(host, located, failure, relayPath, resolve),
     facts,
     moreInfoUrl:

@@ -386,7 +386,7 @@ export function mapConveneEnvironmentError(
   ) {
     return new ConnectionBlockedError({
       reason: "authentication",
-      ...translatableDetail(msg("Refresh your computers in Environments to reconnect.")),
+      ...translatableDetail(msg("Refresh the list in My computers to reconnect.")),
       hop: "relay",
       via: "relay",
     });

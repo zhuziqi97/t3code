@@ -102,7 +102,7 @@ describe("presentConnectionDiagnosis", () => {
     expect(diagnosis?.headline).toBe("Could not connect to Office computer through Convene");
     expect(diagnosis?.hops.map((hop) => hop.hop)).toEqual(["device", "relay", "server"]);
     expect(diagnosis?.facts).toContainEqual(["Route", "Convene"]);
-    expect(diagnosis?.steps).toEqual(["Refresh your computers in Environments to reconnect."]);
+    expect(diagnosis?.steps).toEqual(["Refresh the list in My computers to reconnect."]);
     expect(diagnosis?.moreInfoUrl).toBeNull();
   });
 
