@@ -224,6 +224,7 @@ export async function openAttachmentInViewer(input: {
 /** The caller owns this cached file until disposal, unless it has been shared with another app. */
 export async function downloadAttachmentForPreview(input: {
   readonly url: string;
+  readonly headers?: Record<string, string>;
   readonly attachment: AttachmentFileMetadata;
   readonly signal: AbortSignal;
   readonly allowInlineImage?: boolean;
@@ -254,7 +255,10 @@ export async function downloadAttachmentForPreview(input: {
         await cached.file.write(Uint8Array.from(bytes));
       }
     } else {
-      await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
+      await File.downloadFileAsync(input.url, cached.file, {
+        signal: input.signal,
+        ...(input.headers && { headers: input.headers }),
+      });
     }
     if (input.signal.aborted) {
       cached.preview.dispose();
@@ -276,6 +280,7 @@ export async function downloadAttachmentForPreview(input: {
 
 export async function downloadAndShareAttachment(input: {
   readonly url: string;
+  readonly headers?: Record<string, string>;
   readonly attachment: AttachmentFileMetadata;
   readonly signal: AbortSignal;
   readonly sourceIdentifier?: string;

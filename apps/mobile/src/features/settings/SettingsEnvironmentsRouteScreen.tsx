@@ -1,3 +1,4 @@
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { T, useGT } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useNavigation } from "@react-navigation/native";
@@ -11,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 
+import { ConveneEnvironmentSettings } from "./ConveneEnvironmentSettings";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
@@ -30,6 +32,10 @@ import {
 const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
 
 export function SettingsEnvironmentsRouteScreen() {
+  return isConveneMobileBuild ? <ConveneEnvironmentSettings /> : <EnvironmentSettings />;
+}
+
+function EnvironmentSettings() {
   const gt = useGT();
   const {
     connectedEnvironments,
@@ -191,19 +197,21 @@ export function SettingsEnvironmentsRouteScreen() {
         ) : null}
 
         {/* Keep connected relays visible and removable without cloud config or sign-in; this component gates discovery. */}
-        <CloudEnvironmentRows
-          connectedCloudEnvironments={unpinnedCloudEnvironments}
-          onOpenEnvironment={openEnvironment}
-          onSetEnvironmentEnabled={onSetEnvironmentEnabled}
-          onSetEnvironmentPinned={onSetEnvironmentPinned}
-          onRemoveEnvironment={onRemoveEnvironmentPress}
-          {...(SHOWCASE_ENABLED
-            ? {
-                showcaseAvailableEnvironments: SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
-                showcaseSignedIn: true,
-              }
-            : {})}
-        />
+        {!isConveneMobileBuild ? (
+          <CloudEnvironmentRows
+            connectedCloudEnvironments={unpinnedCloudEnvironments}
+            onOpenEnvironment={openEnvironment}
+            onSetEnvironmentEnabled={onSetEnvironmentEnabled}
+            onSetEnvironmentPinned={onSetEnvironmentPinned}
+            onRemoveEnvironment={onRemoveEnvironmentPress}
+            {...(SHOWCASE_ENABLED
+              ? {
+                  showcaseAvailableEnvironments: SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
+                  showcaseSignedIn: true,
+                }
+              : {})}
+          />
+        ) : null}
         <PullRequestRoutingSettings />
       </ScrollView>
     </SettingsScreen>

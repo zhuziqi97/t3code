@@ -89,6 +89,23 @@ describe("extractAgentNotificationDeepLink", () => {
 });
 
 describe("routeAgentNotificationResponseOnce", () => {
+  it("handles a platform tap only once without following a secondary thread link", () => {
+    const response = responseWithData({ deepLink: "/threads/unrelated/thread" });
+    const handleCustomResponse = vi.fn(() => true);
+    const navigate = vi.fn();
+    const handledResponseIds = new Set<string>();
+    for (const _source of ["initial", "listener"]) {
+      routeAgentNotificationResponseOnce({
+        response,
+        handledResponseIds,
+        navigate,
+        handleCustomResponse,
+      });
+    }
+    expect(handleCustomResponse).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it("retries a failed initial response and deduplicates it after navigation succeeds", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const response = responseWithData({ deepLink: "/threads/env/thread" }) as NotificationResponse;

@@ -1,9 +1,5 @@
-import { useGT, useMessages } from "gt-react-native";
-import {
-  WORKSPACE_TAB_LABELS,
-  NAVIGATION_TAB_ICONS,
-  useEnabledNavigationTabs,
-} from "./navigation-tabs";
+import { NAVIGATION_TAB_ICONS } from "./navigation-tabs";
+import { useWorkspaceTabBar } from "./useWorkspaceTabBar";
 import {
   useEffect,
   useLayoutEffect,
@@ -159,12 +155,16 @@ export function WorkspaceNativeTabs(props: {
   /** The sidebar column draws the tabs itself, so they leave with it. */
   readonly tabsInSidebarColumn?: boolean;
 }) {
-  const gt = useGT();
-  const m = useMessages();
   const workspace = useWorkspaceTabs()!;
-  const order = useEnabledNavigationTabs();
-  const primaryTabs = order.slice(0, 4);
-  const overflow = order[4];
+  const selectedTab = workspace.state.selectedTab;
+  const {
+    primaryTabs,
+    overflow,
+    selectedTab: active,
+    tabTitles,
+    iosTitles,
+    messageBadge,
+  } = useWorkspaceTabBar(selectedTab, workspace.settingsOpen);
   const selectTab = useSelectWorkspaceTab();
   const [provenance, setProvenance] = useState(0);
   const systemTabBar = useSystemWorkspaceTabBar();
@@ -179,8 +179,7 @@ export function WorkspaceNativeTabs(props: {
     workspaceUsesColumns(workspace.state.selectedTab, workspace.settingsOpen) &&
     !panes.primarySidebarVisible;
   const { colors } = useControlTheme();
-  const selectedTab = workspace.state.selectedTab;
-  const selectedSlot = workspace.settingsOpen ? -1 : primaryTabs.indexOf(selectedTab);
+  const selectedSlot = active === "settings" ? -1 : primaryTabs.indexOf(active);
   const selectedScreenKey =
     selectedSlot === -1 ? "settings" : NATIVE_WORKSPACE_TAB_SLOTS[selectedSlot]!;
   // A slot renders its body the first time it's selected. Until it has, UIKit keeps the last
@@ -239,15 +238,15 @@ export function WorkspaceNativeTabs(props: {
             const settings = slot === "settings";
             const tab = settings ? (overflow ?? selectedTab) : primaryTabs[index];
             if (!tab) return null;
+            const key = settings ? "settings" : tab;
             return (
               <Tabs.Screen
                 // Stable slot controllers keep UIKit's stacks attached when a section moves into Settings.
                 key={slot}
                 screenKey={slot}
-                title=""
-                tabBarItemAccessibilityLabel={
-                  settings ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])
-                }
+                badgeValue={!settings && tab === "messages" ? messageBadge : undefined}
+                title={iosTitles?.[key] ?? ""}
+                tabBarItemAccessibilityLabel={tabTitles[key]}
                 ios={{
                   prewarmRequest: prewarmRequests.get(slot) ?? 0,
                   contentReady: mountedSlots.has(slot),
@@ -259,7 +258,7 @@ export function WorkspaceNativeTabs(props: {
                           imageSource: PULL_REQUEST_ICON,
                           renderingMode: "template",
                         }
-                      : tab === "issues"
+                      : tab === "issues" || tab === "conveneIssues"
                         ? {
                             type: "imageSource",
                             imageSource: ISSUE_ICON,
@@ -275,7 +274,7 @@ export function WorkspaceNativeTabs(props: {
               >
                 <RetainedWorkspaceTab
                   slot={slot}
-                  tab={tab}
+                  tab={index === selectedSlot ? selectedTab : tab}
                   prewarm={prewarm}
                   setMountedSlots={setMountedSlots}
                   setPrewarmRequests={setPrewarmRequests}

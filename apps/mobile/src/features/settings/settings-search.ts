@@ -219,12 +219,14 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`diagnostics`,
     msg({ context: "settings search keyword" })`client storage`,
     msg({ context: "settings search keyword" })`cache`,
-    msg({ context: "settings search keyword" })`legal`,
-    msg({ context: "settings search keyword" })`privacy`,
-    msg({ context: "settings search keyword" })`terms`,
     msg({ context: "settings search keyword" })`open source licenses`,
   ],
 } satisfies Partial<Record<SettingsPageTarget | "account", readonly (string | Msg)[]>>;
+const LEGAL_TERMS = [
+  msg({ context: "settings search keyword" })`legal`,
+  msg({ context: "settings search keyword" })`privacy`,
+  msg({ context: "settings search keyword" })`terms`,
+];
 const termsById: ReadonlyMap<string, readonly (string | Msg)[]> = new Map(
   Object.entries(SETTINGS_SEARCH_TERMS),
 );
@@ -246,7 +248,12 @@ export interface SettingsSearchSection<Row extends SettingsSearchRow> {
 export function filterSettingsSections<
   Row extends SettingsSearchRow,
   Section extends SettingsSearchSection<Row>,
->(sections: readonly Section[], query: string, resolve: MessageResolver = m): Section[] {
+>(
+  sections: readonly Section[],
+  query: string,
+  resolve: MessageResolver = m,
+  convene = false,
+): Section[] {
   const normalizedQuery = foldSearchQuery(query);
   const rows = sections.flatMap((section) =>
     section.rows.map((row) => ({ row, section: section.title })),
@@ -259,6 +266,9 @@ export function filterSettingsSections<
             [
               row.label,
               ...(section ? [section] : []),
+              ...(!convene && row.id === "SettingsAbout"
+                ? LEGAL_TERMS.map((term) => resolve(term))
+                : []),
               ...(termsById.get(row.id) ?? []).map((term) => resolve(term)),
             ],
             options,

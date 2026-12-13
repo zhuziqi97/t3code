@@ -852,9 +852,15 @@ importers:
       gt-react-native:
         specifier: 12.0.0-samsara.15
         version: 12.0.0-samsara.15(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(typescript@6.0.3)
+      htmlparser2:
+        specifier: 7.2.0
+        version: 7.2.0
       i18next:
         specifier: 'catalog:'
         version: 26.4.2(typescript@6.0.3)
+      jmuxer:
+        specifier: 2.1.4
+        version: 2.1.4
       pele:
         specifier: 'catalog:'
         version: 1.8.0
@@ -11723,6 +11729,9 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
+
+  jmuxer@2.1.4:
+    resolution: {integrity: sha512-4BfC1K8rVU1m2MgNhks4GvhAk4HYSdmc/XJB4m58tcSRgPNydwgYnPNlWiEpYjzJVGuiUQKvNbovCUejcC/8Jw==}
 
   jose@6.2.17:
     resolution: {integrity: sha512-wOuK9V1yujQFH5S0ZWmLcDZN7+IKh9bUCC2ZPCf2HDlol3WWHy+PPyNjEI75FXRLMp3vDKQcupP59xhVU95hcg==}
@@ -24041,6 +24050,8 @@ snapshots:
   jimp-compact@0.16.1: {}
 
   jiti@2.7.0: {}
+
+  jmuxer@2.1.4: {}
 
   jose@6.2.17: {}
 

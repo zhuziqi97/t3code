@@ -1,9 +1,10 @@
+import release from "./convene-version.json";
 import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
-type AppVariant = "development" | "preview" | "production";
+type AppVariant = "development" | "preview" | "production" | "convene";
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -11,6 +12,10 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+const isConveneBuild = APP_VARIANT === "convene";
+const androidGoogleServicesFile = isConveneBuild
+  ? repoEnv.T3CODE_TIMPUSH_FCM_GOOGLE_SERVICES_FILE
+  : repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE;
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -21,6 +26,7 @@ const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
+const CONVENE_MOBILE_APP_ID = "tech.ziqi.c3code.mobile";
 
 if (
   isIosPersonalTeamBuild &&
@@ -65,6 +71,17 @@ const RELEASE_ASSETS = {
   androidNotificationColor: "#FFFFFF",
 } as const;
 
+const CONVENE_ASSETS = {
+  appIcon: fromRepoRoot(BRAND_ASSET_PATHS.conveneIconPng),
+  iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.conveneIconPng),
+  androidAdaptiveForeground: fromRepoRoot(BRAND_ASSET_PATHS.conveneAndroidForegroundPng),
+  androidAdaptiveBackgroundColor: "#162E58",
+  androidAdaptiveBackgroundImage: fromRepoRoot(BRAND_ASSET_PATHS.conveneAndroidBackgroundPng),
+  androidMonochromeIcon: fromRepoRoot(BRAND_ASSET_PATHS.conveneAndroidMonochromePng),
+  androidNotificationIcon: fromRepoRoot(BRAND_ASSET_PATHS.conveneAndroidNotificationPng),
+  androidNotificationColor: "#162E58",
+} as const;
+
 const VARIANT_CONFIG = {
   development: {
     appName: "T3 Code Dev",
@@ -90,6 +107,14 @@ const VARIANT_CONFIG = {
     relyingParty: "clerk.t3.codes",
     assets: RELEASE_ASSETS,
   },
+  convene: {
+    appName: "C3 Code",
+    scheme: "t3code-convene",
+    iosBundleIdentifier: CONVENE_MOBILE_APP_ID,
+    androidPackage: CONVENE_MOBILE_APP_ID,
+    relyingParty: null,
+    assets: CONVENE_ASSETS,
+  },
 } as const;
 
 function resolveAppVariant(value: string | undefined): AppVariant {
@@ -97,15 +122,17 @@ function resolveAppVariant(value: string | undefined): AppVariant {
     case "development":
     case "preview":
     case "production":
+    case "convene":
       return value;
     case undefined:
       return "production";
     default:
-      throw new Error("APP_VARIANT must be development, preview, or production.");
+      throw new Error("APP_VARIANT must be development, preview, production, or convene.");
   }
 }
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
+const productName = isConveneBuild ? variant.appName : "T3 Code";
 // Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
@@ -229,7 +256,7 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 const config: ExpoConfig = {
   name: variant.appName,
-  slug: "t3-code",
+  slug: isConveneBuild ? "t3-code-convene" : "t3-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.5.0",
@@ -247,12 +274,16 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
-    associatedDomains: [
-      `applinks:${variant.relyingParty}`,
-      `webcredentials:${variant.relyingParty}`,
-      `applinks:${HOSTED_APP_HOST}`,
-    ],
+    appleTeamId: isConveneBuild ? repoEnv.T3CODE_CONVENE_APPLE_TEAM_ID : "ARK85ZXQ4Z",
+    ...(variant.relyingParty
+      ? {
+          associatedDomains: [
+            `applinks:${variant.relyingParty}`,
+            `webcredentials:${variant.relyingParty}`,
+            `applinks:${HOSTED_APP_HOST}`,
+          ],
+        }
+      : {}),
     entitlements: {
       "keychain-access-groups": [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`],
     },
@@ -265,12 +296,10 @@ const config: ExpoConfig = {
       NSAppTransportSecurity: {
         NSAllowsArbitraryLoads: true,
       },
-      NSLocalNetworkUsageDescription:
-        "Allow T3 Code to connect to T3 Code servers on your local network or tailnet.",
+      NSLocalNetworkUsageDescription: `Allow ${productName} to connect to T3 Code servers on your local network or tailnet.`,
       // Built with the iOS 27 SDK, only view controllers can hide or style the status bar.
       UIViewControllerBasedStatusBarAppearance: true,
-      NSPhotoLibraryAddUsageDescription:
-        "Allow T3 Code to save images and videos to your photo library.",
+      NSPhotoLibraryAddUsageDescription: `Allow ${productName} to save images and videos to your photo library.`,
       // System picture in picture needs background audio to start and survive outside the app.
       UIBackgroundModes: ["audio"],
       ITSAppUsesNonExemptEncryption: false,
@@ -290,9 +319,7 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
-    ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
-      ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
-      : {}),
+    ...(androidGoogleServicesFile ? { googleServicesFile: androidGoogleServicesFile } : {}),
     adaptiveIcon: {
       backgroundColor: variant.assets.androidAdaptiveBackgroundColor,
       ...(variant.assets.androidAdaptiveBackgroundImage
@@ -305,14 +332,16 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
-    intentFilters: [
-      {
-        action: "VIEW",
-        autoVerify: true,
-        data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
-        category: ["BROWSABLE", "DEFAULT"],
-      },
-    ],
+    intentFilters: isConveneBuild
+      ? []
+      : [
+          {
+            action: "VIEW",
+            autoVerify: true,
+            data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
+            category: ["BROWSABLE", "DEFAULT"],
+          },
+        ],
   },
   web: {
     favicon: variant.assets.appIcon,
@@ -372,11 +401,22 @@ const config: ExpoConfig = {
       {
         icon: variant.assets.androidNotificationIcon,
         color: variant.assets.androidNotificationColor,
-        mode: APP_VARIANT === "development" ? "development" : "production",
+        mode:
+          APP_VARIANT === "development" ||
+          (isConveneBuild && repoEnv.T3CODE_CONVENE_APNS_SANDBOX === "1")
+            ? "development"
+            : "production",
       },
     ],
     // Gate Clerk here: withoutIosPersonalTeamCapabilities runs too early to strip its entitlement.
-    ["@clerk/expo", { theme: "./clerk-theme.json", appleSignIn: !isIosPersonalTeamBuild }],
+    ...(!isConveneBuild
+      ? [
+          [
+            "@clerk/expo",
+            { theme: "./clerk-theme.json", appleSignIn: !isIosPersonalTeamBuild },
+          ] satisfies [string, unknown],
+        ]
+      : []),
     "expo-web-browser",
     [
       "expo-quick-actions",
@@ -395,7 +435,7 @@ const config: ExpoConfig = {
     [
       "expo-audio",
       {
-        microphonePermission: "Allow T3 Code to use your microphone for voice input.",
+        microphonePermission: `Allow ${productName} to use your microphone for voice input.`,
         recordAudioAndroid: true,
         enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
@@ -404,8 +444,7 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission:
-          "Allow T3 Code to use your camera to scan pairing QR codes and take photos to attach.",
+        cameraPermission: `Allow ${productName} to use your camera to scan pairing QR codes and take photos to attach.`,
         microphonePermission: false,
         barcodeScannerEnabled: true,
         recordAudioAndroid: false,
@@ -416,7 +455,7 @@ const config: ExpoConfig = {
       {
         photosPermission: false,
         // `false` makes this plugin add RECORD_AUDIO to blockedPermissions, breaking Android dictation.
-        microphonePermission: "Allow T3 Code to use your microphone for voice input.",
+        microphonePermission: `Allow ${productName} to use your microphone for voice input.`,
       },
     ],
     [
@@ -437,6 +476,12 @@ const config: ExpoConfig = {
           extraProguardRules: [
             "-dontwarn kotlin.MustUseReturnValues",
             "-keep class * extends androidx.work.InputMerger { <init>(); }",
+            ...(isConveneBuild
+              ? [
+                  "-keep class com.tencent.qcloud.** { *; }",
+                  "-keep class com.tencent.timpush.** { *; }",
+                ]
+              : []),
           ].join("\n"),
         },
         ios: {
@@ -453,7 +498,9 @@ const config: ExpoConfig = {
     // Compile out the unused pedometer to avoid an iOS motion purpose string.
     ["expo-sensors", { motionPermission: false }],
     // Mods run in reverse order; expo-widgets must create and wipe the target before assets are added.
-    ...(!isIosPersonalTeamBuild ? ["./plugins/withWidgetLogoAsset.cjs", widgetsPlugin] : []),
+    ...(!isIosPersonalTeamBuild && !isConveneBuild
+      ? ["./plugins/withWidgetLogoAsset.cjs", widgetsPlugin]
+      : []),
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidInputBackground.cjs",
@@ -464,37 +511,58 @@ const config: ExpoConfig = {
     "./plugins/withAndroidWindowDisplayMetrics.cjs",
     "./plugins/withAndroidTabletOrientation.cjs",
     "./plugins/withAndroidFreshLaunchIntent.cjs",
+    ...(isConveneBuild ? ["./plugins/withConveneTimPush.cjs"] : []),
     ...(isIosPersonalTeamBuild ? ["./plugins/withoutIosPersonalTeamCapabilities.cjs"] : []),
   ],
   extra: {
     appVariant: APP_VARIANT,
+    ...(isConveneBuild && repoEnv.T3CODE_CONVENE_MOBILE_PLATFORM_URL
+      ? { convenePlatformUrl: repoEnv.T3CODE_CONVENE_MOBILE_PLATFORM_URL }
+      : {}),
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
-    relay: {
-      url: repoEnv.T3CODE_RELAY_URL ?? null,
-    },
-    clerk: {
-      publishableKey: repoEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? null,
-      jwtTemplate: repoEnv.EXPO_PUBLIC_CLERK_JWT_TEMPLATE ?? null,
-    },
-    // Clerk reads these exact names at prebuild. Omit unset values: manifest null becomes truthy {}.
-    EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID,
-    EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID,
-    EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID,
-    EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME,
-    observability: {
-      tracesUrl: repoEnv.EXPO_PUBLIC_OTLP_TRACES_URL ?? null,
-      tracesDataset: repoEnv.EXPO_PUBLIC_OTLP_TRACES_DATASET ?? null,
-      tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
-    },
-    eas: {
-      projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
-    },
+    ...(!isConveneBuild
+      ? {
+          relay: {
+            url: repoEnv.T3CODE_RELAY_URL ?? null,
+          },
+          clerk: {
+            publishableKey: repoEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? null,
+            jwtTemplate: repoEnv.EXPO_PUBLIC_CLERK_JWT_TEMPLATE ?? null,
+          },
+          // Clerk reads these exact names at prebuild. Omit unset values: manifest null becomes truthy {}.
+          EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID,
+          EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID,
+          EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID:
+            repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID,
+          EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME: repoEnv.EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME,
+          observability: {
+            tracesUrl: repoEnv.EXPO_PUBLIC_OTLP_TRACES_URL ?? null,
+            tracesDataset: repoEnv.EXPO_PUBLIC_OTLP_TRACES_DATASET ?? null,
+            tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
+          },
+          eas: {
+            projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+          },
+        }
+      : {}),
   },
-  owner: "pingdotgg",
+  ...(!isConveneBuild ? { owner: "pingdotgg" } : {}),
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,
   },
 };
+
+if (isConveneBuild) {
+  config.extra = {
+    ...config.extra,
+    upstreamVersion: config.version,
+    conveneInternal: repoEnv.C3_MOBILE_INTERNAL === "1",
+    sourceRevision: repoEnv.C3_MOBILE_REVISION ?? repoEnv.EAS_BUILD_GIT_COMMIT_HASH?.slice(0, 10),
+  };
+  config.version = release.version;
+  config.android = { ...config.android, versionCode: release.build };
+  config.ios = { ...config.ios, buildNumber: String(release.build) };
+}
 
 export default config;

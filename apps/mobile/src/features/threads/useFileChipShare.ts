@@ -1,3 +1,4 @@
+import { conveneAssetHeaders } from "../../lib/conveneAssetHeaders";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
@@ -58,6 +59,7 @@ export function useFileChipShare(
       if (mode === "save-to-library") {
         const file = await downloadAttachmentForPreview({
           url,
+          headers: conveneAssetHeaders(environmentId, url),
           attachment: source,
           signal: request.signal,
         });
@@ -80,6 +82,7 @@ export function useFileChipShare(
       }
       await downloadAndShareAttachment({
         url,
+        headers: conveneAssetHeaders(environmentId, url),
         attachment: source,
         signal: request.signal,
         sourceIdentifier,

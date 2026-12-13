@@ -1,0 +1,614 @@
+import { parseConveneMobileIssueUri, type ConveneMobileMessage } from "@t3tools/contracts";
+import { createConvenePlatformApi, inboxTarget } from "../convene/platformApi";
+import { formatConveneInboxTimestamp } from "../convene/formatConveneTimestamp";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { conveneApi, fetchConvene, type ConveneAccess } from "./conveneAccountApi";
+import type { SavedConveneAccount } from "./conveneAccountStorage";
+import { createConveneAccess, unreachableRunners } from "./conveneAccess";
+import { createConveneInboxSummary } from "./conveneInboxSummary";
+import { convenePushTarget, createConvenePushBinding } from "./convenePushBinding";
+
+const account: SavedConveneAccount = {
+  base: "https://convene.example",
+  identity: { device_id: "phone", user_id: "owner", username: "owner", display_name: null },
+  refreshToken: "original-refresh",
+  platformData: true,
+  preferences: {},
+};
+const now = "2026-12-13T00:00:00Z";
+const inbox = { unread_count: 3, server_time: now };
+const credential: ConveneAccess = {
+  ...account.identity,
+  access_token: "original-access",
+  expires_at: "2026-12-13T00:15:00Z",
+  platform_data: true,
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(now));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const refreshPath = "/api/v1/mobile/refresh";
+const runnerPath = "/api/v1/mobile/runners";
+const summaryPath = "/api/v1/inbox/summary";
+function readSummary(auth: ReturnType<typeof createConveneAccess>) {
+  return auth.withConvenePlatformAccess(account, (base, token) =>
+    fetchConvene(base + summaryPath, undefined, token),
+  );
+}
+
+type Request = {
+  readonly path: string;
+  readonly origin: string;
+  readonly body: unknown;
+  readonly bearer: string | null;
+};
+
+function stubPlatform(reply: (request: Request) => Promise<Response> | Response) {
+  const requests: Request[] = [];
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    const parsed = new URL(url);
+    const request: Request = {
+      path: parsed.pathname,
+      origin: parsed.origin,
+      body: init.body ? JSON.parse(String(init.body)) : null,
+      bearer: new Headers(init.headers).get("Authorization"),
+    };
+    requests.push(request);
+    return Promise.resolve(reply(request));
+  });
+  return requests;
+}
+
+function ok(data: unknown) {
+  return Response.json({ success: true, data });
+}
+
+it("preserves a non-JSON relay failure while closing the failed activation", async () => {
+  const session = "10000000-0000-4000-8000-000000000001";
+  const base = `${account.base}/clients/runner/_sessions/${session}/`;
+  let activated = false;
+  const requests = stubPlatform(({ path, body }) => {
+    if (path === refreshPath) return ok(credential);
+    if (path === runnerPath)
+      return ok(["runner", "other"].map((runner_id) => ({ runner_id, online: true })));
+    if (path === "/api/v1/mobile/logout") return ok({});
+    if (path === runnerPath + "/open" && (body as { runner_id: string }).runner_id === "other")
+      throw new TypeError("Network request failed");
+    if (path === runnerPath + "/open")
+      return ok({
+        runner_id: "runner",
+        session_id: session,
+        http_base_url: base,
+        expires_at: credential.expires_at,
+        transport: "CLOUD",
+        activation_url: base + "_session/mobile",
+        activation_token: "handoff",
+      });
+    if (path === runnerPath + "/close") return ok({});
+    if (path === new URL(base).pathname + "_session/mobile")
+      return activated
+        ? Response.json({ access_token: "convene-mobile-fixture" })
+        : new Response("Internal Server Error", { status: 500 });
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open("runner", credential.access_token),
+  ).rejects.toMatchObject({
+    _tag: "ConveneHttpError",
+    status: 500,
+    message: "HTTP 500",
+  });
+  expect(requests.at(-1)).toMatchObject({
+    path: runnerPath + "/close",
+    body: { session_id: session },
+  });
+
+  const api = conveneApi(account.base);
+  const runners = await api.list(credential.access_token);
+  const connect = async () =>
+    unreachableRunners(
+      runners,
+      await Promise.allSettled(
+        runners.map(({ runner_id }) => api.open(runner_id, credential.access_token)),
+      ),
+    );
+  expect(await connect()).toEqual(
+    new Map([
+      ["runner", 500],
+      ["other", null],
+    ]),
+  );
+  activated = true;
+  expect(await connect()).toEqual(new Map([["other", null]]));
+});
+
+it("keeps the HTTP status and available error fields when a code is absent", async () => {
+  stubPlatform(() => Response.json({ message: "Access denied" }, { status: 403 }));
+  await expect(fetchConvene(account.base)).rejects.toMatchObject({
+    _tag: "ConveneHttpError",
+    status: 403,
+    message: "Access denied",
+  });
+});
+
+it("keeps the platform consent code when the error message is not text", async () => {
+  const code = "MOBILE_PLATFORM_CONSENT_REQUIRED";
+  stubPlatform(() =>
+    Response.json({ error: { code, message: {} }, message: "Approval required" }, { status: 403 }),
+  );
+  await expect(fetchConvene(account.base)).rejects.toMatchObject({
+    _tag: "ConveneHttpError",
+    status: 403,
+    code,
+    message: "Approval required",
+  });
+});
+
+it("uses one mobile refresh when cold-start computer and inbox reads overlap", async () => {
+  const firstRefresh = Promise.withResolvers<void>();
+  const refreshResponse = Promise.withResolvers<void>();
+  const requests = stubPlatform(async ({ path }) => {
+    if (path === refreshPath) {
+      firstRefresh.resolve();
+      await refreshResponse.promise;
+      return ok(credential);
+    }
+    if (path === runnerPath) return ok([]);
+    if (path === summaryPath) return ok(inbox);
+    throw new Error(path);
+  });
+  const auth = createConveneAccess(
+    () => account,
+    () => 0,
+  );
+  const computers = auth.listRunners(account, 0);
+  await firstRefresh.promise;
+  const messages = readSummary(auth);
+  refreshResponse.resolve();
+  await expect(messages).resolves.toEqual(inbox);
+  await computers;
+
+  expect(requests.filter(({ path }) => path === refreshPath)).toEqual([
+    expect.objectContaining({
+      body: { device_id: account.identity.device_id, refresh_token: account.refreshToken },
+    }),
+  ]);
+  expect(
+    requests
+      .filter(({ bearer }) => bearer === `Bearer ${credential.access_token}`)
+      .map(({ path }) => path)
+      .sort(),
+  ).toEqual([summaryPath, runnerPath]);
+});
+
+function unauthorized() {
+  return Response.json(
+    { success: false, error: { code: "AUTH_INVALID_CREDENTIALS", message: "Authorization ended" } },
+    { status: 401 },
+  );
+}
+
+it("reports a revoked grant when both reads are waiting on its refresh", async () => {
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<void>();
+  const requests = stubPlatform(async ({ path }) => {
+    if (path !== refreshPath) throw new Error(path);
+    started.resolve();
+    await response.promise;
+    return unauthorized();
+  });
+  const auth = createConveneAccess(
+    () => account,
+    () => 0,
+  );
+  const computers = auth.listRunners(account, 0);
+  await started.promise;
+  const messages = readSummary(auth);
+  response.resolve();
+  await Promise.all([
+    expect(computers).rejects.toMatchObject({ _tag: "AuthorizationEnded" }),
+    expect(messages).rejects.toMatchObject({ status: 401 }),
+  ]);
+  expect(requests.map(({ path }) => path)).toEqual([refreshPath]);
+});
+
+it("uses the new credential for a late rejection of a token already replaced by the inbox", async () => {
+  const rejectedRunner = Promise.withResolvers<void>();
+  const runnerResponse = Promise.withResolvers<Response>();
+  const fresh = { ...credential, access_token: "fresh-access" };
+  let denyOld = false;
+  const requests = stubPlatform(({ path, bearer }) => {
+    if (path === refreshPath) return ok(denyOld ? fresh : credential);
+    if (path === runnerPath) {
+      if (!denyOld || bearer === `Bearer ${fresh.access_token}`) return ok([]);
+      rejectedRunner.resolve();
+      return runnerResponse.promise;
+    }
+    if (path === summaryPath) {
+      return bearer === `Bearer ${fresh.access_token}` ? ok(inbox) : unauthorized();
+    }
+    throw new Error(path);
+  });
+  const auth = createConveneAccess(
+    () => account,
+    () => 0,
+  );
+  await auth.listRunners(account, 0);
+  denyOld = true;
+  const computers = auth.listRunners(account, 0);
+  await rejectedRunner.promise;
+  const messages = await readSummary(auth);
+  runnerResponse.resolve(new Response(null, { status: 401 }));
+  await computers;
+
+  expect(messages).toEqual(inbox);
+  expect(requests.filter(({ path }) => path === refreshPath)).toHaveLength(2);
+  expect(
+    requests
+      .filter(({ bearer }) => bearer === `Bearer ${fresh.access_token}`)
+      .map(({ path }) => path),
+  ).toEqual([summaryPath, runnerPath]);
+});
+
+it("discards a late refresh when switching to an account with the same device ID", async () => {
+  const switched: SavedConveneAccount = {
+    ...account,
+    base: "https://other-convene.example",
+    identity: { ...account.identity, user_id: "another-owner", username: "another-owner" },
+    refreshToken: "new-refresh",
+  };
+  const switchedAccess: ConveneAccess = {
+    ...credential,
+    ...switched.identity,
+    access_token: "new-account-access",
+    expires_at: "2026-12-13T01:15:00Z",
+  };
+  const heldStarted = Promise.withResolvers<void>();
+  const heldResponse = Promise.withResolvers<void>();
+  let active = account;
+  let epoch = 0;
+  const auth = createConveneAccess(
+    () => active,
+    () => epoch,
+  );
+  const requests = stubPlatform(async ({ origin, path }) => {
+    if (path !== refreshPath) throw new Error(path);
+    if (origin === switched.base) return ok(switchedAccess);
+    heldStarted.resolve();
+    await heldResponse.promise;
+    return ok(credential);
+  });
+  const oldRead = vi.fn();
+  const lateRead = auth
+    .withConvenePlatformAccess(account, oldRead)
+    .catch((error: unknown) => error);
+  await heldStarted.promise;
+
+  active = switched;
+  epoch++;
+  await auth.withConvenePlatformAccess(switched, async () => undefined);
+  heldResponse.resolve();
+  await expect(lateRead).resolves.toMatchObject({ status: 401 });
+
+  await expect(auth.withConvenePlatformAccess(account, oldRead)).rejects.toMatchObject({
+    status: 401,
+  });
+  expect(oldRead).not.toHaveBeenCalled();
+  const newRead = vi.fn(async (_base: string, token: string) => token);
+  await expect(auth.withConvenePlatformAccess(switched, newRead)).resolves.toBe(
+    switchedAccess.access_token,
+  );
+  expect(newRead).toHaveBeenCalledExactlyOnceWith(switched.base, switchedAccess.access_token);
+  expect(requests.filter(({ path }) => path === refreshPath)).toHaveLength(2);
+});
+
+const pushPath = "/api/v1/mobile/push";
+
+function phone(
+  provider: "apns" | "timpush",
+  registrationId: (channel: string, manual: boolean, token?: string) => Promise<string | null>,
+) {
+  let device: SavedConveneAccount | null = account;
+  const auth = createConveneAccess(
+    () => device ?? undefined,
+    () => 0,
+  );
+  const unregister = vi.fn(async () => {});
+  const { syncConvenePush } = createConvenePushBinding({
+    provider,
+    currentConveneAccount: async () => device,
+    setConvenePushDisabled: async (current, pushDisabled) => {
+      device = { ...current, pushDisabled };
+    },
+    withConvenePlatformAccess: auth.withConvenePlatformAccess,
+    registrationId,
+    unregister,
+  });
+  return {
+    syncConvenePush,
+    unregister,
+    get device() {
+      return device;
+    },
+    signOut() {
+      device = null;
+    },
+  };
+}
+
+it("retries TIMPush after a failed bind and keeps a manual unbind across foreground refresh", async () => {
+  let offline = true;
+  const requests = stubPlatform(({ path }) => {
+    if (path === refreshPath) return ok(credential);
+    if (path !== pushPath) throw new Error(path);
+    if (offline) return new Response(null, { status: 503 });
+    return ok({ message: "ok" });
+  });
+  const push = phone("timpush", async () => "tim-id");
+  const device = account;
+  await expect(push.syncConvenePush(device, "channel")).rejects.toMatchObject({ status: 503 });
+  offline = false;
+  await push.syncConvenePush(device, "channel");
+  await push.syncConvenePush(device, "channel");
+  await push.syncConvenePush(device, "channel", "unregister");
+  await push.syncConvenePush(device, "channel");
+  expect(push.unregister).toHaveBeenCalledWith(true);
+  expect(push.device?.pushDisabled).toBe(true);
+  const binding = {
+    path: pushPath,
+    origin: account.base,
+    bearer: "Bearer original-access",
+    body: { provider: "timpush", registration_id: "tim-id" },
+  };
+  expect(requests.filter(({ path }) => path === pushPath)).toEqual([
+    binding,
+    binding,
+    { ...binding, body: { provider: null, registration_id: null } },
+  ]);
+  offline = true;
+  await expect(push.syncConvenePush(device, "channel", "register")).rejects.toMatchObject({
+    status: 503,
+  });
+  expect(push.device?.pushDisabled).toBe(true);
+  offline = false;
+  await push.syncConvenePush(device, "channel", "register");
+  expect(push.device?.pushDisabled).toBe(false);
+  expect(requests.at(-1)).toEqual(binding);
+});
+
+it("updates APNs on rotation and removes the binding when permission is withdrawn", async () => {
+  const requests = stubPlatform(({ path }) =>
+    path === refreshPath ? ok(credential) : ok({ message: "ok" }),
+  );
+  let denied = false;
+  const device = account;
+  const push = phone("apns", async (_channel, _manual, token) =>
+    denied ? null : (token ?? "apns-id"),
+  );
+  await push.syncConvenePush(device, "channel");
+  await push.syncConvenePush(device, "channel", "auto", "rotated");
+  denied = true;
+  await push.syncConvenePush(device, "channel");
+
+  expect(requests.filter(({ path }) => path === pushPath).map(({ body }) => body)).toEqual([
+    { provider: "apns", registration_id: "apns-id" },
+    { provider: "apns", registration_id: "rotated" },
+    { provider: null, registration_id: null },
+  ]);
+});
+
+it("rejects a registration that returns after sign-out", async () => {
+  const requests = stubPlatform(({ path }) => {
+    if (path === "/api/v1/mobile/logout") return ok({});
+    throw new Error(path);
+  });
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<string>();
+  const push = phone("timpush", () => {
+    started.resolve();
+    return pending.promise;
+  });
+  const result = push.syncConvenePush(account, "channel");
+  await started.promise;
+  push.signOut();
+  pending.resolve("stale-id");
+  await expect(result).rejects.toMatchObject({ status: 401 });
+  expect(requests.map(({ path }) => path)).toEqual([]);
+});
+
+it("routes TIMPush Ext and native APNs only to this device's runner or exact issue comment", async () => {
+  const thread = { device_id: "phone", runner_id: "computer", thread_id: "session" };
+  const resource_uri = "convene://issues/owner/project/module/47/comments/103";
+  const accountKey = JSON.stringify([account.base, "owner", "phone"]);
+  const handoff = {
+    name: "ConveneHandoff",
+    params: { platform: account.base, runnerId: "computer", threadId: "session", accountKey },
+  };
+  for (const kind of ["approval_required", "task_completed"]) {
+    expect(convenePushTarget(account, { ...thread, kind })).toEqual(handoff);
+    expect(convenePushTarget(account, { ...thread, kind, device_id: "old-phone" })).toBeNull();
+  }
+  const issue = { device_id: "phone", kind: "issue_mentioned", resource_uri };
+  expect(convenePushTarget(account, issue)).toEqual({
+    name: "ConveneIssue",
+    params: { accountKey, resourceUri: resource_uri },
+  });
+  expect(
+    convenePushTarget(account, { ...issue, resource_uri: "https://external.example/issues/1" }),
+  ).toBeNull();
+  expect(convenePushTarget({ ...account, platformData: false }, issue)).toBeNull();
+  expect(convenePushTarget({ ...account, pushDisabled: true }, issue)).toBeNull();
+  expect(convenePushTarget(null, issue)).toBeNull();
+});
+
+it("pages through the original snapshot but marks through the displayed count and accepts the surviving page", async () => {
+  const calls = stubPlatform(({ path }) => {
+    if (path === refreshPath) return ok(credential);
+    if (path === "/api/v1/inbox/list") return ok({ page: 1, total_pages: 1, items: [] });
+    if (path === "/api/v1/inbox/read-all") return ok({});
+    throw new Error(path);
+  });
+  const auth = createConveneAccess(
+    () => account,
+    () => 0,
+  );
+  const api = createConvenePlatformApi(account, auth.withConvenePlatformAccess);
+  const first = await api.messages("unread", { page: 1, through: null }, inbox);
+  const next = { unread_count: 4, server_time: "2026-12-13T00:01:00Z" };
+  const page = await api.messages("unread", { page: 2, through: first.through }, next);
+  expect(calls.at(-1)?.body).toMatchObject({
+    through: now,
+    page: 2,
+    unread_only: true,
+    read_only: false,
+  });
+  expect(page.messages.page).toBe(1);
+  await api.markAllRead(next);
+  expect(calls.at(-1)?.body).toEqual({ through: next.server_time });
+  await api.messages("read", { page: 1, through: null }, next);
+  expect(calls.at(-1)?.body).toMatchObject({
+    through: next.server_time,
+    page: 1,
+    unread_only: false,
+    read_only: true,
+  });
+});
+
+it("keeps announcements distinct from issue reads and requests the linked comment directly", async () => {
+  const calls = stubPlatform(({ path }) => (path === refreshPath ? ok(credential) : ok({})));
+  const auth = createConveneAccess(
+    () => account,
+    () => 0,
+  );
+  const api = createConvenePlatformApi(account, auth.withConvenePlatformAccess);
+  const announcement = {
+    title: "Release",
+    slug: "release",
+    kind: "notice",
+    attention_at: now,
+    unread: true,
+    summary: "Notes",
+    href: "/announcements/posts/release/",
+  } as const;
+  expect(inboxTarget(announcement, "key")).toEqual({
+    name: "ConveneAnnouncement",
+    params: { accountKey: "key", slug: "release", title: "Release" },
+  });
+  expect(inboxTarget({ ...announcement, href: "https://example.com" }, "key")).toBeNull();
+  await api.markRead(announcement);
+  expect(calls.at(-1)).toMatchObject({
+    path: "/api/v1/inbox/read",
+    body: { slug: "release", attention_at: now },
+  });
+  const localTime = new Date(2026, 11, 12, 23, 46);
+  vi.setSystemTime(localTime);
+  expect(formatConveneInboxTimestamp(localTime.toISOString(), "zh-CN", "昨天")).toBe("23:46");
+  for (const number of [22, 23]) {
+    const issue: ConveneMobileMessage = {
+      kind: "issue",
+      title: "Same issue",
+      number: 3,
+      activity_id: String(number),
+      event: "COMMENT_CREATED",
+      actor_name: "Same author",
+      attention_at: now,
+      unread: true,
+      resource_uri: `convene://issues/owner/project/module/3/comments/${number}`,
+    };
+    const target = inboxTarget(issue, "key");
+    if (target?.name !== "ConveneIssue") throw new Error("Expected an issue");
+    const { issue: locator, comment } = parseConveneMobileIssueUri(target.params.resourceUri)!;
+    expect(comment).toBe(number);
+    await api.comment(locator, comment!);
+    expect(calls.at(-1)).toMatchObject({
+      path: "/api/v1/issues/comments/get",
+      body: { module_path: "owner/project/module", number: 3, comment_number: number },
+    });
+    await api.markRead(issue);
+    expect(calls.at(-1)).toMatchObject({
+      path: "/api/v1/inbox/issue/read",
+      body: { activity_id: String(number) },
+    });
+  }
+});
+
+// TIMPush Ext samples captured from the platform's delivery serializer. The
+// comment author removed the mention and then mentioned the same user again.
+const mentions = [
+  '{"kind":"issue_mentioned","device_id":"b7ca6c50-a951-4a78-b1fc-6ed8e901db74","activity_id":"847a13a9-61a4-4463-9d45-39a26bdf30ce","resource_uri":"convene://issues/testuser_3d17e5db/test-project-d1a91019/test-module-a6993f8b/1"}',
+  '{"kind":"issue_mentioned","device_id":"b7ca6c50-a951-4a78-b1fc-6ed8e901db74","activity_id":"de7b8104-939e-4a2c-a1c3-3c6c17ff460b","resource_uri":"convene://issues/testuser_3d17e5db/test-project-d1a91019/test-module-a6993f8b/1/comments/1"}',
+  '{"kind":"issue_mentioned","device_id":"b7ca6c50-a951-4a78-b1fc-6ed8e901db74","activity_id":"6a54cdce-055d-474e-a1d3-8fe79208f91e","resource_uri":"convene://issues/testuser_3d17e5db/test-project-d1a91019/test-module-a6993f8b/1/comments/1"}',
+].map(
+  (value) =>
+    JSON.parse(value) as {
+      device_id: string;
+      activity_id: string;
+      resource_uri: string;
+      kind: string;
+    },
+);
+
+it("consumes only the exact push after successful location and updates the badge once", async () => {
+  const [issue, earlier, latest] = mentions;
+  if (!issue || !earlier || !latest) throw new Error("Missing platform samples");
+  expect(earlier.resource_uri).toBe(latest.resource_uri);
+  expect(earlier.activity_id).not.toBe(latest.activity_id);
+  const phone = { ...account, identity: { ...account.identity, device_id: latest.device_id } };
+  const target = convenePushTarget(phone, latest);
+  if (target?.name !== "ConveneIssue") throw new Error("Expected issue notification");
+  expect(target.params.mentionActivityId).toBe(latest.activity_id);
+  const unread = new Set(mentions.map((item) => item.activity_id));
+  const calls = stubPlatform(({ path, body }) => {
+    if (path === refreshPath) return ok({ ...credential, ...phone.identity });
+    if (path === "/api/v1/inbox/issue/read") {
+      unread.delete((body as { activity_id: string }).activity_id);
+      return ok({});
+    }
+    throw new Error(path);
+  });
+  const auth = createConveneAccess(
+    () => phone,
+    () => 0,
+  );
+  const api = createConvenePlatformApi(phone, auth.withConvenePlatformAccess);
+  const store = createConveneInboxSummary(async () => ({ ...inbox, unread_count: unread.size }));
+  store.setAccount(phone);
+  await store.refresh();
+  const consume = (resolved: string | undefined) =>
+    store.readMention(phone, target.params, resolved, api.markIssueRead);
+  const { mentionActivityId: _activityId, ...legacy } = target.params;
+  await store.readMention(phone, legacy, latest.resource_uri, api.markIssueRead);
+  await consume(undefined);
+  await consume(issue.resource_uri);
+  expect(calls).toHaveLength(0);
+  await Promise.all([consume(latest.resource_uri), consume(latest.resource_uri)]);
+  await consume(latest.resource_uri);
+  expect(calls.filter(({ path }) => path === "/api/v1/inbox/issue/read")).toHaveLength(1);
+  expect(unread).toEqual(new Set([issue.activity_id, earlier.activity_id]));
+  expect(store.badge()).toBe("2");
+  const writing = Promise.withResolvers<void>();
+  const waiting = store.readMention(
+    phone,
+    { ...target.params, mentionActivityId: earlier.activity_id },
+    earlier.resource_uri,
+    () => writing.promise,
+  );
+  store.setAccount(account);
+  writing.resolve();
+  await waiting;
+  await store.readMention(
+    phone,
+    { ...target.params, mentionActivityId: earlier.activity_id },
+    earlier.resource_uri,
+    api.markIssueRead,
+  );
+  expect(unread.size).toBe(2);
+  expect(store.badge()).toBeUndefined();
+});

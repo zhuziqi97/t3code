@@ -1,5 +1,6 @@
 import {
   ConnectionCatalogDocument,
+  clearC3AccountRoutes,
   type ConnectionCatalogDocument as ConnectionCatalogDocumentType,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
 } from "@t3tools/client-runtime/platform";
@@ -11,6 +12,12 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import {
+  CONVENE_ACCOUNT_STORAGE,
+  conveneDeviceRoutePrefix,
+  readConveneAccountStorage,
+} from "../features/connection/conveneAccountStorage";
+import { isConveneMobileBuild } from "../lib/mobileBranding";
 import { m } from "../i18n/messages";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
 import { migrateLegacyConnectionCatalog } from "./migration";
@@ -115,6 +122,21 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
       );
     } else {
       catalog = yield* loadLegacyCatalog();
+    }
+    if (isConveneMobileBuild) {
+      const rawAccount = yield* getItem(CONVENE_ACCOUNT_STORAGE);
+      const deviceId = yield* Effect.try({
+        try: () => readConveneAccountStorage(rawAccount).account?.identity.device_id,
+        catch: (cause) => catalogError("load", cause),
+      }).pipe(Effect.orElseSucceed(() => undefined));
+      const clean = clearC3AccountRoutes(
+        catalog,
+        deviceId ? conveneDeviceRoutePrefix(deviceId) : undefined,
+      );
+      if (clean !== catalog) {
+        yield* setItem(CONNECTION_CATALOG_KEY, yield* encodeCatalog(clean));
+        catalog = clean;
+      }
     }
     yield* Ref.set(state, Option.some(catalog));
     return catalog;

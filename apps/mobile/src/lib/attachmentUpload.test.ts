@@ -1,3 +1,5 @@
+import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+import { conveneMediaHeaders } from "./conveneAssetHeaders";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "@effect/vitest";
@@ -254,6 +256,49 @@ describe("prepareTurnAttachments", () => {
       ]);
       expect(mocks.readBase64).toHaveBeenCalledExactlyOnceWith(fileBackedImage.fileUri);
       expect(mocks.upload).not.toHaveBeenCalled();
+    }),
+  );
+
+  it("authorizes only active relay media, including Markdown asset URLs", () => {
+    const httpBaseUrl = "https://host/clients/r/_sessions/s/";
+    const connection = {
+      httpBaseUrl,
+      authenticatedDiscovery: true,
+      httpAuthorization: { _tag: "Bearer", token: "test" },
+    } as const;
+    const uri = resolveAssetUrl(httpBaseUrl, "/api/assets/t/photo.jpg")!;
+    expect(uri).toBe(httpBaseUrl + "api/assets/t/photo.jpg");
+    expect(conveneMediaHeaders(connection, uri)).toEqual({ Authorization: "Bearer test" });
+    expect(conveneMediaHeaders(connection, httpBaseUrl + "api/attachments/upload/t")).toEqual({
+      Authorization: "Bearer test",
+    });
+    expect(conveneMediaHeaders(connection, uri.replace("host", "other"))).toBeUndefined();
+    expect(conveneMediaHeaders(connection, uri.replace("/s/", "/old/"))).toBeUndefined();
+    expect(conveneMediaHeaders(connection, httpBaseUrl + "api/other")).toBeUndefined();
+    expect(
+      conveneMediaHeaders({ httpBaseUrl, httpAuthorization: connection.httpAuthorization }, uri),
+    ).toBeUndefined();
+  });
+
+  it.effect("authorizes signed uploads through the current Convene session", () =>
+    Effect.gen(function* () {
+      const httpBaseUrl = "https://platform.example/clients/runner/_sessions/session/";
+      mocks.readAtom.mockReturnValue(
+        Option.some({
+          httpBaseUrl,
+          authenticatedDiscovery: true,
+          httpAuthorization: { _tag: "Bearer", token: "convene-mobile-test" },
+        }),
+      );
+      mocks.upload.mockResolvedValue({ status: 204, body: "", headers: {} });
+      yield* prepare({ environmentId, attachments: [fileBackedImage], supportsImageUploads: true });
+      expect(mocks.upload).toHaveBeenCalledWith(
+        fileBackedImage.fileUri,
+        httpBaseUrl + "api/attachments/upload/signed",
+        expect.objectContaining({
+          headers: { "Content-Type": "image/png", Authorization: "Bearer convene-mobile-test" },
+        }),
+      );
     }),
   );
 

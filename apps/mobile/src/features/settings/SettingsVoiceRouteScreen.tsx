@@ -44,6 +44,7 @@ import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActi
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+import { mobileProductName } from "../../lib/mobileBranding";
 import {
   deviceMicrophoneOrder,
   localVoiceTranscriberAtom,
@@ -337,7 +338,7 @@ export function SettingsVoiceRouteScreen() {
             footer={
               permission === "ask"
                 ? gt`Allow microphone access to record and to see your microphones.`
-                : gt`Turn on microphone access for ${{ product: "T3 Code" }} in Settings to use voice input.`
+                : gt`Turn on microphone access for ${{ product: mobileProductName }} in Settings to use voice input.`
             }
           >
             <SettingsActionRow

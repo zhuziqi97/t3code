@@ -53,6 +53,8 @@ describe("workspace root navigation", () => {
 });
 
 const mocks = vi.hoisted(() => ({
+  convene: false,
+  settingsOpen: false,
   split: false,
   floating: false,
   keyboardShowing: false,
@@ -184,6 +186,16 @@ vi.mock("./WorkspaceTabsContext", async () => {
       mocks.state ? select(mocks.state) : undefined,
   };
 });
+vi.mock("../../../lib/mobileBranding", () => ({
+  get isConveneMobileBuild() {
+    return mocks.convene;
+  },
+}));
+vi.mock("./AndroidWorkspaceTabsProvider", () => ({
+  useAndroidWorkspaceRoot: () => ({ settingsOpen: mocks.settingsOpen }),
+}));
+vi.mock("../../convene/ConveneInbox", () => ({ ConveneInbox: () => null }));
+vi.mock("../../convene/ConveneIssues", () => ({ ConveneIssues: () => null }));
 vi.mock("./WorkspaceExtraTab", () => ({
   WorkspaceExtraTab: function UsageProbe() {
     const [tab, setTab] = useState("Limits");
@@ -240,6 +252,8 @@ function setup(split: boolean, floating: boolean, state = selected("usage")) {
       } else {
         delete nodeRequire.extensions[".xml"];
       }
+      mocks.convene = false;
+      mocks.settingsOpen = false;
       vi.unstubAllGlobals();
     },
   };
@@ -372,3 +386,29 @@ it("hides the Android compose FAB while the soft keyboard is visible without dro
   expect(observedClearance).toBe(expectedClearance);
   expect(observedBottomInset).toBe(expectedClearance);
 });
+
+it.each([false, true])(
+  "C3 only offers compose on threads and restores it after settings (floating: %s)",
+  async (floating) => {
+    using _environment = setup(false, floating, selected("threads"));
+    mocks.convene = true;
+    const root = createRoot(document.createElement("div"));
+    using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+    async function visible(tab: WorkspaceTab, settingsOpen = false) {
+      mocks.state = selected(tab);
+      mocks.settingsOpen = settingsOpen;
+      mocks.renderedPressables.length = 0;
+      await act(async () =>
+        root.render(
+          createElement(AndroidHomeFabLayout, { paneWidth: 360, onStartNewTask: () => undefined }),
+        ),
+      );
+      return mocks.renderedPressables.length > 0;
+    }
+    expect(await visible("threads")).toBe(true);
+    expect(await visible("threads", true)).toBe(false);
+    for (const tab of ["usage", "messages", "conveneIssues", "issues", "pullRequests"] as const)
+      expect(await visible(tab)).toBe(false);
+    expect(await visible("threads")).toBe(true);
+  },
+);

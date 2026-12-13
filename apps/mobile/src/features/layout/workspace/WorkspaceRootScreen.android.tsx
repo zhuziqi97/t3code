@@ -1,9 +1,17 @@
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab";
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
-import { NAVIGATION_TAB_ORDER } from "./navigation-tab-order";
+import {
+  CONVENE_NAVIGATION_TABS,
+  CONVENE_ISSUES_LABEL,
+  NAVIGATION_TAB_ORDER,
+  isConveneWorkspaceTab,
+} from "./navigation-tab-order";
+import { isConveneMobileBuild } from "../../../lib/mobileBranding";
+import { ConveneInbox } from "../../convene/ConveneInbox";
+import { ConveneIssues } from "../../convene/ConveneIssues";
 import { WorkspaceExtraTab } from "./WorkspaceExtraTab";
 import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
@@ -34,7 +42,9 @@ import { workspaceUsesColumns, type WorkspaceTab } from "./workspace-tabs-state"
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useHardwareBack } from "../../../lib/backHandler";
 
-const TABS: readonly WorkspaceTab[] = NAVIGATION_TAB_ORDER;
+const TABS: readonly WorkspaceTab[] = isConveneMobileBuild
+  ? [...CONVENE_NAVIGATION_TABS, "pullRequests", "issues"]
+  : NAVIGATION_TAB_ORDER;
 
 export function WorkspaceRootScreen() {
   return usePaneRole() === "sidebar" ? <AndroidWorkspaceSidebar /> : <WorkspaceRoot />;
@@ -42,6 +52,7 @@ export function WorkspaceRootScreen() {
 
 function WorkspaceRoot() {
   const gt = useGT();
+  const m = useMessages();
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { layout, startNewTask, workspacePageWidth } = useAdaptiveWorkspaceLayout();
   const controls = useWorkspaceTabControls()!;
@@ -62,9 +73,19 @@ function WorkspaceRoot() {
       ? controls.bottomClearance
       : floatingTabsEnabled
         ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
-        : fabClearance + 16;
+        : isConveneMobileBuild && tab !== "threads"
+          ? controls.bottomClearance
+          : fabClearance + 16;
     return { ...controls, bottomClearance };
-  }, [controls, layout.usesSplitView, floatingTabsEnabled, insets.bottom, fabClearance, fabSize]);
+  }, [
+    controls,
+    tab,
+    layout.usesSplitView,
+    floatingTabsEnabled,
+    insets.bottom,
+    fabClearance,
+    fabSize,
+  ]);
   const selectTab = useSelectWorkspaceTab();
   // Tabs are panes of Home, not routes, so Back has nothing to pop and would leave the app.
   // An open search keeps Back for itself.
@@ -79,6 +100,19 @@ function WorkspaceRoot() {
   const renderPane = (tab: WorkspaceTab) =>
     tab === "threads" ? (
       <HomeRouteScreen />
+    ) : isConveneWorkspaceTab(tab) ? (
+      <WorkspacePageFrame width={workspacePageWidth ?? null}>
+        {tab === "messages" ? (
+          <ConveneInbox embeddedHeader />
+        ) : (
+          <>
+            <AppBar embedded title={m(CONVENE_ISSUES_LABEL)} />
+            <ScreenContent surface="screen">
+              <ConveneIssues />
+            </ScreenContent>
+          </>
+        )}
+      </WorkspacePageFrame>
     ) : tab === "usage" || tab === "workflows" ? (
       <WorkspacePageFrame width={workspacePageWidth ?? null}>
         <WorkspaceExtraTab tab={tab} />
@@ -135,7 +169,7 @@ function WorkspaceRoot() {
                 renderTab={(tab) => (
                   <WorkspaceTabsContext value={paneContext}>
                     <AndroidHomeFabLayout
-                      disabled={layout.usesSplitView}
+                      disabled={layout.usesSplitView || isConveneWorkspaceTab(tab)}
                       reserveSafeAreaBottom={!workspaceUsesColumns(tab)}
                       onStartNewTask={startNewTask}
                     >

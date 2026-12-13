@@ -12,7 +12,7 @@ async function generateWebViewScript(feature: string, name: string) {
     logLevel: "silent",
     build: {
       write: false,
-      target: "es2022",
+      target: "chrome91",
       minify: true,
       lib: {
         entry: NodePath.join(mobileRoot, "src/features", feature, `${stem}.browser.ts`),
@@ -26,16 +26,19 @@ async function generateWebViewScript(feature: string, name: string) {
     .flatMap((bundle) => ("output" in bundle ? bundle.output : []))
     .find((output) => output.type === "chunk");
   if (!chunk) throw new Error(`${name} build did not emit a script.`);
+  // Android 12 ships WebView 91, before Object.hasOwn used by the bundled schema runtime.
+  const script = `Object.hasOwn ??= (object, key) => Object.prototype.hasOwnProperty.call(object, key);\n${chunk.code}`;
   const root = NodePath.join(mobileRoot, ".generated", stem);
   await NodeFSP.mkdir(root, { recursive: true });
   for (const [file, contents] of [
-    ["index.js", `module.exports = ${JSON.stringify(chunk.code)};\n`],
+    ["index.js", `module.exports = ${JSON.stringify(script)};\n`],
     ["package.json", '{"main":"index.js"}\n'],
   ] as const) {
     const destination = NodePath.join(root, file);
     const previous = await NodeFSP.readFile(destination, "utf8").catch(() => null);
     if (previous !== contents) await NodeFSP.writeFile(destination, contents);
   }
+  return script;
 }
 
 export const generateDeviceStreamScript = () => generateWebViewScript("devices", "Device");

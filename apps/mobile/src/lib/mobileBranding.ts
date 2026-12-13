@@ -1,3 +1,14 @@
+import Constants from "expo-constants";
+
+export const mobileAppVariant = Constants.expoConfig?.extra?.appVariant;
+export const isConveneMobileBuild = mobileAppVariant === "convene";
+export const isConveneInternalBuild =
+  isConveneMobileBuild && Constants.expoConfig?.extra?.conveneInternal === true;
+export const CONVENE_MOBILE_PRODUCT_NAME = "C3 Code";
+export const mobileProductName = isConveneMobileBuild
+  ? (Constants.expoConfig?.name ?? CONVENE_MOBILE_PRODUCT_NAME)
+  : "T3 Code";
+
 export type MobileStageLabel = "Dev" | "Nightly";
 
 export function resolveMobileStageLabel(appVariant: unknown): MobileStageLabel | null {

@@ -5,6 +5,7 @@ import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import {
   isAbsolutePath,
   isAudioPreviewFile,
+  isWorkspaceZip,
   isVideoPreviewFile,
   resolveWorkspaceFilePath,
 } from "./filePath";
@@ -23,9 +24,17 @@ export function useWorkspaceFileAssetUrlState(props: {
 
   const relativePath = props.relativePath;
   const draftCwd = props.draftCwd ?? null;
-  const resource = useMemo<AssetResource | null>(() => {
+  const resource = useMemo((): AssetResource | null => {
     if (absolutePath === null || relativePath === null) return null;
+    const zip = isWorkspaceZip(relativePath);
     if (props.threadId !== null) {
+      if (zip)
+        return {
+          _tag: "media-file",
+          threadId: props.threadId,
+          path: absolutePath,
+          disposition: "attachment",
+        };
       return {
         _tag:
           isVideoPreviewFile(absolutePath) ||
@@ -38,7 +47,12 @@ export function useWorkspaceFileAssetUrlState(props: {
       };
     }
     if (draftCwd === null) return null;
-    return { _tag: "draft-workspace-file", cwd: draftCwd, path: relativePath };
+    return {
+      _tag: "draft-workspace-file",
+      cwd: draftCwd,
+      path: relativePath,
+      ...(zip && { disposition: "attachment" as const }),
+    };
   }, [absolutePath, relativePath, props.threadId, draftCwd]);
   const state = useAssetUrlState(props.environmentId, resource);
   const refresh = useRefreshAssetUrl(props.environmentId, resource);

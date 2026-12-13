@@ -63,3 +63,7 @@ Android artwork is instead rendered from the same Icon Composer SVG sources by
   artwork (blueprint grid and annotations; night sky and clouds). Production uses a solid color.
 
 Rerun the export after changing a layer SVG.
+
+`convene/app-icon.svg` is the C3 Code master for the Convene build. The same
+`vp run icons:export:android` command generates its iOS PNG, Android adaptive layers, and
+monochrome notification icon. Use the master for additional platform exports.

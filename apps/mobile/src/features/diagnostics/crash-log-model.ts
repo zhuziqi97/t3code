@@ -49,9 +49,14 @@ function compactFrame(line: string): string {
 
 export function formatStartupCrashReport(
   records: ReadonlyArray<StartupCrashRecord>,
-  app: { readonly version: string; readonly build: string },
+  app: {
+    readonly product?: string;
+    readonly revision?: string;
+    readonly version: string;
+    readonly build: string;
+  },
 ): string {
-  const header = `T3 Code ${app.version} (${app.build})`;
+  const header = `${app.product ?? "T3 Code"} ${app.version} (${app.build})${app.revision ? ` · ${app.revision}` : ""}`;
   // oxlint-disable-next-line t3code/no-untranslated-copy -- crash report text shared with maintainers
   if (records.length === 0) return `${header}\nNo startup crashes recorded.`;
   return [

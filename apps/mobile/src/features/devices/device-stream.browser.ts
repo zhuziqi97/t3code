@@ -3,6 +3,7 @@ import {
   type DeviceScreenSize,
 } from "@t3tools/client-runtime/device/stream";
 
+import JMuxer from "jmuxer";
 import type { DeviceStreamConfiguration } from "./device-stream-document";
 
 declare global {
@@ -46,7 +47,7 @@ export function start(configuration: DeviceStreamConfiguration) {
   Object.assign(container.style, {
     position: "fixed",
     inset: "0",
-    containerType: "size",
+
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -114,8 +115,8 @@ export function start(configuration: DeviceStreamConfiguration) {
               : 0
         : 0;
     const sideways = Math.abs(rotation) === 90;
-    frame.style.width = `min(100cqw, ${aspect * 100}cqh)`;
-    frame.style.height = `min(100cqh, ${100 / aspect}cqw)`;
+    frame.style.width = `min(100vw, ${aspect * 100}vh)`;
+    frame.style.height = `min(100vh, ${100 / aspect}vw)`;
     for (const media of [canvas, image]) {
       Object.assign(media.style, {
         position: "absolute",
@@ -136,6 +137,8 @@ export function start(configuration: DeviceStreamConfiguration) {
     configuration,
     canvas,
     {
+      createAndroidFallback:
+        typeof MediaSource === "undefined" ? undefined : createMediaSourceDecoder,
       onStatus: reportStatus,
       onScreen: layout,
       onMjpegFallback: () => {
@@ -192,4 +195,61 @@ export function start(configuration: DeviceStreamConfiguration) {
   window.addEventListener("pagehide", stop, { once: true });
   post({ type: "input", connected: false });
   client.start();
+}
+
+// Old Android WebViews can decode H.264 in a video element but lack WebCodecs.
+function createMediaSourceDecoder(
+  paint: (video: HTMLVideoElement, width: number, height: number) => void,
+  onError: () => void,
+) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.style.cssText = "position:absolute; width:1px; height:1px; opacity:0; pointer-events:none";
+  document.body.append(video);
+  let closed = false;
+  // JMuxer emits its buffer creation event only once. Keep the first SPS until sourceopen.
+  const pending: Uint8Array[] = [];
+  let ready = false;
+  const feed = (data: Uint8Array) => {
+    muxer.feed({ video: data, duration: 33, isLastVideoFrameComplete: true });
+  };
+  const muxer = new JMuxer({
+    node: video,
+    mode: "video",
+    flushingTime: 0,
+    maxDelay: 200,
+    onError,
+    onUnsupportedCodec: onError,
+    onReady() {
+      if (closed) return;
+      ready = true;
+      for (const data of pending) feed(data);
+      pending.length = 0;
+      void video.play().catch(() => {
+        if (!closed) onError();
+      });
+    },
+  });
+  const draw = () => {
+    if (closed) return;
+    paint(video, video.videoWidth, video.videoHeight);
+    if (!closed) video.requestVideoFrameCallback(draw);
+  };
+  video.requestVideoFrameCallback(draw);
+  video.onerror = onError;
+  return {
+    feed(data: Uint8Array) {
+      if (ready) feed(data);
+      else pending.push(data);
+    },
+    close() {
+      closed = true;
+      video.onerror = null;
+      video.pause();
+      muxer.destroy();
+      video.remove();
+    },
+  };
 }

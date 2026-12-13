@@ -1,10 +1,9 @@
-import { selectedNavigationTab, visibleNavigationTabs } from "./navigation-tab-order";
 import { requireNativeView } from "expo";
 import { View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { nativeSidebarColumnWidth } from "../../../lib/layout";
 import { useDeviceType } from "../../../native/native-layout-metrics";
-import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
+import { useWorkspaceTabBar } from "./useWorkspaceTabBar";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
@@ -14,6 +13,8 @@ import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 const NativeSidebarTabBar = requireNativeView<
   ViewProps & {
     tabs: readonly string[];
+    tabTitles?: Readonly<Record<string, string>>;
+    messageBadge: string;
     selectedTab: string;
     selectedColor: string;
     appearance: string;
@@ -34,9 +35,10 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
   const { layout } = useAdaptiveWorkspaceLayout();
   const deviceType = useDeviceType();
   const { width: windowWidth } = useWindowDimensions();
-  const order = useNavigationTabOrder();
-  const hidden = useHiddenNavigationTabs();
-  const tabs = [...visibleNavigationTabs(order, hidden), "settings" as const];
+  const { tabs, selectedTab, iosTitles, messageBadge } = useWorkspaceTabBar(
+    workspace.state.selectedTab,
+    workspace.settingsOpen,
+  );
   const selectTab = useSelectWorkspaceTab();
   const { colors, colorScheme } = useControlTheme();
   const compose = useWorkspaceCompose();
@@ -70,12 +72,9 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
       <NativeSidebarTabBar
         key={tabBarKey}
         tabs={tabs}
-        selectedTab={selectedNavigationTab(
-          order,
-          workspace.state.selectedTab,
-          workspace.settingsOpen,
-          hidden,
-        )}
+        messageBadge={messageBadge ?? ""}
+        tabTitles={iosTitles}
+        selectedTab={selectedTab}
         selectedColor={colors["--color-primary"]}
         appearance={colorScheme}
         showsCompose={onCompose !== undefined}

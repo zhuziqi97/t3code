@@ -1,3 +1,4 @@
+import { ZipArchiveView } from "./ZipArchiveView";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
@@ -87,6 +88,7 @@ import {
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
   isAudioPreviewFile,
+  isWorkspaceZip,
   isMarkdownPreviewFile,
   isSvgImagePreviewFile,
   isVideoPreviewFile,
@@ -695,6 +697,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const [previewRevision, setPreviewRevision] = useState(0);
   const previewKey = JSON.stringify([environmentId, cwd, relativePath, previewRevision]);
   const [fullScreenPreview, setFullScreenPreview] = useState<FilePreviewSource | null>(null);
+  const isZip = relativePath !== null && isWorkspaceZip(relativePath);
   const isVideoFile = relativePath !== null && isVideoPreviewFile(relativePath);
   const isAudioFile = relativePath !== null && !isVideoFile && isAudioPreviewFile(relativePath);
   const isEpubFile = relativePath !== null && filePreviewKind({ name: relativePath }) === "epub";
@@ -751,7 +754,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const assetPreviewPath =
     !metadataPending &&
     directoryPath === null &&
-    (isBrowserFile || isImageFile || isVideoFile || isAudioFile || isEpubFile)
+    (isZip || isBrowserFile || isImageFile || isVideoFile || isAudioFile || isEpubFile)
       ? relativePath
       : null;
   const assetPreview = useWorkspaceFileAssetUrlState({
@@ -808,7 +811,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     assetPreview.resource !== null &&
     "path" in assetPreview.resource &&
     typeof assetPreview.resource.path === "string" &&
-    (isImageFile || isVideoFile)
+    (isImageFile || isVideoFile || isZip)
       ? {
           reference: mediaFileReference(assetPreview.resource.path, cwd),
           name: basename(relativePath),
@@ -1073,7 +1076,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           } as const)
         : null,
       resolvedActiveMode === "preview" &&
-      (isBrowserFile || isImageFile || isVideoFile || isAudioFile || isEpubFile)
+      (isZip || isBrowserFile || isImageFile || isVideoFile || isAudioFile || isEpubFile)
         ? ({
             id: "refresh",
             title: gt({ context: "verb, reloads the file" })`Refresh`,
@@ -1183,6 +1186,33 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   }
 
   const headerSubtitle = fileHeaderSubtitle(projectName, relativePath);
+
+  if (isZip) {
+    return withInspector(
+      assetPreview._tag === "Failure" ? (
+        <WorkspaceFilePreviewError
+          environmentId={environmentId}
+          reason={assetPreview.reason}
+          onRetry={handleRetryPreview}
+        />
+      ) : (
+        <ZipArchiveView
+          key={previewKey}
+          name={basename(relativePath)}
+          subtitle={headerSubtitle ?? projectName}
+          sizeBytes={metadata.data?.byteLength ?? 0}
+          uri={assetPreviewUri}
+          isLocal={false}
+          refresh={assetPreview.refresh}
+          environmentId={environmentId}
+          draftKey={null}
+          maxAttachmentBytes={undefined}
+          onSave={mediaActions.share}
+          onRemove={null}
+        />
+      ),
+    );
+  }
 
   return withInspector(
     <View className="flex-1 bg-sheet">

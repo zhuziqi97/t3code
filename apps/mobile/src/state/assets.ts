@@ -1,3 +1,5 @@
+import { convenePreviewAsset } from "@t3tools/client-runtime/state/deviceHubAccess";
+import { FetchHttpClient } from "effect/http";
 import { useAtomMount, useAtomSubscribe, useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
@@ -42,6 +44,32 @@ export const projectFaviconUrlAtom = createProjectFaviconUrlAtomFamily({
 
 const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl);
 
+// Native players, archive readers and embedded documents only accept a URL.
+const previewUrl = Atom.family(
+  ({ environmentId, url }: { environmentId: EnvironmentId; url: string }) =>
+    connectionAtomRuntime.atom((get) => {
+      const connection = get(environmentSession.preparedConnectionValueAtom(environmentId));
+      if (connection._tag === "None") return Effect.never;
+      return convenePreviewAsset(connection.value, url);
+    }),
+);
+const noPreviewUrl = Atom.make(AsyncResult.initial<string, never>());
+
+function resolvePreviewUrl(
+  connection: ReturnType<typeof usePreparedConnection>,
+  url: string,
+  signal?: AbortSignal,
+) {
+  if (connection._tag === "None") return Promise.resolve(null);
+  return Effect.runPromise(
+    convenePreviewAsset(connection.value, url).pipe(
+      Effect.provide(FetchHttpClient.layer),
+      Effect.orElseSucceed(() => null),
+    ),
+    { signal },
+  );
+}
+
 /**
  * Pass `revision` for a host file whose bytes can change under the same path; each new
  * revision re-mints the URL so the image reloads.
@@ -50,6 +78,7 @@ export function useAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  mode: "preview" | "headers" = "preview",
 ): AssetUrlState {
   const fileAccessSession = useEnvironmentQuery(
     environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
@@ -81,17 +110,35 @@ export function useAssetUrlState(
       result,
       preparedConnection._tag === "Some" ? preparedConnection.value.httpBaseUrl : null,
     );
-  return deriveAssetUrlState({
+  const state = deriveAssetUrlState({
     connectionPhase,
     shared: shared._tag === "Failure" && result.waiting ? { _tag: "Loading" } : shared,
   });
+  const needsGrant =
+    mode === "preview" &&
+    state._tag === "Success" &&
+    environmentId !== null &&
+    preparedConnection._tag === "Some" &&
+    preparedConnection.value.authenticatedDiscovery &&
+    state.url.includes("/_sessions/");
+  const grant = useAtomValue(
+    needsGrant ? previewUrl({ environmentId, url: state.url }) : noPreviewUrl,
+  );
+  if (!needsGrant) return state;
+  if (AsyncResult.isSuccess(grant)) return { ...state, url: grant.value };
+  return AsyncResult.isFailure(grant) ? { _tag: "Failure", reason: "failed" } : { _tag: "Loading" };
 }
 
 export function useAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
 ): string | null {
-  const state = useAssetUrlState(environmentId, resource);
+  const state = useAssetUrlState(
+    environmentId,
+    resource,
+    undefined,
+    resource?._tag === "native-app-icon" ? "preview" : "headers",
+  );
   return state._tag === "Success" ? state.url : null;
 }
 
@@ -99,8 +146,9 @@ export function useAssetUrl(
 export function useRefreshAssetUrl(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
+  mode: "preview" | "headers" = "preview",
 ): () => Promise<string | null> {
-  const refresh = useRefreshAssetUrlSuccess(environmentId, resource);
+  const refresh = useRefreshAssetUrlSuccess(environmentId, resource, mode);
   return async () => (await refresh())?.url ?? null;
 }
 
@@ -108,6 +156,7 @@ export function useRefreshAssetUrl(
 export function useRefreshAssetUrlSuccess(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
+  mode: "preview" | "headers" = "preview",
 ) {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -121,7 +170,15 @@ export function useRefreshAssetUrlSuccess(
       await createUrl({ environmentId, input: { resource } }),
       httpBaseUrl,
     );
-    return state._tag === "Success" ? state : null;
+    if (state._tag !== "Success") return null;
+    if (
+      mode === "headers" ||
+      connection._tag === "None" ||
+      !connection.value.authenticatedDiscovery
+    )
+      return state;
+    const url = await resolvePreviewUrl(connection, state.url);
+    return url === null ? null : { ...state, url };
   };
 }
 
@@ -133,6 +190,7 @@ export async function refreshAssetUrl(
   environmentId: EnvironmentId,
   resource: AssetResource,
   signal?: AbortSignal,
+  mode: "preview" | "headers" = "preview",
 ): Promise<string | null> {
   const connectionAtom = environmentSession.preparedConnectionValueAtom(environmentId);
   if (appAtomRegistry.get(connectionAtom)._tag === "None") return null;
@@ -148,7 +206,8 @@ export async function refreshAssetUrl(
   const connection = appAtomRegistry.get(connectionAtom);
   if (connection._tag === "None") return null;
   const state = assetUrlStateFromResult(result, connection.value.httpBaseUrl);
-  return state._tag === "Success" ? state.url : null;
+  if (state._tag !== "Success") return null;
+  return mode === "headers" ? state.url : resolvePreviewUrl(connection, state.url, signal);
 }
 
 export interface AuthorizedAssetUrl {

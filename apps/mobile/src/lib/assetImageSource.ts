@@ -49,5 +49,11 @@ export function assetImageSource(
   fileRevision?: string,
 ): ImageSource {
   const cacheKey = assetImageCacheKey(environmentId, resource, fileRevision);
-  return cacheKey === undefined ? { uri } : { uri, cacheKey };
+  // Direct images do not need the connection runtime.
+  const headers = uri.includes("/_sessions/")
+    ? (
+        require("./conveneAssetHeaders") as typeof import("./conveneAssetHeaders")
+      ).conveneAssetHeaders(environmentId, uri)
+    : undefined;
+  return { uri, ...(cacheKey && { cacheKey }), ...(headers && { headers }) };
 }

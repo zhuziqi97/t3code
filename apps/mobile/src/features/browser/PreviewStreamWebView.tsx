@@ -428,7 +428,9 @@ function PreviewStreamDocumentView({
                 return;
               case "connectionFailure":
                 if (!onUnauthorized())
-                  fail("Could not connect to the browser. Reconnect to try again.");
+                  fail(
+                    m(msg("This session can't open the browser stream. Reconnect to try again.")),
+                  );
                 return;
               case "unauthorized":
                 if (!onUnauthorized()) {

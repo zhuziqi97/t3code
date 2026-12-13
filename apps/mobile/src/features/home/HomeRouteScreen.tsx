@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
+import { isConveneMobileBuild, mobileProductName } from "../../lib/mobileBranding";
 import { use } from "react";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useNavigation } from "@react-navigation/native";
@@ -83,6 +84,10 @@ export function HomeRouteScreen() {
   );
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
+  const addConnection = () => {
+    if (isConveneMobileBuild) navigation.navigate("ConnectionsNew");
+    else openSettings(navigation, "SettingsEnvironmentNew");
+  };
   const selectTab = useSelectWorkspaceTab();
   const workspace = useWorkspaceTabControls();
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
@@ -194,7 +199,7 @@ export function HomeRouteScreen() {
     return (
       <WorkspaceListEmptyDetail
         hasConnections={catalogState.hasConnections}
-        onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+        onAddConnection={addConnection}
         onStartNewTask={startNewTask}
       />
     );
@@ -203,7 +208,7 @@ export function HomeRouteScreen() {
   return (
     <>
       <WorkspaceListHeader
-        accessibilityLabel={gt`T3 Code, Threads`}
+        accessibilityLabel={gt`${{ appName: mobileProductName }}, Threads`}
         onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
         search={{
           value: searchQuery,
@@ -234,7 +239,7 @@ export function HomeRouteScreen() {
         bulkActions={threadListActions}
         catalogState={catalogState}
         environments={environments}
-        onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+        onAddConnection={addConnection}
         onArchiveThread={archiveThread}
         onDeleteThread={confirmDeleteThread}
         onSettleThread={settleThread}

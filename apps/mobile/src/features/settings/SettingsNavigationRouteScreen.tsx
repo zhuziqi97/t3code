@@ -1,3 +1,4 @@
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { useGT, useMessages } from "gt-react-native";
 import { OPTIONAL_NAVIGATION_ENTRIES } from "@t3tools/client-runtime/navigation-entries";
 import { useAtomValue } from "@effect/atom-react";
@@ -43,6 +44,20 @@ export function SettingsNavigationRouteScreen() {
   const customizable = navigationCustomizationAvailable();
   const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const save = useAtomCommand(saveMobilePreferences);
+  if (isConveneMobileBuild) {
+    return (
+      <SettingsScreen title={gt`Navigation tabs`}>
+        <ScreenScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerClassName="px-5 py-4"
+        >
+          <Text className="text-sm text-foreground-muted">
+            {gt`C3 Code has four fixed tabs: Chats, Messages, Issues, and Settings.`}
+          </Text>
+        </ScreenScrollView>
+      </SettingsScreen>
+    );
+  }
   return (
     <SettingsScreen title={gt`Navigation tabs`}>
       <ScreenScrollView

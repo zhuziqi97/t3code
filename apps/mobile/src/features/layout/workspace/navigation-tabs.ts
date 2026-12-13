@@ -1,9 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
+import { isConveneMobileBuild } from "../../../lib/mobileBranding";
 import { Platform } from "react-native";
 import {
   NAVIGATION_TAB_LABELS,
+  CONVENE_SESSION_TAB_LABEL,
+  CONVENE_NAVIGATION_TABS,
   effectiveHiddenNavigationTabs,
   enabledNavigationTabs,
   type NavigationTab,
@@ -22,12 +25,15 @@ export const WORKSPACE_TAB_LABELS = {
         pullRequests: msg({ context: "navigation tab, pull requests" })`PRs`,
       }
     : {}),
+  ...(isConveneMobileBuild ? { threads: CONVENE_SESSION_TAB_LABEL } : {}),
 };
 
 export const NAVIGATION_TAB_ICONS = {
   threads: "text.bubble",
   pullRequests: PullRequestGlyph.pullRequest,
   issues: "git.issue",
+  messages: "tray.and.arrow.down",
+  conveneIssues: "git.issue",
   workflows: "point.3.connected.trianglepath.dotted",
   usage: "chart.bar.xaxis",
 } as const satisfies Readonly<Record<NavigationTab, AppSymbolName>>;
@@ -47,8 +53,8 @@ export function useHiddenNavigationTabs() {
   return effectiveHiddenNavigationTabs(saved?.hiddenNavigationTabs, selected, saved?.sharedSlotTab);
 }
 
-export function useEnabledNavigationTabs() {
+export function useEnabledNavigationTabs(): readonly NavigationTab[] {
   const order = useNavigationTabOrder();
   const hidden = useHiddenNavigationTabs();
-  return enabledNavigationTabs(order, hidden);
+  return isConveneMobileBuild ? CONVENE_NAVIGATION_TABS : enabledNavigationTabs(order, hidden);
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   fileRoutePathSegments,
+  needsWorkspaceFileContents,
   resolveFileLinkPath,
   resolveMarkdownFileLinkPath,
   resolveWorkspaceRelativeFilePath,
@@ -47,4 +48,14 @@ describe("resolveWorkspaceRelativeFilePath", () => {
     expect(resolveWorkspaceRelativeFilePath("/repo", "/repo/../outside.txt")).toBeNull();
     expect(resolveWorkspaceRelativeFilePath(null, "/repo/main.ts")).toBeNull();
   });
+});
+
+it("does not send workspace ZIP files to the text reader", () => {
+  expect(
+    needsWorkspaceFileContents({
+      relativePath: "docs.ZIP",
+      metadataKind: "file",
+      activeMode: "source",
+    }),
+  ).toBe(false);
 });

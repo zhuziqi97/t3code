@@ -1,3 +1,4 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +9,7 @@ type GestureHandlers = Record<string, (event: unknown, manager?: unknown) => voi
 type Transform = [{ translateX: number }, { translateY: number }, { scale: number }];
 
 const harness = vi.hoisted(() => ({
+  source: {} as { headers?: Record<string, string> },
   failImage: () => {},
   loadImage: (_event: { source: { width: number; height: number } }) => {},
   Passthrough: ({ children }: { children?: unknown }) => children,
@@ -70,9 +72,11 @@ vi.mock("react-native-reanimated", async () => {
 });
 vi.mock("expo-image", () => ({
   Image: (props: {
+    source: typeof harness.source;
     onError: () => void;
     onLoad: (event: { source: { width: number; height: number } }) => void;
   }) => {
+    harness.source = props.source;
     harness.failImage = props.onError;
     harness.loadImage = props.onLoad;
     return <img alt="" />;
@@ -89,8 +93,23 @@ vi.mock("../../components/ui/NativePresentation", () => ({
   PresentationSource: harness.Passthrough,
 }));
 vi.mock("../../state/mediaActions", () => ({ useMediaActions: () => ({ actions: [] }) }));
-vi.mock("../../state/assets", () => ({ useAssetUrlState: vi.fn() }));
-import { MarkdownImageAvailableWidthContext, ThreadMarkdownImageView } from "./ThreadMarkdownImage";
+vi.mock("../../state/assets", () => ({
+  useAssetUrlState: () => ({
+    _tag: "Success",
+    url: "https://host/_sessions/s/api/assets/id/hero.png",
+  }),
+}));
+vi.mock("../../lib/conveneAssetHeaders", () => ({
+  conveneAssetHeaders: (id: string, uri: string) =>
+    id === "env" && uri.startsWith("https://host/_sessions/s/api/assets/")
+      ? { Authorization: "Bearer test" }
+      : undefined,
+}));
+import {
+  MarkdownImageAvailableWidthContext,
+  ThreadMarkdownImage,
+  ThreadMarkdownImageView,
+} from "./ThreadMarkdownImage";
 
 it("keeps the frame size when the same image reports a different decoded width", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -296,4 +315,21 @@ it("zooms the inline image around the pinch and keeps it until the source or fra
   } finally {
     await act(async () => root.unmount());
   }
+});
+
+it("loads inline workspace images through the same authorized relay as previews", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot(document.createElement("div"));
+  using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+  await act(async () =>
+    root.render(
+      <ThreadMarkdownImage
+        environmentId={EnvironmentId.make("env")}
+        resource={{ _tag: "media-file", threadId: ThreadId.make("t"), path: "hero.png" }}
+        alt={null}
+        onPressPreview={() => {}}
+      />,
+    ),
+  );
+  expect(harness.source.headers).toEqual({ Authorization: "Bearer test" });
 });

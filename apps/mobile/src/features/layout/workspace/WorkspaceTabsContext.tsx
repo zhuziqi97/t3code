@@ -2,6 +2,7 @@ import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity";
 import { createContext, use, useMemo, useState, type Dispatch, type ReactNode } from "react";
 
+import { isConveneMobileBuild } from "../../../lib/mobileBranding";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import {
@@ -63,6 +64,11 @@ function resolveWorkspaceTabsSelection(
   state: WorkspaceTabsState,
   preferences: MobilePreferencesResult,
 ): WorkspaceTabsState {
+  if (isConveneMobileBuild) {
+    return state.selectedTab === "usage" || state.selectedTab === "workflows"
+      ? workspaceTabsReducer(state, { type: "select", tab: "threads" })
+      : state;
+  }
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const order = resolveWorkspaceTabOrder(saved?.navigationTabOrder);
   const hidden = effectiveHiddenNavigationTabs(
@@ -82,6 +88,8 @@ function createWorkspaceTabsModel(selectedTab?: WorkspaceTab) {
   const stored = Atom.make(initialWorkspaceTabsState(selectedTab));
   const scrollOffsets: Record<WorkspaceSearchTab, number> = {
     threads: 0,
+    messages: 0,
+    conveneIssues: 0,
     pullRequests: 0,
     issues: 0,
     workflows: 0,
@@ -112,7 +120,7 @@ export function WorkspaceTabsProvider(props: {
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const dispatch = (action: WorkspaceTabsAction) => {
     registry.set(model.stored, workspaceTabsReducer(registry.get(model.resolved), action));
-    if (action.type === "select" && isSharedSlotTab(action.tab))
+    if (!isConveneMobileBuild && action.type === "select" && isSharedSlotTab(action.tab))
       void savePreferences({ sharedSlotTab: action.tab });
   };
   const context = {

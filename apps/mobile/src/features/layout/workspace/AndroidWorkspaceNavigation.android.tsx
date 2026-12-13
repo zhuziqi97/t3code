@@ -1,10 +1,6 @@
-import {
-  NAVIGATION_TAB_LABELS,
-  selectedNavigationTab,
-  visibleNavigationTabs,
-} from "./navigation-tab-order";
+import { useAndroidWorkspaceCompose } from "./useAndroidWorkspaceCompose";
 import { requireNativeView } from "expo";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { useGT } from "gt-react-native";
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import {
   Keyboard,
@@ -29,7 +25,7 @@ import { useAppearancePreferences } from "../../settings/appearance/AppearancePr
 import { useSoftKeyboardShowing } from "../../keyboard/useSoftKeyboardShowing";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
-import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
+import { useWorkspaceTabBar } from "./useWorkspaceTabBar";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import {
   FLOATING_TABS,
@@ -45,11 +41,14 @@ interface NativeNavigationProps extends ViewProps {
   readonly floating: boolean;
   readonly tabs: readonly string[];
   readonly tabTitles: Readonly<Record<string, string>>;
+  readonly messageBadge: string;
+  readonly messageBadgeDescription: string;
   readonly expandedTabTitles: Readonly<Record<string, string>>;
   readonly newThreadTitle: string;
   readonly selectedTab: AndroidWorkspaceNavigationTab;
   readonly dark: boolean;
   readonly textScale: number;
+  readonly showNewThread: boolean;
   readonly newEnabled: boolean;
   readonly safeAreaTop: number;
   readonly safeAreaBottom: number;
@@ -66,12 +65,6 @@ interface NativeNavigationProps extends ViewProps {
   readonly onNewThread: () => void;
   readonly onOverlayChange: (event: NativeSyntheticEvent<{ readonly overlay: boolean }>) => void;
 }
-
-const TAB_TITLES = {
-  ...NAVIGATION_TAB_LABELS,
-  threads: msg({ context: "navigation tab, list of chat threads" })`Chats`,
-  settings: msg("Settings"),
-};
 
 const NativeNavigation = requireNativeView<NativeNavigationProps>("T3WorkspaceNavigation");
 
@@ -92,9 +85,6 @@ export function AndroidWorkspaceNavigation(props: {
 }) {
   const workspace = useWorkspaceTabs()!;
   const gt = useGT();
-  const m = useMessages();
-  const order = useNavigationTabOrder();
-  const hidden = useHiddenNavigationTabs();
   const root = useAndroidWorkspaceRoot();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -107,19 +97,21 @@ export function AndroidWorkspaceNavigation(props: {
   const window = useWindowDimensions();
   const rail = Boolean(props.rail);
   const floating = !rail && Boolean(props.floating);
-  const tabs = [...visibleNavigationTabs(order, hidden, rail ? 5 : 4), "settings" as const];
+  const { tabs, selectedTab, tabTitles, messageBadge, messageBadgeDescription } =
+    useWorkspaceTabBar(workspace.state.selectedTab, root?.settingsOpen ?? false, rail ? 5 : 4);
   const { containerColor, indicatorColor, selectedColor, unselectedColor } =
     androidWorkspaceNavigationColors(colors, rail, floating);
-  const selectedTab = selectedNavigationTab(
-    order,
-    workspace.state.selectedTab,
-    root?.settingsOpen ?? false,
-    hidden,
-    rail ? 5 : 4,
-  );
   // FloatingWorkspaceTabs starts the bar at the left inset, so a cutout narrows the room.
   const barWidth = floatingTabsBarWidth(props.paneWidth ?? window.width, insets.left);
-  const metrics = floatingTabsMetrics(tabs.length, scale, fabSize, barWidth, props.fillWidth);
+  const compose = useAndroidWorkspaceCompose();
+  const metrics = floatingTabsMetrics(
+    tabs.length,
+    scale,
+    fabSize,
+    barWidth,
+    props.fillWidth,
+    compose,
+  );
   if (!rail && keyboardVisible) return null;
 
   return (
@@ -138,12 +130,15 @@ export function AndroidWorkspaceNavigation(props: {
         rail={rail}
         floating={floating}
         tabs={tabs}
-        tabTitles={Object.fromEntries(tabs.map((tab) => [tab, m(TAB_TITLES[tab])]))}
+        tabTitles={tabTitles}
+        messageBadge={messageBadge ?? ""}
+        messageBadgeDescription={messageBadgeDescription}
         expandedTabTitles={{ pullRequests: gt`Pull requests` }}
         newThreadTitle={gt`New thread`}
         selectedTab={selectedTab}
         dark={themeAppearance === "dark"}
         textScale={scale}
+        showNewThread={compose}
         newEnabled={connectionState.hasConnections}
         safeAreaTop={toolbar.paddingTop}
         safeAreaBottom={insets.bottom}

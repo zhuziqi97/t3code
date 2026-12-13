@@ -101,6 +101,7 @@ export function extractAgentNotificationDeepLink(response: unknown): string | nu
 
 export function routeAgentNotificationResponseOnce(input: {
   readonly handledResponseIds: Set<string>;
+  readonly handleCustomResponse?: () => boolean;
   readonly response: unknown;
   readonly navigate: (deepLink: string) => void;
 }): void {
@@ -108,7 +109,9 @@ export function routeAgentNotificationResponseOnce(input: {
   if (responseId && input.handledResponseIds.has(responseId)) {
     return;
   }
-  const deepLink = extractAgentNotificationDeepLink(input.response);
+  const deepLink = input.handleCustomResponse?.()
+    ? null
+    : extractAgentNotificationDeepLink(input.response);
   if (deepLink) {
     input.navigate(deepLink);
   }

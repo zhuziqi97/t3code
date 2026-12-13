@@ -1,3 +1,4 @@
+import { conveneAssetHeaders } from "./conveneAssetHeaders";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import {
   isAssetAttachmentNotFoundFailure,
@@ -252,7 +253,10 @@ async function uploadFileBytes(
       result = await file.upload(url, {
         httpMethod: "POST",
         uploadType: UploadType.BINARY_CONTENT,
-        headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
+        headers: {
+          "Content-Type": composerAttachmentWireMimeType(attachment),
+          ...conveneAssetHeaders(environmentId, url),
+        },
         signal,
         // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
         onProgress: ({ bytesSent, totalBytes }) => {

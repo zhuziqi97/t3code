@@ -264,3 +264,17 @@ it("opens an oversized ZIP chat attachment after the user confirms", async () =>
   );
   expect(add?.disabled).toBe(false);
 });
+
+it("opens a freshly signed workspace archive without replacing its URL mid-load", async () => {
+  const screen = setup();
+  const { fetch } = await import("expo/fetch");
+  vi.mocked(fetch, { partial: true }).mockImplementation(async () => ({
+    ok: true,
+    headers: new Headers(),
+    body: new Response(Uint8Array.from(files.get("file:///first.zip")!)).body,
+  }));
+  const uri = "https://host/api/assets/signed/docs.zip";
+  await screen.render({ ...screen.props, isLocal: false, uri, refresh: server.refresh });
+  await screen.settle(() => expect(screen.container.textContent).toContain("first.txt"));
+  expect(vi.mocked(fetch).mock.lastCall?.[0]).toBe(uri);
+});

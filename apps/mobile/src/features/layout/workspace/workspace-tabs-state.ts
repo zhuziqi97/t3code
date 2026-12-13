@@ -1,6 +1,7 @@
 import { Atom } from "effect/reactivity";
 import {
   NAVIGATION_TAB_ORDER,
+  isConveneWorkspaceTab,
   navigationCustomizationAvailable,
   resolveNavigationTabOrder,
   type NavigationTab,
@@ -19,7 +20,7 @@ export type WorkspaceSearchMode = "resting" | "active" | "expanded";
 
 /** Settings, Chats, pull requests and issues pair a list with a detail column; the others are one page. */
 export function workspaceUsesColumns(tab: WorkspaceTab, settingsOpen = false) {
-  return settingsOpen || (tab !== "usage" && tab !== "workflows");
+  return settingsOpen || (tab !== "usage" && tab !== "workflows" && !isConveneWorkspaceTab(tab));
 }
 
 export interface WorkspaceTabState {
@@ -61,6 +62,8 @@ export function initialWorkspaceTabsState(
     selectionRevision: 0,
     tabs: {
       threads: emptyTab(),
+      messages: emptyTab(),
+      conveneIssues: emptyTab(),
       pullRequests: emptyTab(),
       issues: emptyTab(),
       workflows: emptyTab(),
@@ -91,7 +94,7 @@ export function workspaceTabsReducer(
           selectionRevision: state.selectionRevision + 1,
         };
   const tab = action.tab ?? state.selectedTab;
-  if (tab === "usage" || tab === "workflows") return state;
+  if (tab === "usage" || tab === "workflows" || isConveneWorkspaceTab(tab)) return state;
   const current = state.tabs[tab];
   let next: WorkspaceTabState;
   switch (action.type) {

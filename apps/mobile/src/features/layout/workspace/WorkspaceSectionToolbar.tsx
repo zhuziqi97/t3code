@@ -1,14 +1,11 @@
-import { useGT, useMessages } from "gt-react-native";
+import { Pressable } from "react-native";
+import { AppText } from "../../../components/ui/AppText";
+import { SymbolView } from "../../../components/ui/AppSymbol";
 import { useActiveNewTask } from "../../../state/active-new-task";
-import { selectedNavigationTab, visibleNavigationTabs } from "./navigation-tab-order";
 import { Toolbar } from "../../../components/ui/Toolbar";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
-import {
-  NAVIGATION_TAB_ICONS,
-  WORKSPACE_TAB_LABELS,
-  useNavigationTabOrder,
-  useHiddenNavigationTabs,
-} from "./navigation-tabs";
+import { NAVIGATION_TAB_ICONS } from "./navigation-tabs";
+import { useWorkspaceTabBar } from "./useWorkspaceTabBar";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
@@ -18,40 +15,61 @@ const PULL_REQUEST_ICON = require("../../../../assets/icons/pull-request.png");
 const ISSUE_ICON = require("../../../../assets/icons/issue.png");
 
 export function WorkspaceTabToolbarButtons() {
-  const gt = useGT();
-  const m = useMessages();
-  const order = useNavigationTabOrder();
-  const hidden = useHiddenNavigationTabs();
   const workspace = useWorkspaceTabs()!;
+  const {
+    primaryTabs,
+    selectedTab: selected,
+    tabTitles,
+    messageBadge,
+    messageBadgeDescription,
+  } = useWorkspaceTabBar(workspace.state.selectedTab, workspace.settingsOpen);
   const selectTab = useSelectWorkspaceTab();
-  const selected = selectedNavigationTab(
-    order,
-    workspace.state.selectedTab,
-    workspace.settingsOpen,
-    hidden,
-  );
-  const selectedTint = useControlTheme().colors["--color-primary"];
+  const { colors } = useControlTheme();
+  const selectedTint = colors["--color-primary"];
   return (
     <>
-      {visibleNavigationTabs(order, hidden).map((tab) => (
-        <Toolbar.Button
-          key={tab}
-          identifier={`workspace-tab-${tab}`}
-          accessibilityLabel={m(WORKSPACE_TAB_LABELS[tab])}
-          icon={
-            tab === "pullRequests"
-              ? { type: "image", source: PULL_REQUEST_ICON, tinted: true }
-              : tab === "issues"
-                ? { type: "image", source: ISSUE_ICON, tinted: true }
-                : NAVIGATION_TAB_ICONS[tab]
-          }
-          tintColor={selected === tab ? selectedTint : undefined}
-          onPress={() => selectTab(tab)}
-        />
-      ))}
+      {primaryTabs.map((tab) =>
+        tab === "messages" ? (
+          <Toolbar.Custom key={tab}>
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: selected === tab }}
+              accessibilityLabel={messageBadgeDescription || tabTitles[tab]!}
+              className="size-[44px] items-center justify-center active:opacity-70"
+              onPress={() => selectTab(tab)}
+            >
+              <SymbolView
+                name={NAVIGATION_TAB_ICONS[tab]}
+                size={22}
+                tintColor={selected === tab ? selectedTint : colors["--color-foreground"]}
+              />
+              {messageBadge && (
+                <AppText className="absolute right-0 top-0 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-t3-semibold text-danger-foreground">
+                  {messageBadge}
+                </AppText>
+              )}
+            </Pressable>
+          </Toolbar.Custom>
+        ) : (
+          <Toolbar.Button
+            key={tab}
+            identifier={`workspace-tab-${tab}`}
+            accessibilityLabel={tabTitles[tab]!}
+            icon={
+              tab === "pullRequests"
+                ? { type: "image", source: PULL_REQUEST_ICON, tinted: true }
+                : tab === "issues"
+                  ? { type: "image", source: ISSUE_ICON, tinted: true }
+                  : NAVIGATION_TAB_ICONS[tab]
+            }
+            tintColor={selected === tab ? selectedTint : undefined}
+            onPress={() => selectTab(tab)}
+          />
+        ),
+      )}
       <Toolbar.Button
         identifier="workspace-tab-settings"
-        accessibilityLabel={gt`Settings`}
+        accessibilityLabel={tabTitles.settings!}
         icon="gearshape"
         tintColor={selected === "settings" ? selectedTint : undefined}
         onPress={() => selectTab("settings")}

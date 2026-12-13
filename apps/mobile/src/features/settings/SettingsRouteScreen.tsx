@@ -1,3 +1,4 @@
+import { isConveneInternalBuild, isConveneMobileBuild } from "../../lib/mobileBranding";
 import { overflowNavigationTabs } from "../layout/workspace/navigation-tab-order";
 import {
   NAVIGATION_TAB_ICONS,
@@ -150,17 +151,32 @@ function LocalSettingsRouteScreen() {
   const { savedConnectionsById } = useSavedRemoteConnections();
   return (
     <SettingsList
-      connections={[environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length)]}
+      connections={[
+        ...(isConveneMobileBuild
+          ? [
+              {
+                id: "SettingsConveneAccount",
+                icon: "person.crop.circle",
+                label: gt`Convene account`,
+                target: "SettingsConveneAccount",
+              } as const,
+            ]
+          : []),
+        environmentsRow(
+          isConveneMobileBuild ? gt`My computers` : gt`Environments`,
+          isConveneMobileBuild ? undefined : Object.keys(savedConnectionsById).length,
+        ),
+      ]}
     />
   );
 }
 
-function environmentsRow(label: string, count: number): SettingsListRow {
+function environmentsRow(label: string, count?: number): SettingsListRow {
   return {
     id: "SettingsEnvironments",
     icon: "desktopcomputer",
     label,
-    value: `${count}`,
+    ...(count === undefined ? {} : { value: `${count}` }),
     valuePosition: "trailing",
     target: "SettingsEnvironments",
   };
@@ -184,6 +200,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
     [{ rows: overflowRows }, { title: gt`Connections`, rows: props.connections }, ...indexSections],
     query,
     m,
+    isConveneMobileBuild,
   );
 
   return (
@@ -253,12 +270,15 @@ function useSettingsIndexSections(): SettingsListSection[] {
   // The same pages and groups as Settings on web, minus what mobile has no setting for.
   return [
     {
+      title: isConveneMobileBuild ? gt`Preferences` : undefined,
       rows: [
         page("SettingsOrganization", "gearshape", gt`General`),
         page("SettingsAppearance", "paintbrush", gt`Appearance`),
         page("SettingsThreadRows", "text.alignleft", gt`Thread rows`),
         page("SettingsFollowUp", "bubble.left.and.bubble.right", gt`Chat`),
-        page("SettingsNavigation", "line.3.horizontal", gt`Navigation tabs`),
+        ...(isConveneMobileBuild
+          ? [page("SettingsUsage", "chart.bar.xaxis", gt`Model usage`)]
+          : [page("SettingsNavigation", "line.3.horizontal", gt`Navigation tabs`)]),
         page("SettingsKeyboard", "keyboard", gt`Keyboard`),
         page("SettingsVoice", "mic", gt`Voice`),
       ],
@@ -289,11 +309,15 @@ function useSettingsIndexSections(): SettingsListSection[] {
       ],
     },
     {
+      title: isConveneMobileBuild ? gt`Advanced` : undefined,
       rows: [
         serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
         page("SettingsLabs", "flask", gt`Labs`),
         page("SettingsAbout", "info.circle", gt`About`),
         page("SettingsArchive", "archivebox", gt`Archive`),
+        ...(isConveneInternalBuild
+          ? [page("SettingsNotifications", "bell.badge", gt`Push testing`)]
+          : []),
       ],
     },
   ];

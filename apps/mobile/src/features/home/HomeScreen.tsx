@@ -1,3 +1,5 @@
+import { ConveneStartActions } from "../connection/ConveneHandoffRouteScreen";
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { useGT, useMessages } from "gt-react-native";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -900,10 +902,20 @@ export function HomeScreen(props: HomeScreenProps) {
               <EmptyState
                 title={emptyState.title}
                 detail={emptyState.detail}
-                actionLabel={emptyState.showsAddEnvironment ? gt`Add environment` : undefined}
-                onAction={emptyState.showsAddEnvironment ? props.onAddConnection : undefined}
+                actionLabel={
+                  !isConveneMobileBuild && emptyState.showsAddEnvironment
+                    ? gt`Add environment`
+                    : undefined
+                }
+                onAction={
+                  !isConveneMobileBuild && emptyState.showsAddEnvironment
+                    ? props.onAddConnection
+                    : undefined
+                }
                 action={
-                  Platform.OS === "android" && emptyState.showsAddEnvironment ? (
+                  !isConveneMobileBuild &&
+                  Platform.OS === "android" &&
+                  emptyState.showsAddEnvironment ? (
                     <FloatingActionButton
                       label={gt`Add environment`}
                       icon="plus"
@@ -915,6 +927,9 @@ export function HomeScreen(props: HomeScreenProps) {
                 }
                 variant="plain"
               />
+              {isConveneMobileBuild && emptyState.showsAddEnvironment ? (
+                <ConveneStartActions />
+              ) : null}
               {emptyState.loading ? (
                 <View className="mt-4 items-center">
                   <AppActivityIndicator colorClassName="accent-icon-muted" />

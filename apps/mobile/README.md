@@ -8,17 +8,80 @@
 > [!NOTE]
 > Uses native modules so using Expo Go is not supported. You need to use the Expo Dev Client.
 
-This app has three variants:
+This app has four variants:
 
 - `development`: Expo dev client, installable side-by-side as `T3 Code Dev`
 - `preview`: persistent internal preview build, installable side-by-side as `T3 Code Preview`
 - `production`: store/release build as `T3 Code`
+- `convene`: independent Convene build as `C3 Code`
 
 Run commands from `apps/mobile`.
 
 T3 Connect is optional and disabled in a fresh clone. Public configuration belongs in the
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 [`../../.env.example`](../../.env.example).
+
+## Convene sign-in
+
+Choose **Sign in with Convene** in the Convene build. The system browser asks you to approve
+the phone and returns to C3 Code. The app lists your computers and connects to online ones.
+Change the Convene address on the app's start screen if you use a different server. The public
+default is `https://frps.ziqi.ac.cn:11001`. Development builds can also use an HTTP loopback
+address for an isolated platform.
+
+An explicitly paired local-network route to the same environment is preferred, with Convene as a
+fallback. Signing out revokes the phone's Convene authorization and keeps its direct routes.
+Use **Open in C3 Code** from a Convene-hosted session menu to continue that session on the phone.
+Older single-use links require signing in from the updated app.
+
+## Convene notifications
+
+The Convene build uses `tech.ziqi.c3code.mobile` on both platforms. Signing in and allowing
+notifications binds this phone to Convene. Tapping an approval request or end-of-turn notice opens
+the runner's session. Issue mentions open the issue and the referenced comment on devices
+authorized for platform data. Signing out revokes the binding along with the device grant.
+
+In an internal build, use **Settings → Push testing** to register again, copy an APNs token or TIMPush registration ID
+for a direct test, or unregister this phone. Android test taps without a business payload still
+open this screen. Select **Read last notification tap** to check the test identifier.
+
+On Android, configure that package and the APK's signing certificate in AppGallery Connect and
+the Huawei channel in TIMPush. Keep the downloaded files and Push client key in local build
+configuration. Set `T3CODE_TIMPUSH_CONFIG_FILE` to `timpush-configs.json`,
+`T3CODE_TIMPUSH_HUAWEI_SERVICES_FILE` to `agconnect-services.json`, plus
+`T3CODE_TIMPUSH_SDK_APP_ID` and `T3CODE_TIMPUSH_APP_KEY`. File paths can be absolute or relative
+to `apps/mobile`. Keep `APP_VARIANT` exported through Gradle assembly because Expo embeds the
+runtime application configuration during that step. Sign the APK with the certificate used in
+the console.
+
+For Google FCM, download `timpush-configs.json` with both the Huawei and FCM certificates
+selected. Set `T3CODE_TIMPUSH_FCM_GOOGLE_SERVICES_FILE` to the Firebase Android app's
+`google-services.json`. Upload the service account private key only to the TIMPush console.
+
+```bash
+export APP_VARIANT=convene
+pnpm exec expo prebuild --clean --platform android --no-install
+(cd android && ./gradlew :app:assembleRelease)
+```
+
+Check that `assets/app.config` in the APK reports `extra.appVariant` as `convene` before
+installing the build.
+
+From the TIMPush console, use Push → Integration Testing to send a notification to the registered
+installation. To send a test with a receipt from the command line, run
+`node scripts/test-convene-timpush.ts <registration-id>` from the repository root with
+`T3CODE_TIMPUSH_SDK_APP_ID` and `T3CODE_TIMPUSH_ADMIN_USER_SIG_FILE` set. The file contains a short-lived
+App administrator UserSig. The returned test ID should match the payload read on the phone.
+
+On iOS, set `T3CODE_CONVENE_APPLE_TEAM_ID` to the team that owns the Bundle ID with Push
+Notifications enabled. Provision the share extension `tech.ziqi.c3code.mobile.sharing` and
+enable the App Group `group.tech.ziqi.c3code.mobile` for both targets. Use
+`T3CODE_CONVENE_APNS_SANDBOX=1` for a development push entitlement.
+Use the matching APNs endpoint for the signed build. Keep the APNs signing key on the sender.
+
+```bash
+APP_VARIANT=convene pnpm exec expo prebuild --clean --platform ios --no-install
+```
 
 ## Development
 

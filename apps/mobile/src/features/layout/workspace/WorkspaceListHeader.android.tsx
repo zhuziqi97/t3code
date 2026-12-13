@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
 import { BackHandler, Keyboard, type TextInputInstance } from "react-native";
 
+import type { AppBarMenu } from "../../../components/ui/AppBar.types";
 import { AppBar } from "../../../components/ui/AppBar";
 import { useWorkspaceConnectionState } from "../../../state/workspace";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
 import { WorkspaceBrandTitle } from "./WorkspaceBrandTitle";
 import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
+import { useConveneSessionMenu } from "./useConveneSessionMenu";
 import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
 import {
   workspaceListFilterIcon,
@@ -68,6 +70,26 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
     return () => subscription.remove();
   }, [closeSearch, searching, listFocused, navigation, isTabActive]);
 
+  const filter: AppBarMenu | undefined = connectionState.hasConnections
+    ? {
+        title: gt`Filter threads`,
+        icon: workspaceListFilterIcon(props.filter.customized),
+        items: [
+          ...props.filter.items,
+          ...(searchHistory.menu
+            ? [
+                {
+                  id: "search-history",
+                  title: searchHistory.menu.title,
+                  items: searchHistory.menu.items,
+                },
+              ]
+            : []),
+        ],
+      }
+    : undefined;
+  const menu = useConveneSessionMenu(filter) ?? filter;
+
   return (
     <AppBar
       title="T3 Code"
@@ -89,28 +111,7 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
         onSubmit: () => searchHistory.remember(search.value),
         onClear: () => searchHistory.remember(search.value),
       }}
-      menus={
-        connectionState.hasConnections
-          ? [
-              {
-                title: gt`Filter threads`,
-                icon: workspaceListFilterIcon(props.filter.customized),
-                items: [
-                  ...props.filter.items,
-                  ...(searchHistory.menu
-                    ? [
-                        {
-                          id: "search-history",
-                          title: searchHistory.menu.title,
-                          items: searchHistory.menu.items,
-                        },
-                      ]
-                    : []),
-                ],
-              },
-            ]
-          : undefined
-      }
+      menus={menu ? [menu] : undefined}
     />
   );
 }

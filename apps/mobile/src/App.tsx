@@ -1,10 +1,18 @@
+import { isConveneMobileBuild } from "./lib/mobileBranding";
+import {
+  resumeConveneAuthLink,
+  startConveneAccount,
+  takeConveneHomeLanding,
+  useConveneAccount,
+} from "./features/connection/conveneAccount";
+import { handleConvenePush, startConvenePush } from "./features/connection/convenePush";
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
-import { useLocale } from "gt-react-native";
+import { useLocale, useGT } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -92,6 +100,7 @@ import {
   useLaunchSplashHomeRowsPending,
 } from "./features/home/home-launch-splash";
 import {
+  openSettings,
   restoreSettingsLinkState,
   settingsLinkAction,
 } from "./features/settings/settings-navigation";
@@ -148,18 +157,25 @@ const appLinking = {
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",
+    "t3code-convene://",
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },
-  filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
-  getInitialURL: async () =>
-    (await consumeInitialAppURL({
+  filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig(), isConveneMobileBuild),
+  getInitialURL: async () => {
+    const initial = await consumeInitialAppURL({
       getInitialURL: () => Linking.getInitialURL(),
       clearInitialURL: () => Linking.clearInitialURL(),
       consumeNativeLaunchIntent: () => consumeAndroidLaunchIntent("url"),
       cloudConfigured: hasCloudPublicConfig(),
       isAndroid: Platform.OS === "android",
-    })) ?? (await launchWorkspaceURL()),
+    });
+    if (initial && isConveneMobileBuild) {
+      const resumed = await resumeConveneAuthLink(initial);
+      if (resumed) return resumed.path;
+    }
+    return initial ?? (await launchWorkspaceURL());
+  },
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],
     options: Parameters<typeof getActionFromState>[1],
@@ -241,7 +257,10 @@ const appServiceDisposers = [
   installThreadOutboxDelivery(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
-  installAgentNotificationNavigation(linkToAppPath),
+  installAgentNotificationNavigation(
+    linkToAppPath,
+    isConveneMobileBuild ? handleConvenePush : undefined,
+  ),
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
@@ -342,7 +361,28 @@ export default function App() {
   );
 }
 
+function ConveneHomeArrival() {
+  const { account, homeLanding } = useConveneAccount();
+  const gt = useGT();
+  const channel = gt`Convene notifications`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- binds the authorized device to native notification services
+  useEffect(() => startConvenePush(channel, account?.identity), [channel, account?.identity]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens computer settings after a Home sign-in with no usable computer
+  useEffect(() => {
+    if (homeLanding !== "environments") return;
+    whenRootNavigationReady(() => {
+      if (takeConveneHomeLanding() && rootNavigationRef.getCurrentRoute()?.name === "Home") {
+        openSettings(rootNavigationRef, "SettingsEnvironments");
+      }
+    });
+  }, [homeLanding]);
+  return null;
+}
+
 function AppContent() {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the Convene account on network and foreground changes
+  useEffect(() => (isConveneMobileBuild ? startConveneAccount() : undefined), []);
+
   const { themeAppearance } = useAppearancePreferences();
   const navigationTheme = useMobileNavigationTheme();
 
@@ -357,9 +397,10 @@ function AppContent() {
   return (
     <>
       {hasCloudPublicConfig() ? <ConnectLaunch /> : <SplashScreenCoordinator />}
+      {isConveneMobileBuild ? <ConveneHomeArrival /> : null}
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />
-      <ConnectDeviceApprovalCoordinator />
+      {!isConveneMobileBuild ? <ConnectDeviceApprovalCoordinator /> : null}
       <GestureHandlerRootView
         className="flex-1"
         onTouchStartCapture={perfProbe?.touchStart}

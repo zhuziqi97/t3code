@@ -38,6 +38,15 @@ function visible(query: string) {
 }
 
 describe("filterSettingsSections", () => {
+  it("keeps licenses searchable in C3 without advertising the upstream policies", () => {
+    const about = [{ rows: [{ id: "SettingsAbout", label: "About" }] }];
+    for (const query of ["privacy", "terms", "legal"]) {
+      expect(filterSettingsSections(about, query)).toEqual(about);
+      expect(filterSettingsSections(about, query, undefined, true)).toEqual([]);
+    }
+    expect(filterSettingsSections(about, "licenses", undefined, true)).toEqual(about);
+  });
+
   it.each([
     {
       query: "",

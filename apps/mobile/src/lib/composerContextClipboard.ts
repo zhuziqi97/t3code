@@ -1,3 +1,4 @@
+import { conveneAssetHeaders } from "./conveneAssetHeaders";
 import { requireNativeModule } from "expo";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -252,6 +253,7 @@ async function importAttachment(
   const temporary = await downloadAttachmentForPreview({
     attachment: { name: record.name, mimeType: record.mimeType },
     url,
+    headers: conveneAssetHeaders(environmentId, url),
     signal,
   });
   if (!temporary) throw new Error("Attachment import cancelled");

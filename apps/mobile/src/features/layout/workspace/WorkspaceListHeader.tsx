@@ -6,6 +6,7 @@ import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
 import { getConnectionAwareBrandHeaderOptions } from "./brand-header-options";
 import { createWorkspaceListHeaderItems } from "./workspace-list-header-items";
+import { useConveneSessionMenu } from "./useConveneSessionMenu";
 import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
 import {
   workspaceListFilterIcon,
@@ -24,6 +25,7 @@ function SidebarColumnHeader(
   const gt = useGT();
   const m = useMessages();
   const { search, sidebar } = props;
+  const more = useConveneSessionMenu();
   const searchBarRef = useRef<SearchBarCommands>(null);
   const searchHistory = useThreadSearchHistory(
     (query) => {
@@ -65,6 +67,7 @@ function SidebarColumnHeader(
           : []),
       ],
     },
+    more,
     onOpenSettings: props.onOpenSettings,
     resolve: m,
   });

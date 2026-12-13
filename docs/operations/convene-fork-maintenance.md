@@ -349,3 +349,11 @@ Antigravity 需修正初始化与摘要的关系；Grok、Pi 已有的发现降�
 - **验证边界**：Linux 最终 AppImage 启动隔离 managed backend，以合成 Provider 完成配对、项目创建、发送、精确 Stop ACK/终态、同线程后续与页面重开；内置文件编辑/自动保存/重开及搜索状态跨语言保留通过。DEB 不冒称本次实际安装验收；Windows/macOS 继续预览，原生 mobile、真实模型质量、流式正文及完整跨机组合未扩大声明。
 - **发行范围**：[本版统筹 #81](convene://issues/zzq/software-factory/t3code/81) 记录 #76–#80、#82/#83 与既有功能的完整门禁及限定验收。新增翻译遗漏留到下一版；[#70](convene://issues/zzq/software-factory/t3code/70) 的系统运行时限制和 [#71](convene://issues/zzq/software-factory/t3code/71) 的完整远程组合边界继续保留，不以分层证明替代真实同链路。
 - **撤下与恢复**：已撤下的发行不再提供安装包或公开版本条目。退役 Web 资源仍遵循当前/回退和有效网页会话保护，不为清理强断会话；剩余技术资源由既有 owner 在引用解除后删除。客户端数据回退仍须恢复用户升级前的一致备份，不让旧二进制直接打开新 schema。
+
+### C3 手机安装包版本
+
+在 `apps/mobile` 中维护 `convene-version.json` 的产品版本。每次对外分发前运行一次 `vp run convene:prepare-release`，将递增后的构建号与代码一同提交。脚本输出 Android 包名。同一批次的重打包和日常调试不再递增。Android 和 iOS 共用构建号，升级时保留应用标识和原签名。
+
+构建前设置 `APP_VARIANT=convene` 并执行 `export C3_MOBILE_REVISION=$(git rev-parse --short=10 HEAD)`，在已配置厂商服务的构建环境重新运行目标平台的 Expo prebuild，再构建签名包。核对原生版本和「关于 → 诊断」的提交号。上游版本仍由原发版流程维护。
+
+公开包和小范围试用包默认隐藏「推送测试」。仅在内部排查设备注册和点击回执时，将 `C3_MOBILE_INTERNAL=1` 传给预构建及打包进程。切回公开构建时取消该变量，并确认安装包内的 `extra.conveneInternal` 为 `false`。业务推送不依赖这个入口。

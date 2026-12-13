@@ -1,3 +1,4 @@
+import { isConveneMobileBuild } from "../../../lib/mobileBranding";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable } from "react-native";
 import { useAtomValue } from "@effect/atom-react";
@@ -13,7 +14,9 @@ import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 
 const TITLES = {
   pullRequests: msg("Pull requests"),
-  issues: msg({ context: "screen title, list of issues" })`Issues`,
+  issues: isConveneMobileBuild
+    ? msg("External issues")
+    : msg({ context: "screen title, list of issues" })`Issues`,
 } as const;
 
 /** The header title of the tab pull requests and issues share: names the list and switches it. */
@@ -37,6 +40,19 @@ export function SharedSlotTitle(props: { readonly tab: SharedSlotTab }) {
       {messages(TITLES[props.tab])}
     </Text>
   );
+  if (isConveneMobileBuild) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Back to chats`}
+        onPress={() => selectTab("threads")}
+        className="min-h-[44px] min-w-[44px] flex-row items-center gap-2 android:min-h-[48px] android:min-w-[48px]"
+      >
+        <SymbolView name="chevron.left" size={14} />
+        {title}
+      </Pressable>
+    );
+  }
   if (hidden.includes(props.tab === "issues" ? "pullRequests" : "issues")) return title;
   return (
     <Menu

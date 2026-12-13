@@ -1,3 +1,4 @@
+import { isConveneMobileBuild, mobileProductName } from "../../lib/mobileBranding";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import * as Application from "expo-application";
@@ -73,7 +74,12 @@ function useCrashLogState(): CrashLogState {
 
 function appIdentity() {
   return {
-    version: Constants.expoConfig?.version ?? "0.0.0",
+    product: mobileProductName,
+    revision: isConveneMobileBuild ? Constants.expoConfig?.extra?.sourceRevision : undefined,
+    version:
+      (isConveneMobileBuild ? Application.nativeApplicationVersion : null) ??
+      Constants.expoConfig?.version ??
+      "0.0.0",
     // EAS assigns build numbers remotely, so expo-constants never sees them;
     // only the installed binary knows its own.
     build: Application.nativeBuildVersion ?? "dev",
@@ -94,6 +100,7 @@ export function SettingsDiagnosticsRouteScreen() {
     if (ok) setCopied(true);
   };
 
+  const identity = appIdentity();
   return (
     <SettingsScreen title={gt`Diagnostics`}>
       <ScrollView
@@ -103,6 +110,12 @@ export function SettingsDiagnosticsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        {isConveneMobileBuild ? (
+          <Text selectable className="text-foreground-muted">
+            {identity.product} {identity.version} ({identity.build})
+            {identity.revision ? ` · ${identity.revision}` : ""}
+          </Text>
+        ) : null}
         {connectionTracesAvailable ? <ConnectionTracesSetting /> : null}
         <SettingsSection title={gt`Startup crashes`}>
           {state.status === "loading" ? (

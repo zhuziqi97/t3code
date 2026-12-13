@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useDeadlinePassed } from "../../lib/clock";
+import { isConveneMobileBuild, mobileProductName } from "../../lib/mobileBranding";
 import {
   type AppUpdateCheckState,
   isAppUpdateCheckAvailable,
@@ -53,10 +54,14 @@ function AppSettingsSection() {
   const updateInFlight = useRef(false);
   const hiddenUpdateTapCount = useRef(0);
 
-  const version = Constants.expoConfig?.version ?? "0.0.0";
+  const upstreamVersion = Constants.expoConfig?.extra?.upstreamVersion;
+  const version =
+    (isConveneMobileBuild ? Application.nativeApplicationVersion : null) ??
+    Constants.expoConfig?.version ??
+    "0.0.0";
   // Match app.config.ts's production fallback to avoid mislabeling builds as development.
   const variant = (Constants.expoConfig?.extra?.appVariant as string | undefined) ?? "production";
-  const variantLabel = variant === "production" ? "" : capitalize(variant);
+  const variantLabel = isConveneMobileBuild || variant === "production" ? "" : capitalize(variant);
   // EAS assigns build numbers remotely; only the installed binary knows its own.
   const build = Application.nativeBuildVersion;
   const versionWithBuild = build ? `${version} (${build})` : version;
@@ -128,7 +133,18 @@ function AppSettingsSection() {
   );
 
   return (
-    <SettingsSection title={gt({ context: "settings section about this mobile app" })`App`}>
+    <SettingsSection
+      title={
+        isConveneMobileBuild
+          ? mobileProductName
+          : gt({ context: "settings section about this mobile app" })`App`
+      }
+      footer={
+        isConveneMobileBuild
+          ? gt`Convene independently maintains this unofficial derivative of the T3 Code source. T3 Tools, Inc. has no affiliation with or endorsement of this project.`
+          : undefined
+      }
+    >
       <SettingsRow icon="internaldrive" label={gt`Client Storage`} target="SettingsClientStorage" />
       <SettingsRow icon="stethoscope" label={gt`Diagnostics`} target="SettingsDiagnostics" />
       <SettingsRow
@@ -136,7 +152,9 @@ function AppSettingsSection() {
         label={gt`Open source licenses`}
         target="SettingsOpenSourceLicenses"
       />
-      <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />
+      {!isConveneMobileBuild && (
+        <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />
+      )}
       {updateCheckAvailable ? (
         <Pressable
           accessibilityLabel={gt`Version ${{ version: versionLabel }}`}
@@ -149,6 +167,21 @@ function AppSettingsSection() {
       ) : (
         versionRow
       )}
+      {isConveneMobileBuild && upstreamVersion ? (
+        <View className="flex-row items-center gap-4 p-4">
+          <SymbolView
+            name="doc.text"
+            size={22}
+            tintColorClassName="accent-icon"
+            type="monochrome"
+            weight="regular"
+          />
+          <Text className="flex-1 text-lg text-foreground">
+            <T>Upstream version</T>
+          </Text>
+          <Text className="text-lg text-foreground-muted">{upstreamVersion}</Text>
+        </View>
+      ) : null}
     </SettingsSection>
   );
 }

@@ -228,7 +228,7 @@ function useZipArchive(input: {
         const file = new File(uri);
         return openArchive(await file.arrayBuffer(), abort.signal);
       }
-      downloadUrl = (await refresh()) ?? uri;
+      if (revision > 0 || loadAnyway) downloadUrl = (await refresh()) ?? uri;
       const response = await fetch(downloadUrl, { signal: abort.signal });
       const headerSize = filePreviewResponseSize(response);
       if (response.status === 413 || (headerSize ?? 0) > limit) {

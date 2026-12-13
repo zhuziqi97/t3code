@@ -23,6 +23,12 @@ const harness = vi.hoisted(() => ({
   presentationFinished: false,
 }));
 
+vi.mock("../../lib/conveneAssetHeaders", () => ({
+  conveneAssetHeaders: (_id: string, uri: string) =>
+    uri.startsWith("https://convene.test/")
+      ? { Authorization: "Bearer convene-mobile-test" }
+      : undefined,
+}));
 vi.mock("../../state/assets", () => ({
   refreshAssetUrl: harness.refreshAssetUrl,
   useRefreshAssetUrl: (environmentId: string, resource: { url: string }) => () =>
@@ -177,6 +183,29 @@ async function openGallery(
     [Symbol.asyncDispose]: () => act(async () => root.unmount()),
   };
 }
+
+it("hands the viewer a local image for a protected relay URL and releases it on close", async () => {
+  const url = "https://convene.test/clients/r/_sessions/s/api/assets/t/image.png";
+  harness.refreshAssetUrl.mockResolvedValueOnce(url);
+  const dispose = vi.fn();
+  harness.download.mockResolvedValueOnce({
+    uri: "file:///cache/image.png",
+    dispose,
+    share: vi.fn(),
+  });
+  const selected = image("https://github.com/image.png");
+  {
+    await using _preview = await openGallery(selected, [selected], true);
+    expect(harness.download).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url,
+        headers: { Authorization: "Bearer convene-mobile-test" },
+      }),
+    );
+    expect(harness.previews.at(-1)).toMatchObject({ images: [{ uri: "file:///cache/image.png" }] });
+  }
+  expect(dispose).toHaveBeenCalledOnce();
+});
 
 it.each([true, false])(
   "keeps the gallery stable while a sibling is still resolving (progressive: %s)",

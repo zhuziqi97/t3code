@@ -126,6 +126,10 @@ export function isMarkdownPreviewFile(path: string): boolean {
   return /\.(?:md|mdx|markdown|mdown|mkd)$/i.test(path);
 }
 
+export function isWorkspaceZip(path: string) {
+  return /\.zip$/i.test(path);
+}
+
 export function needsWorkspaceFileContents(input: {
   readonly relativePath: string | null;
   readonly metadataKind: FilesystemEntryMetadata["kind"] | undefined;
@@ -135,6 +139,7 @@ export function needsWorkspaceFileContents(input: {
   return (
     input.metadataKind !== "directory" &&
     path !== null &&
+    !isWorkspaceZip(path) &&
     !isVideoPreviewFile(path) &&
     !isAudioPreviewFile(path) &&
     (input.activeMode === "source" ||

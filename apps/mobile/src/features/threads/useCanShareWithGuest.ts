@@ -1,3 +1,4 @@
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { useAtomValue } from "@effect/atom-react";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -11,7 +12,10 @@ import { environmentServerConfigsAtom, serverEnvironment } from "../../state/ser
  */
 export function useCanShareWithGuest(environmentId: EnvironmentId | null): boolean {
   const permitted = useAtomValue(serverEnvironment.createGuestShare.permissionAtom(environmentId));
-  return useAtomValue(environmentServerConfigsAtom, (configs) =>
-    canShareWithGuest(permitted, environmentId === null ? undefined : configs.get(environmentId)),
+  return useAtomValue(
+    environmentServerConfigsAtom,
+    (configs) =>
+      !isConveneMobileBuild &&
+      canShareWithGuest(permitted, environmentId === null ? undefined : configs.get(environmentId)),
   );
 }

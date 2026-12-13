@@ -21,8 +21,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -71,6 +75,12 @@ class T3WorkspaceNavigationModule : Module() {
       Prop("tabs") { view: T3WorkspaceNavigationView, value: List<String> -> view.tabs = value }
       Prop("tabTitles") { view: T3WorkspaceNavigationView, value: Map<String, String> ->
         view.tabTitles = value
+      }
+      Prop("messageBadge") { view: T3WorkspaceNavigationView, value: String ->
+        view.messageBadge = value
+      }
+      Prop("messageBadgeDescription") { view: T3WorkspaceNavigationView, value: String ->
+        view.messageBadgeDescription = value
       }
       Prop("expandedTabTitles") { view: T3WorkspaceNavigationView, value: Map<String, String> ->
         view.expandedTabTitles = value
@@ -89,6 +99,9 @@ class T3WorkspaceNavigationModule : Module() {
       Prop("rail") { view: T3WorkspaceNavigationView, value: Boolean -> view.rail = value }
       Prop("dark") { view: T3WorkspaceNavigationView, value: Boolean -> view.dark = value }
       Prop("textScale") { view: T3WorkspaceNavigationView, value: Float -> view.textScale = value }
+      Prop("showNewThread") { view: T3WorkspaceNavigationView, value: Boolean ->
+        view.showNewThread = value
+      }
       Prop("newEnabled") { view: T3WorkspaceNavigationView, value: Boolean ->
         view.newEnabled = value
       }
@@ -137,6 +150,8 @@ class T3WorkspaceNavigationView(
   private val onOverlayChange by EventDispatcher()
   var tabs by mutableStateOf(listOf("threads", "pullRequests", "issues", "usage", "settings"))
   var tabTitles by mutableStateOf(emptyMap<String, String>())
+  var messageBadge by mutableStateOf("")
+  var messageBadgeDescription by mutableStateOf("")
   var expandedTabTitles by mutableStateOf(emptyMap<String, String>())
   var newThreadTitle by mutableStateOf("New thread")
   var selectedTab by mutableStateOf("threads")
@@ -144,6 +159,7 @@ class T3WorkspaceNavigationView(
   var floating by mutableStateOf(false)
   var dark by mutableStateOf(false)
   var textScale by mutableStateOf(1f)
+  var showNewThread by mutableStateOf(true)
   var newEnabled by mutableStateOf(false)
   var safeAreaTop by mutableStateOf(0f)
   var safeAreaBottom by mutableStateOf(0f)
@@ -201,7 +217,7 @@ class T3WorkspaceNavigationView(
                   NavigationBarItem(
                     selected = selectedTab == tab,
                     onClick = { onTabSelected(mapOf("tab" to tab)) },
-                    icon = { Icon(tabIconPainter(tab), contentDescription = null) },
+                    icon = { tabIcon(tab) },
                     label = { Text(tabTitle(tab), fontSize = (12 * textScale).sp) },
                     colors = NavigationBarItemDefaults.colors(
                       selectedIconColor = Color(selectedColor),
@@ -251,9 +267,8 @@ class T3WorkspaceNavigationView(
               .background(if (selected) Color(indicatorColor) else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(
-              tabIconPainter(tab),
-              contentDescription = null,
+            tabIcon(
+              tab,
               modifier = Modifier.size((24 * textScale).dp),
               tint = tint,
             )
@@ -332,9 +347,11 @@ class T3WorkspaceNavigationView(
             )
           }
         }
-        newThreadButton(fraction) {
-          expanded = false
-          onNewThread(emptyMap<String, Any>())
+        if (showNewThread) {
+          newThreadButton(fraction) {
+            expanded = false
+            onNewThread(emptyMap<String, Any>())
+          }
         }
         Spacer(Modifier.weight(1f))
         tabs.forEach { tab ->
@@ -405,7 +422,7 @@ class T3WorkspaceNavigationView(
         Modifier.fillMaxHeight().padding(start = (ITEM_HEIGHT - ICON_SIZE) / 2).clipToBounds(),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Icon(tabIconPainter(tab), contentDescription = null, tint = tint)
+        tabIcon(tab, tint = tint)
         Text(
           title,
           Modifier.padding(start = 12.dp).alpha(labelAlpha(fraction)).clearAndSetSemantics {},
@@ -416,6 +433,24 @@ class T3WorkspaceNavigationView(
           softWrap = false,
         )
       }
+    }
+  }
+
+  @Composable
+  private fun tabIcon(
+    tab: String,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+  ) {
+    if (tab == "messages" && messageBadge.isNotEmpty()) {
+      BadgedBox(
+        badge = { Badge { Text(messageBadge) } },
+        modifier = Modifier.semantics { stateDescription = messageBadgeDescription },
+      ) {
+        Icon(tabIconPainter(tab), contentDescription = null, modifier = modifier, tint = tint)
+      }
+    } else {
+      Icon(tabIconPainter(tab), contentDescription = null, modifier = modifier, tint = tint)
     }
   }
 
@@ -436,7 +471,8 @@ class T3WorkspaceNavigationView(
     when (tab) {
       "threads" -> R.drawable.t3_chats
       "pullRequests" -> R.drawable.t3_pull_requests
-      "issues" -> R.drawable.t3_issues
+      "issues", "conveneIssues" -> R.drawable.t3_issues
+      "messages" -> R.drawable.t3_messages
       "workflows" -> R.drawable.t3_workflows
       "usage" -> R.drawable.t3_usage
       else -> R.drawable.t3_settings

@@ -13,7 +13,7 @@ import {
 } from "./appLinking";
 
 describe("shouldHandleAppLink", () => {
-  it.each(["t3code://"])("ignores scheme-only URL %s", (url) => {
+  it.each(["t3code://", "t3code-convene://"])("ignores scheme-only URL %s", (url) => {
     expect(shouldHandleAppLink(url, true)).toBe(false);
   });
 
@@ -23,6 +23,17 @@ describe("shouldHandleAppLink", () => {
       expect(shouldHandleAppLink(url, true)).toBe(true);
     },
   );
+
+  it("keeps upstream legal links out of the C3 build", () => {
+    expect(shouldHandleAppLink("t3code-convene://settings/legal", false, true)).toBe(false);
+    expect(shouldHandleAppLink("t3code://settings/legal", false, false)).toBe(true);
+  });
+
+  it("opens Convene account settings only in the Convene build", () => {
+    const account = "t3code-convene://settings/convene";
+    expect(shouldHandleAppLink(account, false, true)).toBe(true);
+    expect(shouldHandleAppLink(account, true, false)).toBe(false);
+  });
 
   it.each(["t3code://expo-sharing/anything"])("ignores lifecycle URL %s", (url) => {
     expect(shouldHandleAppLink(url, true)).toBe(false);

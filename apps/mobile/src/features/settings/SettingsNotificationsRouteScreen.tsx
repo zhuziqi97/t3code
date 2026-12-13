@@ -24,6 +24,9 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { Linking, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { m as resolveMessage } from "../../i18n/messages";
+import { isConveneInternalBuild, isConveneMobileBuild } from "../../lib/mobileBranding";
+import { ConvenePushPilot } from "./ConvenePushPilot";
+import { SettingsRouteScreen } from "./SettingsRouteScreen";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import {
@@ -189,6 +192,9 @@ function useNotificationsReady(): boolean {
 
 export function SettingsNotificationsRouteScreen() {
   const gt = useGT();
+  if (isConveneMobileBuild) {
+    return isConveneInternalBuild ? <ConvenePushPilot /> : <SettingsRouteScreen />;
+  }
   if (!hasCloudPublicConfig()) {
     return (
       <SettingsScreen title={gt`Notifications`}>

@@ -1,3 +1,4 @@
+import { conveneAssetHeaders } from "../../lib/conveneAssetHeaders";
 import {
   AssetSourceControlMediaUrlValidationError,
   AssetWorkspaceAssetNotFoundError,
@@ -11,6 +12,7 @@ import { useContext, useEffect, useEffectEvent, useState, type ComponentType } f
 import { loadLocalAttachmentPreview } from "../../lib/localAttachmentPreview";
 import {
   downloadAndShareAttachment,
+  downloadAttachmentForPreview,
   nativeViewerErrorMessage,
   shareLocalAttachment,
 } from "../../lib/attachmentDownload";
@@ -80,7 +82,7 @@ async function resolvePreviewUri(
     });
   }
   // Refresh expired URLs before handing them to Quick Look or ACTION_VIEW, which retain them.
-  const url = await refreshAssetUrl(item.environmentId, item.resource, signal)
+  const url = await refreshAssetUrl(item.environmentId, item.resource, signal, "headers")
     .then((value) => {
       if (!value) throw new Error(m(msg("Reconnect to this environment and try again.")));
       return value;
@@ -96,6 +98,20 @@ async function resolvePreviewUri(
         fallbackMessage: remotePreviewFailureMessage(error),
       });
     });
+  const headers = conveneAssetHeaders(item.environmentId, url);
+  if (headers) {
+    // Native galleries and Quick Look cannot carry the relay authorization.
+    const file = await downloadAttachmentForPreview({
+      url,
+      headers,
+      attachment: {
+        name: filePreviewName(item),
+        mimeType: item.mimeType ?? "application/octet-stream",
+      },
+      signal,
+    });
+    return file && { uri: file.uri + (item.srcFragment ?? ""), dispose: file.dispose };
+  }
   return { uri: url + (item.srcFragment ?? "") };
 }
 

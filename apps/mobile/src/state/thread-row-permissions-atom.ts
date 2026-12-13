@@ -1,3 +1,4 @@
+import { isConveneMobileBuild } from "../lib/mobileBranding";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { Atom } from "effect/reactivity";
 
@@ -11,10 +12,15 @@ const enabledEnvironmentIdsAtom = Atom.make((get) =>
   Array.from(enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))),
 ).pipe(Atom.withLabel("thread-row-permissions:environment-ids"));
 
+const noGuestSharing = Atom.make(false);
+
 export const threadRowPermissionsAtom = createThreadRowPermissionsAtom({
   environmentIdsAtom: enabledEnvironmentIdsAtom,
   configsAtom: environmentServerConfigsAtom,
   sessionStateAtom: environmentSession.sessionStateAtom,
-  guestSharePermissionAtom: serverEnvironment.createGuestShare.permissionAtom,
+  guestSharePermissionAtom: (environmentId) =>
+    isConveneMobileBuild
+      ? noGuestSharing
+      : serverEnvironment.createGuestShare.permissionAtom(environmentId),
   moveThreadPermissionAtom: threadHandoffEnvironment.start.permissionAtom,
 });

@@ -1,3 +1,4 @@
+import { useAndroidWorkspaceCompose } from "../layout/workspace/useAndroidWorkspaceCompose";
 import { use, useCallback, useRef, useState, type ComponentProps } from "react";
 import {
   useWindowDimensions,
@@ -34,6 +35,7 @@ import {
 
 export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidHomeFabLayout>) {
   const floatingTabsEnabled = useAndroidFloatingTabs();
+  const compose = useAndroidWorkspaceCompose();
   const insets = useSafeAreaInsets();
   const { appearance } = useAppearancePreferences();
   const { fontScale } = useWindowDimensions();
@@ -46,7 +48,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
   const barWidth =
     floatingWidth === null ? undefined : floatingTabsBarWidth(floatingWidth, insets.left);
   const size = floatingTabsEnabled
-    ? floatingTabsMetrics(enabledTabs.length + 1, scale, fabSize, barWidth).height
+    ? floatingTabsMetrics(enabledTabs.length + 1, scale, fabSize, barWidth, false, compose).height
     : fabSize;
   const workspace = useWorkspaceTabControls();
   const keyboardVisible = useSoftKeyboardShowing();
@@ -78,6 +80,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
   const active = !props.disabled;
   const fabActive =
     active &&
+    compose &&
     suppressedCount === 0 &&
     (!props.sidebar || floatingTabsEnabled) &&
     state.hasConnections;

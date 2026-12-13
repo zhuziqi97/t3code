@@ -1,3 +1,4 @@
+import { conveneAssetHeaders } from "../lib/conveneAssetHeaders";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import { useEnvironmentPresentation } from "../state/presentation";
 import { useEnvironmentQuery } from "../state/query";
@@ -60,7 +61,8 @@ export function useMarkdownImageSource(props: {
       if (result._tag !== "Success") throw new Error("Could not authorize Markdown image");
       const uri = resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
       if (uri === null) throw new Error("Markdown image URL is invalid");
-      return { uri };
+      const headers = conveneAssetHeaders(environmentId, uri);
+      return headers ? { uri, headers } : { uri };
     },
     [
       captured,

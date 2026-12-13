@@ -1,3 +1,4 @@
+import { conveneAssetHeaders } from "../../lib/conveneAssetHeaders";
 import { renderAssistantCitationsAsText } from "@t3tools/shared/assistantCitations";
 import { runEndState } from "@t3tools/client-runtime/runEndState";
 import { assistantMessageShowsMeta, mobileRunEndFeedback } from "./assistantMessageMeta";
@@ -738,7 +739,7 @@ function MessageAttachmentImage(props: {
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
   const uri = useAssetUrl(props.environmentId, resource);
-  const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
+  const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource, "headers");
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =
@@ -886,6 +887,7 @@ function MessageAttachmentFile(props: {
       const shared = await settlePromise(() =>
         downloadAndShareAttachment({
           url,
+          headers: conveneAssetHeaders(props.environmentId, url),
           attachment,
           signal: controller.signal,
           sourceIdentifier,

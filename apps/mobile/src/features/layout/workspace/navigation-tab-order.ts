@@ -3,10 +3,19 @@ import { msg, type Msg } from "gt-react-native";
 export const NAVIGATION_TAB_ORDER = ["threads", "pullRequests", "issues", "usage"] as const;
 /** Built, but left out of the tab bar while workflows are a soft launch on web. */
 type UnlistedTab = "workflows";
-export type NavigationTab = (typeof NAVIGATION_TAB_ORDER)[number] | UnlistedTab;
+export const CONVENE_NAVIGATION_TABS = ["threads", "messages", "conveneIssues"] as const;
+export type ConveneWorkspaceTab = Exclude<(typeof CONVENE_NAVIGATION_TABS)[number], "threads">;
+export type NavigationTab =
+  | (typeof NAVIGATION_TAB_ORDER)[number]
+  | UnlistedTab
+  | ConveneWorkspaceTab;
 
 const SHARED_SLOT_TABS = ["pullRequests", "issues"] as const;
 export type SharedSlotTab = (typeof SHARED_SLOT_TABS)[number];
+
+export function isConveneWorkspaceTab(tab: unknown): tab is ConveneWorkspaceTab {
+  return tab === "messages" || tab === "conveneIssues";
+}
 
 export function isSharedSlotTab(value: unknown): value is SharedSlotTab {
   return SHARED_SLOT_TABS.some((tab) => tab === value);
@@ -41,10 +50,17 @@ export function navigationCustomizationAvailable(
   return registeredSections > 4;
 }
 
+export const CONVENE_SESSION_TAB_LABEL = msg({ context: "C3 navigation tab for sessions" })`Chats`;
+export const CONVENE_ISSUES_LABEL = msg({
+  context: "navigation tab, Convene platform issues",
+})`Issues`;
+
 export const NAVIGATION_TAB_LABELS: Readonly<Record<NavigationTab, string | Msg>> = {
   threads: msg({ context: "navigation tab, list of chat threads" })`Threads`,
   pullRequests: msg({ context: "navigation tab, pull requests" })`Pulls`,
   issues: msg({ context: "navigation tab, issues from an issue tracker" })`Issues`,
+  messages: msg("Messages"),
+  conveneIssues: CONVENE_ISSUES_LABEL,
   workflows: msg({ context: "navigation tab, durable workflow runs" })`Workflows`,
   usage: msg({ context: "navigation tab, provider usage limits" })`Usage`,
 };
@@ -111,6 +127,12 @@ export function selectedNavigationTab(
   return settingsOpen || !visibleNavigationTabs(saved, hidden, capacity).includes(selected)
     ? "settings"
     : selected;
+}
+
+export function selectedConveneTab(selected: NavigationTab, settingsOpen: boolean) {
+  // PRs and external issues keep their own list state inside the session slot.
+  if (settingsOpen) return "settings";
+  return isConveneWorkspaceTab(selected) ? selected : "threads";
 }
 
 export function resolveSelectedNavigationTab(

@@ -1,5 +1,7 @@
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
-import { isSharedSlotTab } from "./navigation-tab-order";
+import { ConveneInbox } from "../../convene/ConveneInbox";
+import { ConveneIssues } from "../../convene/ConveneIssues";
+import { isConveneWorkspaceTab, isSharedSlotTab } from "./navigation-tab-order";
 import { SharedSlotTitle } from "./SharedSlotTitle";
 import { WORKSPACE_TAB_LABELS, useEnabledNavigationTabs } from "./navigation-tabs";
 import { WorkspaceExtraTab } from "./WorkspaceExtraTab";
@@ -14,6 +16,7 @@ import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CompactBrandTitle } from "../../../components/CompactBrandTitle";
+import { mobileProductName } from "../../../lib/mobileBranding";
 import { HeaderItemsWidthContext } from "../../../native/header-items-width";
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import {
@@ -76,7 +79,7 @@ function WorkspaceRootTitle(props: {
             <SharedSlotTitle tab={state.selectedTab} />
           ) : (
             <CompactBrandTitle
-              accessibilityLabel={gt`${{ product: "T3 Code" }}, ${{ title: tabTitle }}`}
+              accessibilityLabel={gt`${{ product: mobileProductName }}, ${{ title: tabTitle }}`}
               fit
             />
           )
@@ -163,11 +166,17 @@ function WorkspaceRootContent() {
             enabled.length,
           ]}
           options={{
-            title: settingsOpen
-              ? gt`Settings`
-              : enabled.length
-                ? m(TAB_TITLES[state.selectedTab])
-                : gt({ context: "screen title when every navigation tab is hidden" })`Navigation`,
+            ...(!settingsOpen && !headerOnly && state.selectedTab === "messages"
+              ? {}
+              : {
+                  title: settingsOpen
+                    ? gt`Settings`
+                    : enabled.length
+                      ? m(TAB_TITLES[state.selectedTab])
+                      : gt({
+                          context: "screen title when every navigation tab is hidden",
+                        })`Navigation`,
+                }),
             headerShown: true,
             headerTransparent: NATIVE_LIQUID_GLASS_SUPPORTED,
             headerStyle: NATIVE_LIQUID_GLASS_SUPPORTED
@@ -181,7 +190,8 @@ function WorkspaceRootContent() {
             // Beside a detail column the tab bar names the tab and the detail header the page,
             // so the sidebar keeps the brand.
             headerTitle:
-              sidebarNavigation || (!settingsOpen && workspaceUsesColumns(state.selectedTab))
+              (sidebarNavigation && (settingsOpen || state.selectedTab !== "messages")) ||
+              (!settingsOpen && workspaceUsesColumns(state.selectedTab))
                 ? renderHeaderTitle
                 : undefined,
           }}
@@ -198,6 +208,12 @@ function WorkspaceRootContent() {
             <PullRequestsScreen />
           ) : state.selectedTab === "issues" ? (
             <IssuesScreen />
+          ) : isConveneWorkspaceTab(state.selectedTab) ? (
+            state.selectedTab === "messages" ? (
+              <ConveneInbox />
+            ) : (
+              <ConveneIssues />
+            )
           ) : (
             <WorkspaceExtraTab
               tab={state.selectedTab}
@@ -212,7 +228,9 @@ function WorkspaceRootContent() {
           workspaceUsesColumns(state.selectedTab) ? (
           <WorkspaceToolbar sidebar={sidebarNavigation} onNewTask={startNewTask} />
         ) : (
-          <WorkspaceSectionToolbar showCompose={state.selectedTab !== "usage"} />
+          <WorkspaceSectionToolbar
+            showCompose={!isConveneWorkspaceTab(state.selectedTab) && state.selectedTab !== "usage"}
+          />
         )}
       </View>
     </WorkspaceTabsContext>

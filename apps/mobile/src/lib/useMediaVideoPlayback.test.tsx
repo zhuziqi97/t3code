@@ -95,6 +95,7 @@ vi.mock("../components/ui/NativePresentation", () => ({
 vi.mock("../state/mediaActions", () => ({
   useMediaActions: () => ({ actions: [], sharing: false }),
 }));
+vi.mock("./conveneAssetHeaders", () => ({ conveneAssetHeaders: () => undefined }));
 vi.mock("../state/assets", () => ({
   useAssetUrlState: () => ({ _tag: "Success", url: "https://media.example/clip.mp4" }),
   useRefreshAssetUrl: () => mocks.refresh,

@@ -1,3 +1,4 @@
+import { conveneAssetHeaders } from "../lib/conveneAssetHeaders";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
@@ -73,6 +74,7 @@ export function useMediaActions(
   const refresh = useRefreshAssetUrl(
     source && "environmentId" in source ? source.environmentId : null,
     source && "resource" in source ? source.resource : null,
+    "headers",
   );
   const libraryKind = source ? mediaLibraryKind(source.mimeType) : null;
   const controller = useRef<AbortController | null>(null);
@@ -152,7 +154,13 @@ export function useMediaActions(
         sourceIdentifier: source.sourceIdentifier,
       };
       if (/^(file|content):/i.test(uri)) await shareLocalAttachment({ ...input, uri });
-      else await downloadAndShareAttachment({ ...input, url: uri });
+      else
+        await downloadAndShareAttachment({
+          ...input,
+          url: uri,
+          headers:
+            "environmentId" in source ? conveneAssetHeaders(source.environmentId, uri) : undefined,
+        });
     });
 
   const localMediaFile = async (
@@ -166,6 +174,8 @@ export function useMediaActions(
     if (/^(file|content):/i.test(uri)) return { uri, dispose: () => {} };
     return downloadAttachmentForPreview({
       url: uri,
+      headers:
+        "environmentId" in source ? conveneAssetHeaders(source.environmentId, uri) : undefined,
       attachment: { name: source.name, mimeType: source.mimeType },
       signal,
       allowInlineImage,

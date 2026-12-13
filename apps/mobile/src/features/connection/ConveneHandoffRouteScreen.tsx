@@ -1,0 +1,516 @@
+import {
+  StackActions,
+  useIsFocused,
+  useNavigation,
+  type StaticScreenProps,
+} from "@react-navigation/native";
+import { useGT } from "gt-react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Linking, Pressable, View } from "react-native";
+
+import * as Notifications from "expo-notifications";
+import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
+import { convenePushAvailable, syncConvenePush, timPush } from "./convenePush";
+import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { confirm } from "../../components/ui/Dialog";
+import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { ListSection } from "../../components/ui/ListSection";
+import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
+import { ConveneSettingsRow } from "../settings/components/ConveneSettingsRow";
+import { SettingsScreen } from "../settings/components/SettingsScreen";
+import { openSettings } from "../settings/settings-navigation";
+import {
+  defaultConvenePlatform,
+  refreshConvene,
+  signInConvene,
+  signOutConvene,
+  useConveneAccount,
+} from "./conveneAccount";
+import { convenePlatformUrl } from "./conveneAccountApi";
+import {
+  platformAccountKey,
+  type SavedConveneAccount,
+  type ConveneContinuation,
+} from "./conveneAccountStorage";
+
+type OpenComputerParams = {
+  readonly accountKey?: string;
+  readonly platform?: string;
+  readonly runnerId?: string;
+  readonly threadId?: string;
+  readonly handoff?: string;
+};
+
+export function ConveneHandoffRouteScreen({
+  route,
+}: StaticScreenProps<OpenComputerParams | undefined>) {
+  return isConveneMobileBuild ? (
+    <ConveneHandoffScreen key={JSON.stringify(route.params ?? {})} target={route.params} />
+  ) : null;
+}
+
+function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams | undefined }) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const focused = useIsFocused();
+  const state = useConveneAccount();
+  const targetPlatform = convenePlatformUrl(target?.platform, __DEV__);
+  const runnerId = target?.runnerId;
+  const mismatch =
+    target?.accountKey !== undefined &&
+    (!state.account || platformAccountKey(state.account) !== target.accountKey);
+  const activeForTarget =
+    !mismatch &&
+    targetPlatform !== null &&
+    runnerId !== undefined &&
+    state.account?.base === targetPlatform;
+  const targetRelay = activeForTarget ? state.relays.get(runnerId) : undefined;
+  const runner = activeForTarget
+    ? state.runners.find((item) => item.runner_id === runnerId)
+    : undefined;
+  const resumed = useRef(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the requested browser session once its relay has registered
+  useEffect(() => {
+    if (!focused || resumed.current || !targetRelay || !target?.threadId) return;
+    resumed.current = true;
+    navigation.dispatch(
+      StackActions.replace("Thread", {
+        environmentId: targetRelay.environmentId,
+        threadId: target.threadId,
+      }),
+    );
+  }, [focused, navigation, target?.threadId, targetRelay]);
+
+  const operation = useConveneOperation();
+  const openEnvironments = () => openSettings(navigation, "SettingsEnvironments");
+  const needsSignIn = !state.account || (targetPlatform !== null && !activeForTarget);
+
+  return (
+    <SettingsScreen
+      title={gt`Convene account`}
+      refresh={
+        activeForTarget
+          ? {
+              onPress: () => void operation.run(refreshConvene),
+              disabled: state.refreshing || operation.working,
+              accessibilityLabel: gt`Refresh computers`,
+            }
+          : undefined
+      }
+    >
+      <ScrollView contentContainerClassName="gap-4 px-5 py-4">
+        {target?.handoff ? (
+          <Text>{gt`This older Convene link has expired. Sign in to choose a computer from your account.`}</Text>
+        ) : null}
+        {mismatch ? (
+          <Text>{gt`This item was opened under a different Convene authorization.`}</Text>
+        ) : needsSignIn ? (
+          <ConveneSignIn
+            address={targetPlatform ?? state.preferredBase ?? defaultConvenePlatform}
+            target={runnerId ? { runnerId, threadId: target?.threadId } : undefined}
+            fixedAddress={targetPlatform !== null}
+            operation={operation}
+          />
+        ) : (
+          <>
+            {runnerId && target?.threadId ? (
+              <Text accessibilityLiveRegion="polite">
+                {state.account?.preferences[runnerId]?.disabled
+                  ? gt`Enable this computer’s Convene connection in My computers, then reopen the session link.`
+                  : runner && !runner.online
+                    ? gt`The computer for this session is offline. Keep this screen open or refresh after it reconnects.`
+                    : state.unreachable.has(runnerId)
+                      ? gt`Connection unavailable`
+                      : state.runnersLoaded && !runner
+                        ? gt`This computer is unavailable in the signed-in Convene account.`
+                        : gt`Connecting…`}
+              </Text>
+            ) : null}
+            <Button label={gt`Your computers`} onPress={openEnvironments} fullWidth />
+          </>
+        )}
+        <ConveneAccountNotice issue={operation.failed ? "authorization" : state.issue} />
+      </ScrollView>
+    </SettingsScreen>
+  );
+}
+
+export function SettingsConveneAccountRouteScreen(_props: StaticScreenProps<undefined>) {
+  return isConveneMobileBuild ? <ConveneAccountSettings /> : null;
+}
+
+function ConveneAccountSettings() {
+  const state = useConveneAccount();
+  const account = state.account;
+  return (
+    <ConveneAccountContent
+      key={account ? JSON.stringify([account.base, account.identity.device_id]) : "signed-out"}
+      state={state}
+    />
+  );
+}
+
+async function notificationPermission() {
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted)
+    return permission.status === Notifications.PermissionStatus.UNDETERMINED
+      ? "pending"
+      : "blocked";
+  const channel = timPush ? await Notifications.getNotificationChannelAsync("convene") : null;
+  return channel?.importance === Notifications.AndroidImportance.NONE ? "blocked" : "allowed";
+}
+
+function ConveneNotificationSettings({ account }: { account: SavedConveneAccount }) {
+  const gt = useGT();
+  const operation = useConveneOperation();
+  const [permission, setPermission] =
+    useState<Awaited<ReturnType<typeof notificationPermission>>>();
+  const focused = useIsFocused();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Refresh OS permission when returning from system settings.
+  useEffect(() => {
+    if (!focused) return;
+    let active = true;
+    const refresh = () =>
+      void notificationPermission().then(
+        (value) => {
+          if (active) setPermission(value);
+        },
+        () => {
+          if (active) setPermission(undefined);
+        },
+      );
+    refresh();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [focused]);
+  const label = gt`Receive notifications`;
+  return (
+    <ListSection>
+      <ConveneSettingsRow
+        label={label}
+        divider
+        description={
+          operation.failed
+            ? gt`Could not sync notifications. Try again.`
+            : gt`Approvals, end-of-turn notices and issue mentions`
+        }
+        accessory={
+          <ThemedSwitch
+            accessibilityLabel={label}
+            disabled={operation.working}
+            value={!account.pushDisabled}
+            onValueChange={(enabled) =>
+              void operation.run(async () => {
+                await syncConvenePush(
+                  account,
+                  gt`Convene notifications`,
+                  enabled ? "register" : "unregister",
+                );
+                setPermission(await notificationPermission());
+              })
+            }
+          />
+        }
+      />
+      <ConveneSettingsRow
+        label={gt`System notification settings`}
+        detail={
+          permission === "allowed"
+            ? gt`Allowed`
+            : permission === "blocked"
+              ? gt`Not allowed`
+              : permission === "pending"
+                ? gt`Not requested`
+                : gt`Unknown`
+        }
+        onPress={() => void operation.run(() => Linking.openSettings())}
+      />
+    </ListSection>
+  );
+}
+
+function ConveneAccountContent({ state }: { state: ReturnType<typeof useConveneAccount> }) {
+  const gt = useGT();
+  const operation = useConveneOperation();
+  const [advanced, setAdvanced] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(false);
+  const account = state.account;
+  const username = account?.identity.username;
+  const displayName = account?.identity.display_name?.trim() || username;
+
+  return (
+    <SettingsScreen title={gt`Convene account`}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName="gap-3 px-[16px] pt-2 pb-6"
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        {account ? (
+          <>
+            <ListSection>
+              <ConveneSettingsRow
+                icon="person.crop.circle"
+                label={displayName ?? account.identity.username}
+                description={displayName !== username ? `@${username}` : undefined}
+                divider
+              />
+              <ConveneSettingsRow
+                label={gt`Phone authorization`}
+                description={
+                  account.platformData ? gt`Computers, messages and issues` : gt`Computers only`
+                }
+                divider
+              />
+              {!account.platformData && (
+                <ConveneSettingsRow
+                  label={gt`Authorize messages and issues`}
+                  directAction
+                  onPress={() =>
+                    void operation.run(() =>
+                      signInConvene(account.base, {
+                        platformData: true,
+                        upgradeDeviceId: account.identity.device_id,
+                      }),
+                    )
+                  }
+                  disabled={operation.working}
+                  divider
+                />
+              )}
+              <ConveneSettingsRow
+                label={gt`Manage phone authorizations`}
+                directAction
+                onPress={() =>
+                  void operation.run(() => Linking.openURL(account.base + "/mobile/devices"))
+                }
+                disabled={operation.working}
+              />
+            </ListSection>
+            {convenePushAvailable && <ConveneNotificationSettings account={account} />}
+            <ListSection>
+              <ConveneSettingsRow
+                label={gt`Switch Convene account`}
+                directAction
+                onPress={() => void operation.run(() => signInConvene(account.base))}
+                disabled={operation.working}
+                divider
+              />
+              <ConveneSettingsRow
+                label={gt`Advanced`}
+                expanded={advanced}
+                divider={advanced}
+                onPress={() => setAdvanced(!advanced)}
+              />
+              {advanced && (
+                <View className="bg-subtle">
+                  <View className="gap-1 border-b border-border-subtle px-[16px] py-3">
+                    <Text className="text-[13px] text-foreground-muted">{gt`Convene address`}</Text>
+                    <Text selectable className="text-[15px]">
+                      {account.base}
+                    </Text>
+                  </View>
+                  <View className="flex-row items-center gap-2 border-b border-border-subtle px-[16px] py-2">
+                    <View className="min-w-0 flex-1 gap-1">
+                      <Text className="text-[13px] text-foreground-muted">{gt`Phone device ID`}</Text>
+                      <Text selectable className="text-[15px]">
+                        {account.identity.device_id}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={gt`Copy phone device ID`}
+                      className="size-[44px] items-center justify-center rounded-full active:bg-subtle-strong android:size-[48px]"
+                      onPress={() => copyTextWithHaptic(account.identity.device_id)}
+                    >
+                      <SymbolView
+                        name="doc.on.doc"
+                        size={18}
+                        tintColorClassName="accent-icon-muted"
+                      />
+                    </Pressable>
+                  </View>
+                  <ConveneSettingsRow
+                    label={gt`Change Convene address`}
+                    expanded={editingAddress}
+                    onPress={() => setEditingAddress(!editingAddress)}
+                    disabled={operation.working}
+                  />
+                  {editingAddress && (
+                    <View className="px-[16px] pb-3">
+                      <ConveneSignIn address={account.base} editingAddress operation={operation} />
+                    </View>
+                  )}
+                </View>
+              )}
+            </ListSection>
+            <ListSection>
+              <ConveneSettingsRow
+                label={gt`Sign out`}
+                onPress={() =>
+                  confirm({
+                    title: gt`Sign out?`,
+                    cancelText: gt`Cancel`,
+                    confirmText: gt`Sign out`,
+                    destructive: true,
+                    onConfirm: () => void operation.run(signOutConvene),
+                  })
+                }
+                disabled={operation.working}
+                danger
+              />
+            </ListSection>
+          </>
+        ) : (
+          <>
+            <ConveneSettingsRow
+              icon="person.crop.circle"
+              label={state.ready ? gt`Signed out` : gt`Checking`}
+            />
+            <ConveneSignIn
+              address={state.preferredBase ?? defaultConvenePlatform}
+              operation={operation}
+            />
+          </>
+        )}
+        <ConveneAccountNotice issue={operation.failed ? "operation" : state.issue} />
+      </ScrollView>
+    </SettingsScreen>
+  );
+}
+
+export function ConveneStartActions() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const { account, preferredBase, issue } = useConveneAccount();
+  const operation = useConveneOperation();
+
+  return (
+    <View className="w-full gap-3">
+      {account ? (
+        <Button
+          label={gt`Your computers`}
+          tone="primary"
+          onPress={() => openSettings(navigation, "SettingsEnvironments")}
+          fullWidth
+        />
+      ) : (
+        <ConveneSignIn
+          address={preferredBase ?? defaultConvenePlatform}
+          returnToHome
+          operation={operation}
+        />
+      )}
+      <Button
+        label={gt`Connect on a local network`}
+        fullWidth
+        onPress={() => navigation.navigate("ConnectionsNew")}
+      />
+      <ConveneAccountNotice issue={operation.failed ? "authorization" : issue} />
+    </View>
+  );
+}
+
+function ConveneSignIn({
+  address,
+  target,
+  returnToHome,
+  editingAddress,
+  fixedAddress,
+  operation,
+}: {
+  readonly address: string;
+  readonly target?: ConveneContinuation | undefined;
+  readonly returnToHome?: boolean;
+  readonly editingAddress?: boolean;
+  readonly fixedAddress?: boolean;
+  readonly operation: ReturnType<typeof useConveneOperation>;
+}) {
+  const gt = useGT();
+  const { ready } = useConveneAccount();
+  const [editing, setEditing] = useState(editingAddress ?? false);
+  const [platformOverride, setPlatformOverride] = useState<string | null>(null);
+  const platform = platformOverride ?? address;
+
+  return (
+    <View className="w-full gap-2">
+      {editing ? (
+        <AppTextInput
+          className="min-h-12 rounded-2xl bg-grouped-card px-3 text-foreground"
+          accessibilityLabel={gt`Convene address`}
+          placeholder={address}
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={platform}
+          onChangeText={setPlatformOverride}
+        />
+      ) : fixedAddress ? (
+        <Text className="text-foreground-muted">{platform}</Text>
+      ) : null}
+      <Button
+        label={gt`Sign in with Convene`}
+        tone="primary"
+        fullWidth
+        loading={operation.working}
+        disabled={!ready || !convenePlatformUrl(platform, __DEV__)}
+        onPress={() =>
+          void operation.run(async () => {
+            const options = target ? { target } : returnToHome ? { returnToHome } : undefined;
+            await signInConvene(platform, options);
+          })
+        }
+      />
+      {!fixedAddress && !editingAddress && !editing ? (
+        <Button
+          label={gt`Change Convene address`}
+          fullWidth
+          tone="text"
+          onPress={() => setEditing(true)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function useConveneOperation() {
+  const [working, setWorking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function run(action: () => Promise<unknown>) {
+    setWorking(true);
+    setFailed(false);
+    try {
+      await action();
+    } catch {
+      setFailed(true);
+    }
+    setWorking(false);
+  }
+  return { working, failed, run };
+}
+
+export function ConveneAccountNotice({
+  issue,
+}: {
+  readonly issue: ReturnType<typeof useConveneAccount>["issue"] | "operation";
+}) {
+  const gt = useGT();
+  if (issue === null) return null;
+  const messages = {
+    network: gt`Could not reach Convene. Check the address or connection and try again.`,
+    authorization: gt`Convene sign-in failed. Try again or check the platform address.`,
+    revoked: gt`This phone's Convene authorization ended. Sign in to connect again.`,
+    "logout-pending": gt`Signed out on this phone. Convene will revoke this phone when it can reconnect.`,
+    operation: gt`Could not complete this Convene action. Try again.`,
+  };
+  return <Text accessibilityLiveRegion="polite">{messages[issue]}</Text>;
+}

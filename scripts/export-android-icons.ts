@@ -11,6 +11,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import sharp from "sharp";
 
+import { BRAND_ASSET_PATHS } from "./lib/brand-assets.ts";
+
 type IconVariant = "dev" | "nightly" | "prod";
 
 const ADAPTIVE_CANVAS = 432;
@@ -148,6 +150,50 @@ const renderNightlyBackground = Effect.fn("androidIcons.renderNightlyBackground"
   return yield* composite("nightly-background", background, overlays);
 });
 
+const exportConveneMobileIcons = Effect.fn("androidIcons.exportConveneMobileIcons")(function* (
+  repositoryRoot: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const source = yield* fs.readFileString(
+    path.join(repositoryRoot, BRAND_ASSET_PATHS.conveneIconSvg),
+  );
+  const background = source.match(/<rect id="background"[^>]*\/>/)?.[0];
+  const mark = source.match(/<g id="mark">[\s\S]*?<\/g>/)?.[0];
+  if (!background || !mark) {
+    return yield* new AndroidIconRenderError({
+      layer: "convene",
+      cause: new Error("The Convene icon needs background and mark layers."),
+    });
+  }
+
+  const monochrome = mark.replaceAll(/fill="[^"]+"/g, 'fill="#fff"');
+  const layerSvg = (layer: string, viewBox = "0 0 64 64") =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="${viewBox}">${layer}</svg>`;
+  // The wider viewBox keeps both ends of the mark inside Android's adaptive icon masks.
+  const adaptiveViewBox = "-8 -8 80 80";
+  const outputs = [
+    [BRAND_ASSET_PATHS.conveneIconPng, source, 1024],
+    [
+      BRAND_ASSET_PATHS.conveneAndroidForegroundPng,
+      layerSvg(mark, adaptiveViewBox),
+      ADAPTIVE_CANVAS,
+    ],
+    [BRAND_ASSET_PATHS.conveneAndroidBackgroundPng, layerSvg(background), ADAPTIVE_CANVAS],
+    [
+      BRAND_ASSET_PATHS.conveneAndroidMonochromePng,
+      layerSvg(monochrome, adaptiveViewBox),
+      ADAPTIVE_CANVAS,
+    ],
+    [BRAND_ASSET_PATHS.conveneAndroidNotificationPng, layerSvg(monochrome), 96],
+  ] as const;
+  for (const [relativePath, svg, size] of outputs) {
+    const image = yield* rasterize(relativePath, svg, size);
+    yield* fs.writeFile(path.join(repositoryRoot, relativePath), image);
+    yield* Console.log(`wrote ${relativePath}`);
+  }
+});
+
 const exportAndroidIcons = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -169,6 +215,7 @@ const exportAndroidIcons = Effect.gen(function* () {
     yield* fs.writeFile(path.join(repositoryRoot, OUTPUT_DIRECTORY, name), contents);
     yield* Console.log(`wrote ${OUTPUT_DIRECTORY}/${name}`);
   }
+  yield* exportConveneMobileIcons(repositoryRoot);
 });
 
 if (import.meta.main) {

@@ -242,6 +242,12 @@
   ],
   "packageOverrides": [
     {
+      "name": "jmuxer",
+      "version": "2.1.4",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/samirkumardas/jmuxer"
+    },
+    {
       "name": "entities",
       "version": "8.1.0",
       "license": "BSD-2-Clause",

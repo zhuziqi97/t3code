@@ -10,21 +10,36 @@ import { connectionAtomRuntime } from "./runtime";
 
 const onboardingScheduler = createAtomCommandScheduler();
 
+type PairingInput = Parameters<
+  ConnectionOnboarding.ConnectionOnboarding["Service"]["registerPairing"]
+>[0];
+
 export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
   label: "mobile:connection:connect-pairing-url",
   scheduler: onboardingScheduler,
   concurrency: {
     mode: "singleFlight",
     // The same link used for another machine needs its own expected-machine check.
-    key: (input: { readonly pairingUrl: string; readonly expectedEnvironmentId?: EnvironmentId }) =>
-      JSON.stringify([input.pairingUrl, input.expectedEnvironmentId ?? null]),
+    key: (input: PairingInput) =>
+      JSON.stringify([
+        input.pairingUrl,
+        input.expectedEnvironmentId ?? null,
+        input.allowConveneMerge === true,
+      ]),
   },
-  execute: (input: {
-    readonly pairingUrl: string;
-    readonly expectedEnvironmentId?: EnvironmentId;
-  }) =>
+  execute: (input: PairingInput) =>
     ConnectionOnboarding.ConnectionOnboarding.pipe(
       Effect.flatMap((onboarding) => onboarding.registerPairing(input)),
+    ),
+});
+
+export const registerConveneConnection = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mobile:connection:register-convene",
+  execute: (
+    input: Parameters<ConnectionOnboarding.ConnectionOnboarding["Service"]["registerConvene"]>[0],
+  ) =>
+    ConnectionOnboarding.ConnectionOnboarding.pipe(
+      Effect.flatMap((onboarding) => onboarding.registerConvene(input)),
     ),
 });
 

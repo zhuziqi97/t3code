@@ -77,6 +77,8 @@ import {
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { T3Wordmark } from "../../components/T3Wordmark";
+import { MOBILE_BRAND_ICON_SOURCE } from "../../components/brandAssets";
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { BrowserAppIcon } from "./BrowserAppIcon";
 import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import { cn } from "../../lib/cn";
@@ -155,6 +157,14 @@ function WorkLogIcon(props: {
 }) {
   const colorClassName = props.highlighted ? "accent-foreground" : props.colorClassName;
   if (props.icon === "t3-code") {
+    if (isConveneMobileBuild) {
+      return (
+        <Image
+          source={MOBILE_BRAND_ICON_SOURCE}
+          style={{ width: 14, height: 14, borderRadius: 3 }}
+        />
+      );
+    }
     return (
       <T3Wordmark height={10} {...(colorClassName ? { colorClassName } : { color: props.color })} />
     );

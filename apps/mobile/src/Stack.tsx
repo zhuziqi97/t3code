@@ -22,6 +22,8 @@ import { androidWorkspaceDestinationAnimation } from "./lib/android-workspace-na
 import { FILE_PATH_LINK_PARAM } from "./lib/appLinking";
 import { getCompactBrandHeaderOptions } from "./features/layout/workspace/brand-header-options";
 import { WorkspaceConnectionStatusProvider } from "./features/home/WorkspaceConnectionTitle";
+import { ConveneAnnouncement } from "./features/convene/ConveneAnnouncement";
+import { ConveneIssueDetail } from "./features/convene/ConveneIssueDetail";
 import { WorkspaceRootScreen } from "./features/layout/workspace/WorkspaceRootScreen";
 import {
   recordHomeFocus,
@@ -83,6 +85,10 @@ import {
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { WelcomeRouteScreen } from "./features/connection/WelcomeRouteScreen";
+import {
+  ConveneHandoffRouteScreen,
+  SettingsConveneAccountRouteScreen,
+} from "./features/connection/ConveneHandoffRouteScreen";
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
 import {
@@ -135,6 +141,7 @@ import {
   ScheduledTaskThreadPickerRouteScreen,
 } from "./features/settings/ScheduledTaskPickerScreens";
 import { SettingsKeyboardRouteScreen } from "./features/settings/SettingsKeyboardRouteScreen";
+import { isConveneMobileBuild } from "./lib/mobileBranding";
 import { SettingsLegalRouteScreen } from "./features/settings/SettingsLegalRouteScreen";
 import {
   SettingsVoiceAdvancedRouteScreen,
@@ -179,6 +186,7 @@ const { title: _compactBrandTitle, ...compactBrandHeaderOptions } = getCompactBr
 const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   Settings: msg("Settings"),
   SettingsEnvironments: msg("Environments"),
+  SettingsConveneAccount: msg("Convene account"),
   SettingsEnvironmentDetail: msg("Environment"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
@@ -257,6 +265,11 @@ const SETTINGS_SCREENS = {
   SettingsEnvironments: createNativeStackScreen({
     screen: SettingsEnvironmentsRouteScreen,
     linking: "settings/environments",
+    options: settingsPage(),
+  }),
+  SettingsConveneAccount: createNativeStackScreen({
+    screen: SettingsConveneAccountRouteScreen,
+    linking: "settings/convene",
     options: settingsPage(),
   }),
   SettingsEnvironmentDetail: createNativeStackScreen({
@@ -608,6 +621,14 @@ const RootStackConfig = createWorkspaceStackNavigator({
         ...compactBrandHeaderOptions,
       },
     }),
+    ConveneAnnouncement: createNativeStackScreen({
+      screen: ConveneAnnouncement,
+      options: pageRoute(),
+    }),
+    ConveneIssue: createNativeStackScreen({
+      screen: ConveneIssueDetail,
+      options: pageRoute(),
+    }),
     PullRequest: createNativeStackScreen({
       screen: PullRequestRouteScreen,
       linking: {
@@ -879,7 +900,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     ...SETTINGS_SCREENS,
     SettingsLegal: createNativeStackScreen({
-      screen: SettingsLegalRouteScreen,
+      screen: isConveneMobileBuild ? SettingsAboutRouteScreen : SettingsLegalRouteScreen,
       linking: "settings/legal",
       options: modalRoute({ header: "solid" }),
     }),
@@ -912,6 +933,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
         route.params?.mode === "direct"
           ? sheetRoute({ detent: "full" })
           : sheetRoute({ detent: 0.55, maxDetent: 0.7 }),
+    }),
+    ConveneHandoff: createNativeStackScreen({
+      screen: ConveneHandoffRouteScreen,
+      linking: "connections/convene",
+      options: pageRoute(),
     }),
     NotFound: createNativeStackScreen({
       screen: NotFoundScreen,

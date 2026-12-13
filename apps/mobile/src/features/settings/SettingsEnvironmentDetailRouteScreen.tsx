@@ -300,7 +300,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     ) : null}
                     {!updatesDenial && capabilities?.cliArchiveReleaseLookup !== true ? (
                       <Text className="text-sm text-foreground-muted">
-                        {gt`Update T3 Code for Convene on the host using its installation source.`}
+                        {gt`Update C3 Code on the host using its installation source.`}
                       </Text>
                     ) : null}
                     {running ? (

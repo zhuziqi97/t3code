@@ -1,0 +1,227 @@
+import { EnvironmentId } from "@t3tools/contracts";
+import {
+  conveneInitialAuthPath,
+  pendingConveneAuth,
+  type SavedConveneAccount,
+} from "./conveneAccountStorage";
+import {
+  createConveneRecovery,
+  conveneComputerRows,
+  hasUsableConveneComputer,
+  rememberObservedComputers,
+} from "./conveneComputers";
+import { expect, it, vi } from "vite-plus/test";
+
+import {
+  CONVENE_CALLBACK,
+  convenePlatformUrl,
+  parseConveneCallback,
+  type ConveneRunner,
+} from "./conveneAccountApi";
+
+it("retains a platform prefix and limits HTTP to the development loopback adapters", () => {
+  expect(convenePlatformUrl("https://convene.example:8443/office/")).toBe(
+    "https://convene.example:8443/office",
+  );
+  expect(convenePlatformUrl("https://user@convene.example/")).toBeNull();
+  expect(convenePlatformUrl("http://localhost:19190")).toBeNull();
+  expect(convenePlatformUrl("http://10.0.2.2:19190", true)).toBe("http://10.0.2.2:19190");
+  expect(convenePlatformUrl("http://192.168.1.5:19190", true)).toBeNull();
+});
+
+it("exchanges only a code issued for this app's outstanding authorization", () => {
+  const code = "a".repeat(43);
+  const state = "s".repeat(43);
+  const callback = `${CONVENE_CALLBACK}?code=${code}&state=${state}`;
+  expect(parseConveneCallback(callback, state)).toBe(code);
+  expect(() => parseConveneCallback(callback, "wrong")).toThrow();
+  expect(() => parseConveneCallback(callback.replace("/callback", "/elsewhere"), state)).toThrow();
+  expect(
+    parseConveneCallback(`${CONVENE_CALLBACK}?error=access_denied&state=${state}`, state),
+  ).toBeNull();
+});
+
+it("recovers the pending grant after a process restart and discards expired authorization", () => {
+  const pending = {
+    base: "https://convene.example/office",
+    state: "s".repeat(43),
+    verifier: "v".repeat(43),
+    expiresAt: 100,
+    target: { runnerId: "runner", threadId: "existing-thread" },
+  };
+  const persisted = JSON.stringify(pending);
+  expect(pendingConveneAuth(persisted, 99)).toEqual(pending);
+  expect(pendingConveneAuth(persisted, 100)).toBeNull();
+  expect(pendingConveneAuth(null, 0)).toBeNull();
+});
+
+it("leaves a cold Home sign-in on Home and keeps an explicit session target", () => {
+  const pending = {
+    base: "https://convene.example/office",
+    state: "state",
+    verifier: "verifier",
+    expiresAt: 100,
+    returnToHome: true,
+  };
+  const callback = `${CONVENE_CALLBACK}?state=state`;
+  expect(conveneInitialAuthPath(callback, pending)).toBeNull();
+  expect(conveneInitialAuthPath(callback, { ...pending, returnToHome: false })).toBe(
+    "t3code-convene://settings/convene",
+  );
+  expect(
+    conveneInitialAuthPath(callback, {
+      ...pending,
+      target: { runnerId: "runner", threadId: "existing-thread" },
+    }),
+  ).toBe(
+    "t3code-convene://connections/convene?platform=https%3A%2F%2Fconvene.example%2Foffice&runnerId=runner&threadId=existing-thread",
+  );
+  expect(conveneInitialAuthPath(callback, { ...pending, state: "stale" })).toBeNull();
+});
+
+const environmentId = EnvironmentId.make("office-computer");
+const runner: ConveneRunner = {
+  runner_id: "office-runner",
+  name: "Office",
+  online: true,
+  connection_id: "online",
+  client_version: null,
+  last_seen_at: "2026-12-12T00:00:00Z",
+  transport: "CLOUD",
+};
+const account: SavedConveneAccount = {
+  base: "https://convene.example",
+  identity: { device_id: "phone", user_id: "user", username: "owner", display_name: null },
+  refreshToken: "fixture",
+  preferences: {},
+};
+
+it("opens computer settings when no enabled online computer has a usable route", () => {
+  const state = {
+    account,
+    runners: [runner],
+    relays: new Map([[runner.runner_id, { environmentId }]]),
+    unreachable: new Map<string, number | null>(),
+  };
+  const enabled = new Map([[environmentId, { enabled: true }]]);
+  expect(hasUsableConveneComputer(state, enabled)).toBe(true);
+  expect(hasUsableConveneComputer(state, new Map())).toBe(false);
+  expect(hasUsableConveneComputer({ ...state, runners: [] }, enabled)).toBe(false);
+  expect(
+    hasUsableConveneComputer({ ...state, runners: [{ ...runner, online: false }] }, enabled),
+  ).toBe(false);
+  expect(
+    hasUsableConveneComputer(
+      { ...state, unreachable: new Map([[runner.runner_id, null]]) },
+      enabled,
+    ),
+  ).toBe(false);
+});
+
+it("keeps a verified local route in the offline computer row after Convene is disabled", () => {
+  const state = {
+    account: {
+      ...account,
+      preferences: { [runner.runner_id]: { environmentId, disabled: true } },
+    },
+    runners: [{ ...runner, online: false }],
+    relays: new Map(),
+    unreachable: new Map<string, number | null>(),
+  };
+  const local = new Map([[environmentId, { isPinned: true }]]);
+  expect(conveneComputerRows(state, local)).toMatchObject([
+    { localEnvironmentId: environmentId, pinned: true, enabled: false },
+  ]);
+  expect(conveneComputerRows({ ...state, account }, local)).toMatchObject([
+    { localEnvironmentId: undefined, pinned: false, enabled: true },
+  ]);
+});
+
+it("remembers only online observations from this account session", () => {
+  const seen = rememberObservedComputers(new Map(), [runner]);
+  expect(
+    rememberObservedComputers(seen, [{ ...runner, online: false, last_seen_at: null }]),
+  ).toEqual(new Map([[runner.runner_id, runner.last_seen_at]]));
+  expect(rememberObservedComputers(new Map(), [{ ...runner, online: false }]).size).toBe(0);
+});
+
+it("keeps checking an interrupted computer while the thread stays foregrounded and stops on recovery", () => {
+  vi.useFakeTimers();
+  try {
+    const id = runner.runner_id;
+    let online = false;
+    let checks = 0;
+    const recovery = createConveneRecovery(() => {
+      checks++;
+      if (online) recovery.failed.delete(id);
+      recovery.schedule();
+    });
+    recovery.start();
+    checks = 0;
+    const observe = recovery.observe(id);
+    observe({ phase: "connected", attempt: 1, lastFailure: null });
+    observe({ phase: "backoff", attempt: 2, lastFailure: null });
+    expect(checks).toBe(1);
+    for (let i = 0; i < 120; i++) {
+      vi.advanceTimersByTime(1_000);
+      observe({ phase: "backoff", attempt: 3 + i, lastFailure: null });
+    }
+    // Six fast checks in the first 30 seconds, then one every 30 seconds.
+    expect(checks).toBe(10);
+    expect(recovery.failed.has(id)).toBe(true);
+    const duringOutage = checks;
+    online = true;
+    vi.advanceTimersByTime(29_999);
+    expect(checks).toBe(duringOutage);
+    vi.advanceTimersByTime(1);
+    expect(recovery.failed.has(id)).toBe(false);
+    expect(checks).toBe(duringOutage + 1);
+    vi.advanceTimersByTime(25_000);
+    expect(checks).toBe(duringOutage + 1);
+    recovery.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(checks).toBe(duringOutage + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("renews a stalled replacement even if the new subscription missed connected", () => {
+  const refresh = vi.fn();
+  const recovery = createConveneRecovery(refresh);
+  const observe = recovery.observe(runner.runner_id);
+  observe({ phase: "backoff", attempt: 1, lastFailure: null });
+  expect(recovery.failed.size).toBe(0);
+  observe({ phase: "backoff", attempt: 2, lastFailure: null });
+  expect(recovery.failed.has(runner.runner_id)).toBe(true);
+  expect(refresh).not.toHaveBeenCalled();
+  observe({ phase: "connected", attempt: 3, lastFailure: null });
+  expect(recovery.failed.size).toBe(0);
+  recovery.stop();
+});
+
+it("does not carry a foreground recovery timer across accounts or into the background", () => {
+  vi.useFakeTimers();
+  try {
+    const refresh = vi.fn();
+    const recovery = createConveneRecovery(refresh);
+    const observe = recovery.observe("old");
+    recovery.start();
+    observe({ phase: "connected", attempt: 1, lastFailure: null });
+    observe({ phase: "backoff", attempt: 2, lastFailure: null });
+    recovery.schedule();
+    recovery.reset();
+    expect(recovery.failed.size).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    recovery.stop();
+    const another = recovery.observe("other");
+    another({ phase: "connected", attempt: 1, lastFailure: null });
+    another({ phase: "backoff", attempt: 2, lastFailure: null });
+    recovery.schedule();
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});

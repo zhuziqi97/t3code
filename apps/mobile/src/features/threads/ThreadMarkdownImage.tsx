@@ -1,3 +1,5 @@
+import * as Data from "effect/Data";
+import { conveneAssetHeaders } from "../../lib/conveneAssetHeaders";
 import { useAtomValue } from "@effect/atom-react";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -44,7 +46,11 @@ class SvgLoadError extends Schema.TaggedError<SvgLoadError>()("SvgLoadError", {
   cause: Schema.Defect(),
 }) {}
 
-async function readSvgXml(uri: string, signal: AbortSignal): Promise<string> {
+async function readSvgXml(
+  uri: string,
+  signal: AbortSignal,
+  environmentId: EnvironmentId | undefined,
+): Promise<string> {
   if (INLINE_SVG_DATA_URL.test(uri)) {
     const comma = uri.indexOf(",");
     const content = uri.slice(comma + 1);
@@ -55,7 +61,10 @@ async function readSvgXml(uri: string, signal: AbortSignal): Promise<string> {
     );
   }
   // expo/fetch, not the runtime HttpClient: it is the one that reads file:// URIs.
-  const response = await fetch(uri, { signal });
+  const response = await fetch(uri, {
+    signal,
+    ...(environmentId && { headers: conveneAssetHeaders(environmentId, uri) }),
+  });
   if (!response.ok && !(response.status === 0 && uri.startsWith("file://")))
     throw new Error(`SVG request failed: ${response.status}`);
   return response.text();
@@ -73,14 +82,19 @@ const parsedSvgDocumentAtom = Atom.family((_uri: string) =>
   ),
 );
 
-const svgDocumentAtom = Atom.family((uri: string) =>
+class SvgSource extends Data.Class<{
+  readonly uri: string;
+  readonly environmentId: EnvironmentId | undefined;
+}> {}
+
+const svgDocumentAtom = Atom.family(({ uri, environmentId }: SvgSource) =>
   Atom.make((get) => {
     const parsed = parsedSvgDocumentAtom(uri);
     const cached = get(parsed);
     if (cached !== null) return Effect.succeed(cached);
     return Effect.tryPromise({
       try: async (signal): Promise<SvgDocument> => {
-        const xml = await readSvgXml(uri, signal);
+        const xml = await readSvgXml(uri, signal, environmentId);
         signal.throwIfAborted();
         const ast = parse(xml);
         if (!ast) throw new Error("SVG has no root element");
@@ -94,6 +108,7 @@ const svgDocumentAtom = Atom.family((uri: string) =>
 const noSvgDocumentAtom = Atom.make(AsyncResult.initial<SvgDocument, SvgLoadError>());
 
 export function ThreadMarkdownImageView(props: {
+  readonly environmentId?: EnvironmentId;
   readonly uri: string | null;
   readonly sourceKey: string;
   readonly sourceIdentifier?: string;
@@ -118,7 +133,9 @@ export function ThreadMarkdownImageView(props: {
       ? Math.min(contextWidth, measuredWidth)
       : contextWidth || measuredWidth;
   const svg = useAtomValue(
-    props.format === "svg" && props.uri !== null ? svgDocumentAtom(props.uri) : noSvgDocumentAtom,
+    props.format === "svg" && props.uri !== null
+      ? svgDocumentAtom(new SvgSource({ uri: props.uri, environmentId: props.environmentId }))
+      : noSvgDocumentAtom,
   );
   const svgDocument = AsyncResult.isSuccess(svg) ? svg.value : null;
   // Keyed by source so a new source drops the previous image's decoded dimensions.
@@ -202,6 +219,11 @@ export function ThreadMarkdownImageView(props: {
               ) : (
                 <ThreadMarkdownImageRequest
                   uri={props.uri}
+                  headers={
+                    props.environmentId
+                      ? conveneAssetHeaders(props.environmentId, props.uri)
+                      : undefined
+                  }
                   cacheKey={props.cacheKey}
                   onLoad={(size) =>
                     // Only the first decode counts: later loads report the bitmap
@@ -231,6 +253,7 @@ export function ThreadMarkdownImageView(props: {
 
 function ThreadMarkdownImageRequest(props: {
   readonly uri: string;
+  readonly headers: ReturnType<typeof conveneAssetHeaders>;
   readonly cacheKey: string | undefined;
   readonly onLoad: (sourceSize: ImageSize) => void;
   readonly onError: () => void;
@@ -240,7 +263,7 @@ function ThreadMarkdownImageRequest(props: {
   return (
     <>
       <Image
-        source={{ uri: props.uri, cacheKey: props.cacheKey }}
+        source={{ uri: props.uri, cacheKey: props.cacheKey, headers: props.headers }}
         contentFit="contain"
         cachePolicy="memory-disk"
         accessible={false}
@@ -295,6 +318,7 @@ export function ThreadMarkdownImage(props: {
     props.environmentId,
     props.resource,
     props.resource._tag === "media-file" ? workspaceMutationId : undefined,
+    "headers",
   );
   const resourceKey =
     props.resource._tag === "attachment"
@@ -311,6 +335,7 @@ export function ThreadMarkdownImage(props: {
 
   return (
     <ThreadMarkdownImageView
+      environmentId={props.environmentId}
       uri={assetUrl._tag === "Success" ? assetUrl.url + (props.srcFragment ?? "") : null}
       cacheKey={
         assetUrl._tag === "Success"

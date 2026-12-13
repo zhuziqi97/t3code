@@ -59,6 +59,7 @@ export function DeviceStreamWebView({
   const gt = useGT();
   const [attempt, setAttempt] = useState(0);
   const processRetried = useRef(false);
+  const refusals = useRef(0);
   const configuration = JSON.stringify({
     access: props.access,
     platform: props.platform,
@@ -77,14 +78,20 @@ export function DeviceStreamWebView({
       configuration={configuration}
       baseUrl={deviceStreamBaseUrl(Platform.OS, props.platform, props.access.httpBase)}
       background={props.colors.background}
-      onUnauthorized={props.onUnauthorized}
+      onUnauthorized={() => {
+        if (props.access.query.conveneMedia && ++refusals.current >= 3) return false;
+        void props.onUnauthorized();
+        return true;
+      }}
       onInputConnected={props.onInputConnected}
       onRetry={() => {
+        refusals.current = 0;
         processRetried.current = false;
         setAttempt((attempt) => attempt + 1);
         void props.onUnauthorized();
       }}
       onStreaming={() => {
+        refusals.current = 0;
         processRetried.current = false;
       }}
       onRecoverProcess={() => {
@@ -108,7 +115,8 @@ function DeviceStreamDocumentView({
   onRetry,
   onStreaming,
   onRecoverProcess,
-}: NativeStreamBridge & {
+}: Omit<NativeStreamBridge, "onUnauthorized"> & {
+  readonly onUnauthorized: () => boolean;
   readonly configuration: string;
   readonly baseUrl: string;
   readonly background: string;
@@ -184,6 +192,7 @@ function DeviceStreamDocumentView({
     <View className="flex-1" style={{ backgroundColor: background }}>
       <WebView<object>
         ref={webView}
+        mediaPlaybackRequiresUserAction={false}
         source={source}
         originWhitelist={["*"]}
         scrollEnabled={false}
@@ -203,11 +212,15 @@ function DeviceStreamDocumentView({
         onMessage={(event) => {
           if (!active.current || failed.current) return;
           const message = deviceStreamMessage(event.nativeEvent.data);
-          if (message?.type === "unauthorized") void onUnauthorized();
-          else if (message?.type === "input") void onInputConnected(message.connected);
+          if (message?.type === "unauthorized") {
+            if (!onUnauthorized())
+              fail(m(msg("Device viewer could not start. Reconnect to try again.")));
+          } else if (message?.type === "input") void onInputConnected(message.connected);
           else if (message?.type === "retry") onRetry();
           else if (message?.type === "status") {
-            clearBootstrapTimer();
+            if (message.status !== "connecting") clearBootstrapTimer();
+            else if (bootstrapTimer.current === null)
+              bootstrapTimer.current = setTimeout(bootstrapTimedOut, 15_000);
             if (message.status === "error")
               fail(
                 message.detail === undefined
