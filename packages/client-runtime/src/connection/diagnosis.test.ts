@@ -13,6 +13,7 @@ import {
 } from "./errors.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
+  ConnectionBlockedError,
   type ConnectionAttemptError,
   type SupervisorConnectionState,
 } from "./model.ts";
@@ -82,6 +83,27 @@ describe("presentConnectionDiagnosis", () => {
       "tunnel:unchecked",
       "server:unchecked",
     ]);
+  });
+
+  it("labels a Convene relay failure with the account source and renewal action", () => {
+    const diagnosis = presentConnectionDiagnosis({
+      hostLabel: "Office computer",
+      state: backoff(
+        new ConnectionBlockedError({
+          reason: "authentication",
+          detail: "session expired",
+          via: "relay",
+          hop: "relay",
+        }),
+      ),
+      via: "relay",
+      conveneRelay: true,
+    });
+    expect(diagnosis?.headline).toBe("Could not connect to Office computer through Convene");
+    expect(diagnosis?.hops.map((hop) => hop.hop)).toEqual(["device", "relay", "server"]);
+    expect(diagnosis?.facts).toContainEqual(["Route", "Convene"]);
+    expect(diagnosis?.steps).toEqual(["Refresh your computers in Environments to reconnect."]);
+    expect(diagnosis?.moreInfoUrl).toBeNull();
   });
 
   it("uses the relay health check before any connect attempt fails", () => {

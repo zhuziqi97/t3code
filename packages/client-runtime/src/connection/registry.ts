@@ -47,12 +47,14 @@ import {
 } from "./pullRequestRoutingPermissions.ts";
 import {
   connectionRouteId,
+  connectionRouteKind,
   connectionRoutes,
   credentialConnectionId,
   entryWithLabel,
   entryWithRoutes,
   findRouteToSameAddress,
   hasSavedBearerRoute,
+  isConveneRoute,
   mergeLearnedRoutes,
   routesAfterRemoving,
   routesAfterSignOut,
@@ -113,6 +115,7 @@ export class EnvironmentRegistry extends Context.Service<
       registration: ConnectionRegistration,
       options?: {
         readonly knownAddressOnly?: boolean;
+        readonly allowConveneMerge?: boolean;
         readonly sshTunnelClaim?: string;
       },
     ) => Effect.Effect<boolean, Persistence.ConnectionPersistenceError | ConnectionBlockedError>;
@@ -122,6 +125,7 @@ export class EnvironmentRegistry extends Context.Service<
      */
     readonly assertKnownAddress: (
       route: ConnectionRoute,
+      allowConveneMerge?: boolean,
     ) => Effect.Effect<void, ConnectionBlockedError>;
     readonly reconcilePlatform: (
       registrations: ReadonlyArray<PlatformConnectionRegistration>,
@@ -569,13 +573,24 @@ export const make = Effect.gen(function* () {
 
   const assertKnownAddress = Effect.fn("EnvironmentRegistry.assertKnownAddress")(function* (
     route: ConnectionRoute,
+    allowConveneMerge = false,
   ) {
     const environmentId = route.target.environmentId;
     if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) return;
     const saved = (yield* SubscriptionRef.get(entries)).get(environmentId);
+    const savedRoutes = saved === undefined ? [] : connectionRoutes(saved);
+    const directKind = connectionRouteKind(route);
+    const firstPrivateRoute =
+      allowConveneMerge &&
+      (directKind === "lan" ||
+        directKind === "tailnet" ||
+        directKind === "vpn" ||
+        directKind === "loopback") &&
+      savedRoutes.every(isConveneRoute);
     if (
       saved !== undefined &&
-      findRouteToSameAddress(connectionRoutes(saved), route) === undefined
+      !firstPrivateRoute &&
+      findRouteToSameAddress(savedRoutes, route) === undefined
     ) {
       return yield* new ConnectionBlockedError({
         reason: "configuration",
@@ -586,10 +601,14 @@ export const make = Effect.gen(function* () {
     }
   });
 
+  const conveneLabel = (entry: ConnectionCatalogEntry): string | undefined =>
+    connectionRoutes(entry).find(isConveneRoute)?.target.label;
+
   const register = Effect.fn("EnvironmentRegistry.register")(function* (
     registration: ConnectionRegistration,
     options?: {
       readonly knownAddressOnly?: boolean;
+      readonly allowConveneMerge?: boolean;
       readonly sshTunnelClaim?: string;
     },
   ) {
@@ -605,7 +624,7 @@ export const make = Effect.gen(function* () {
           return false;
         }
         if (options?.knownAddressOnly === true) {
-          yield* assertKnownAddress(incoming);
+          yield* assertKnownAddress(incoming, options.allowConveneMerge);
         }
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
         const existing = previous === undefined ? [] : connectionRoutes(previous);
@@ -622,7 +641,8 @@ export const make = Effect.gen(function* () {
           if (next.addressesChanged) {
             yield* forgetRoutingTrust(environmentId, "register-connection");
           }
-          entry = entryWithLabel(next.entry, reported);
+          const label = isConveneRoute(incoming) ? reported : (conveneLabel(previous) ?? reported);
+          entry = entryWithLabel(next.entry, label);
         }
         yield* registrations.register(
           registration,
@@ -647,8 +667,13 @@ export const make = Effect.gen(function* () {
     if (next.addressesChanged) {
       yield* forgetRoutingTrust(environmentId, "set-connection-routes");
     }
-    yield* registrations.setRoutes(environmentId, persistedRoutes(next.entry));
-    yield* installEntryLocked(next.entry);
+    const directLabel =
+      conveneLabel(previous) !== undefined && conveneLabel(next.entry) === undefined
+        ? Option.getOrNull(next.entry.profile)?.label
+        : undefined;
+    const entry = directLabel === undefined ? next.entry : entryWithLabel(next.entry, directLabel);
+    yield* registrations.setRoutes(environmentId, persistedRoutes(entry));
+    yield* installEntryLocked(entry);
   });
 
   const userEntry = Effect.fn("EnvironmentRegistry.userEntry")(function* (
@@ -1096,7 +1121,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const entry = (yield* SubscriptionRef.get(entries)).get(environmentId);
         if (entry === undefined) return Option.none<ConnectionCatalogEntry>();
-        const routes = routesWithLabel(connectionRoutes(entry), reported);
+        const routes = routesWithLabel(connectionRoutes(entry), conveneLabel(entry) ?? reported);
         if (routes === null) return Option.none<ConnectionCatalogEntry>();
         const next = entryWithRoutes(entry, routes);
         if (!(yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {

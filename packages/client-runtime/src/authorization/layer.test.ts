@@ -264,6 +264,7 @@ const requestsTo = (harness: Effect.Success<ReturnType<typeof makeHarness>>, pat
 const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBearer")(function* (
   harness: Effect.Success<ReturnType<typeof makeHarness>>,
   times: number,
+  options?: { readonly conveneBaseUrl: string },
 ) {
   const target = new BearerConnectionTarget({
     environmentId: ENVIRONMENT_ID,
@@ -277,8 +278,11 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
         connectionId: target.connectionId,
         environmentId: ENVIRONMENT_ID,
         label: target.label,
-        httpBaseUrl: ENDPOINT.httpBaseUrl,
-        wsBaseUrl: ENDPOINT.wsBaseUrl,
+        httpBaseUrl: options?.conveneBaseUrl ?? ENDPOINT.httpBaseUrl,
+        wsBaseUrl: options
+          ? options.conveneBaseUrl.replace("https:", "wss:") + "/ws"
+          : ENDPOINT.wsBaseUrl,
+        ...(options ? { authorization: "convene" as const } : {}),
       }),
     ),
     enabled: true,
@@ -353,6 +357,47 @@ describe("RemoteEnvironmentAuthorization", () => {
         directWebSocketHeaders
           ? ["/.well-known/t3/environment"]
           : ["/.well-known/t3/environment", "/api/auth/websocket-ticket/rpc"],
+      );
+    }),
+  );
+
+  it.effect("authenticates discovery and WebSocket on the same mounted Convene session", () =>
+    Effect.gen(function* () {
+      const conveneBaseUrl = "https://convene.example.test/clients/runner/_sessions/session";
+      const harness = yield* makeHarness({
+        responses: [
+          Response.json({
+            ...DESCRIPTOR,
+            orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
+          }),
+          new Response(null, { status: 401 }),
+        ],
+      });
+      const [prepared, expired] = yield* prepareDirectBearer(harness, 2, { conveneBaseUrl });
+      expect(prepared).toMatchObject({
+        _tag: "Success",
+        success: {
+          authenticatedDiscovery: true,
+          socketUrl: expect.stringContaining(
+            "wss://convene.example.test/clients/runner/_sessions/session/ws?",
+          ),
+          socketHeaders: { authorization: "Bearer bearer-token" },
+        },
+      });
+      expect(expired).toMatchObject({
+        _tag: "Failure",
+        failure: { reason: "authentication", hop: "relay" },
+      });
+      expect(
+        harness.fetch.calls.map(([url, init]) => [
+          String(url),
+          new Headers(init.headers).get("authorization"),
+        ]),
+      ).toEqual(
+        Array.from({ length: 2 }, () => [
+          conveneBaseUrl + "/.well-known/t3/environment",
+          "Bearer bearer-token",
+        ]),
       );
     }),
   );

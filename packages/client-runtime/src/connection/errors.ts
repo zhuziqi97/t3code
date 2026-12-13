@@ -377,6 +377,23 @@ export function mapRemoteEnvironmentError(
   }
 }
 
+export function mapConveneEnvironmentError(
+  error: RemoteEnvironmentAuthError,
+): ConnectionAttemptError {
+  if (
+    error._tag === "RemoteEnvironmentAuthUndeclaredStatusError" &&
+    (error.status === 401 || error.status === 403)
+  ) {
+    return new ConnectionBlockedError({
+      reason: "authentication",
+      ...translatableDetail(msg("Refresh your computers in Environments to reconnect.")),
+      hop: "relay",
+      via: "relay",
+    });
+  }
+  return mapRemoteEnvironmentError(error, "relay");
+}
+
 /**
  * An older environment server reports a DPoP clock failure as the same generic
  * invalid-credential response as other failures, so keep the compatibility hint

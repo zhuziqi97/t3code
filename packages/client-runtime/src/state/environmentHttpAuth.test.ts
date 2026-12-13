@@ -46,7 +46,7 @@ import {
 import * as ManagedRelay from "../relay/managedRelay.ts";
 import { type RemoteEnvironmentRequestError } from "../rpc/http.ts";
 import * as RpcHttp from "../rpc/http.ts";
-import { resolveDeviceHubAccess } from "./deviceHubAccess.ts";
+import { convenePreviewAsset, resolveDeviceHubAccess } from "./deviceHubAccess.ts";
 import * as PullRequestDiffLoader from "./pullRequestDiffHttp.ts";
 import { fetchEnvironmentSessionState, sessionDeniesScope } from "./session.ts";
 import { fetchEnvironmentShellSnapshot } from "./shellSnapshotHttp.ts";
@@ -629,6 +629,60 @@ describe("authenticated environment HTTP requests", () => {
           authorization === null ? "include" : undefined,
         );
       }),
+  );
+
+  it.effect.each([
+    { hubBasePath: "/api/preview-stream", scope: "browser" },
+    { hubBasePath: "/api/device-hub", scope: "device" },
+  ])(
+    "adds a scoped Convene grant to $scope without exposing the session",
+    ({ hubBasePath, scope }) =>
+      Effect.gen(function* () {
+        const harness = makeHarness((n) =>
+          Response.json(
+            n === 1
+              ? { ticket: "desktop", expiresAt: "2026-05-01T12:05:00.000Z" }
+              : { ticket: "short" },
+          ),
+        );
+        const httpBaseUrl = "https://relay.example/clients/pc/_sessions/id/";
+        const access = yield* resolveDeviceHubAccess({
+          prepared: {
+            ...PREPARED,
+            authenticatedDiscovery: true,
+            httpBaseUrl,
+            httpAuthorization: { _tag: "Bearer", token: "session" },
+          },
+          hubBasePath,
+        }).pipe(Effect.provide(harness.httpLayer));
+        expect(access.query).toEqual({ wsTicket: "desktop", conveneMedia: "short" });
+        expect(harness.calls[1]?.url).toBe(httpBaseUrl + "_session/media?scope=" + scope);
+        expect(new Headers(harness.calls[1]?.init.headers).get("authorization")).toBe(
+          "Bearer session",
+        );
+      }),
+  );
+
+  it.effect("grants native players only the current signed file and leaves direct URLs alone", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness(() => Response.json({ ticket: "short" }));
+      const httpBaseUrl = "https://relay.example/clients/pc/_sessions/id/";
+      const prepared: PreparedConnection = {
+        ...PREPARED,
+        authenticatedDiscovery: true,
+        httpBaseUrl,
+        httpAuthorization: { _tag: "Bearer", token: "session" },
+      };
+      const url = httpBaseUrl + "api/assets/payload.signature/file.mp4?revision=2#t=3";
+      const resolve = (uri: string) =>
+        convenePreviewAsset(prepared, uri).pipe(Effect.provide(harness.httpLayer));
+      const external = "https://files.example/video.mp4";
+      expect(yield* resolve(external)).toBe(external);
+      expect(yield* resolve(url)).toBe(url.replace("#", "&conveneMedia=short#"));
+      expect(harness.calls.map((c) => c.url)).toEqual([
+        httpBaseUrl + "_session/media?scope=asset.signature",
+      ]);
+    }),
   );
 
   // Hosts from before the `/:use` ticket route answer 404 there but still issue bare tickets.

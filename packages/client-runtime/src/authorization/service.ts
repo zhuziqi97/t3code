@@ -20,6 +20,7 @@ import {
 import {
   credentialMissingError,
   environmentMismatchError,
+  mapConveneEnvironmentError,
   mapManagedRelayError,
   mapRemoteDpopEnvironmentError,
   mapRemoteEnvironmentError,
@@ -88,6 +89,7 @@ export class RemoteEnvironmentAuthorization extends Context.Service<
       readonly wsBaseUrl: string;
       readonly bearerToken: string;
       readonly connectionMethod: ClientConnectionMethod;
+      readonly authenticatedDiscovery?: true;
     }) => Effect.Effect<AuthorizedRemoteEnvironment, ConnectionAttemptError>;
     readonly authorizeDpop: (input: {
       readonly expectedEnvironmentId: EnvironmentId;
@@ -265,10 +267,22 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
       readonly wsBaseUrl: string;
       readonly bearerToken: string;
       readonly connectionMethod: ClientConnectionMethod;
+      readonly authenticatedDiscovery?: true;
     }) {
-      const descriptor = yield* verifyDirectEndpoint(input);
+      const descriptor = yield* input.authenticatedDiscovery
+        ? fetchRemoteEnvironmentDescriptor(input).pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.mapError(mapConveneEnvironmentError),
+          )
+        : verifyDirectEndpoint(input);
+      if (descriptor.environmentId !== input.expectedEnvironmentId) {
+        return yield* environmentMismatchError({
+          expected: input.expectedEnvironmentId,
+          actual: descriptor.environmentId,
+        });
+      }
       const socket =
-        options.directWebSocketHeaders === true
+        options.directWebSocketHeaders === true || input.authenticatedDiscovery === true
           ? yield* resolveDirectBearerWebSocketConnection({
               wsBaseUrl: input.wsBaseUrl,
               bearerToken: input.bearerToken,

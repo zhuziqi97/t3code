@@ -35,7 +35,11 @@ import {
   SshConnectionRegistration,
 } from "./catalog.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
-import { mapRemoteDpopEnvironmentError, mapRemoteEnvironmentError } from "./errors.ts";
+import {
+  mapConveneEnvironmentError,
+  mapRemoteDpopEnvironmentError,
+  mapRemoteEnvironmentError,
+} from "./errors.ts";
 import {
   BearerConnectionTarget,
   ConnectionBlockedError,
@@ -52,12 +56,20 @@ export interface PairingConnectionInput {
   readonly host?: string;
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
+  readonly allowConveneMerge?: boolean;
 }
 
 export interface SshConnectionInput {
   readonly target: DesktopSshEnvironmentTarget;
   readonly label?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
+}
+
+export interface ConveneConnectionInput {
+  readonly httpBaseUrl: string;
+  readonly accessToken: string;
+  readonly connectionId: string;
+  readonly label: string;
 }
 
 export interface BearerConnectionUpdateInput {
@@ -70,6 +82,12 @@ export class ConnectionOnboarding extends Context.Service<
   {
     readonly registerPairing: (
       input: PairingConnectionInput,
+    ) => Effect.Effect<
+      EnvironmentId,
+      ConnectionAttemptError | Persistence.ConnectionPersistenceError
+    >;
+    readonly registerConvene: (
+      input: ConveneConnectionInput,
     ) => Effect.Effect<
       EnvironmentId,
       ConnectionAttemptError | Persistence.ConnectionPersistenceError
@@ -152,7 +170,10 @@ export const preparePairingRegistration = Effect.fn(
   // The registry checks again under its lease; this early check keeps a refused code unspent.
   if (input.expectedEnvironmentId === undefined) {
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-    yield* registry.assertKnownAddress({ ...route, profile: Option.some(route.profile) });
+    yield* registry.assertKnownAddress(
+      { ...route, profile: Option.some(route.profile) },
+      input.allowConveneMerge,
+    );
   }
   const compatibilityError = orchestrationProtocolCompatibilityError(descriptor);
   // An outdated server is still saved so it can be updated from this client.
@@ -213,7 +234,12 @@ const registerPairingConnection = Effect.fn(
   const registration = yield* preparePairingRegistration(input);
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
   const knownAddressOnly = input.expectedEnvironmentId === undefined;
-  if (!(yield* registry.register(registration, { knownAddressOnly }))) {
+  if (
+    !(yield* registry.register(registration, {
+      knownAddressOnly,
+      ...(input.allowConveneMerge ? { allowConveneMerge: true } : {}),
+    }))
+  ) {
     return registration.target.environmentId;
   }
   yield* registry.setCompatibility(registration.target.environmentId, null);
@@ -224,6 +250,36 @@ const registerPairingConnection = Effect.fn(
 });
 
 const REACHABILITY_TIMEOUT_MS = 6_000;
+
+const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding.registerConvene")(
+  function* (input: ConveneConnectionInput) {
+    const httpBaseUrl = input.httpBaseUrl;
+    const descriptor = yield* fetchRemoteEnvironmentDescriptor({
+      httpBaseUrl,
+      bearerToken: input.accessToken,
+    }).pipe(Effect.mapError(mapConveneEnvironmentError));
+    const { environmentId } = descriptor;
+    const { connectionId, label } = input;
+    const wsBaseUrl = new URL(environmentEndpointUrl(httpBaseUrl, "/ws"));
+    wsBaseUrl.protocol = wsBaseUrl.protocol === "https:" ? "wss:" : "ws:";
+    const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+    yield* registry.register(
+      new BearerConnectionRegistration({
+        target: new BearerConnectionTarget({ environmentId, label, connectionId }),
+        profile: new BearerConnectionProfile({
+          environmentId,
+          label,
+          connectionId,
+          httpBaseUrl,
+          wsBaseUrl: wsBaseUrl.toString(),
+          authorization: "convene",
+        }),
+        credential: new BearerConnectionCredential({ token: input.accessToken }),
+      }),
+    );
+    return environmentId;
+  },
+);
 
 const reachesEnvironment = Effect.fn("clientRuntime.connection.onboarding.reachesEnvironment")(
   function* (input: { readonly host: string; readonly environmentId: EnvironmentId }) {
@@ -284,7 +340,8 @@ export const prepareBearerConnectionUpdate = Effect.fn(
     entry === null ||
     entry.target._tag !== "BearerConnectionTarget" ||
     Option.isNone(entry.profile) ||
-    !isBearerProfile(entry.profile.value)
+    !isBearerProfile(entry.profile.value) ||
+    entry.profile.value.authorization === "convene"
   ) {
     return yield* new ConnectionBlockedError({
       reason: "configuration",
@@ -413,6 +470,13 @@ export const make = Effect.gen(function* () {
       },
       Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(ClientCapabilities.ClientPresentation, presentation),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    ),
+    registerConvene: Effect.fnUntraced(
+      function* (input) {
+        return yield* registerConveneConnection(input);
+      },
+      Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(HttpClient.HttpClient, httpClient),
     ),
     registerSsh: Effect.fnUntraced(

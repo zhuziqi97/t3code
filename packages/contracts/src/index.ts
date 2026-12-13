@@ -89,3 +89,4 @@ export * from "./workspaceRecovery.ts";
 export * from "./composerPrediction.ts";
 
 export * from "./readAloud.ts";
+export * from "./conveneMobile.ts";

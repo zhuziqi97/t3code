@@ -229,10 +229,16 @@ export const make = Effect.gen(function* () {
 
   // The descriptor is public, so this sends no credential to whatever
   // answers at a saved LAN address on a different network.
-  const checkDescriptor = (httpBaseUrl: string, environmentId: string, keepsItsHost: boolean) =>
+  const checkDescriptor = (
+    httpBaseUrl: string,
+    environmentId: string,
+    keepsItsHost: boolean,
+    bearerToken?: string,
+  ) =>
     fetchRemoteEnvironmentDescriptor({
       httpBaseUrl,
       timeoutMs: ROUTE_CHECK_TIMEOUT_MS,
+      ...(bearerToken === undefined ? {} : { bearerToken }),
     }).pipe(
       Effect.option,
       // The connect this check leads to skips its own read. Every answer, even a
@@ -251,6 +257,10 @@ export const make = Effect.gen(function* () {
     );
 
   const checkRoute = (entry: ConnectionCatalogEntry, route: ConnectionRoute) => {
+    const profile = Option.getOrNull(route.profile);
+    if (profile?._tag === "BearerConnectionProfile" && profile.authorization === "convene") {
+      return Effect.succeed<RouteCheck>("unchecked");
+    }
     const httpBaseUrl = routeHttpBaseUrl(route);
     if (httpBaseUrl === null) return Effect.succeed<RouteCheck>("unchecked");
     return checkDescriptor(httpBaseUrl, entry.target.environmentId, routeKeepsItsHost(route)).pipe(
@@ -265,6 +275,9 @@ export const make = Effect.gen(function* () {
       prepared.httpBaseUrl,
       prepared.environmentId,
       prepared.httpBaseUrl.startsWith("https:"),
+      prepared.authenticatedDiscovery && prepared.httpAuthorization?._tag === "Bearer"
+        ? prepared.httpAuthorization.token
+        : undefined,
     ).pipe(
       Effect.withSpan("ConnectionDriver.checkHost", {
         attributes: { "connection.target.kind": prepared.target._tag },

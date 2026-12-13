@@ -1671,6 +1671,61 @@ describe("EnvironmentRegistry routes", () => {
     }),
   );
 
+  it.effect(
+    "merges the first verified private route with a Convene computer and preserves both identities",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness([]);
+        yield* Effect.gen(function* () {
+          const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+          const relayTarget = new BearerConnectionTarget({
+            ...LAN_TARGET,
+            connectionId: "convene-device:phone:runner",
+            label: "Office computer",
+          });
+          const relayProfile = new BearerConnectionProfile({
+            ...LAN_PROFILE,
+            connectionId: relayTarget.connectionId,
+            label: relayTarget.label,
+            authorization: "convene",
+            httpBaseUrl: "https://convene.example/clients/runner/_sessions/session/",
+            wsBaseUrl: "wss://convene.example/clients/runner/_sessions/session/ws",
+          });
+          yield* registry.register(lanRegistration(relayTarget, relayProfile));
+          yield* registry.register(lanRegistration(), {
+            knownAddressOnly: true,
+            allowConveneMerge: true,
+          });
+          const environmentId = LAN_TARGET.environmentId;
+          const readEntry = SubscriptionRef.get(registry.entries).pipe(
+            Effect.map((entries) => entries.get(environmentId)),
+          );
+          const merged = yield* readEntry;
+          expect(merged?.target).toMatchObject({
+            connectionId: LAN_TARGET.connectionId,
+            label: relayTarget.label,
+          });
+          expect(merged?.alternateRoutes?.map(({ target }) => target)).toEqual([relayTarget]);
+          yield* registry.followServerLabel(environmentId, "archlinux");
+          expect((yield* readEntry)?.target.label).toBe(relayTarget.label);
+          const unrelatedAddress = lanRegistration(
+            new BearerConnectionTarget({ ...LAN_TARGET, connectionId: "bearer:other" }),
+            new BearerConnectionProfile({
+              ...LAN_PROFILE,
+              connectionId: "bearer:other",
+              httpBaseUrl: "http://192.168.1.19:3773/",
+            }),
+          );
+          const failure = yield* registry
+            .register(unrelatedAddress, { knownAddressOnly: true, allowConveneMerge: true })
+            .pipe(Effect.flip);
+          expect(failure._tag).toBe("ConnectionBlockedError");
+          yield* registry.removeRoute(environmentId, relayTarget.connectionId);
+          expect((yield* readEntry)?.target).toEqual(LAN_TARGET);
+        }).pipe(Effect.provide(harness.layer), Effect.scoped);
+      }),
+  );
+
   it.effect("re-pairing the same address replaces that route rather than adding another", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness(

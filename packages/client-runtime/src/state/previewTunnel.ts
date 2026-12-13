@@ -9,7 +9,7 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import type { PreparedConnection } from "../connection/model.ts";
 import { environmentEndpointUrl } from "../environment/endpoint.ts";
-import { mintMediaTicket } from "./deviceHubAccess.ts";
+import { conveneMediaTicket, mintMediaTicket } from "./deviceHubAccess.ts";
 
 const TICKET_REFRESH_MARGIN_MS = 30_000;
 
@@ -33,14 +33,15 @@ export function createPreviewTunnelUrlReader<R, E>(input: {
         if (prepared === null) return Effect.never;
         // The proxy cannot send cookies, so only ticketed connections tunnel.
         if (prepared.httpAuthorization === null) return Effect.succeed(null);
-        return mintMediaTicket(prepared).pipe(
-          Effect.map((ticket) => {
+        return Effect.all([mintMediaTicket(prepared), conveneMediaTicket(prepared, "tunnel")]).pipe(
+          Effect.map(([ticket, media]) => {
             const url = new URL(
               environmentEndpointUrl(prepared.httpBaseUrl, "/api/preview/tunnel").replace(
                 /^http/,
                 "ws",
               ),
             );
+            if (media) url.searchParams.set("conveneMedia", media);
             url.searchParams.set("wsTicket", Redacted.value(ticket.ticket));
             return {
               url: url.toString(),

@@ -177,6 +177,7 @@ export interface PreparedConnection {
   readonly target: ConnectionTarget;
   /** What the server said about itself while this connection was prepared. */
   readonly descriptor?: ExecutionEnvironmentDescriptor;
+  readonly authenticatedDiscovery?: true;
 }
 
 export type SupervisorConnectionPhase =

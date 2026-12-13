@@ -14,6 +14,8 @@ import type {
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { CONVENE_ROUTE_NAME } from "./routes.ts";
+
 export type ConnectionHopResult = "ok" | "failed" | "unchecked";
 
 export interface ConnectionDiagnosisHop {
@@ -37,6 +39,7 @@ export interface ConnectionDiagnosisInput {
   readonly state: SupervisorConnectionState;
   /** The environment's usual route, used when the failure does not name one. */
   readonly via: "relay" | "direct";
+  readonly conveneRelay?: boolean;
   /** The relay's last health check, which can name a cause before any connect attempt. */
   readonly relayStatus?: Pick<
     RelayEnvironmentStatusResponse,
@@ -407,14 +410,15 @@ const T3_CONNECT_NAME = "T3 Connect";
 const HOP_ORDER = {
   relay: ["device", "relay", "tunnel", "server"],
   direct: ["device", "server"],
+  convene: ["device", "relay", "server"],
 } as const;
 
-function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
+function hopLabel(hop: ConnectionHop, host: string, relayName: string, resolve: M): string {
   switch (hop) {
     case "device":
       return resolve(msg("This device"));
     case "relay":
-      return T3_CONNECT_NAME;
+      return relayName;
     case "tunnel":
       return resolve(msg`${{ host }} tunnel`);
     case "server":
@@ -439,11 +443,14 @@ export function presentConnectionDiagnosis(
     located.hop === "tunnel" ||
     (failure === null && input.relayStatus?.status === "offline") ||
     (failure?.via ?? input.via) === "relay";
-  const order: ReadonlyArray<ConnectionHop> = HOP_ORDER[relayPath ? "relay" : "direct"];
+  const conveneRelay = relayPath && input.conveneRelay === true;
+  const relayName = conveneRelay ? CONVENE_ROUTE_NAME : T3_CONNECT_NAME;
+  const order: ReadonlyArray<ConnectionHop> =
+    HOP_ORDER[conveneRelay ? "convene" : relayPath ? "relay" : "direct"];
   const failedIndex = order.indexOf(located.hop);
   const hops = order.map((hop, index): ConnectionDiagnosisHop => ({
     hop,
-    label: hopLabel(hop, host, resolve),
+    label: hopLabel(hop, host, relayName, resolve),
     result:
       index === failedIndex
         ? "failed"
@@ -475,20 +482,25 @@ export function presentConnectionDiagnosis(
   );
   add(
     resolve(msg({ context: "diagnostics field label" })`Route`),
-    relayPath ? "T3 Connect" : resolve(msg({ context: "connection route" })`Direct`),
+    relayPath ? relayName : resolve(msg({ context: "connection route" })`Direct`),
   );
   add(resolve(msg("App version")), input.clientVersion);
   add(resolve(msg("Host version")), input.serverVersion);
   add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
 
+  const conveneFailure = conveneRelay && located.cause !== "offline";
   return {
-    headline: headline(host, located, failure, resolve),
+    headline: conveneFailure
+      ? resolve(msg`Could not connect to ${{ host }} through Convene`)
+      : headline(host, located, failure, resolve),
     hops,
-    steps: steps(host, located, failure, relayPath, resolve),
+    steps: conveneFailure
+      ? [resolve(msg("Refresh your computers in Environments to reconnect."))]
+      : steps(host, located, failure, relayPath, resolve),
     facts,
     moreInfoUrl:
-      relayPath || located.cause === "session_pending"
+      !conveneRelay && (relayPath || located.cause === "session_pending")
         ? t3ConnectTroubleshootingUrl(helpSection(located, failure))
         : null,
   };

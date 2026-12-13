@@ -128,6 +128,11 @@ function directAddressKind(hostname: string, tailscale = false) {
   return isPrivateNetworkHost(hostname) ? "lan" : "public";
 }
 
+export function isConveneRoute(route: ConnectionRoute): boolean {
+  const profile = Option.getOrNull(route.profile);
+  return profile?._tag === "BearerConnectionProfile" && profile.authorization === "convene";
+}
+
 export function connectionRouteKind(route: ConnectionRoute): ConnectionRouteKind {
   switch (route.target._tag) {
     case "RelayConnectionTarget":
@@ -136,9 +141,12 @@ export function connectionRouteKind(route: ConnectionRoute): ConnectionRouteKind
       return "ssh";
     case "PrimaryConnectionTarget":
     case "BearerConnectionTarget": {
+      const profile = Option.getOrNull(route.profile);
+      if (isConveneRoute(route)) {
+        return "relay";
+      }
       const hostname = routeHostname(route);
       if (hostname === null) return "public";
-      const profile = Option.getOrNull(route.profile);
       return directAddressKind(
         hostname,
         profile?._tag === "BearerConnectionProfile" && profile.network === "tailscale",
@@ -248,12 +256,13 @@ function routeAddressKey(route: ConnectionRoute): string | null {
 }
 
 const T3_CONNECT_NAME = "T3 Connect";
+export const CONVENE_ROUTE_NAME = "Convene";
 
 /** Short user-facing route description: "LAN", "Tailscale", "T3 Connect", a URL, or an SSH host. */
 export function connectionRouteLabel(route: ConnectionRoute, t?: TFunction): string {
   switch (connectionRouteKind(route)) {
     case "relay":
-      return T3_CONNECT_NAME;
+      return isConveneRoute(route) ? CONVENE_ROUTE_NAME : T3_CONNECT_NAME;
     case "loopback":
       return t ? t("connections.thisDevice") : connectionRouteLabelText(route);
     case "lan":
@@ -296,6 +305,7 @@ export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mF
 }
 
 export function connectionRouteAddress(route: ConnectionRoute): string | null {
+  if (isConveneRoute(route)) return null;
   if (route.target._tag === "SshConnectionTarget") {
     const profile = Option.getOrNull(route.profile);
     return profile?._tag === "SshConnectionProfile" ? profile.target.alias : null;
@@ -329,6 +339,13 @@ export function mergeLearnedRoutes(input: {
     return null;
   }
   const activeProfile = Option.getOrNull(input.activeRoute.profile);
+  // The Convene credential belongs to the gateway session, never to an advertised LAN address.
+  if (
+    activeProfile?._tag === "BearerConnectionProfile" &&
+    activeProfile.authorization === "convene"
+  ) {
+    return null;
+  }
   const authorization =
     active._tag === "RelayConnectionTarget" ||
     (activeProfile?._tag === "BearerConnectionProfile" &&

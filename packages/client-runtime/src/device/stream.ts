@@ -98,6 +98,10 @@ export interface DuoPanelSinks {
 }
 
 export interface DeviceStreamEvents {
+  readonly createAndroidFallback?: (
+    paint: (video: HTMLVideoElement, width: number, height: number) => void,
+    onError: () => void,
+  ) => { feed(data: Uint8Array): void; close(): void };
   readonly onDuoControl?: (state: DuoControlState) => void;
   readonly onDuoUnavailable?: (detail?: string) => void;
   readonly onStatus: (status: DeviceStreamStatus, detail?: string) => void;
@@ -436,6 +440,7 @@ export function createDeviceStreamClient(
   let controller: AbortController | null = null;
   const retryTimers = new Map<"video" | "input", ReturnType<typeof setTimeout>>();
   let primeController: AbortController | null = null;
+  let fallback: ReturnType<NonNullable<DeviceStreamEvents["createAndroidFallback"]>> | undefined;
   let videoDecoder: VideoDecoder | null = null;
   let decodedVideoGeneration: number | null = null;
   let iosInputAdmitted = false;
@@ -606,6 +611,8 @@ export function createDeviceStreamClient(
 
   const closeDecoder = () => {
     decoderEpoch++;
+    fallback?.close();
+    fallback = undefined;
     try {
       videoDecoder?.close();
     } catch {}
@@ -1317,6 +1324,14 @@ export function createDeviceStreamClient(
         (packet.isKey && (!videoDecoder || videoDecoder.state !== "configured"));
       const scanned = needsScan ? scanAccessUnit(packet.data) : null;
       const isKey = packet.isKey ?? scanned?.isKey ?? false;
+      if (!useWebCodecs && events.createAndroidFallback) {
+        if (!fallback && !isKey) return;
+        fallback ??= events.createAndroidFallback(paint, () =>
+          fail(resolve(msg("Could not display the device stream. Reconnect to try again."))),
+        );
+        fallback.feed(packet.data);
+        return;
+      }
       if (scanned?.sps && (!videoDecoder || videoDecoder.state !== "configured")) {
         if (configuring) return;
         configuring = true;
@@ -1369,7 +1384,7 @@ export function createDeviceStreamClient(
         return fail(resolve(msg("This browser cannot receive the device's WebRTC stream.")));
       if (!target.videoOnly) connectAndroid(true);
       void readWebRtc(settings);
-    } else if (useWebCodecs) connectAndroid();
+    } else if (useWebCodecs || events.createAndroidFallback) connectAndroid();
     else
       fail(resolve(msg("This browser cannot decode the Android stream (WebCodecs unavailable).")));
   };

@@ -130,6 +130,38 @@ export function setRoutesInCatalog(
   };
 }
 
+/** Removes saved account routes before a C3 client starts dialing the catalog. */
+export function clearC3AccountRoutes(
+  document: ConnectionCatalogDocument,
+  currentPhoneRoutePrefix?: string,
+): ConnectionCatalogDocument {
+  const profiles = new Map(document.profiles.map((profile) => [profile.connectionId, profile]));
+  const environmentIds = new Set(document.targets.map((target) => target.environmentId));
+  let next = document;
+  for (const environmentId of environmentIds) {
+    const routes = catalogRoutes(document, environmentId);
+    const direct = routes.filter((target) => {
+      if (target._tag === "RelayConnectionTarget") return false;
+      if (target._tag !== "BearerConnectionTarget") return true;
+      const profile = profiles.get(target.connectionId);
+      return profile?._tag !== "BearerConnectionProfile" || profile.authorization === undefined;
+    });
+    if (routes.length === direct.length) continue;
+    const samePhone =
+      currentPhoneRoutePrefix !== undefined &&
+      routes.some(
+        (target) =>
+          target._tag === "BearerConnectionTarget" &&
+          target.connectionId.startsWith(currentPhoneRoutePrefix),
+      );
+    next =
+      direct.length > 0 || samePhone
+        ? setRoutesInCatalog(next, environmentId, direct)
+        : removeConnectionFromCatalog(next, environmentId);
+  }
+  return next;
+}
+
 export function registerConnectionInCatalog(
   document: ConnectionCatalogDocument,
   registration: ConnectionRegistration,

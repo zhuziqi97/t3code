@@ -164,6 +164,7 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
         }),
       ),
     );
+    const convene = profile.authorization === "convene";
     const authorized =
       credential._tag === "DpopConnectionCredential"
         ? yield* remote.authorizeDirectDpop({
@@ -177,11 +178,13 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
             httpBaseUrl: profile.httpBaseUrl,
             wsBaseUrl: profile.wsBaseUrl,
             bearerToken: credential.token,
-            connectionMethod: "direct",
+            connectionMethod: convene ? "relay" : "direct",
+            ...(convene ? { authenticatedDiscovery: true } : {}),
           });
     return {
       ...authorized,
       target,
+      ...(convene ? { authenticatedDiscovery: true } : {}),
     } satisfies PreparedConnection;
   });
 });

@@ -44,9 +44,9 @@ describe("native device stream transport", () => {
     vi.unstubAllGlobals();
   });
 
-  function setup(platform: "ios" | "android") {
+  function setup(platform: "ios" | "android", legacy = false) {
     vi.useFakeTimers();
-    vi.stubGlobal("VideoDecoder", vi.fn());
+    if (!legacy) vi.stubGlobal("VideoDecoder", vi.fn());
     vi.stubGlobal("EncodedVideoChunk", vi.fn());
     let resolveOpened!: (socket: FakeSocket) => void;
     const waitForSocket = () =>
@@ -72,7 +72,9 @@ describe("native device stream transport", () => {
     vi.stubGlobal("WebSocket", FakeSocket);
     const fetch = vi.fn(() => Promise.resolve(Response.json({})));
     vi.stubGlobal("fetch", fetch);
+    const fallback = { feed: vi.fn(), close: vi.fn() };
     const events = {
+      createAndroidFallback: () => fallback,
       onStatus: vi.fn(),
       onScreen: vi.fn(),
       onUnauthorized: vi.fn(),
@@ -94,7 +96,7 @@ describe("native device stream transport", () => {
       { getContext: () => null } as unknown as HTMLCanvasElement,
       events,
     );
-    return { client, opened, waitForSocket, events, fetch };
+    return { client, opened, waitForSocket, events, fetch, fallback };
   }
 
   it.each(["ios", "android"] as const)(
@@ -120,6 +122,18 @@ describe("native device stream transport", () => {
       }
     },
   );
+  it("delivers Android keyframes to the fallback without WebCodecs and releases it on stop", async () => {
+    const { client, events, opened, fallback } = setup("android", true);
+    client.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events.onStatus).not.toHaveBeenCalledWith("error", expect.anything());
+    const socket = await opened;
+    const key = new Uint8Array([0, 0, 0, 1, 0x65, 1]);
+    socket.onmessage?.({ data: key.buffer });
+    expect(fallback.feed).toHaveBeenCalledWith(key);
+    client.stop();
+    expect(fallback.close).toHaveBeenCalledOnce();
+  });
 
   it("renews an expired Android ticket when the HTTP upgrade is rejected instead of retrying it forever", async () => {
     const { client, opened, events } = setup("android");
