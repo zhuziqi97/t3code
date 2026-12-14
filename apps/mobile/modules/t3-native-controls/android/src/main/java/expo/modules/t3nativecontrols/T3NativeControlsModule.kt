@@ -13,6 +13,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.events.OnActivityResultPayload
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -55,24 +56,7 @@ class T3NativeControlsModule : Module() {
 
     AsyncFunction("signDpop") { key: ByteArray, input: ByteArray -> T3DpopKeys.sign(key, input) }
 
-    AsyncFunction("saveFile") { uri: String, mimeType: String, promise: Promise ->
-      check(fileExport == null) { "A file picker is already open." }
-      val activity = appContext.currentActivity ?: error("The app is not active.")
-      val source = File(URI(uri))
-      require(source.isFile) { "The file is no longer available." }
-      val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-        addCategory(Intent.CATEGORY_OPENABLE)
-        type = mimeType
-        putExtra(Intent.EXTRA_TITLE, source.name)
-      }
-      fileExport = source to promise
-      try {
-        activity.startActivityForResult(intent, 7344)
-      } catch (error: Exception) {
-        fileExport = null
-        throw error
-      }
-    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("saveFile", ::saveFile).runOnQueue(Queues.MAIN)
 
     AsyncFunction("openFile") { uri: String, mimeType: String, promise: Promise ->
       check(filePreviewPromise == null) { "A document viewer is already open." }
@@ -107,32 +91,7 @@ class T3NativeControlsModule : Module() {
       }
     }
 
-    OnActivityResult { _, (requestCode, resultCode, intent) ->
-      if (requestCode == 7344) {
-        val (source, promise) = fileExport ?: return@OnActivityResult
-        fileExport = null
-        val destination = intent?.data
-        if (resultCode != Activity.RESULT_OK || destination == null) {
-          promise.resolve(false)
-        } else {
-          appContext.backgroundCoroutineScope.launch(Dispatchers.IO) {
-            try {
-              val resolver = appContext.reactContext?.contentResolver ?: error("The app is not active.")
-              checkNotNull(resolver.openOutputStream(destination, "wt")).use { output ->
-                source.inputStream().use { it.copyTo(output) }
-              }
-              promise.resolve(true)
-            } catch (error: Exception) {
-              promise.reject("ERR_SAVE_FILE", "Could not save the file.", error)
-            }
-          }
-        }
-      }
-      if (requestCode == 7343) {
-        filePreviewPromise?.resolve(null)
-        filePreviewPromise = null
-      }
-    }
+    OnActivityResult { _, result -> handleFileResult(result) }
 
     Function("getShowcasePairingUrl") {
       appContext.currentActivity?.intent?.getStringExtra("showcasePairingUrl")
@@ -164,6 +123,52 @@ class T3NativeControlsModule : Module() {
         ?.filesDir
         ?.resolve("t3-showcase-ready")
         ?.writeText(scene)
+    }
+  }
+
+  private fun saveFile(uri: String, mimeType: String, promise: Promise) {
+    check(fileExport == null) { "A file picker is already open." }
+    val activity = appContext.currentActivity ?: error("The app is not active.")
+    val source = File(URI(uri))
+    require(source.isFile) { "The file is no longer available." }
+    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type = mimeType
+      putExtra(Intent.EXTRA_TITLE, source.name)
+    }
+    fileExport = source to promise
+    runCatching {
+      activity.startActivityForResult(intent, 7344)
+    }.onFailure { fileExport = null }.getOrThrow()
+  }
+
+  private fun handleFileResult(result: OnActivityResultPayload) {
+    when (result.requestCode) {
+      7344 -> finishFileExport(result.resultCode, result.data?.data)
+      7343 -> {
+        filePreviewPromise?.resolve(null)
+        filePreviewPromise = null
+      }
+    }
+  }
+
+  private fun finishFileExport(resultCode: Int, destination: Uri?) {
+    val (source, promise) = fileExport ?: return
+    fileExport = null
+    if (resultCode != Activity.RESULT_OK || destination == null) {
+      promise.resolve(false)
+      return
+    }
+    appContext.backgroundCoroutineScope.launch(Dispatchers.IO) {
+      runCatching {
+        val resolver = appContext.reactContext?.contentResolver ?: error("The app is not active.")
+        checkNotNull(resolver.openOutputStream(destination, "wt")).use { output ->
+          source.inputStream().use { it.copyTo(output) }
+        }
+      }.onSuccess { promise.resolve(true) }.onFailure { error ->
+        if (error !is Exception) throw error
+        promise.reject("ERR_SAVE_FILE", "Could not save the file.", error)
+      }
     }
   }
 

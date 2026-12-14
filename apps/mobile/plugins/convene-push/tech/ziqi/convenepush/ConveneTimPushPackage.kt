@@ -31,18 +31,25 @@ class ConveneTimPushPackage : ReactPackage {
     fun installClickListener(application: Application) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
         Application.getProcessName() != application.packageName
-      ) return
+      ) {
+        return
+      }
 
       TIMPushManager.getInstance().addPushListener(object : TIMPushListener() {
         override fun onNotificationClicked(ext: String?) {
-          val business = runCatching { JSONObject(ext.orEmpty()).has("device_id") }.getOrDefault(false)
+          val business = runCatching {
+            JSONObject(ext.orEmpty()).has("device_id")
+          }.getOrDefault(false)
           pendingClick.set(if (business) ext else null)
           if (!business) lastClick.set(ext.orEmpty())
           val intent = application.packageManager.getLaunchIntentForPackage(application.packageName)
           if (intent != null) {
             // Wake JS without putting account or resource identifiers in a URL.
             intent.action = Intent.ACTION_VIEW
-            intent.data = Uri.parse(if (business) "t3code-convene://" else "t3code-convene://settings/notifications")
+            intent.data =
+              Uri.parse(
+                if (business) "t3code-convene://" else "t3code-convene://settings/notifications"
+              )
             application.startActivity(intent)
           }
         }
@@ -58,28 +65,33 @@ private class ConveneTimPushModule(private val context: ReactApplicationContext)
   @ReactMethod
   fun register(promise: Promise) {
     val push = TIMPushManager.getInstance()
-    push.registerPush(context, SDK_APP_ID, APP_KEY, object : TIMPushCallback<Any?>() {
-      override fun onSuccess(data: Any?) {
-        push.getRegistrationID(object : TIMPushCallback<Any?>() {
-          override fun onSuccess(data: Any?) {
-            val registrationId = data as? String
-            if (registrationId.isNullOrBlank()) {
-              promise.reject("TIM_PUSH_EMPTY_ID", "TIMPush did not return a registration ID.")
-            } else {
-              promise.resolve(registrationId)
+    push.registerPush(
+      context,
+      SDK_APP_ID,
+      APP_KEY,
+      object : TIMPushCallback<Any?>() {
+        override fun onSuccess(data: Any?) {
+          push.getRegistrationID(object : TIMPushCallback<Any?>() {
+            override fun onSuccess(data: Any?) {
+              val registrationId = data as? String
+              if (registrationId.isNullOrBlank()) {
+                promise.reject("TIM_PUSH_EMPTY_ID", "TIMPush did not return a registration ID.")
+              } else {
+                promise.resolve(registrationId)
+              }
             }
-          }
 
-          override fun onError(code: Int, message: String?, data: Any?) {
-            promise.reject("TIM_PUSH_$code", "TIMPush could not read the device ID ($code).")
-          }
-        })
-      }
+            override fun onError(code: Int, message: String?, data: Any?) {
+              promise.reject("TIM_PUSH_$code", "TIMPush could not read the device ID ($code).")
+            }
+          })
+        }
 
-      override fun onError(code: Int, message: String?, data: Any?) {
-        promise.reject("TIM_PUSH_$code", "TIMPush registration failed ($code).")
+        override fun onError(code: Int, message: String?, data: Any?) {
+          promise.reject("TIM_PUSH_$code", "TIMPush registration failed ($code).")
+        }
       }
-    })
+    )
   }
 
   @ReactMethod

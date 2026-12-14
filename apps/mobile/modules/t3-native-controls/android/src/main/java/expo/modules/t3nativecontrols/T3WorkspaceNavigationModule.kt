@@ -440,7 +440,7 @@ class T3WorkspaceNavigationView(
   private fun tabIcon(
     tab: String,
     modifier: Modifier = Modifier,
-    tint: Color = LocalContentColor.current,
+    tint: Color = LocalContentColor.current
   ) {
     if (tab == "messages" && messageBadge.isNotEmpty()) {
       BadgedBox(

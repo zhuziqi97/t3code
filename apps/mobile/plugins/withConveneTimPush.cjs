@@ -166,7 +166,7 @@ dependencyResolutionManagement {
       await fs.writeFile(path.join(assetsDir, "timpush-configs.json"), timPush.text);
       await fs.writeFile(path.join(appDir, "agconnect-services.json"), huawei.text);
       await fs.copyFile(
-        path.join(__dirname, "convene-push/ConveneTimPushPackage.kt"),
+        path.join(__dirname, "convene-push/tech/ziqi/convenepush/ConveneTimPushPackage.kt"),
         path.join(sourceDir, "ConveneTimPushPackage.kt"),
       );
       const key = JSON.stringify(appKey).replaceAll("$", "\\$");
