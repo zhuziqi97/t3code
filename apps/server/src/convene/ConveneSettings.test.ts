@@ -94,6 +94,7 @@ function pairedSettingsFixture() {
     }),
     Layer.succeed(ConveneConfiguration.ConveneConfiguration, {
       record: () => Effect.void,
+      cachedMcpEnabled: () => Effect.succeed(false),
       clientProjectId: () => Effect.succeed(null),
       changes: Stream.empty,
       query: () => Effect.succeed({ configuration: null, fresh: true, error: null }),
@@ -462,6 +463,7 @@ it.effect(
       }),
       Layer.succeed(ConveneConfiguration.ConveneConfiguration, {
         record: () => Effect.void,
+        cachedMcpEnabled: () => Effect.succeed(false),
         clientProjectId: () => Effect.succeed(null),
         changes: Stream.empty,
         query: () => Effect.succeed({ configuration: null, fresh: true, error: null }),
