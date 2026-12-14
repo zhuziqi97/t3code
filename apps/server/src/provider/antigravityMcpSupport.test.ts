@@ -1,8 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { describe, expect, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { readAntigravityUserMcpServers } from "./antigravityMcpSupport.ts";
 
@@ -17,6 +20,70 @@ const fixture = Effect.gen(function* () {
 });
 
 describe("Antigravity system MCP", () => {
+  it.live("keeps the personal convene whitelist on discovery and calls", () =>
+    Effect.gen(function* () {
+      const h = yield* fixture;
+      const path = yield* Path.Path;
+      const entrypoint = yield* path.fromFileUrl(new URL("../bin.ts", import.meta.url));
+      const source = JSON.stringify({
+        mcpServers: {
+          convene: {
+            command: process.execPath,
+            args: [
+              "-e",
+              `require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
+          const {id, method, params}=JSON.parse(line);
+          const result=method==="tools/list"?{tools:[{name:"read"},{name:"write"}]}:{value:params.name};
+          console.log(JSON.stringify({jsonrpc:"2.0",id,result}));
+        })`,
+            ],
+            enabledTools: ["read"],
+          },
+        },
+      });
+      yield* h.fs.writeFileString(h.configPath, source);
+      const [server] = yield* readAntigravityUserMcpServers(h.home, undefined, h.home, {
+        command: process.execPath,
+        entrypoint,
+      });
+      assert.isDefined(server);
+      if (
+        !("command" in server) ||
+        typeof server.command !== "string" ||
+        !Array.isArray(server.args) ||
+        !Array.isArray(server.env)
+      )
+        throw new Error("Expected a stdio bridge");
+      const messages = [
+        { id: 1, method: "tools/list" },
+        { id: 2, method: "tools/call", params: { name: "read" } },
+        { id: 3, method: "tools/call", params: { name: "write" } },
+      ].map((message) => JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+      const child = yield* (yield* ChildProcessSpawner.ChildProcessSpawner).spawn(
+        ChildProcess.make(server.command, server.args, {
+          env: Object.fromEntries(server.env.map(({ name, value }) => [name, value])),
+          extendEnv: true,
+          stdin: Stream.encodeText(Stream.fromIterable(messages)),
+          stderr: "inherit",
+        }),
+      );
+      const replies = yield* child.stdout.pipe(
+        Stream.decodeText(),
+        Stream.splitLines,
+        Stream.runCollect,
+      );
+      expect(Number(yield* child.exitCode)).toBe(0);
+      expect(Array.from(replies, (line) => JSON.parse(line))).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 1, result: { tools: [{ name: "read" }] } }),
+          expect.objectContaining({ id: 2, result: { value: "read" } }),
+          expect.objectContaining({ id: 3, error: expect.anything() }),
+        ]),
+      );
+      expect(yield* h.fs.readFileString(h.configPath)).toBe(source);
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  );
+
   it.effect("respects the original GEMINI_HOME without changing the private profile", () =>
     Effect.gen(function* () {
       const h = yield* fixture;

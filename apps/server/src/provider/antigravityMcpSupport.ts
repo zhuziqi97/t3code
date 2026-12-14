@@ -1,3 +1,4 @@
+import { type SelfInvocation, selfInvocationArgs } from "@t3tools/shared/nodeRuntime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -18,6 +19,8 @@ const Server = Schema.Struct({
   enabledTools: Schema.optional(Schema.Array(Schema.String)),
   disabled: Schema.optional(Schema.Boolean),
 });
+export const personalMcpConfig = Schema.fromJsonString(Server);
+const encodePersonalMcp = Schema.encodeSync(personalMcpConfig);
 const decodeServer = Schema.decodeUnknownOption(Server);
 
 export function antigravityUserMcpConfigPath(
@@ -58,6 +61,7 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
   userHome: string,
   geminiHome?: string,
   cwd = userHome,
+  self?: SelfInvocation,
 ): Effect.fn.Return<ReadonlyArray<AcpSchema.McpServer>, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -96,7 +100,7 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
     // The pinned ACP 1.3 runtime cannot represent these native 2.x options.
     // Dropping them would change authentication, working directory or tools.
     if (
-      config.enabledTools !== undefined ||
+      (config.enabledTools !== undefined && !self) ||
       original.oauth !== undefined ||
       original.authProviderType !== undefined ||
       original.cwd !== undefined ||
@@ -108,7 +112,17 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
       );
       continue;
     }
-    if (config.command !== undefined) {
+    if (config.enabledTools !== undefined && self) {
+      servers.push({
+        name,
+        command: self.command,
+        args: selfInvocationArgs(self, ["acp-mcp-bridge", "--antigravity-personal"]),
+        env: [
+          { name: "ELECTRON_RUN_AS_NODE", value: "1" },
+          { name: "T3_AGY_PERSONAL_MCP", value: encodePersonalMcp(config) },
+        ],
+      });
+    } else if (config.command !== undefined) {
       servers.push({
         name,
         command: config.command,

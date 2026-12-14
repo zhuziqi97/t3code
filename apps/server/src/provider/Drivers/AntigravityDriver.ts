@@ -1202,7 +1202,12 @@ export const AntigravityDriver: ProviderDriver<
     );
     const orchestrationAdapter = yield* makeAntigravityAdapterV2({
       userMcpServers: (cwd) =>
-        readAntigravityUserMcpServers(userHome, processEnvironment.GEMINI_HOME, cwd).pipe(
+        readAntigravityUserMcpServers(
+          userHome,
+          processEnvironment.GEMINI_HOME,
+          cwd,
+          selfInvocation,
+        ).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
         ),

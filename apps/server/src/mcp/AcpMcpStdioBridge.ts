@@ -59,10 +59,10 @@ type AntigravityToolList = "convene" | "t3-code";
 
 export interface AcpMcpStdioBridgeOptions {
   readonly endpoint: string;
-  readonly authorization: string;
+  readonly authorization: string | Readonly<Record<string, string>>;
   readonly antigravityToolList?: AntigravityToolList;
   readonly toolExposure?: McpToolExposureMode | undefined;
-  readonly input: NodeJS.ReadableStream;
+  readonly input: AsyncIterable<Uint8Array | string>;
   readonly output: { write(chunk: string): unknown };
   readonly fetchImplementation?: (url: string, init?: RequestInit) => Promise<Response>;
 }
@@ -356,7 +356,9 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
               headers: {
                 "content-type": "application/json",
                 accept: "application/json, text/event-stream",
-                authorization: options.authorization,
+                ...(typeof options.authorization === "string"
+                  ? { authorization: options.authorization }
+                  : options.authorization),
                 ...(options.toolExposure === undefined
                   ? {}
                   : { [MCP_TOOL_EXPOSURE_HEADER]: options.toolExposure }),
@@ -516,6 +518,10 @@ export async function runAcpMcpCliFastPath(
   command: "acp-mcp-bridge" | "acp-mcp-call",
   args: ReadonlyArray<string>,
 ): Promise<void> {
+  if (command === "acp-mcp-bridge" && args[0] === "--antigravity-personal") {
+    const { runPersonalMcp } = await import("../provider/antigravityPersonalMcp.ts");
+    return runPersonalMcp(runAcpMcpStdioBridge);
+  }
   const endpoint = process.env.T3_ACP_MCP_ENDPOINT;
   const authorization = process.env.T3_ACP_MCP_AUTHORIZATION;
   if (endpoint === undefined || authorization === undefined) {
