@@ -1,3 +1,4 @@
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -38,7 +39,7 @@ export function useOriginalFileDownload(input: {
     const { signal } = controller;
     pending.current = { key, controller };
     setPercent(-1);
-    try {
+    const result = await settlePromise(async () => {
       const url =
         localUri ??
         (environmentId && resource
@@ -56,12 +57,11 @@ export function useOriginalFileDownload(input: {
             setPercent(Math.floor((100 * bytesWritten) / totalBytes));
         },
       });
-    } catch {
-      if (!signal.aborted) Dialog.alert(gt`Could not save file`, gt`Try again`);
-    } finally {
-      pending.current = null;
-      setPercent(null);
-    }
+    });
+    pending.current = null;
+    setPercent(null);
+    if (!signal.aborted && result._tag === "Failure")
+      Dialog.alert(gt`Could not save file`, gt`Try again`);
   };
   if (!isConveneMobileBuild || (!localUri && !(environmentId && resource))) return null;
   const action: AppBarAction = {
