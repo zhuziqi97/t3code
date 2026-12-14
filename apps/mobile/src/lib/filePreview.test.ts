@@ -345,6 +345,7 @@ vi.mock("./useUniwindTheme", () => ({
 vi.mock("./composerContextClipboard", () => ({}));
 vi.mock("./copyTextWithHaptic", () => ({}));
 vi.mock("./openExternalUrl", () => ({}));
+vi.mock("./mobileBranding", () => ({ isConveneMobileBuild: false }));
 vi.mock("./attachmentDownload", () => ({}));
 vi.mock("./uuid", () => ({}));
 vi.mock("../features/threads/thread-context-divider", () => ({}));

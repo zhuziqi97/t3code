@@ -17,7 +17,6 @@ import {
   conveneDeviceRoutePrefix,
   readConveneAccountStorage,
 } from "../features/connection/conveneAccountStorage";
-import { isConveneMobileBuild } from "../lib/mobileBranding";
 import { m } from "../i18n/messages";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
 import { migrateLegacyConnectionCatalog } from "./migration";
@@ -72,7 +71,9 @@ interface CatalogStore {
   ) => Effect.Effect<void, ConnectionTransientError>;
 }
 
-export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(function* () {
+export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(function* (
+  isConveneMobileBuild = false,
+) {
   const storage = yield* MobileSecureStorage.MobileSecureStorage;
   const getItem = (key: string) =>
     storage.getItem(key).pipe(Effect.mapError((cause) => catalogError("load", cause)));
