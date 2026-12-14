@@ -1124,6 +1124,7 @@ export interface AcpSessionRuntimeStartResult {
 }
 
 export interface AcpSessionActivationOptions {
+  readonly disabledAgentMcpServers?: ReadonlyArray<string>;
   readonly mcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly acpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly httpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;

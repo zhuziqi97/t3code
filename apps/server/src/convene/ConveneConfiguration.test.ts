@@ -177,11 +177,13 @@ it.effect(
       const platform = Layer.mock(ConvenePlatform.ConvenePlatform, {
         changes,
         readConnection: Effect.sync(() =>
-          Option.some({
-            baseUrl: "http://localhost",
-            runnerId: runner,
-            refreshCredential: "private-device-secret",
-          }),
+          !runner
+            ? Option.none()
+            : Option.some({
+                baseUrl: "http://localhost",
+                runnerId: runner,
+                refreshCredential: "private-device-secret",
+              }),
         ),
         request: (path, body, schema) =>
           Effect.gen(function* () {
@@ -250,7 +252,15 @@ it.effect(
       assert.equal(cached.fresh, false);
       assert.deepEqual(cached.configuration, configuration);
       assert.isNotNull(cached.error);
+      assert.isFalse(yield* service.cachedMcpEnabled(projectId));
+      yield* service.record([{ ...configuration, mcp_enabled: true }], true);
+      assert.isTrue(yield* service.cachedMcpEnabled(projectId));
+      assert.isFalse(yield* service.cachedMcpEnabled(ProjectId.make("another-project")));
       runner = "runner-b";
+      assert.isFalse(yield* service.cachedMcpEnabled(projectId));
+      assert.equal((yield* service.query(projectId)).configuration, null);
+      runner = "";
+      assert.isFalse(yield* service.cachedMcpEnabled(projectId));
       assert.equal((yield* service.query(projectId)).configuration, null);
     }).pipe(Effect.scoped),
 );

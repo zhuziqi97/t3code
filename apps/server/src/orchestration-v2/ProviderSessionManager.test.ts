@@ -879,9 +879,12 @@ it.effect(
               }
               leases.add(credentialId);
               return Effect.succeed({
-                convene: {
-                  endpoint: "http://localhost/convene/mcp",
-                  authorizationHeader: "Bearer local-project",
+                reservedAgentMcpServers: [],
+                additionalServers: {
+                  convene: {
+                    endpoint: "http://localhost/convene/mcp",
+                    authorizationHeader: "Bearer local-project",
+                  },
                 },
               });
             }),
@@ -3179,9 +3182,12 @@ it.effect.each(["delete-idle", "delete-running", "replace"] as const)(
           Effect.sync(() => {
             leases.add(key(threadId, credentialId));
             return {
-              convene: {
-                endpoint: "http://local/convene/mcp",
-                authorizationHeader: `Bearer ${credentialId}`,
+              reservedAgentMcpServers: [],
+              additionalServers: {
+                convene: {
+                  endpoint: "http://local/convene/mcp",
+                  authorizationHeader: `Bearer ${credentialId}`,
+                },
               },
             };
           }),

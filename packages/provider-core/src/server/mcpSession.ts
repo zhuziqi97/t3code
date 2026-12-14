@@ -71,6 +71,8 @@ export interface McpProviderSessionConfig {
   readonly browserToolsAvailable: boolean;
   readonly capabilities?: ReadonlySet<string>;
   readonly agentDeviceEnvironment?: Readonly<Record<string, string>>;
+  /** Session-only exclusions for agent-owned servers. Keep them out of user tool preferences. */
+  readonly reservedAgentMcpServers?: ReadonlyArray<string>;
   readonly additionalServers?: Readonly<Record<string, McpHttpContribution>>;
   /** True while a delegated task this thread started will wake it with its result. */
   readonly hasPendingWake?: Effect.Effect<boolean>;

@@ -274,6 +274,7 @@ const ACP_PROMPT_ACTIVITY_UPDATES: ReadonlySet<string> = new Set([
 ]);
 
 export interface AcpAdapterV2RuntimeInput {
+  readonly disabledAgentMcpServers?: ReadonlyArray<string>;
   readonly cwd: string;
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly extraRoots?: ReadonlyArray<string>;
@@ -1254,6 +1255,7 @@ function negotiatedCapabilities(
 }
 
 interface AcpMcpContext {
+  readonly disabledAgentMcpServers?: ReadonlyArray<string>;
   readonly servers: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly acpServers: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly httpServers: Readonly<Record<string, McpProviderSession.McpHttpContribution>>;
@@ -1385,6 +1387,10 @@ export function acpMcpContext(
     ...session.additionalServers,
   };
   return {
+    disabledAgentMcpServers: [
+      ...(session.tools?.disabledAgentMcpServers ?? []),
+      ...(session.reservedAgentMcpServers ?? []),
+    ],
     nativeHttpServers:
       mcpOverHttp === true
         ? [
@@ -1451,6 +1457,7 @@ export function acpMcpContext(
 
 function acpMcpActivation(context: AcpMcpContext) {
   return {
+    disabledAgentMcpServers: context.disabledAgentMcpServers ?? [],
     mcpServers: context.servers,
     acpMcpServers: context.acpServers,
     httpMcpServers: context.nativeHttpServers,
@@ -3934,6 +3941,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             ...(input.runtimePolicy.workspace === undefined
               ? {}
               : { extraRoots: input.runtimePolicy.workspace.extraRoots }),
+            disabledAgentMcpServers: mcpContext.disabledAgentMcpServers ?? [],
             mcpServers: mcpContext.servers,
             acpMcpServers: mcpContext.acpServers,
             httpMcpServers: mcpContext.nativeHttpServers,

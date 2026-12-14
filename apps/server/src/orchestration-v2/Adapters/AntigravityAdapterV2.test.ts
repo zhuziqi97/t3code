@@ -53,6 +53,7 @@ import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { makeAcpAdapterV2 } from "@t3tools/provider-acp/server/adapter";
 import { makeAntigravityAcpRuntime } from "../../provider/acp/AntigravityAcpSupport.ts";
+import { agentTools } from "../../mcp/resolveAgentTools.ts";
 import { readAntigravityUserMcpServers } from "../../provider/antigravityMcpSupport.ts";
 import { normalizeAntigravitySessionUpdate } from "../../provider/acp/AntigravityProtocol.ts";
 import { ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE } from "../../provider/antigravityAuthSupport.ts";
@@ -758,7 +759,8 @@ describe("AntigravityAdapterV2 client file system", () => {
           '{"mcpServers":{"updated":{"command":"updated-tool"},"Convene":{"serverUrl":"http://127.0.0.1/personal"}}}\n';
         yield* fs.writeFileString(configPath, edited);
         const targetThreadId = ThreadId.make("system-fork");
-        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const session = {
           environmentId: EnvironmentId.make("system-mcp-environment"),
           threadId: targetThreadId,
           providerSessionId: "project-credential",
@@ -766,14 +768,12 @@ describe("AntigravityAdapterV2 client file system", () => {
           endpoint: "http://127.0.0.1/t3",
           authorizationHeader: "Bearer builtin",
           browserToolsAvailable: false,
-          additionalServers: {
-            convene: {
-              endpoint: "http://127.0.0.1/project",
-              authorizationHeader: "Bearer project",
-            },
-          },
-        });
-        yield* runtime.forkThread({
+        };
+        const project = {
+          convene: { endpoint: "http://127.0.0.1/project", authorizationHeader: "Bearer project" },
+        };
+        yield* sessions.set({ ...session, additionalServers: project });
+        const projectThread = yield* runtime.forkThread({
           sourceProviderThread: providerThread,
           targetThreadId,
         });
@@ -806,6 +806,39 @@ describe("AntigravityAdapterV2 client file system", () => {
             value: "Bearer project",
           });
         }
+        // Reactivate the same thread across a disconnect and a subsequent project change.
+        const readNames = Effect.gen(function* () {
+          const resumed = (yield* readRequests()).findLast((r) => r.method === "session/resume");
+          assert.isArray(resumed?.params?.mcpServers);
+          return (resumed!.params!.mcpServers as Array<{ name: string }>).map(
+            (server) => server.name,
+          );
+        });
+        const original = {
+          ...session,
+          threadId,
+          providerSessionId: "original",
+          tools: agentTools([], [], ["updated"]),
+        };
+        yield* sessions.set({ ...original, reservedAgentMcpServers: ["convene"] });
+        yield* runtime.readThreadSnapshot({ providerThread });
+        assert.deepEqual(yield* readNames, ["t3-code"]);
+
+        yield* runtime.readThreadSnapshot({ providerThread: projectThread });
+        const userDisabled = agentTools([], [], ["convene"]);
+        yield* sessions.set({ ...original, tools: userDisabled, additionalServers: project });
+        yield* runtime.readThreadSnapshot({ providerThread });
+        assert.deepEqual(yield* readNames, ["updated", "t3-code", "convene"]);
+        yield* runtime.readThreadSnapshot({ providerThread: projectThread });
+        yield* sessions.set({ ...original, tools: userDisabled });
+        yield* runtime.readThreadSnapshot({ providerThread });
+        assert.deepEqual(yield* readNames, ["updated", "t3-code"]);
+        yield* runtime.readThreadSnapshot({ providerThread: projectThread });
+        yield* sessions.set(original);
+        yield* runtime.readThreadSnapshot({ providerThread });
+        assert.deepEqual(yield* readNames, ["Convene", "t3-code"]);
+        yield* runtime.readThreadSnapshot({ providerThread: projectThread });
+        yield* sessions.clear(threadId);
         const personalOnly = '{"mcpServers":{"convene":{"serverUrl":"http://127.0.0.1/personal"}}}';
         yield* fs.writeFileString(configPath, personalOnly);
         yield* runtime.readThreadSnapshot({ providerThread });

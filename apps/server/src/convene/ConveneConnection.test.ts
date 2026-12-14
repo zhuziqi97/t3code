@@ -9,6 +9,7 @@ import {
   type OrchestrationV2DomainEvent,
   IsoDateTime,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   ProviderTurnId,
   ProviderSessionId,
@@ -136,6 +137,9 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
     const stored = yield* Queue.unbounded<ReadonlyArray<ConveneProjectConfiguration>>();
     const control = yield* Queue.unbounded<object | Socket.CloseEvent>();
     const platformChanges = yield* PubSub.unbounded<void>();
+    let cachedEnabled = true;
+    let cacheReads = 0;
+    const agy = ProviderDriverKind.make("antigravity");
     let workspacePrepared = false;
     let rememberedKey: string | null = null;
     let rememberCount = 0;
@@ -247,6 +251,12 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
         changes: Stream.never,
       }),
       Layer.mock(ConveneConfiguration.ConveneConfiguration)({
+        cachedMcpEnabled: (id) =>
+          Effect.sync(() => {
+            assert.equal(id, projectId);
+            cacheReads++;
+            return cachedEnabled;
+          }),
         record: (values) => Queue.offer(stored, values).pipe(Effect.asVoid),
       }),
       DesktopTelemetryReceiver.layerTest(),
@@ -280,11 +290,14 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
       assert.equal(preparing.pollUnsafe(), undefined);
       assert.equal(rememberCount, 0);
       yield* ack(first.id, [reported]);
-      const contribution = (yield* Fiber.join(preparing)).convene!;
+      const contribution = (yield* Fiber.join(preparing)).additionalServers.convene!;
       yield* Queue.take(stored);
       assert.equal(rememberedKey, target.native_workspace_key);
       assert.equal(rememberCount, 1);
-      assert.deepEqual((yield* broker.prepare(threadId, "first-session")).convene, contribution);
+      assert.deepEqual(
+        (yield* broker.prepare(threadId, "first-session")).additionalServers.convene,
+        contribution,
+      );
       assert.equal(reportCount, 2);
       yield* broker.release(threadId, "first-session");
       assert.equal(
@@ -308,7 +321,9 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
       yield* ack(cancelledReport.id, [reported]);
       yield* Queue.take(stored);
       assert.equal(rememberCount, 2);
-      assert.isDefined((yield* broker.prepare(threadId, "retry-session")).convene);
+      assert.isDefined(
+        (yield* broker.prepare(threadId, "retry-session")).additionalServers.convene,
+      );
       assert.equal(reportCount, 3);
 
       yield* ack("catalog-before-revocation", [configuration]);
@@ -323,6 +338,12 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
       yield* Queue.take(stored);
       assert.equal(rememberCount, 3);
 
+      const inherit = { additionalServers: {}, reservedAgentMcpServers: [] };
+      assert.deepEqual(yield* broker.prepare(threadId, "disabled", agy), inherit);
+      yield* ack("empty-catalog", []);
+      yield* Queue.take(stored);
+      assert.deepEqual(yield* broker.prepare(threadId, "not-reported", agy), inherit);
+      assert.equal(cacheReads, 0);
       yield* ack("catalog-before-disconnect", [configuration]);
       yield* Queue.take(stored);
       const disconnected = yield* broker
@@ -332,6 +353,23 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
       yield* Queue.offer(control, new Socket.CloseEvent(1012));
       const failure = yield* Fiber.join(disconnected).pipe(Effect.flip);
       assert.equal(failure.category, "workspace_unavailable");
+      yield* connection.changes.pipe(
+        Stream.filter((state) => state.phase === "offline"),
+        Stream.take(1),
+        Stream.runDrain,
+      );
+      assert.deepEqual(
+        yield* broker.prepare(threadId, "other", ProviderDriverKind.make("codex")),
+        inherit,
+      );
+      assert.equal(cacheReads, 0);
+      assert.deepEqual(yield* broker.prepare(threadId, "offline", agy), {
+        additionalServers: {},
+        reservedAgentMcpServers: ["convene"],
+      });
+      assert.equal(cacheReads, 1);
+      cachedEnabled = false;
+      assert.deepEqual(yield* broker.prepare(threadId, "offline-disabled", agy), inherit);
       assert.equal(rememberCount, 3);
     }).pipe(
       Effect.provide(
@@ -578,7 +616,7 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
         changes: platformChanges,
       }),
       Layer.mock(ConveneMcp.ConveneMcp)({
-        configure: (values) => Queue.offer(applied, values).pipe(Effect.asVoid),
+        configure: (values) => Queue.offer(applied, values ?? []).pipe(Effect.asVoid),
         setSynchronizer: (next) =>
           Effect.sync(() => {
             mcpSynchronize = next;

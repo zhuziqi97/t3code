@@ -397,7 +397,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
               waiter,
               new ConveneIntegrationError({ operation: "refresh", code: "DISCONNECTED" }),
             );
-          yield* broker.configure([]);
+          yield* broker.configure(null);
         }),
       );
       const applyConfigurations = Effect.fn("ConveneConnection.applyConfigurations")(function* (
@@ -662,10 +662,12 @@ const make = Effect.gen(function* () {
     yield* Deferred.await(waiter);
   });
   const broker = yield* ConveneMcp.ConveneMcp;
+  const cache = yield* ConveneConfiguration.ConveneConfiguration;
   yield* broker.setSynchronizer(
     Effect.gen(function* () {
       if ((yield* SubscriptionRef.get(state)).phase === "online") yield* synchronize();
     }),
+    (projectId) => cache.cachedMcpEnabled(projectId),
   );
   yield* Effect.addFinalizer(() => broker.setSynchronizer(null));
   return ConveneConnection.of({

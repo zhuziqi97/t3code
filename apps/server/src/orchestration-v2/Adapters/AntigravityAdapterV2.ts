@@ -221,7 +221,23 @@ export function makeAntigravityAcpAdapterFlavor(
   const makeRuntime = Effect.fn("AntigravityAdapterV2.makeRuntime")(
     function* (input: AcpAdapterV2RuntimeInput) {
       const scope = yield* Scope.fork(yield* Effect.scope);
-      const systemServers = yield* options.userMcpServers(input.cwd);
+      const readSystemServers = (disabled = input.disabledAgentMcpServers ?? []) =>
+        options
+          .userMcpServers(input.cwd)
+          .pipe(
+            Effect.map((servers) =>
+              servers.filter(
+                ({ name }) =>
+                  typeof name !== "string" ||
+                  !disabled.some(
+                    (entry) =>
+                      entry === name ||
+                      (entry.toLowerCase() === "convene" && name.toLowerCase() === "convene"),
+                  ),
+              ),
+            ),
+          );
+      const systemServers = yield* readSystemServers();
       const profileMcpLogFile =
         profileDirectory === undefined
           ? undefined
@@ -255,7 +271,7 @@ export function makeAntigravityAcpAdapterFlavor(
       const systemMcpActivation = (
         activation: AcpSessionRuntime.AcpSessionActivationOptions | undefined,
       ) =>
-        options.userMcpServers(input.cwd).pipe(
+        readSystemServers(activation?.disabledAgentMcpServers).pipe(
           Effect.map((servers) => ({
             mcpServers: withAntigravitySystemMcp(
               servers,

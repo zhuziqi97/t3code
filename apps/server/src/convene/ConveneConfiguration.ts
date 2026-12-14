@@ -36,6 +36,9 @@ export class ConveneConfiguration extends Context.Service<
     readonly query: (
       projectId: ProjectId,
     ) => Effect.Effect<typeof ConveneProjectView.Type, ConveneIntegrationError>;
+    readonly cachedMcpEnabled: (
+      projectId: ProjectId,
+    ) => Effect.Effect<boolean, ConveneIntegrationError>;
     readonly clientProjectId: (
       projectId: ProjectId,
     ) => Effect.Effect<string | null, ConveneIntegrationError>;
@@ -223,6 +226,13 @@ const make = Effect.gen(function* () {
     mutate,
     options,
     changes: Stream.fromPubSub(updates),
+    cachedMcpEnabled: Effect.fn("ConveneConfiguration.cachedMcpEnabled")(function* (projectId) {
+      if (
+        !cached.some((entry) => entry.project.native_project_id === projectId && entry.mcp_enabled)
+      )
+        return false;
+      return (yield* current(projectId))?.mcp_enabled === true;
+    }),
     clientProjectId: Effect.fn("ConveneConfiguration.clientProjectId")(function* (projectId) {
       return (yield* current(projectId))?.client_project_id ?? null;
     }),

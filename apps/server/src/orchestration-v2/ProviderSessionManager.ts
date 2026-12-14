@@ -796,7 +796,10 @@ export const layerWithOptions = (
        */
       const withMcpSession = <A, E, R>(
         threadId: ThreadId,
-        providerInstanceId: ProviderInstanceId,
+        {
+          instanceId: providerInstanceId,
+          driver,
+        }: Pick<ProviderAdapter.ProviderAdapterV2["Service"], "instanceId" | "driver">,
         use: (mcpCredentialId: string | undefined) => Effect.Effect<A, E, R>,
       ) =>
         Effect.uninterruptibleMask((restore) => {
@@ -914,11 +917,11 @@ export const layerWithOptions = (
             Effect.gen(function* () {
               const credentialId = yield* prepare;
               if (Option.isSome(conveneMcp) && credentialId !== undefined) {
-                const additionalServers = yield* conveneMcp.value.prepare(threadId, credentialId);
+                const prepared = yield* conveneMcp.value.prepare(threadId, credentialId, driver);
                 yield* Effect.gen(function* () {
                   const current = yield* mcpSessions.read(threadId);
                   if (current?.providerSessionId === credentialId)
-                    yield* mcpSessions.set({ ...current, additionalServers });
+                    yield* mcpSessions.set({ ...current, ...prepared });
                 }).pipe(Effect.uninterruptible);
               }
               return yield* use(credentialId);
@@ -2171,7 +2174,7 @@ export const layerWithOptions = (
               Effect.uninterruptible,
             );
             if (!added) return;
-            yield* withMcpSession(input.threadId, input.runtime.instanceId, (mcpCredentialId) =>
+            yield* withMcpSession(input.threadId, input.runtime, (mcpCredentialId) =>
               Effect.gen(function* () {
                 if (
                   (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId))?.runtime !==
@@ -3656,7 +3659,7 @@ export const layerWithOptions = (
                   return yield* restore(
                     withMcpSession(
                       input.threadId,
-                      input.modelSelection.instanceId,
+                      { instanceId: input.modelSelection.instanceId, driver: adapter.driver },
                       (mcpCredentialId) =>
                         Effect.gen(function* () {
                           yield* agentScope.clear(input.threadId);

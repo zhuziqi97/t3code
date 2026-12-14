@@ -1,5 +1,10 @@
 import * as HttpMethod from "effect/http/HttpMethod";
-import { ProjectId, type ConveneIntegrationError, type ThreadId } from "@t3tools/contracts";
+import {
+  ProjectId,
+  type ConveneIntegrationError,
+  type ThreadId,
+  type ProviderDriverKind,
+} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Crypto from "effect/crypto/SecureRandom";
@@ -17,6 +22,7 @@ import {
 } from "effect/http";
 
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import type { ConveneConfiguration } from "./ConveneConfiguration.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
 import * as ConveneWorkspaces from "./ConveneWorkspaces.ts";
 import type { McpHttpContribution } from "@t3tools/provider-core/server/mcpSession";
@@ -30,22 +36,30 @@ export class ConveneMcpError extends Schema.TaggedError<ConveneMcpError>()("Conv
   }
 }
 
+type CachedMcpEnabled = ConveneConfiguration["Service"]["cachedMcpEnabled"];
+interface PreparedMcp {
+  readonly additionalServers: Readonly<Record<string, McpHttpContribution>>;
+  readonly reservedAgentMcpServers: ReadonlyArray<string>;
+}
+
 export class ConveneMcp extends Context.Service<
   ConveneMcp,
   {
     readonly configure: (
-      configurations: ReadonlyArray<ConvenePlatform.Configuration>,
+      configurations: ReadonlyArray<ConvenePlatform.Configuration> | null,
     ) => Effect.Effect<void>;
     readonly prepare: (
       threadId: ThreadId,
       providerSessionId: string,
-    ) => Effect.Effect<Readonly<Record<string, McpHttpContribution>>, ConveneMcpError>;
+      driver?: ProviderDriverKind,
+    ) => Effect.Effect<PreparedMcp, ConveneMcpError>;
     readonly rebindThread: (
       threadId: ThreadId,
       worktreePath: string | null,
     ) => Effect.Effect<void, ConveneMcpError>;
     readonly setSynchronizer: (
       synchronize: Effect.Effect<void, ConveneIntegrationError> | null,
+      cachedMcpEnabled?: CachedMcpEnabled,
     ) => Effect.Effect<void>;
     readonly release: (threadId: ThreadId, providerSessionId?: string) => Effect.Effect<void>;
     readonly forward: (
@@ -64,7 +78,8 @@ const make = Effect.gen(function* () {
   const endpoint = NetAddress.isInetAddress(server.address)
     ? `http://${NetAddress.isUnspecified(server.address.address) ? "127.0.0.1" : NetAddress.formatUrlHostString(NetAddress.formatIp(server.address.address))}:${server.address.port}/convene/mcp`
     : "http://127.0.0.1/convene/mcp";
-  let configurations: ReadonlyArray<ConvenePlatform.Configuration> = [];
+  let configurations: ReadonlyArray<ConvenePlatform.Configuration> | null = null;
+  let cachedMcpEnabled: CachedMcpEnabled | undefined;
   // The connection also serves native orchestration calls. Register its report waiter here
   // so startup can await it without making the orchestration layer depend on that connection.
   let synchronize: Effect.Effect<void, ConveneIntegrationError> = Effect.void;
@@ -92,7 +107,7 @@ const make = Effect.gen(function* () {
     projectId: string,
     cached: NonNullable<ReturnType<typeof credentials.get>>,
   ) => {
-    const config = configurations.find((entry) => entry.client_project_id === projectId);
+    const config = configurations?.find((entry) => entry.client_project_id === projectId);
     return (
       config?.mcp_enabled === true &&
       config.project.native_project_id === cached.nativeProjectId &&
@@ -150,7 +165,10 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const readPreparation = Effect.fn("ConveneMcp.readPreparation")(function* (threadId: ThreadId) {
+  const readPreparation = Effect.fn("ConveneMcp.readPreparation")(function* (
+    threadId: ThreadId,
+    driver?: ProviderDriverKind,
+  ) {
     const thread = yield* projections
       .getThread(threadId)
       .pipe(
@@ -159,7 +177,19 @@ const make = Effect.gen(function* () {
         ),
       );
     if (!thread) return;
-    const config = configurations.find(
+    // An empty live catalog is authoritative. Offline, only reserve the personal
+    // name for this pairing. A cached project cannot supply an MCP lease.
+    if (configurations === null && driver === "antigravity" && cachedMcpEnabled) {
+      const enabled = yield* cachedMcpEnabled(thread.projectId).pipe(
+        Effect.catch(() =>
+          Effect.logWarning(
+            "Cannot read the current Convene pairing; skipping personal convene.",
+          ).pipe(Effect.as(true)),
+        ),
+      );
+      if (enabled) return "reserved" as const;
+    }
+    const config = configurations?.find(
       (config) => config.project.native_project_id === thread.projectId,
     );
     if (!config || !config.mcp_enabled) return;
@@ -186,9 +216,14 @@ const make = Effect.gen(function* () {
   const prepare = Effect.fn("ConveneMcp.prepare")(function* (
     threadId: ThreadId,
     providerSessionId: string,
+    driver?: ProviderDriverKind,
   ) {
-    const initial = yield* readPreparation(threadId);
-    if (!initial) return {};
+    const initial = yield* readPreparation(threadId, driver);
+    if (!initial || initial === "reserved")
+      return {
+        additionalServers: {},
+        reservedAgentMcpServers: initial === "reserved" ? ["convene"] : [],
+      };
     let preparation = initial;
     let target = preparation.config.targets.find(
       (target) => target.native_workspace_key === preparation.workspace.key,
@@ -202,6 +237,7 @@ const make = Effect.gen(function* () {
       const current = yield* readPreparation(threadId);
       if (
         !current ||
+        current === "reserved" ||
         current.config.client_project_id !== preparation.config.client_project_id ||
         current.workspace.key !== preparation.workspace.key ||
         current.workspace.path !== preparation.workspace.path
@@ -249,7 +285,10 @@ const make = Effect.gen(function* () {
       workspaceKey: workspace.key,
       workspacePath: workspace.path,
     });
-    return { convene: { endpoint, authorizationHeader: `Bearer ${token}` } };
+    return {
+      additionalServers: { convene: { endpoint, authorizationHeader: `Bearer ${token}` } },
+      reservedAgentMcpServers: [],
+    };
   });
 
   const forward = Effect.fn("ConveneMcp.forward")(function* (
@@ -260,7 +299,7 @@ const make = Effect.gen(function* () {
       ? leases.get(authorization.slice(7))
       : undefined;
     if (!lease) return HttpServerResponse.empty({ status: 401 });
-    const config = configurations.find((config) => config.client_project_id === lease.projectId);
+    const config = configurations?.find((config) => config.client_project_id === lease.projectId);
     const threadKey =
       config === undefined
         ? null
@@ -339,9 +378,10 @@ const make = Effect.gen(function* () {
     prepare,
     forward,
     rebindThread,
-    setSynchronizer: Effect.fn("ConveneMcp.setSynchronizer")((next) =>
+    setSynchronizer: Effect.fn("ConveneMcp.setSynchronizer")((next, cached?: CachedMcpEnabled) =>
       Effect.sync(() => {
         synchronize = next ?? Effect.void;
+        cachedMcpEnabled = cached;
       }),
     ),
     configure: Effect.fn("ConveneMcp.configure")((next) =>

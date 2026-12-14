@@ -145,8 +145,10 @@ it.effect.each([
         ),
       );
       if (scenario === "already-reported") {
-        const first = (yield* broker.prepare(threadId, "first-provider-session")).convene!;
-        const reused = (yield* broker.prepare(threadId, "first-provider-session")).convene!;
+        const first = (yield* broker.prepare(threadId, "first-provider-session")).additionalServers
+          .convene!;
+        const reused = (yield* broker.prepare(threadId, "first-provider-session")).additionalServers
+          .convene!;
         assert.deepEqual(reused, first);
         assert.equal(reports, 0);
         return;
@@ -191,7 +193,7 @@ it.effect.each([
       if (scenario === "cancelled") {
         assert.deepEqual(remembered, []);
         const retried = yield* broker.prepare(threadId, "retried-provider-session");
-        assert.isDefined(retried.convene);
+        assert.isDefined(retried.additionalServers.convene);
         assert.deepEqual(remembered, [workspace.key]);
         assert.equal(reports, 1);
         return;
@@ -202,7 +204,7 @@ it.effect.each([
         assert.deepEqual(remembered, []);
         return;
       }
-      const contribution = (yield* Fiber.join(preparing)).convene;
+      const contribution = (yield* Fiber.join(preparing)).additionalServers.convene;
       assert.isDefined(contribution);
       assert.deepEqual(remembered, [workspace.key]);
       yield* broker.release(threadId, "first-provider-session");
@@ -367,9 +369,9 @@ it.effect(
             ),
           );
         yield* broker.configure([config("a"), config("b")]);
-        const first = (yield* broker.prepare(a, "provider:old")).convene!;
-        const replacement = (yield* broker.prepare(a, "provider:new")).convene!;
-        const other = (yield* broker.prepare(b, "provider:b")).convene!;
+        const first = (yield* broker.prepare(a, "provider:old")).additionalServers.convene!;
+        const replacement = (yield* broker.prepare(a, "provider:new")).additionalServers.convene!;
+        const other = (yield* broker.prepare(b, "provider:b")).additionalServers.convene!;
         assert.notEqual(first.authorizationHeader, other.authorizationHeader);
         assert.equal((yield* forward(first.authorizationHeader)).status, 200);
         assert.equal((yield* forward(other.authorizationHeader)).status, 200);
