@@ -111,7 +111,7 @@ const binding = createConvenePushBinding({
     }
   },
 });
-export const syncConvenePush = binding.syncConvenePush;
+export const { syncConvenePush, pushPreferences } = binding;
 
 export function startConvenePush(
   channel: string,

@@ -5,12 +5,13 @@ import {
   type StaticScreenProps,
 } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Pressable, View } from "react-native";
 
 import * as Notifications from "expo-notifications";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
-import { convenePushAvailable, syncConvenePush, timPush } from "./convenePush";
+import type { ConvenePushKind } from "./convenePushBinding";
+import { pushPreferences, convenePushAvailable, syncConvenePush, timPush } from "./convenePush";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -29,6 +30,7 @@ import {
   signOutConvene,
   useConveneAccount,
 } from "./conveneAccount";
+import { isConveneHttpError } from "./conveneAccess";
 import { convenePlatformUrl } from "./conveneAccountApi";
 import {
   platformAccountKey,
@@ -148,7 +150,7 @@ function ConveneAccountSettings() {
   const account = state.account;
   return (
     <ConveneAccountContent
-      key={account ? JSON.stringify([account.base, account.identity.device_id]) : "signed-out"}
+      key={account ? platformAccountKey(account) : "signed-out"}
       state={state}
     />
   );
@@ -162,6 +164,110 @@ async function notificationPermission() {
       : "blocked";
   const channel = timPush ? await Notifications.getNotificationChannelAsync("convene") : null;
   return channel?.importance === Notifications.AndroidImportance.NONE ? "blocked" : "allowed";
+}
+
+function NotificationKinds({ account }: { account: SavedConveneAccount }) {
+  const gt = useGT();
+  const [result, setResult] = useState<{
+    identity: SavedConveneAccount["identity"];
+    disabled?: readonly string[];
+    failure?: "unsupported" | "failed";
+  }>();
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const { identity } = account;
+  const { disabled, failure } = result?.identity === identity ? result : {};
+
+  const sync = useCallback(
+    (change?: { kind: ConvenePushKind; disabled: readonly string[] }) =>
+      pushPreferences(account, change).then(
+        (value) => setResult({ identity, disabled: value }),
+        (error: unknown) => {
+          // A timed-out POST may have committed. Reload before the next full replacement.
+          setResult({
+            identity,
+            failure:
+              isConveneHttpError(error) && [404, 405].includes(error.status)
+                ? "unsupported"
+                : "failed",
+          });
+        },
+      ),
+    [account, identity],
+  );
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read this device's settings on entry or authorization change.
+  useEffect(() => {
+    void sync();
+  }, [sync]);
+
+  async function toggle(kind: ConvenePushKind) {
+    if (!disabled || pending.current) return;
+    pending.current = true;
+    setSaving(true);
+    await sync({ kind, disabled });
+    pending.current = false;
+    setSaving(false);
+  }
+
+  if (failure === "unsupported")
+    return (
+      <ConveneSettingsRow
+        label={gt`This platform does not support notification categories.`}
+        divider
+      />
+    );
+  if (failure)
+    return (
+      <ConveneSettingsRow
+        label={gt`Could not sync notifications. Try again.`}
+        onPress={() => {
+          setResult(undefined);
+          void sync();
+        }}
+        directAction
+        divider
+      />
+    );
+  if (!disabled) return <ConveneSettingsRow label={gt`Loading notification settings…`} divider />;
+  const kinds = [
+    ["approval_required", gt`Approval requests`],
+    ["user_input_required", gt`Requests for input`],
+    ["issue_mentioned", gt`Issue mentions`],
+    ["task_completed", gt`End of turn`],
+  ] as const;
+  return (
+    <>
+      {kinds.map(([kind, label]) => {
+        const checked = !disabled.includes(kind);
+        const needsAccess = kind === "issue_mentioned" && !account.platformData;
+        return (
+          <ConveneSettingsRow
+            key={kind}
+            label={label}
+            {...(needsAccess && { description: gt`Authorize messages and issues` })}
+            checked={checked}
+            disabled={saving || needsAccess}
+            onPress={() => void toggle(kind)}
+            divider
+            accessory={
+              <View
+                pointerEvents="none"
+                importantForAccessibility="no-hide-descendants"
+                accessibilityElementsHidden
+              >
+                <ThemedSwitch
+                  accessibilityLabel={label}
+                  value={checked}
+                  disabled={saving || needsAccess}
+                />
+              </View>
+            }
+          />
+        );
+      })}
+    </>
+  );
 }
 
 function ConveneNotificationSettings({ account }: { account: SavedConveneAccount }) {
@@ -201,7 +307,7 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
         description={
           operation.failed
             ? gt`Could not sync notifications. Try again.`
-            : gt`Approvals, end-of-turn notices and issue mentions`
+            : gt`Manage notifications on this phone`
         }
         accessory={
           <ThemedSwitch
@@ -221,6 +327,7 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
           />
         }
       />
+      {focused && !account.pushDisabled && <NotificationKinds account={account} />}
       <ConveneSettingsRow
         label={gt`System notification settings`}
         detail={

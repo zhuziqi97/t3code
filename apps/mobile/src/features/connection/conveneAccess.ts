@@ -12,7 +12,7 @@ class AuthorizationEnded extends Schema.TaggedError<AuthorizationEnded>()(
   {},
 ) {}
 export const isAuthorizationEnded = Schema.is(AuthorizationEnded);
-const isConveneHttpError = Schema.is(ConveneHttpError);
+export const isConveneHttpError = Schema.is(ConveneHttpError);
 
 export function unreachableRunners(
   usable: readonly ConveneRunner[],

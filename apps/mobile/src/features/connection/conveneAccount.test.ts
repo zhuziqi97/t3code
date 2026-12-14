@@ -321,7 +321,7 @@ function phone(
     () => 0,
   );
   const unregister = vi.fn(async () => {});
-  const { syncConvenePush } = createConvenePushBinding({
+  const { syncConvenePush, pushPreferences } = createConvenePushBinding({
     provider,
     currentConveneAccount: async () => device,
     setConvenePushDisabled: async (current, pushDisabled) => {
@@ -333,6 +333,7 @@ function phone(
   });
   return {
     syncConvenePush,
+    pushPreferences,
     unregister,
     get device() {
       return device;
@@ -342,6 +343,53 @@ function phone(
     },
   };
 }
+
+it("reads and replaces only this phone's notification exclusions without changing the binding", async () => {
+  const path = pushPath + "/preferences";
+  const requests = stubPlatform((request) => {
+    if (request.path === refreshPath) return ok(credential);
+    if (request.path !== path) throw new Error(request.path);
+    return ok(request.body ?? { disabled_kinds: ["issue_mentioned", "future_kind"] });
+  });
+  const push = phone("timpush", async () => "unused");
+  const initial = await push.pushPreferences(account);
+  expect(initial).toEqual(["issue_mentioned", "future_kind"]);
+  const saved = await push.pushPreferences(account, {
+    disabled: initial,
+    kind: "user_input_required",
+  });
+  expect(saved).toEqual(["issue_mentioned", "future_kind", "user_input_required"]);
+  expect(
+    await push.pushPreferences(account, { disabled: ["task_completed"], kind: "task_completed" }),
+  ).toEqual([]);
+  expect(requests.slice(1)).toEqual(
+    [null, { disabled_kinds: saved }, { disabled_kinds: [] }].map((body) => ({
+      path,
+      body,
+      origin: account.base,
+      bearer: "Bearer original-access",
+    })),
+  );
+  expect(push.device?.pushDisabled).toBeUndefined();
+});
+
+it("rejects unavailable or malformed preferences and never writes under a stale grant", async () => {
+  let reply = new Response("", { status: 404 });
+  const requests = stubPlatform(({ path }) => (path === refreshPath ? ok(credential) : reply));
+  const push = phone("apns", async () => "unused");
+  await expect(push.pushPreferences(account)).rejects.toMatchObject({ status: 404 });
+  reply = ok({ message: "old response" });
+  await expect(push.pushPreferences(account)).rejects.toThrow();
+  const change = { disabled: [], kind: "approval_required" } as const;
+  reply = new Response("", { status: 503 });
+  await expect(push.pushPreferences(account, change)).rejects.toMatchObject({ status: 503 });
+  await expect(
+    push.pushPreferences({ ...account, refreshToken: "another" }, change),
+  ).rejects.toThrow();
+  push.signOut();
+  await expect(push.pushPreferences(account, change)).rejects.toThrow();
+  expect(requests.filter((r) => r.path !== refreshPath && r.body)).toHaveLength(1);
+});
 
 it("retries TIMPush after a failed bind and keeps a manual unbind across foreground refresh", async () => {
   let offline = true;

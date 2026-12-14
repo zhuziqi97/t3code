@@ -125,6 +125,10 @@ export async function fetchConvene<T>(url: string, body?: object, token?: string
   }
 }
 
+const decodePreferences = Schema.decodeUnknownSync(
+  Schema.Struct({ disabled_kinds: Schema.Array(Schema.String) }),
+);
+
 export function conveneApi(base: string) {
   const root = base + "/api/v1/mobile";
   return {
@@ -149,6 +153,14 @@ export function conveneApi(base: string) {
         binding ?? { provider: null, registration_id: null },
         token,
       ),
+    pushPreferences: async (token: string, disabled?: readonly string[]) => {
+      const result = await fetchConvene<unknown>(
+        root + "/push/preferences",
+        disabled === undefined ? undefined : { disabled_kinds: disabled },
+        token,
+      );
+      return decodePreferences(result).disabled_kinds;
+    },
     list: (token: string) => fetchConvene<ConveneRunner[]>(root + "/runners", undefined, token),
     close: (session_id: string, token: string) =>
       fetchConvene(root + "/runners/close", { session_id }, token),

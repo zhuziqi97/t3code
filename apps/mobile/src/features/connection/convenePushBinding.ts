@@ -4,22 +4,22 @@ import type { createConveneAccess } from "./conveneAccess";
 import { conveneApi } from "./conveneAccountApi";
 import { platformAccountKey, type SavedConveneAccount } from "./conveneAccountStorage";
 
-const isConveneNotification = Schema.is(
-  Schema.Union([
-    Schema.Struct({
-      kind: Schema.Literal("issue_mentioned"),
-      device_id: Schema.String,
-      resource_uri: Schema.String,
-      activity_id: Schema.optionalKey(Schema.NonEmptyString),
-    }),
-    Schema.Struct({
-      kind: Schema.Literals(["approval_required", "user_input_required", "task_completed"]),
-      device_id: Schema.String,
-      runner_id: Schema.NonEmptyString,
-      thread_id: Schema.NonEmptyString,
-    }),
-  ]),
-);
+const Notification = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("issue_mentioned"),
+    device_id: Schema.String,
+    resource_uri: Schema.String,
+    activity_id: Schema.optionalKey(Schema.NonEmptyString),
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["approval_required", "user_input_required", "task_completed"]),
+    device_id: Schema.String,
+    runner_id: Schema.NonEmptyString,
+    thread_id: Schema.NonEmptyString,
+  }),
+]);
+const isConveneNotification = Schema.is(Notification);
+export type ConvenePushKind = typeof Notification.Type.kind;
 
 export function convenePushTarget(account: SavedConveneAccount | null, payload: unknown) {
   if (
@@ -116,7 +116,31 @@ export function createConvenePushBinding({
     return operation;
   }
 
+  // A reopened screen must read after any outstanding replacement, never a stale default.
+  let preferences = Promise.resolve();
+  function pushPreferences(
+    account: SavedConveneAccount,
+    change?: { disabled: readonly string[]; kind: ConvenePushKind },
+  ) {
+    const operation = preferences.then(() =>
+      withConvenePlatformAccess(account, (base, token) => {
+        const next =
+          change &&
+          (change.disabled.includes(change.kind)
+            ? change.disabled.filter((kind) => kind !== change.kind)
+            : [...change.disabled, change.kind]);
+        return conveneApi(base).pushPreferences(token, next);
+      }),
+    );
+    preferences = operation.then(
+      () => {},
+      () => {},
+    );
+    return operation;
+  }
+
   return {
+    pushPreferences,
     syncConvenePush,
     useIdentity(identity: SavedConveneAccount["identity"] | undefined) {
       if (bound?.identity !== identity) bound = undefined;
