@@ -1,3 +1,4 @@
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { conveneAssetHeaders } from "../../lib/conveneAssetHeaders";
 import { renderAssistantCitationsAsText } from "@t3tools/shared/assistantCitations";
 import { runEndState } from "@t3tools/client-runtime/runEndState";
@@ -902,7 +903,7 @@ function MessageAttachmentFile(props: {
   };
 
   const openAttachment = () =>
-    isPdf
+    isPdf && !isConveneMobileBuild
       ? props.onPressPreview({
           kind: "pdf",
           name: attachment.name,
@@ -3757,6 +3758,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       };
       const resource = "resource" in media.source ? media.source.resource : null;
       const mediaPath = resource && "path" in resource ? resource.path : null;
+      if (
+        isConveneMobileBuild &&
+        typeof mediaPath === "string" &&
+        (media.kind === "pdf" || media.kind === "document")
+      ) {
+        navigation.navigate("ThreadFile", {
+          environmentId: String(props.environmentId),
+          threadId: String(props.threadId),
+          path: fileRoutePathSegments(mediaPath),
+        });
+        return;
+      }
       if (
         typeof mediaPath === "string" &&
         readEnvironmentScope(props.environmentId, AuthFilesystemReadScope)

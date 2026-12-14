@@ -27,7 +27,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
-import { AppBar } from "../../components/ui/AppBar";
+import { AppBar, type AppBarAction } from "../../components/ui/AppBar";
 import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -363,6 +363,7 @@ function ZipTreeRowView(props: {
 }
 
 function ZipArchiveHeader(props: {
+  readonly download?: { title: string; action: AppBarAction } | null | undefined;
   readonly name: string;
   readonly subtitle: string;
   readonly onSave: () => void;
@@ -372,12 +373,13 @@ function ZipArchiveHeader(props: {
   const gt = useGT();
   return (
     <AppBar
-      title={props.name}
+      title={props.download?.title ?? props.name}
       subtitle={props.subtitle}
       onBack={() => {
         if (navigation.canGoBack()) navigation.goBack();
       }}
       actions={[
+        ...(props.download ? [props.download.action] : []),
         { accessibilityLabel: gt`Save ZIP`, icon: "square.and.arrow.up", onPress: props.onSave },
         ...(props.onRemove
           ? [
@@ -576,6 +578,7 @@ function ZipArchiveList(props: {
 }
 
 export function ZipArchiveView(props: {
+  readonly download?: { title: string; action: AppBarAction } | null | undefined;
   readonly name: string;
   readonly subtitle: string;
   readonly sizeBytes: number;
@@ -605,6 +608,7 @@ export function ZipArchiveView(props: {
     <View className="flex-1 bg-sheet">
       {entryOpen ? null : (
         <ZipArchiveHeader
+          download={props.download}
           name={props.name}
           subtitle={
             archive

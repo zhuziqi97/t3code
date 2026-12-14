@@ -10,6 +10,7 @@ import WidgetKit
 public final class T3NativeControlsModule: Module {
   private let presentationSources = T3PresentationSources()
   private var videoPresentation: T3NativeVideoPresentation?
+  private var fileExport: FileExportDelegate?
   private var filePresentation: T3NativeFilePresentation?
   private var imageViewer: T3NativeImageViewer?
   /// The last file preview that closed. Written on main, read synchronously from JS.
@@ -79,6 +80,21 @@ public final class T3NativeControlsModule: Module {
         identifier: identifier,
         promise: promise
       )
+    }.runOnQueue(.main)
+
+    AsyncFunction("saveFile") { (url: URL, _: String, promise: Promise) in
+      guard self.fileExport == nil, url.isFileURL,
+        let presenter = self.appContext?.utilities?.currentViewController()
+      else { throw URLError(.cannotCreateFile) }
+      let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+      let delegate = FileExportDelegate { [weak self] saved in
+        self?.fileExport = nil
+        promise.resolve(saved)
+      }
+      self.fileExport = delegate
+      picker.delegate = delegate
+      picker.presentationController?.delegate = delegate
+      presenter.present(picker, animated: true)
     }.runOnQueue(.main)
 
     AsyncFunction("presentFile") { (url: URL, title: String, sourceIdentifier: String, identifier: String, promise: Promise) in
@@ -403,5 +419,31 @@ public final class T3NativeControlsModule: Module {
       presenter: presenter,
       promise: promise
     )
+  }
+}
+
+private final class FileExportDelegate: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+  private var finish: ((Bool) -> Void)?
+
+  init(_ finish: @escaping (Bool) -> Void) {
+    self.finish = finish
+    super.init()
+  }
+
+  private func complete(_ saved: Bool) {
+    finish?(saved)
+    finish = nil
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    complete(!urls.isEmpty)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    complete(false)
+  }
+
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    complete(false)
   }
 }

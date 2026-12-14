@@ -2,6 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
+import type { AppBarAction } from "../../components/ui/AppBar";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import type { useAttachmentDocument } from "../../lib/attachmentDocument";
@@ -39,6 +40,7 @@ export function AttachmentDocumentBody(props: {
   readonly htmlRender: boolean;
   readonly nativeViewer: "pending" | "open" | "unavailable" | null;
   readonly nativeError: string | null;
+  readonly download?: AppBarAction | undefined;
   readonly onOpenNative: () => void;
 }) {
   const { document } = props;
@@ -90,6 +92,8 @@ export function AttachmentDocumentBody(props: {
     );
   }
   if (!document.uri) return null;
+  if (props.download && document.kind === "pdf")
+    return <WorkspaceFileWebPreview uri={document.uri} />;
   if (document.kind === "epub")
     return <EpubFilePreview key={document.uri} uri={document.uri} name={props.name} />;
   if (document.kind === "audio") {
@@ -108,10 +112,12 @@ export function AttachmentDocumentBody(props: {
         title={gt`No preview for this file`}
         detail={
           props.nativeError ??
-          gt`No app on this device can show this format. Save or share it to open it elsewhere.`
+          (props.download
+            ? props.name
+            : gt`No app on this device can show this format. Save or share it to open it elsewhere.`)
         }
-        actionLabel={gt`Try again`}
-        onAction={props.onOpenNative}
+        actionLabel={props.download?.accessibilityLabel ?? gt`Try again`}
+        onAction={props.download?.onPress ?? props.onOpenNative}
       />
     </View>
   );

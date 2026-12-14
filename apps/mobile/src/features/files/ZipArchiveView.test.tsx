@@ -11,13 +11,19 @@ const navigation = vi.hoisted(() => ({ remove: null as (() => void) | null }));
 const server = vi.hoisted(() => ({
   capabilities: { repositoryIdentity: false } as ServerConfig["environment"]["capabilities"],
   refresh: vi.fn(async () => "file:///first.zip"),
+  original: vi.fn(async () => "https://test.example/original.zip"),
+  save: vi.fn(async () => true),
 }));
 
 vi.mock("../../state/entities", () => ({
   useEnvironmentServerConfig: () => ({ environment: { capabilities: server.capabilities } }),
 }));
+vi.mock("../../lib/attachmentDownload", () => ({ saveOriginalFile: server.save }));
+vi.mock("../../lib/mobileBranding", () => ({ isConveneMobileBuild: true }));
+vi.mock("../../lib/conveneAssetHeaders", () => ({ conveneAssetHeaders: () => undefined }));
 vi.mock("../../state/assets", () => ({
   useRefreshAssetUrl: () => server.refresh,
+  refreshAssetUrl: server.original,
   useFreshAssetUrl: () => AsyncResult.success({ url: "file:///first.zip", authorizedAt: 0 }),
 }));
 
@@ -123,8 +129,20 @@ vi.mock("../../components/ui/AppBar", () => {
     );
   return {
     AppBar: (props: {
+      readonly actions?: ReadonlyArray<{ accessibilityLabel: string; onPress: () => void }>;
       readonly menus?: ReadonlyArray<{ readonly items: ReadonlyArray<Item> }>;
-    }) => <div>{props.menus?.map((menu) => renderItems(menu.items))}</div>,
+    }) => (
+      <div>
+        {props.actions?.map((action) => (
+          <button
+            key={action.accessibilityLabel}
+            aria-label={action.accessibilityLabel}
+            onClick={action.onPress}
+          />
+        ))}
+        {props.menus?.map((menu) => renderItems(menu.items))}
+      </div>
+    ),
   };
 });
 vi.mock("../../components/ui/useBarInset", () => ({
@@ -244,6 +262,25 @@ it("opens an oversized ZIP chat attachment after the user confirms", async () =>
     expect(screen.container.textContent).toContain("This file is too large to preview."),
   );
   expect(screen.container.textContent).toContain("51.0 MB");
+  await act(async () =>
+    screen.container.querySelector<HTMLButtonElement>('[aria-label="Download file"]')!.click(),
+  );
+  expect(server.original).toHaveBeenCalledWith(
+    "environment-1",
+    expect.objectContaining({
+      _tag: "attachment",
+      attachmentId: "attachment-1",
+      disposition: "attachment",
+    }),
+    expect.any(AbortSignal),
+    "headers",
+  );
+  expect(server.save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      url: "https://test.example/original.zip",
+      attachment: { name: "archive.zip", mimeType: "application/zip" },
+    }),
+  );
   expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   const load = Array.from(screen.container.querySelectorAll("button")).find(
     (button) => button.textContent === "Load anyway",

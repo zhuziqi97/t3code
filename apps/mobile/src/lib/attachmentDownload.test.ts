@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   shareFromSource: vi.fn(),
   available: vi.fn(),
   open: vi.fn(),
+  save: vi.fn(),
   uuid: vi.fn(),
 }));
 
@@ -61,7 +62,9 @@ vi.mock("expo-file-system", () => {
   return { Directory, File, Paths: { cache: "file:///cache" } };
 });
 
-vi.mock("expo", () => ({ requireNativeModule: () => ({ openFile: mocks.open }) }));
+vi.mock("expo", () => ({
+  requireNativeModule: () => ({ openFile: mocks.open, saveFile: mocks.save }),
+}));
 
 vi.mock("expo-sharing", () => ({
   isAvailableAsync: mocks.available,
@@ -74,6 +77,7 @@ vi.mock("./shareFileFromSource", () => ({ shareFileFromSource: mocks.shareFromSo
 import {
   downloadAndShareAttachment,
   downloadAttachmentForPreview,
+  saveOriginalFile,
   shareLocalAttachment,
 } from "./attachmentDownload";
 import { isForegroundHandoffActive } from "./foreground-handoff";
@@ -86,6 +90,7 @@ const input = {
 
 beforeEach(() => {
   mocks.open.mockReset();
+  mocks.save.mockReset();
   mocks.open.mockResolvedValue(undefined);
   mocks.directories.clear();
   mocks.deleted.mockReset();
@@ -176,4 +181,38 @@ describe("attachment preview files", () => {
     expect(mocks.download).not.toHaveBeenCalled();
     expect(mocks.deleted).not.toHaveBeenCalled();
   });
+});
+
+it("exports the original signed file through the system picker, preserving the name and cancellation", async () => {
+  const controller = new AbortController();
+  const progress = vi.fn();
+  const request = {
+    ...input,
+    signal: controller.signal,
+    headers: { Authorization: "Bearer fixture" },
+    onProgress: progress,
+  };
+  mocks.download.mockImplementation(async (_url, file, options) => {
+    options.onProgress({ bytesWritten: 1024, totalBytes: 8000000 });
+    return file;
+  });
+  mocks.save.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  expect(await saveOriginalFile(request)).toBe(false);
+  expect(await saveOriginalFile(request)).toBe(true);
+  expect(mocks.download).toHaveBeenCalledWith(
+    input.url,
+    expect.anything(),
+    expect.objectContaining({ headers: request.headers, signal: controller.signal }),
+  );
+  expect(progress).toHaveBeenCalledWith({ bytesWritten: 1024, totalBytes: 8000000 });
+  expect(mocks.save).toHaveBeenCalledWith(
+    expect.stringMatching(/\/report\.pdf$/),
+    "application/pdf",
+  );
+  expect(mocks.share).not.toHaveBeenCalled();
+  expect(mocks.deleted).toHaveBeenCalledTimes(2);
+  mocks.download.mockImplementationOnce(async () => controller.abort());
+  expect(await saveOriginalFile(request)).toBe(false);
+  expect(mocks.save).toHaveBeenCalledTimes(2);
+  expect(mocks.deleted).toHaveBeenCalledTimes(3);
 });

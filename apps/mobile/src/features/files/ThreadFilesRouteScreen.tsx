@@ -74,7 +74,8 @@ import { SourceFileSurface } from "./SourceFileSurface";
 import { ReviewSelectionActionBar } from "../review/ReviewSheet";
 import { useReviewCommentSelectionController } from "../review/useReviewCommentSelectionController";
 import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
-import { AppBar } from "../../components/ui/AppBar";
+import { useOriginalFileDownload } from "./useOriginalFileDownload";
+import { AppBar, type AppBarAction } from "../../components/ui/AppBar";
 import { Toast } from "../../components/ui/Toast";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
@@ -125,6 +126,7 @@ function FilesBrowserHeader(props: {
 }
 
 function FileHeader(props: {
+  readonly download: AppBarAction | undefined;
   readonly title: string;
   readonly subtitle: string;
   readonly activeMode: string;
@@ -158,20 +160,21 @@ function FileHeader(props: {
             }
           : undefined
       }
-      actions={
-        props.fileInspectorSupported
+      actions={[
+        ...(props.fileInspectorSupported
           ? [
               {
                 accessibilityLabel: panes.auxiliaryPaneVisible
                   ? gt`Hide file navigator`
                   : gt`Show file navigator`,
-                icon: "sidebar.right",
+                icon: "sidebar.right" as const,
                 selected: panes.auxiliaryPaneVisible,
                 onPress: toggleAuxiliaryPane,
               },
             ]
-          : undefined
-      }
+          : []),
+        ...(props.download ? [props.download] : []),
+      ]}
       menus={[
         {
           title: gt`File actions`,
@@ -247,6 +250,7 @@ function FileContent(props: {
   readonly resolveVideoUri: () => Promise<string | null>;
   readonly fileContents: string | null;
   readonly fileError: string | null;
+  readonly download: AppBarAction | undefined;
   readonly relativePath: string;
   readonly threadId: ThreadId | null;
   readonly initialLine: number | null;
@@ -331,7 +335,12 @@ function FileContent(props: {
   if (props.fileError && props.fileContents === null) {
     return (
       <View className="flex-1 items-center justify-center bg-sheet px-6">
-        <EmptyState title={gt`File unavailable`} detail={props.fileError} />
+        <EmptyState
+          title={props.download ? gt`No preview for this file` : gt`File unavailable`}
+          detail={props.fileError}
+          actionLabel={props.download?.accessibilityLabel}
+          onAction={props.download?.onPress}
+        />
       </View>
     );
   }
@@ -769,15 +778,21 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   // which covers GBK/GB18030; mobile never saves, so the decoded text cannot rewrite the file.
   const needsDecodedText =
     isProjectReadFileError(fileQuery.failure) && fileQuery.failure.failure === "binary_file";
-  const decodedTextResource = useMemo<AssetResource | null>(() => {
-    if (!needsDecodedText || targetPath === null || relativePath === null) return null;
+  const originalResource = useMemo<AssetResource | null>(() => {
+    if (targetPath === null || relativePath === null) return null;
     if (threadId !== null) {
       return { _tag: "media-file", threadId, path: targetPath, disposition: "attachment" };
     }
     return cwd === null
       ? null
       : { _tag: "draft-workspace-file", cwd, path: relativePath, disposition: "attachment" };
-  }, [needsDecodedText, targetPath, relativePath, threadId, cwd]);
+  }, [targetPath, relativePath, threadId, cwd]);
+  const decodedTextResource = needsDecodedText ? originalResource : null;
+  const download = useOriginalFileDownload({
+    environmentId,
+    resource: canReadFiles && !directoryPath ? originalResource : null,
+    name: basename(relativePath ?? ""),
+  });
   const decodedTextUrlResult = useFreshAssetUrl(environmentId, decodedTextResource, 0);
   const decodedTextUrl =
     AsyncResult.isSuccess(decodedTextUrlResult) && !decodedTextUrlResult.waiting
@@ -1207,6 +1222,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           environmentId={environmentId}
           draftKey={null}
           maxAttachmentBytes={undefined}
+          download={download}
           onSave={mediaActions.share}
           onRemove={null}
         />
@@ -1217,7 +1233,8 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   return withInspector(
     <View className="flex-1 bg-sheet">
       <FileHeader
-        title={basename(relativePath)}
+        download={download?.action}
+        title={download?.title ?? basename(relativePath)}
         subtitle={headerSubtitle}
         activeMode={resolvedActiveMode}
         fileInspectorSupported={fileInspector.supported}
@@ -1238,6 +1255,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           mediaSource={mediaSource}
           resolveVideoUri={assetPreview.refresh}
           fileContents={fileContents}
+          download={needsDecodedText ? download?.action : undefined}
           fileError={decodedTextPending ? null : fileQuery.error}
           initialLine={targetLine}
           relativePath={relativePath}

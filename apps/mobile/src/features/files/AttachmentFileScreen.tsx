@@ -23,6 +23,8 @@ import { useRefreshAssetUrl } from "../../state/assets";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { isZipFile, ZipArchiveView } from "./ZipArchiveView";
+import { useOriginalFileDownload } from "./useOriginalFileDownload";
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { AttachmentDocumentBody, nativeViewerKind } from "./AttachmentDocumentBody";
 
 export type AttachmentFileRouteParams = {
@@ -65,7 +67,17 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
     attachment: localAttachment,
   });
   const [nativeOpen, setNativeOpen] = useState(false);
-  const nativeKind = nativeViewerKind(document.kind);
+  const nativeKind =
+    isConveneMobileBuild && (document.kind === "pdf" || document.kind === "unsupported")
+      ? null
+      : nativeViewerKind(document.kind);
+  const download = useOriginalFileDownload({
+    environmentId,
+    name: params.name,
+    mimeType: params.mimeType,
+    resource: localAttachment ? null : { ...document.resource, disposition: "attachment" },
+    localUri: localAttachment ? document.uri : null,
+  });
   const [nativeViewer, setNativeViewer] = useState<"pending" | "open" | "unavailable" | null>(
     nativeKind ? "pending" : null,
   );
@@ -250,6 +262,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
             ? clampFileAttachmentUploadBytes(capabilities.fileAttachments.maxUploadBytes)
             : undefined
         }
+        download={download}
         onSave={() => void share()}
         onRemove={draftKey ? removeFromDraft : null}
       />
@@ -258,8 +271,15 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
 
   return (
     <View className="flex-1 bg-sheet">
-      <AppBar title={params.name} subtitle={subtitle} onBack={handleBack} menus={[fileMenu]} />
+      <AppBar
+        actions={download ? [download.action] : undefined}
+        title={download?.title ?? params.name}
+        subtitle={subtitle}
+        onBack={handleBack}
+        menus={[fileMenu]}
+      />
       <AttachmentDocumentBody
+        download={download?.action}
         document={document}
         name={params.name}
         environmentId={environmentId}

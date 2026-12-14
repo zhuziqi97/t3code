@@ -1,5 +1,5 @@
 import type { ChatFileAttachment } from "@t3tools/contracts";
-import type { Directory } from "expo-file-system";
+import type { Directory, DownloadProgress } from "expo-file-system";
 import type { SharingOptions } from "expo-sharing";
 import { msg } from "gt-react-native";
 
@@ -228,6 +228,7 @@ export async function downloadAttachmentForPreview(input: {
   readonly attachment: AttachmentFileMetadata;
   readonly signal: AbortSignal;
   readonly allowInlineImage?: boolean;
+  readonly onProgress?: (value: DownloadProgress) => void;
 }): Promise<AttachmentPreviewFile | null> {
   if (input.signal.aborted) return null;
   const { File } = await import("expo-file-system");
@@ -254,8 +255,11 @@ export async function downloadAttachmentForPreview(input: {
           );
         await cached.file.write(Uint8Array.from(bytes));
       }
+    } else if (/^(file|content):/.test(input.url)) {
+      await new File(input.url).copy(cached.file);
     } else {
       await File.downloadFileAsync(input.url, cached.file, {
+        ...(input.onProgress && { onProgress: input.onProgress }),
         signal: input.signal,
         ...(input.headers && { headers: input.headers }),
       });
@@ -275,6 +279,25 @@ export async function downloadAttachmentForPreview(input: {
         cause,
       },
     );
+  }
+}
+
+export async function saveOriginalFile(input: Parameters<typeof downloadAttachmentForPreview>[0]) {
+  const { requireNativeModule } = await import("expo");
+  const file = await downloadAttachmentForPreview(input);
+  if (!file) return false;
+  const endHandoff = beginForegroundHandoff();
+  try {
+    if (input.signal.aborted) return false;
+    return await requireNativeModule<{ saveFile(uri: string, mimeType: string): Promise<boolean> }>(
+      "T3NativeControls",
+    ).saveFile(
+      file.uri,
+      input.attachment.mimeType.split(";", 1)[0]?.trim() || "application/octet-stream",
+    );
+  } finally {
+    endHandoff();
+    file.dispose();
   }
 }
 
