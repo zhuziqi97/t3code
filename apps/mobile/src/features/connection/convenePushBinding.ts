@@ -13,7 +13,7 @@ const isConveneNotification = Schema.is(
       activity_id: Schema.optionalKey(Schema.NonEmptyString),
     }),
     Schema.Struct({
-      kind: Schema.Literals(["approval_required", "task_completed"]),
+      kind: Schema.Literals(["approval_required", "user_input_required", "task_completed"]),
       device_id: Schema.String,
       runner_id: Schema.NonEmptyString,
       thread_id: Schema.NonEmptyString,

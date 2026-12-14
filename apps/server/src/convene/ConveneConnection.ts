@@ -7,6 +7,7 @@ import {
   ConveneProjectConfiguration,
   type ConveneStatus,
   ProviderRequestKind,
+  liveQuestionRequestIds,
   type ApplicationStoredEvent,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -32,6 +33,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as Socket from "effect/socket/Socket";
 
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as EventStore from "../persistence/OrchestrationEventStore.ts";
 import packageJson from "../../package.json" with { type: "json" };
@@ -108,7 +110,10 @@ function isRunnerNotification(stored: ApplicationStoredEvent) {
   if (!("event" in stored)) return false;
   const { event } = stored;
   if (event.type === "runtime-request.updated") {
-    return event.payload.status === "pending" && isApproval(event.payload.kind);
+    return (
+      event.payload.kind === "user_input" ||
+      (event.payload.status === "pending" && isApproval(event.payload.kind))
+    );
   }
   // Checkpoint and delegation updates can re-emit an already completed run.
   return (
@@ -155,36 +160,73 @@ const start = Effect.fn("ConveneConnection.start")(function* (
   // Follow this pairing across control socket reconnects. Only buffer notification IDs,
   // never a backlog of conversation events while an HTTP request is outstanding.
   yield* Effect.gen(function* () {
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const notified = new Set<string>();
     const afterSequence = yield* events.latestApplicationSequence;
     yield* events
       .streamProjectedApplicationEvents({
         afterSequence,
         filter: isRunnerNotification,
-        project: (stored) => ({
-          sequence: stored.sequence,
-          body:
-            "event" in stored
-              ? {
-                  kind:
-                    stored.event.type === "runtime-request.updated"
-                      ? "approval_required"
-                      : "task_completed",
-                  event_id: stored.event.id,
-                  thread_id: stored.event.threadId,
-                }
-              : null,
-        }),
+        project: (stored) => {
+          const event = "event" in stored ? stored.event : null;
+          const request = event?.type === "runtime-request.updated" ? event.payload : null;
+          return {
+            sequence: stored.sequence,
+            input:
+              request?.kind === "user_input"
+                ? {
+                    id: request.id,
+                    turnId: request.providerTurnId,
+                    live:
+                      request.status === "pending" && request.responseCapability.type === "live",
+                  }
+                : null,
+            body: event && {
+              kind:
+                request === null
+                  ? "task_completed"
+                  : request.kind === "user_input"
+                    ? "user_input_required"
+                    : "approval_required",
+              event_id: event.id,
+              thread_id: event.threadId,
+            },
+          };
+        },
       })
       .pipe(
-        Stream.runForEach(({ body }) =>
-          body === null
-            ? Effect.void
-            : platform
-                .request("execution-runner-notifications", body, NotificationReceipt, paired)
-                .pipe(
-                  Effect.timeout("10 seconds"),
-                  Effect.catch(() => Effect.logWarning("Convene runner notification failed.")),
-                ),
+        Stream.runForEach(({ body, input }) =>
+          Effect.gen(function* () {
+            if (!body) return;
+            if (input) {
+              const key = encodeJson([body.thread_id, input.id]);
+              if (!input.live || !input.turnId) {
+                notified.delete(key);
+                return;
+              }
+              if (notified.has(key)) return;
+              // A question can be answered while a previous delivery is in flight.
+              const current = yield* projections.getThreadRecords(
+                body.thread_id,
+                ["runtimeRequests", "providerTurns"],
+                {
+                  providerTurnIds: [input.turnId],
+                  runtimeRequestStatuses: ["pending"],
+                },
+              );
+              if (!liveQuestionRequestIds(current).includes(input.id)) return;
+              notified.add(key);
+            }
+            yield* platform.request(
+              "execution-runner-notifications",
+              body,
+              NotificationReceipt,
+              paired,
+            );
+          }).pipe(
+            Effect.timeout("10 seconds"),
+            Effect.catch(() => Effect.logWarning("Convene runner notification failed.")),
+          ),
         ),
       );
   }).pipe(

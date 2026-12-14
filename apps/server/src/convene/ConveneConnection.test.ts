@@ -10,6 +10,8 @@ import {
   IsoDateTime,
   ProjectId,
   ProviderInstanceId,
+  ProviderTurnId,
+  ProviderSessionId,
   ThreadId,
   type ApplicationStoredEvent,
   type ConveneProjectConfiguration,
@@ -364,6 +366,17 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
     const workspaceReported = yield* Deferred.make<void>();
     const workspaceChanges = yield* PubSub.unbounded<void>();
     const notices = yield* Queue.unbounded<{ path: string; body: Schema.Json }>();
+    const turnId = ProviderTurnId.make("running-turn");
+    const question = {
+      id: RuntimeRequestId.make("blocking"),
+      providerTurnId: turnId,
+      responseCapability: {
+        type: "live" as const,
+        providerSessionId: ProviderSessionId.make("live"),
+      },
+      status: "pending" as const,
+      kind: "user_input" as const,
+    };
     const projectChanges = yield* PubSub.unbounded<ApplicationStoredEvent>();
     const platformChanges = yield* PubSub.unbounded<void>();
     const heartbeats = yield* Queue.unbounded<void>();
@@ -612,6 +625,13 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
             ),
           ),
       }),
+      Layer.mock(ProjectionStore.ProjectionStoreV2)({
+        getThreadRecords: () =>
+          Effect.succeed({
+            runtimeRequests: [question],
+            providerTurns: [{ id: turnId, status: "running" }],
+          } as never),
+      }),
       Layer.mock(EventStore.OrchestrationEventStore)({
         latestApplicationSequence: Effect.succeed(0),
         streamApplicationEvents: () => Stream.fromPubSub(projectChanges),
@@ -711,6 +731,21 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
         id: EventId.make("input"),
         payload: { ...approval, kind: "user_input" },
       });
+      for (const status of ["resolved", "cancelled", "expired"] as const) {
+        yield* publish({
+          ...request,
+          id: EventId.make(status),
+          payload: { ...approval, ...question, status },
+        });
+      }
+      yield* publish({
+        ...request,
+        id: EventId.make("already-answered"),
+        payload: { ...approval, ...question, id: RuntimeRequestId.make("answered") },
+      });
+      for (const id of ["question", "same-request-update"]) {
+        yield* publish({ ...request, id: EventId.make(id), payload: { ...approval, ...question } });
+      }
       yield* publish({
         ...request,
         id: EventId.make("resolved"),
@@ -752,6 +787,10 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
         ...update,
         id: EventId.make("finish"),
         payload: { ...run, status: "completed" },
+      });
+      assert.deepStrictEqual(yield* Queue.take(notices), {
+        path: "execution-runner-notifications",
+        body: { kind: "user_input_required", event_id: "question", thread_id: threadId },
       });
       assert.deepStrictEqual(yield* Queue.take(notices), {
         path: "execution-runner-notifications",
@@ -1021,6 +1060,20 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
       yield* Queue.take(reports);
       assert.equal(helloCount, 2);
       assert.equal(reportCount, beforeReconnect + 1);
+      yield* publish({
+        ...request,
+        id: EventId.make("repeat-after-reconnect"),
+        payload: { ...approval, ...question },
+      });
+      yield* publish({
+        ...request,
+        id: EventId.make("ask-again"),
+        payload: { ...approval, kind: "command" },
+      });
+      assert.deepStrictEqual(yield* Queue.take(notices), {
+        path: "execution-runner-notifications",
+        body: { kind: "approval_required", event_id: "ask-again", thread_id: threadId },
+      });
       yield* Queue.offer(control, {
         TYPE: "OPEN_DATA_CHANNEL",
         REQUEST_ID: "cloud-after-reconnect",

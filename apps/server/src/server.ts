@@ -800,7 +800,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     ConveneResources.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
     ConveneIde.layer.pipe(Layer.provide(CodeServerInstallation.layer)),
   ).pipe(
-    Layer.provideMerge(ConveneConnection.layer),
+    Layer.provideMerge(ConveneConnection.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
     Layer.provideMerge(ConveneNative.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
     Layer.provideMerge(ConveneConfiguration.layer),
     Layer.provideMerge(ConveneWorkspaces.layer),

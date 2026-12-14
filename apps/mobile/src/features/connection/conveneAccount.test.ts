@@ -431,8 +431,10 @@ it("routes TIMPush Ext and native APNs only to this device's runner or exact iss
     name: "ConveneHandoff",
     params: { platform: account.base, runnerId: "computer", threadId: "session", accountKey },
   };
-  for (const kind of ["approval_required", "task_completed"]) {
+  for (const kind of ["approval_required", "user_input_required", "task_completed"]) {
     expect(convenePushTarget(account, { ...thread, kind })).toEqual(handoff);
+    expect(convenePushTarget({ ...account, pushDisabled: true }, { ...thread, kind })).toBeNull();
+    expect(convenePushTarget(null, { ...thread, kind })).toBeNull();
     expect(convenePushTarget(account, { ...thread, kind, device_id: "old-phone" })).toBeNull();
   }
   const issue = { device_id: "phone", kind: "issue_mentioned", resource_uri };
