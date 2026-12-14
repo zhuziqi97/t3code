@@ -4,7 +4,7 @@ import { formatConveneInboxTimestamp } from "../convene/formatConveneTimestamp";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { conveneApi, fetchConvene, type ConveneAccess } from "./conveneAccountApi";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
-import { createConveneAccess, unreachableRunners, connectionFailure } from "./conveneAccess";
+import { createConveneAccess, refreshRunnerConnections, connectionFailure } from "./conveneAccess";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
 import { convenePushTarget, createConvenePushBinding } from "./convenePushBinding";
 
@@ -113,11 +113,12 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
   const api = conveneApi(account.base);
   const runners = await api.list(credential.access_token);
   const connect = async () =>
-    unreachableRunners(
+    refreshRunnerConnections(
       runners,
-      await Promise.allSettled(
-        runners.map(({ runner_id }) => api.open(runner_id, credential.access_token)),
-      ),
+      new Map(),
+      new Set(),
+      ({ runner_id }) => api.open(runner_id, credential.access_token),
+      () => {},
     );
   expect(await connect()).toEqual(
     new Map<string, number | string>([

@@ -5,8 +5,8 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import {
   createConveneAccess,
   connectionFailure,
-  unreachableRunners,
-  type RunnerFailure,
+  refreshRunnerConnections,
+  type RunnerConnectionIssue,
 } from "./conveneAccess";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -71,7 +71,7 @@ type AccountView = {
   runners: ReadonlyArray<ConveneRunner>;
   runnersLoaded: boolean;
   relays: ReadonlyMap<string, Relay>;
-  unreachable: ReadonlyMap<string, RunnerFailure>;
+  unreachable: ReadonlyMap<string, RunnerConnectionIssue>;
   observedOnlineAt: ReadonlyMap<string, string>;
   refreshing: boolean;
   homeLanding: "pending" | "environments" | null;
@@ -522,14 +522,6 @@ async function connectRunner(
   version: number,
 ) {
   const prior = view.relays.get(runner.runner_id);
-  if (
-    prior &&
-    prior.expiresAt > Date.now() + 60_000 &&
-    prior.transport === runner.transport &&
-    prior.connectionId === runner.connection_id &&
-    !failedRoutes.has(runner.runner_id)
-  )
-    return;
   const api = conveneApi(account.base);
   const route = await api.open(runner.runner_id, token);
   let installed = false;
@@ -610,20 +602,21 @@ export function refreshConvene() {
       for (const runner of runners) {
         if (!runner.online && view.relays.has(runner.runner_id)) failedRoutes.add(runner.runner_id);
       }
-      publish({
-        runners,
-        runnersLoaded: true,
-        observedOnlineAt: rememberObservedComputers(view.observedOnlineAt, runners),
-        issue: null,
-      });
       const usable = runners.filter(
         (runner) => runner.online && !account.preferences[runner.runner_id]?.disabled,
       );
-      const attempts = await Promise.allSettled(
-        usable.map((runner) => connectRunner(account, runner, token, version)),
+      const observedOnlineAt = rememberObservedComputers(view.observedOnlineAt, runners);
+      await refreshRunnerConnections(
+        usable,
+        view.relays,
+        failedRoutes,
+        (runner) => connectRunner(account, runner, token, version),
+        (unreachable) => {
+          if (version === epoch)
+            publish({ runners, runnersLoaded: true, observedOnlineAt, issue: null, unreachable });
+        },
       );
       if (version !== epoch) return;
-      publish({ unreachable: unreachableRunners(usable, attempts) });
       const preferences = { ...account.preferences };
       let changed = false;
       for (const [runnerId, relay] of view.relays) {

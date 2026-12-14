@@ -1,7 +1,7 @@
 import type { SupervisorConnectionState } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts";
 
-import type { RunnerFailure } from "./conveneAccess";
+import type { RunnerConnectionIssue } from "./conveneAccess";
 import type { ConveneRunner } from "./conveneAccountApi";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 
@@ -9,7 +9,7 @@ type ConveneComputerState = {
   readonly account: SavedConveneAccount | null;
   readonly runners: ReadonlyArray<ConveneRunner>;
   readonly relays: ReadonlyMap<string, { readonly environmentId: EnvironmentId }>;
-  readonly unreachable: ReadonlyMap<string, RunnerFailure>;
+  readonly unreachable: ReadonlyMap<string, RunnerConnectionIssue>;
 };
 
 export function conveneComputerStatus(

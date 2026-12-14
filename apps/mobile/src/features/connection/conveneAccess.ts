@@ -25,23 +25,52 @@ export function connectionFailure(error: unknown) {
   return "unavailable";
 }
 
-export type RunnerFailure = number | "network" | null;
+export type RunnerConnectionIssue = number | "network" | "connecting" | null;
 
-export function unreachableRunners(
+// Publish the fresh list and its pending routes together. Old relay handles stay
+// available for cleanup, but cannot satisfy a handoff until registration succeeds.
+export async function refreshRunnerConnections(
   usable: readonly ConveneRunner[],
-  attempts: readonly PromiseSettledResult<unknown>[],
+  relays: ReadonlyMap<
+    string,
+    { expiresAt: number; transport: ConveneRunner["transport"]; connectionId: string | null }
+  >,
+  failedRoutes: ReadonlySet<string>,
+  connect: (runner: ConveneRunner) => Promise<unknown>,
+  update: (unreachable: ReadonlyMap<string, RunnerConnectionIssue>) => void,
 ) {
-  const unreachable = new Map<string, RunnerFailure>();
-  for (const [index, attempt] of attempts.entries()) {
-    if (attempt.status === "rejected") {
-      const status = isConveneHttpError(attempt.reason)
-        ? attempt.reason.status
-        : connectionFailure(attempt.reason) === "network"
-          ? "network"
-          : null;
-      unreachable.set(usable[index]!.runner_id, status);
-    }
-  }
+  const pending = usable.filter((runner) => {
+    const prior = relays.get(runner.runner_id);
+    return (
+      !prior ||
+      prior.expiresAt <= Date.now() + 60_000 ||
+      prior.transport !== runner.transport ||
+      prior.connectionId !== runner.connection_id ||
+      failedRoutes.has(runner.runner_id)
+    );
+  });
+  const unreachable = new Map<string, RunnerConnectionIssue>(
+    pending.map((runner) => [runner.runner_id, "connecting"]),
+  );
+  update(new Map(unreachable));
+  await Promise.all(
+    pending.map(async (runner) => {
+      try {
+        await connect(runner);
+        unreachable.delete(runner.runner_id);
+      } catch (error) {
+        unreachable.set(
+          runner.runner_id,
+          isConveneHttpError(error)
+            ? error.status
+            : connectionFailure(error) === "network"
+              ? "network"
+              : null,
+        );
+      }
+      update(new Map(unreachable));
+    }),
+  );
   return unreachable;
 }
 

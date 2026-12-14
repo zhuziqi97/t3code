@@ -11,9 +11,11 @@ import {
   hasUsableConveneComputer,
   rememberObservedComputers,
 } from "./conveneComputers";
+import { refreshRunnerConnections, type RunnerConnectionIssue } from "./conveneAccess";
 import { expect, it, vi } from "vite-plus/test";
 
 import {
+  ConveneHttpError,
   CONVENE_CALLBACK,
   convenePlatformUrl,
   parseConveneCallback,
@@ -122,6 +124,58 @@ it("does not present a stale relay as connected or a relay error as phone revoca
     ),
   ).toBe("disabled");
 });
+
+it.each(["failed", "restarted"])(
+  "waits for the %s runner to reopen before handing off, without blocking another computer",
+  async (reason) => {
+    const id = runner.runner_id;
+    const healthy = { ...runner, runner_id: "other" };
+    const relay = {
+      environmentId,
+      connectionId: runner.connection_id,
+      transport: runner.transport,
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    };
+    const relays = new Map([
+      [id, { ...relay, connectionId: reason === "failed" ? runner.connection_id : "previous" }],
+      ["other", relay],
+    ]);
+    const runners = [runner, healthy];
+    const failed = new Set(reason === "failed" ? [id] : []);
+    let unreachable: ReadonlyMap<string, RunnerConnectionIssue> = new Map();
+    const status = (key: string) =>
+      conveneComputerStatus({ account, issue: null, runners, relays, unreachable }, key);
+    const reopen = (response: Promise<void>) =>
+      refreshRunnerConnections(
+        runners,
+        relays,
+        failed,
+        async (current) => {
+          expect(current.runner_id).toBe(id);
+          await response;
+          relays.set(id, { ...relay, environmentId: EnvironmentId.make("new") });
+          failed.delete(id);
+        },
+        (state) => {
+          unreachable = state;
+        },
+      );
+    const pending = Promise.withResolvers<void>();
+    const first = reopen(pending.promise);
+    expect(status(id)).toBe("connecting");
+    expect(status("other")).toBe("online");
+    pending.reject(new ConveneHttpError({ status: 500, message: "unavailable" }));
+    await first;
+    expect(status(id)).toBe(500);
+    const retry = Promise.withResolvers<void>();
+    const second = reopen(retry.promise);
+    expect(status(id)).toBe("connecting");
+    retry.resolve();
+    await second;
+    expect(status(id)).toBe("online");
+    expect(relays.get(id)?.environmentId).toBe("new");
+  },
+);
 
 it("opens computer settings when no enabled online computer has a usable route", () => {
   const state = {
