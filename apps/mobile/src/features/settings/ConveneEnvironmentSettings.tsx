@@ -21,7 +21,7 @@ import {
   setConveneRunnerPreference,
   useConveneAccount,
 } from "../connection/conveneAccount";
-import { conveneComputerRows } from "../connection/conveneComputers";
+import { conveneComputerRows, conveneComputerStatus } from "../connection/conveneComputers";
 import { environmentStatusText } from "../connection/environmentStatusText";
 import { formatConveneTimestamp } from "../convene/formatConveneTimestamp";
 import { ConveneSettingsRow } from "./components/ConveneSettingsRow";
@@ -123,7 +123,7 @@ export function ConveneEnvironmentSettings() {
         <ConveneAccountNotice issue={failed ? "operation" : state.issue} />
         {state.account && computers.length === 0 && (
           <Text className="px-2 py-2 text-foreground-muted">
-            {state.issue === "network"
+            {state.issue === "network" || state.issue === "unavailable"
               ? gt`Refresh to try loading your computers again.`
               : state.refreshing || !state.runnersLoaded
                 ? gt`Loading computers…`
@@ -144,29 +144,38 @@ export function ConveneEnvironmentSettings() {
                 runnerId,
               ]);
               const selected = expanded === key;
-              const failure = state.unreachable.get(runnerId);
-              const status = !enabled
-                ? off
-                : !runner.online
-                  ? gt`Offline`
-                  : failure !== undefined
-                    ? failure === null
-                      ? gt`Connection unavailable`
-                      : gt`Connection unavailable (HTTP ${{ status: failure }})`
-                    : state.relays.has(runnerId)
-                      ? gt`Online`
-                      : gt`Connecting…`;
+              const diagnosis = conveneComputerStatus(state, runnerId, runner);
+              const status =
+                diagnosis === "disabled"
+                  ? off
+                  : diagnosis === "offline"
+                    ? gt`Offline`
+                    : diagnosis === "network"
+                      ? gt`Network connection failed`
+                      : typeof diagnosis === "number"
+                        ? gt`Connection unavailable (HTTP ${{ status: diagnosis }})`
+                        : diagnosis === "unavailable"
+                          ? gt`Connection unavailable`
+                          : diagnosis === "online"
+                            ? gt`Online`
+                            : gt`Connecting…`;
+              const guidance =
+                diagnosis === "offline"
+                  ? gt`Open C3 Code on this computer and keep it online. This phone will reconnect automatically.`
+                  : diagnosis === "network"
+                    ? gt`Check your network connection, then refresh the computer list.`
+                    : diagnosis === "unavailable" || typeof diagnosis === "number"
+                      ? gt`Refresh the computer list to try connecting again.`
+                      : undefined;
               const lastSeenAt = runner.last_seen_at ?? state.observedOnlineAt.get(runnerId);
               const lastSeen = lastSeenAt ? formatConveneTimestamp(lastSeenAt, locale) : null;
               const source = localEnvironmentId ? localNetwork : undefined;
               const tone =
-                !enabled || !runner.online
-                  ? "muted"
-                  : failure !== undefined
+                diagnosis === "online"
+                  ? "positive"
+                  : guidance && diagnosis !== "offline"
                     ? "warning"
-                    : state.relays.has(runnerId)
-                      ? "positive"
-                      : "muted";
+                    : "muted";
               return (
                 <Fragment key={key}>
                   <ConveneSettingsRow
@@ -187,6 +196,17 @@ export function ConveneEnvironmentSettings() {
                           : "bg-subtle"
                       }
                     >
+                      {guidance && (
+                        <ConveneSettingsRow
+                          label={gt`Refresh computers`}
+                          description={guidance}
+                          divider
+                          directAction
+                          onPress={refresh}
+                          disabled={state.refreshing}
+                          icon="arrow.clockwise"
+                        />
+                      )}
                       <ConveneSettingsRow
                         label={gt`Convene connection`}
                         divider

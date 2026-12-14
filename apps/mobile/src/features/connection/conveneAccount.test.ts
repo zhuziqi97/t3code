@@ -4,7 +4,7 @@ import { formatConveneInboxTimestamp } from "../convene/formatConveneTimestamp";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { conveneApi, fetchConvene, type ConveneAccess } from "./conveneAccountApi";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
-import { createConveneAccess, unreachableRunners } from "./conveneAccess";
+import { createConveneAccess, unreachableRunners, connectionFailure } from "./conveneAccess";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
 import { convenePushTarget, createConvenePushBinding } from "./convenePushBinding";
 
@@ -120,13 +120,27 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
       ),
     );
   expect(await connect()).toEqual(
-    new Map([
+    new Map<string, number | string>([
       ["runner", 500],
-      ["other", null],
+      ["other", "network"],
     ]),
   );
   activated = true;
-  expect(await connect()).toEqual(new Map([["other", null]]));
+  expect(await connect()).toEqual(new Map([["other", "network"]]));
+});
+
+it("distinguishes transport failures from an expired grant and unclassified errors", async () => {
+  expect(connectionFailure(new TypeError("Network request failed"))).toBe("network");
+  expect(connectionFailure(new DOMException("Aborted", "AbortError"))).toBe("network");
+  expect(connectionFailure(new TypeError("Invalid response"))).toBe("unavailable");
+  expect(connectionFailure(new Error("offline"))).toBe("unavailable");
+  const auth = createConveneAccess(
+    () => account,
+    () => 0,
+  );
+  stubPlatform(() => new Response(null, { status: 401 }));
+  await expect(auth.listRunners(account, 0).catch(connectionFailure)).resolves.toBe("revoked");
+  await expect(fetchConvene(account.base).catch(connectionFailure)).resolves.toBe("unavailable");
 });
 
 it("keeps the HTTP status and available error fields when a code is absent", async () => {

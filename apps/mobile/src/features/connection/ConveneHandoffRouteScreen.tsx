@@ -30,6 +30,7 @@ import {
   signOutConvene,
   useConveneAccount,
 } from "./conveneAccount";
+import { conveneComputerStatus } from "./conveneComputers";
 import { isConveneHttpError } from "./conveneAccess";
 import { convenePlatformUrl } from "./conveneAccountApi";
 import {
@@ -69,10 +70,9 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
     targetPlatform !== null &&
     runnerId !== undefined &&
     state.account?.base === targetPlatform;
-  const targetRelay = activeForTarget ? state.relays.get(runnerId) : undefined;
-  const runner = activeForTarget
-    ? state.runners.find((item) => item.runner_id === runnerId)
-    : undefined;
+  const status = activeForTarget ? conveneComputerStatus(state, runnerId) : null;
+  const targetRelay =
+    activeForTarget && status === "online" ? state.relays.get(runnerId) : undefined;
   const resumed = useRef(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the requested browser session once its relay has registered
@@ -109,7 +109,18 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
           <Text>{gt`This older Convene link has expired. Sign in to choose a computer from your account.`}</Text>
         ) : null}
         {mismatch ? (
-          <Text>{gt`This item was opened under a different Convene authorization.`}</Text>
+          <>
+            {state.issue !== "revoked" && (
+              <Text>{gt`This item was opened under a different Convene authorization.`}</Text>
+            )}
+            {!state.account && (
+              <Button
+                label={gt`Convene account`}
+                onPress={() => navigation.navigate("SettingsConveneAccount")}
+                fullWidth
+              />
+            )}
+          </>
         ) : needsSignIn ? (
           <ConveneSignIn
             address={targetPlatform ?? state.preferredBase ?? defaultConvenePlatform}
@@ -119,17 +130,24 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
           />
         ) : (
           <>
-            {runnerId && target?.threadId ? (
+            {runnerId &&
+            target?.threadId &&
+            state.issue !== "network" &&
+            state.issue !== "unavailable" ? (
               <Text accessibilityLiveRegion="polite">
-                {state.account?.preferences[runnerId]?.disabled
+                {status === "disabled"
                   ? gt`Enable this computer’s Convene connection in My computers, then reopen the session link.`
-                  : runner && !runner.online
+                  : status === "offline"
                     ? gt`The computer for this session is offline. Keep this screen open or refresh after it reconnects.`
-                    : state.unreachable.has(runnerId)
-                      ? gt`Connection unavailable`
-                      : state.runnersLoaded && !runner
-                        ? gt`This computer is unavailable in the signed-in Convene account.`
-                        : gt`Connecting…`}
+                    : status === "network"
+                      ? gt`Check your network connection, then refresh the computer list.`
+                      : typeof status === "number"
+                        ? gt`Connection unavailable (HTTP ${{ status }})`
+                        : status === "unavailable"
+                          ? gt`Connection unavailable`
+                          : state.runnersLoaded && status === "missing"
+                            ? gt`This computer is unavailable in the signed-in Convene account.`
+                            : gt`Connecting…`}
               </Text>
             ) : null}
             <Button label={gt`Your computers`} onPress={openEnvironments} fullWidth />
@@ -613,7 +631,8 @@ export function ConveneAccountNotice({
   const gt = useGT();
   if (issue === null) return null;
   const messages = {
-    network: gt`Could not reach Convene. Check the address or connection and try again.`,
+    network: gt`Could not reach Convene. Check your network connection and try again.`,
+    unavailable: gt`Could not update the Convene connection. Try again.`,
     authorization: gt`Convene sign-in failed. Try again or check the platform address.`,
     revoked: gt`This phone's Convene authorization ended. Sign in to connect again.`,
     "logout-pending": gt`Signed out on this phone. Convene will revoke this phone when it can reconnect.`,

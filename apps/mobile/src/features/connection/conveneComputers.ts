@@ -1,6 +1,7 @@
 import type { SupervisorConnectionState } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts";
 
+import type { RunnerFailure } from "./conveneAccess";
 import type { ConveneRunner } from "./conveneAccountApi";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 
@@ -8,8 +9,24 @@ type ConveneComputerState = {
   readonly account: SavedConveneAccount | null;
   readonly runners: ReadonlyArray<ConveneRunner>;
   readonly relays: ReadonlyMap<string, { readonly environmentId: EnvironmentId }>;
-  readonly unreachable: ReadonlyMap<string, number | null>;
+  readonly unreachable: ReadonlyMap<string, RunnerFailure>;
 };
+
+export function conveneComputerStatus(
+  state: ConveneComputerState & { readonly issue: string | null },
+  runnerId: string,
+  runner = state.runners.find((item) => item.runner_id === runnerId),
+) {
+  if (state.account?.preferences[runnerId]?.disabled) return "disabled";
+  // A failed refresh leaves the previous list and relay handles in place.
+  if (state.issue === "network" || state.issue === "unavailable") return state.issue;
+  if (!runner) return "missing";
+  if (runner.online === false) return "offline";
+  if (runner.online !== true) return "unavailable";
+  const failure = state.unreachable.get(runnerId);
+  if (failure !== undefined) return failure ?? "unavailable";
+  return state.relays.has(runnerId) ? "online" : "connecting";
+}
 
 export function hasUsableConveneComputer(
   state: ConveneComputerState,

@@ -14,14 +14,31 @@ class AuthorizationEnded extends Schema.TaggedError<AuthorizationEnded>()(
 export const isAuthorizationEnded = Schema.is(AuthorizationEnded);
 export const isConveneHttpError = Schema.is(ConveneHttpError);
 
+export function connectionFailure(error: unknown) {
+  if (isAuthorizationEnded(error)) return "revoked";
+  if (
+    (error instanceof TypeError &&
+      ["Network request failed", "Failed to fetch"].includes(error.message)) ||
+    (error instanceof Error && error.name === "AbortError")
+  )
+    return "network";
+  return "unavailable";
+}
+
+export type RunnerFailure = number | "network" | null;
+
 export function unreachableRunners(
   usable: readonly ConveneRunner[],
   attempts: readonly PromiseSettledResult<unknown>[],
 ) {
-  const unreachable = new Map<string, number | null>();
+  const unreachable = new Map<string, RunnerFailure>();
   for (const [index, attempt] of attempts.entries()) {
     if (attempt.status === "rejected") {
-      const status = isConveneHttpError(attempt.reason) ? attempt.reason.status : null;
+      const status = isConveneHttpError(attempt.reason)
+        ? attempt.reason.status
+        : connectionFailure(attempt.reason) === "network"
+          ? "network"
+          : null;
       unreachable.set(usable[index]!.runner_id, status);
     }
   }

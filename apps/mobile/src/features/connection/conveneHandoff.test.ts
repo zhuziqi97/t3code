@@ -7,6 +7,7 @@ import {
 import {
   createConveneRecovery,
   conveneComputerRows,
+  conveneComputerStatus,
   hasUsableConveneComputer,
   rememberObservedComputers,
 } from "./conveneComputers";
@@ -95,6 +96,32 @@ const account: SavedConveneAccount = {
   refreshToken: "fixture",
   preferences: {},
 };
+
+it("does not present a stale relay as connected or a relay error as phone revocation", () => {
+  const id = runner.runner_id;
+  const state = {
+    account,
+    runners: [runner],
+    relays: new Map([[id, { environmentId }]]),
+    unreachable: new Map(),
+    issue: null,
+  };
+  const offline = { ...state, runners: [{ ...runner, online: false }] };
+  expect(conveneComputerStatus(state, id)).toBe("online");
+  expect(conveneComputerStatus(offline, id)).toBe("offline");
+  expect(conveneComputerStatus({ ...offline, issue: "network" }, id)).toBe("network");
+  expect(conveneComputerStatus({ ...state, issue: "unavailable" }, id)).toBe("unavailable");
+  expect(conveneComputerStatus({ ...state, unreachable: new Map([[id, 401]]) }, id)).toBe(401);
+  expect(conveneComputerStatus({ ...state, unreachable: new Map([[id, null]]) }, id)).toBe(
+    "unavailable",
+  );
+  expect(
+    conveneComputerStatus(
+      { ...offline, account: { ...account, preferences: { [id]: { disabled: true } } } },
+      id,
+    ),
+  ).toBe("disabled");
+});
 
 it("opens computer settings when no enabled online computer has a usable route", () => {
   const state = {

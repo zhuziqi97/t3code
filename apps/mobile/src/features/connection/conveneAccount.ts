@@ -2,7 +2,12 @@ import { connectionRouteId, connectionRoutes } from "@t3tools/client-runtime/con
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { ConveneMobileInboxSummary, EnvironmentId } from "@t3tools/contracts";
 import * as Base64Url from "effect/encoding/Base64Url";
-import { createConveneAccess, isAuthorizationEnded, unreachableRunners } from "./conveneAccess";
+import {
+  createConveneAccess,
+  connectionFailure,
+  unreachableRunners,
+  type RunnerFailure,
+} from "./conveneAccess";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import Constants from "expo-constants";
@@ -66,11 +71,11 @@ type AccountView = {
   runners: ReadonlyArray<ConveneRunner>;
   runnersLoaded: boolean;
   relays: ReadonlyMap<string, Relay>;
-  unreachable: ReadonlyMap<string, number | null>;
+  unreachable: ReadonlyMap<string, RunnerFailure>;
   observedOnlineAt: ReadonlyMap<string, string>;
   refreshing: boolean;
   homeLanding: "pending" | "environments" | null;
-  issue: "network" | "revoked" | "logout-pending" | "authorization" | null;
+  issue: "unavailable" | "network" | "revoked" | "logout-pending" | "authorization" | null;
 };
 
 let view: AccountView = {
@@ -243,7 +248,7 @@ function load() {
       publish({ preferredBase: convenePlatformUrl(saved.preferredBase, __DEV__) });
       setAccount(saved.account ?? null, saved.revoking?.length ? "logout-pending" : null);
     } catch {
-      setAccount(null, "network");
+      setAccount(null, "unavailable");
     }
   })());
 }
@@ -581,7 +586,7 @@ async function connectRunner(
 }
 
 function requestAccountRefresh() {
-  void refreshConvene().catch(() => publish({ issue: view.issue ?? "network" }));
+  void refreshConvene().catch(() => publish({ issue: view.issue ?? "unavailable" }));
 }
 
 export function refreshConvene() {
@@ -633,11 +638,12 @@ export function refreshConvene() {
       }
     } catch (error) {
       if (version !== epoch) return;
-      if (account && isAuthorizationEnded(error)) {
+      const issue = connectionFailure(error);
+      if (account && issue === "revoked") {
         await retire(account, "revoked", false);
         await retryRetiredRoutes();
       } else {
-        publish({ issue: "network" });
+        publish({ issue });
       }
     } finally {
       let homeLanding = view.homeLanding;
