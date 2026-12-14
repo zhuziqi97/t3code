@@ -16,10 +16,13 @@ export const isConveneHttpError = Schema.is(ConveneHttpError);
 
 export function connectionFailure(error: unknown) {
   if (isAuthorizationEnded(error)) return "revoked";
+  // HTTP messages come from the server. Only match Expo's native fetch wrapper on transport errors.
+  if (isConveneHttpError(error)) return "unavailable";
   if (
     (error instanceof TypeError &&
       ["Network request failed", "Failed to fetch"].includes(error.message)) ||
-    (error instanceof Error && error.name === "AbortError")
+    (error instanceof Error &&
+      (error.name === "AbortError" || error.message.startsWith("fetch failed: ")))
   )
     return "network";
   return "unavailable";

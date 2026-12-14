@@ -80,7 +80,9 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
       return ok(["runner", "other"].map((runner_id) => ({ runner_id, online: true })));
     if (path === "/api/v1/mobile/logout") return ok({});
     if (path === runnerPath + "/open" && (body as { runner_id: string }).runner_id === "other")
-      throw new TypeError("Network request failed");
+      throw new Error(
+        "fetch failed: java.net.ConnectException: Failed to connect to /127.0.0.1:17832",
+      );
     if (path === runnerPath + "/open")
       return ok({
         runner_id: "runner",
@@ -139,7 +141,15 @@ it("distinguishes transport failures from an expired grant and unclassified erro
     () => account,
     () => 0,
   );
-  stubPlatform(() => new Response(null, { status: 401 }));
+  stubPlatform(() => {
+    throw new Error("fetch failed: The operation was aborted.");
+  });
+  await expect(auth.listRunners(account, 0).catch(connectionFailure)).resolves.toBe("network");
+  stubPlatform(() => new Response("not JSON"));
+  await expect(auth.listRunners(account, 0).catch(connectionFailure)).resolves.toBe("unavailable");
+  stubPlatform(() =>
+    Response.json({ message: "fetch failed: upstream unavailable" }, { status: 401 }),
+  );
   await expect(auth.listRunners(account, 0).catch(connectionFailure)).resolves.toBe("revoked");
   await expect(fetchConvene(account.base).catch(connectionFailure)).resolves.toBe("unavailable");
 });
