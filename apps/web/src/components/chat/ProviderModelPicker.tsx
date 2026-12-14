@@ -19,6 +19,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { XIcon } from "lucide-react";
+import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { cn } from "~/lib/utils";
@@ -516,6 +518,21 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         {docked ? (
           <DockedPickerContext value={{ modelLabel: triggerTitle }}>
             <div className="flex min-w-0 max-w-[calc(100vw-1rem)] max-h-(--available-height) flex-col max-sm:max-h-[min(var(--available-height),calc(100dvh-6rem))]">
+              {isCoarsePointer && (
+                <div className="flex shrink-0 items-center justify-between border-b border-border/70 ps-3 pe-1 sm:hidden">
+                  <span className="text-sm font-medium">{t("chat.model.choose")}</span>
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon-xl"
+                    className="size-[44px]"
+                    aria-label={t("common.close")}
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+              )}
               <div className="flex h-86.5 min-h-0 min-w-0 max-sm:h-auto max-sm:flex-col max-sm:overflow-y-auto">
                 {picker}
                 {props.effortColumn ? (

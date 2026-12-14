@@ -403,6 +403,12 @@ it("keeps the touch keyboard down while choosing a provider", async () => {
       : matchMedia(query),
   );
 
+  const { innerWidth, innerHeight } = window;
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight),
+  };
+  await page.viewport(390, 780);
+  const change = vi.fn();
   await using screen = await render(
     <ProviderModelPicker
       environmentId={null}
@@ -412,7 +418,14 @@ it("keeps the touch keyboard down while choosing a provider", async () => {
       instanceEntries={entries}
       modelOptionsByInstance={new Map(entries.map((entry) => [entry.instanceId, entry.models]))}
       triggerAriaLabel="Choose model"
-      onInstanceModelChange={() => {}}
+      onInstanceModelChange={change}
+      effortColumn={
+        <button type="button" data-effort-level>
+          High
+        </button>
+      }
+      footer={<button type="button">Permissions</button>}
+      isComposerOwned
     />,
   );
   await screen.getByRole("button", { name: "Choose model" }).click();
@@ -423,4 +436,16 @@ it("keeps the touch keyboard down while choosing a provider", async () => {
   await page.getByRole("button", { name: /^Claude/ }).click();
   await expect.element(page.getByRole("option", { name: /Claude model/ })).toBeVisible();
   await expect.element(search).not.toHaveFocus();
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  await close.click();
+  await expect.element(search).not.toBeInTheDocument();
+  expect(change).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Choose model" }).click();
+  await search.fill("Claude");
+  await page.getByRole("option", { name: /Claude model/ }).click();
+  await page.getByRole("button", { name: "High" }).click();
+  await expect.element(page.getByRole("button", { name: "Permissions" })).toBeVisible();
+  await close.click();
+  await expect.element(search).not.toBeInTheDocument();
+  expect(change).toHaveBeenCalledTimes(1);
 });
