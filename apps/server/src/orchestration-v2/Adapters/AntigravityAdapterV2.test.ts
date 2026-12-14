@@ -671,7 +671,7 @@ describe("AntigravityAdapterV2 session open", () => {
 
 describe("AntigravityAdapterV2 client file system", () => {
   it.live.each([{ transport: "stdio" }, { transport: "http" }] as const)(
-    "reserves convene for project MCP on native $transport new, fork and resume",
+    "inherits personal convene unless the project supplies it on native $transport new, fork and resume",
     ({ transport }) =>
       Effect.gen(function* () {
         const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -746,10 +746,16 @@ describe("AntigravityAdapterV2 client file system", () => {
         const initial = (yield* readRequests()).find((request) => request.method === "session/new");
         assert.deepEqual(initial?.params?.mcpServers, [
           { type: "stdio", name: "personal", command: "personal-tool", args: ["read"], env: [] },
+          {
+            type: "http",
+            name: "convene",
+            url: "http://127.0.0.1/personal",
+            headers: [{ name: "Authorization", value: "Bearer personal" }],
+          },
         ]);
         assert.equal(yield* fs.readFileString(configPath), source);
         const edited =
-          '{"mcpServers":{"updated":{"command":"updated-tool"},"convene":{"serverUrl":"http://127.0.0.1/personal"}}}\n';
+          '{"mcpServers":{"updated":{"command":"updated-tool"},"Convene":{"serverUrl":"http://127.0.0.1/personal"}}}\n';
         yield* fs.writeFileString(configPath, edited);
         const targetThreadId = ThreadId.make("system-fork");
         yield* (yield* McpProviderSessions.McpProviderSessions).set({
@@ -800,15 +806,17 @@ describe("AntigravityAdapterV2 client file system", () => {
             value: "Bearer project",
           });
         }
-        const reservedOnly = '{"mcpServers":{"convene":{"serverUrl":"http://127.0.0.1/personal"}}}';
-        yield* fs.writeFileString(configPath, reservedOnly);
+        const personalOnly = '{"mcpServers":{"convene":{"serverUrl":"http://127.0.0.1/personal"}}}';
+        yield* fs.writeFileString(configPath, personalOnly);
         yield* runtime.readThreadSnapshot({ providerThread });
         const resumed = (yield* readRequests()).findLast(
           (request) => request.method === "session/resume",
         );
         assert.isDefined(resumed, "Expected native resume");
-        assert.deepEqual(resumed.params?.mcpServers, []);
-        assert.equal(yield* fs.readFileString(configPath), reservedOnly);
+        assert.deepEqual(resumed.params?.mcpServers, [
+          { type: "http", name: "convene", url: "http://127.0.0.1/personal", headers: [] },
+        ]);
+        assert.equal(yield* fs.readFileString(configPath), personalOnly);
       }).pipe(Effect.provide(layerSession), Effect.scoped),
   );
 

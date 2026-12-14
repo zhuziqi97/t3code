@@ -38,6 +38,8 @@ export function antigravityUserMcpConfigPath(
 
 const isReservedConveneName = (name: string) => name.toLowerCase() === "convene";
 
+// One profile serves multiple projects. Keep personal convene out of native startup
+// and select the personal or project definition per ACP activation instead.
 export function withoutReservedAntigravityMcp(contents: string): string {
   const root = decodeJson(contents);
   if (Option.isNone(root)) return contents;
@@ -79,7 +81,6 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
   }
   const servers: Array<AcpSchema.McpServer> = [];
   for (const [name, raw] of Object.entries(configuration.value)) {
-    if (isReservedConveneName(name)) continue;
     const decoded = decodeServer(raw);
     if (Option.isNone(decoded)) {
       yield* Effect.logWarning("Invalid Antigravity system MCP server configuration.", {
@@ -90,11 +91,12 @@ export const readAntigravityUserMcpServers = Effect.fn("readAntigravityUserMcpSe
     const config = decoded.value;
     if (config.disabled) continue;
     // ACP cannot encode a whitelist. The private runtime reads this entry via native config.
-    if (config.enabledTools !== undefined) continue;
+    if (config.enabledTools !== undefined && !isReservedConveneName(name)) continue;
     const original = Option.getOrThrow(decodeConfiguration(raw));
     // The pinned ACP 1.3 runtime cannot represent these native 2.x options.
     // Dropping them would change authentication, working directory or tools.
     if (
+      config.enabledTools !== undefined ||
       original.oauth !== undefined ||
       original.authProviderType !== undefined ||
       original.cwd !== undefined ||

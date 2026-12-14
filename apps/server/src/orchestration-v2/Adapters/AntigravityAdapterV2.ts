@@ -187,7 +187,15 @@ function withAntigravitySystemMcp(
 ): ReadonlyArray<EffectAcpSchema.McpServer> {
   const configuredNames = new Set(sessionServers.map((server) => server.name));
   return [
-    ...systemServers.filter((server) => !configuredNames.has(server.name)),
+    ...systemServers.filter(
+      (server) =>
+        !configuredNames.has(server.name) &&
+        !(
+          configuredNames.has("convene") &&
+          typeof server.name === "string" &&
+          server.name.toLowerCase() === "convene"
+        ),
+    ),
     ...compactProjectToolDeclarations(sessionServers),
   ];
 }
