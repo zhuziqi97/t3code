@@ -445,6 +445,7 @@ function ZipArchiveFailure(props: {
   const gt = useGT();
   const resolveMessage = useMessages();
   const locale = useFormattingLocale();
+  const canRetry = props.failure.canLoadAnyway || props.failure.retry;
   return (
     <View className="flex-1 items-center justify-center bg-sheet px-6">
       <EmptyState
@@ -458,17 +459,27 @@ function ZipArchiveFailure(props: {
               : resolveMessage(props.failure.detail)
         }
         action={
-          <View className="flex-row gap-3">
-            {props.failure.canLoadAnyway ? (
-              <Button tone="primary" label={gt`Load anyway`} onPress={props.onLoadAnyway} />
-            ) : props.failure.retry ? (
-              <Button tone="primary" label={gt`Try again`} onPress={props.onRetry} />
+          <View className="flex-row flex-wrap items-center justify-center gap-3">
+            {canRetry ? (
+              <Button
+                tone="primary"
+                label={props.failure.canLoadAnyway ? gt`Load anyway` : gt`Try again`}
+                onPress={props.failure.canLoadAnyway ? props.onLoadAnyway : props.onRetry}
+              />
             ) : null}
-            <Button
-              tone={props.failure.retry || props.failure.canLoadAnyway ? "secondary" : "primary"}
-              label={gt`Save ZIP`}
-              onPress={props.onSave}
-            />
+            <View className="relative">
+              <Button
+                tone={canRetry ? "secondary" : "primary"}
+                label={gt`Save ZIP`}
+                onPress={props.onSave}
+              />
+              {canRetry ? (
+                <View
+                  pointerEvents="none"
+                  className="absolute inset-0 rounded-full border border-foreground-muted"
+                />
+              ) : null}
+            </View>
           </View>
         }
       />
