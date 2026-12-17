@@ -33,6 +33,7 @@ import {
 } from "./conveneAccount";
 import { conveneComputerStatus } from "./conveneComputers";
 import { isConveneHttpError } from "./conveneAccess";
+import { ConvenePushDiagnostics } from "./ConvenePushDiagnostics";
 import { convenePlatformUrl, type ConvenePushPreferences } from "./conveneAccountApi";
 import {
   platformAccountKey,
@@ -360,33 +361,37 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
   const label = gt`Receive notifications`;
   return (
     <ListSection>
-      <ConveneSettingsRow
-        label={label}
-        divider
-        description={
-          operation.failed
-            ? gt`Could not sync notifications. Try again.`
-            : gt`Manage notifications on this phone`
-        }
-        accessory={
-          <ThemedSwitch
-            accessibilityLabel={label}
-            disabled={operation.working}
-            value={!account.pushDisabled}
-            onValueChange={(enabled) =>
-              void operation.run(async () => {
-                await syncConvenePush(
-                  account,
-                  gt`Convene notifications`,
-                  enabled ? "register" : "unregister",
-                );
-                setPermission(await notificationPermission());
-              })
-            }
-          />
-        }
-      />
-      {focused && !account.pushDisabled && <NotificationKinds account={account} />}
+      {convenePushAvailable && (
+        <ConveneSettingsRow
+          label={label}
+          divider
+          description={
+            operation.failed
+              ? gt`Could not sync notifications. Try again.`
+              : gt`Manage notifications on this phone`
+          }
+          accessory={
+            <ThemedSwitch
+              accessibilityLabel={label}
+              disabled={operation.working}
+              value={!account.pushDisabled}
+              onValueChange={(enabled) =>
+                void operation.run(async () => {
+                  await syncConvenePush(
+                    account,
+                    gt`Convene notifications`,
+                    enabled ? "register" : "unregister",
+                  );
+                  setPermission(await notificationPermission());
+                })
+              }
+            />
+          }
+        />
+      )}
+      {convenePushAvailable && focused && !account.pushDisabled && (
+        <NotificationKinds account={account} />
+      )}
       <ConveneSettingsRow
         label={gt`System notification settings`}
         detail={
@@ -399,7 +404,9 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
                 : gt`Unknown`
         }
         onPress={() => void operation.run(() => Linking.openSettings())}
+        divider
       />
+      <ConvenePushDiagnostics account={account} permission={permission} />
     </ListSection>
   );
 }
@@ -462,7 +469,7 @@ function ConveneAccountContent({ state }: { state: ReturnType<typeof useConveneA
                 disabled={operation.working}
               />
             </ListSection>
-            {convenePushAvailable && <ConveneNotificationSettings account={account} />}
+            <ConveneNotificationSettings account={account} />
             <ListSection>
               <ConveneSettingsRow
                 label={gt`Switch Convene account`}

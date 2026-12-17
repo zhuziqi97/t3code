@@ -7,6 +7,7 @@ import type { SavedConveneAccount } from "./conveneAccountStorage";
 import { createConveneAccess, refreshRunnerConnections, connectionFailure } from "./conveneAccess";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
 import { convenePushTarget, createConvenePushBinding } from "./convenePushBinding";
+import { readConvenePushStatus } from "./convenePushStatus";
 
 const account: SavedConveneAccount = {
   base: "https://convene.example",
@@ -335,6 +336,62 @@ it("discards a late refresh when switching to an account with the same device ID
 });
 
 const pushPath = "/api/v1/mobile/push";
+
+it("reads only the authorized phone's push status and preserves unknown delivery", async () => {
+  const accepted = {
+    provider: "timpush",
+    binding: "bound",
+    disabled_kinds: ["task_completed"],
+    provider_configured: true,
+    last_registration_at: now,
+    last_delivery: { status: "accepted", at: now },
+  };
+  const unbound = {
+    provider: null,
+    binding: "unbound",
+    disabled_kinds: [],
+    provider_configured: null,
+    last_registration_at: null,
+    last_delivery: { status: "unknown", at: null },
+  };
+  let response: () => Response | Promise<Response> = () => ok(accepted);
+  const requests = stubPlatform(({ path }) => (path === refreshPath ? ok(credential) : response()));
+  let authorized = account;
+  const auth = createConveneAccess(
+    () => authorized,
+    () => 0,
+  );
+  const read = () => auth.withConvenePlatformAccess(account, readConvenePushStatus);
+  await expect(read()).resolves.toEqual(accepted);
+  expect(requests.at(-1)).toEqual({
+    path: `${pushPath}/status`,
+    origin: account.base,
+    body: null,
+    bearer: "Bearer original-access",
+  });
+  response = () => ok(unbound);
+  await expect(read()).resolves.toEqual(unbound);
+  response = () => new Response(null, { status: 503 });
+  await expect(read()).rejects.toMatchObject({ status: 503 });
+  response = () => ok(accepted);
+  await expect(read()).resolves.toEqual(accepted);
+  response = () => new Response(null, { status: 404 });
+  await expect(read()).rejects.toMatchObject({ status: 404 });
+  const pendingResponse = Promise.withResolvers<Response>();
+  const requested = Promise.withResolvers<void>();
+  response = () => {
+    requested.resolve();
+    return pendingResponse.promise;
+  };
+  const staleResult = expect(read()).rejects.toMatchObject({ status: 401 });
+  await requested.promise;
+  authorized = { ...account, identity: { ...account.identity, device_id: "new-phone" } };
+  pendingResponse.resolve(ok(accepted));
+  await staleResult;
+  const count = requests.length;
+  await expect(read()).rejects.toMatchObject({ status: 401 });
+  expect(requests).toHaveLength(count);
+});
 
 function phone(
   provider: "apns" | "timpush",
