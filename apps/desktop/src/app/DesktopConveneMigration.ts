@@ -192,8 +192,7 @@ function copyHome(source: string, staged: string) {
   return { missingFiles, isolatedProviders: Array.from(isolated.values()) };
 }
 
-function previousStateChanged(state: string, marker: string) {
-  const imported = NodeFS.statSync(marker).mtimeMs;
+function previousStateChanged(state: string, imported?: number) {
   return [
     "statev2.sqlite",
     "statev2.sqlite-wal",
@@ -204,11 +203,10 @@ function previousStateChanged(state: string, marker: string) {
     "client-settings.json",
     "saved-environments.json",
     "keybindings.json",
-  ].some(
-    (name) =>
-      (NodeFS.statSync(NodePath.join(state, name), { throwIfNoEntry: false })?.mtimeMs ?? 0) >
-      imported,
-  );
+  ].some((name) => {
+    const file = NodeFS.statSync(NodePath.join(state, name), { throwIfNoEntry: false });
+    return file?.isFile() && (imported === undefined || file.mtimeMs > imported);
+  });
 }
 
 export function migrateConveneHome(homeDirectory: string, appDataDirectory: string) {
@@ -219,9 +217,10 @@ export function migrateConveneHome(homeDirectory: string, appDataDirectory: stri
   if (!NodeFS.statSync(sourceState, { throwIfNoEntry: false }))
     return { status: "nothing-to-migrate" } as const;
   if (NodeFS.existsSync(marker)) {
+    const wasArchived = NodeFS.existsSync(NodePath.join(homeDirectory, ".convene-code-rollback"));
+    // Restoring archived files can preserve timestamps older than the import.
     if (
-      NodeFS.existsSync(NodePath.join(homeDirectory, ".convene-code-rollback")) ||
-      previousStateChanged(sourceState, marker)
+      previousStateChanged(sourceState, wasArchived ? undefined : NodeFS.statSync(marker).mtimeMs)
     ) {
       return { status: "previous-data-changed" } as const;
     }
@@ -274,7 +273,7 @@ export function archivePreviousConveneState(homeDirectory: string) {
   }
 
   withPreviousStateLock(NodePath.join(source, "server-owner.sqlite"), () => {
-    if (previousStateChanged(source, targetMarker)) return;
+    if (previousStateChanged(source, NodeFS.statSync(targetMarker).mtimeMs)) return;
     NodeFS.mkdirSync(archive, { recursive: true, mode: 0o700 });
     NodeFS.renameSync(source, stateBackup);
   });

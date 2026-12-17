@@ -374,16 +374,26 @@ it.runIf(HostProcess.Platform.defaultValue() !== "win32")(
   "never archives a restored installation on a subsequent launch",
   () => {
     using f = fixture();
-    NodeFS.writeFileSync(NodePath.join(f.source, "settings.json"), "{}");
+    const settings = NodePath.join(f.source, "settings.json");
+    NodeFS.writeFileSync(settings, "{}");
+    NodeFS.utimesSync(settings, 1, 1);
     expect(migrateConveneHome(f.home, f.profiles).status).toBe("migrated");
     archivePreviousConveneState(f.home);
+
+    NodeFS.mkdirSync(f.source);
+    expect(migrateConveneHome(f.home, f.profiles).status).toBe("nothing-to-migrate");
+    const runtime = NodePath.join(f.source, "device", "agent-device");
+    NodeFS.mkdirSync(runtime, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(runtime, "socket-path"), "runtime only");
+    expect(migrateConveneHome(f.home, f.profiles).status).toBe("nothing-to-migrate");
+    expect(migrateConveneHome(f.home, f.profiles).status).toBe("nothing-to-migrate");
+    NodeFS.rmSync(f.source, { recursive: true });
+
     NodeFS.renameSync(NodePath.join(f.home, ".convene-code-rollback", "userdata"), f.source);
-    NodeFS.writeFileSync(NodePath.join(f.source, "settings.json"), '{"new":true}');
     expect(migrateConveneHome(f.home, f.profiles).status).toBe("previous-data-changed");
     archivePreviousConveneState(f.home);
-    expect(NodeFS.readFileSync(NodePath.join(f.source, "settings.json"), "utf8")).toBe(
-      '{"new":true}',
-    );
+    expect(NodeFS.readFileSync(settings, "utf8")).toBe("{}");
+    expect(NodeFS.readFileSync(NodePath.join(f.target, "settings.json"), "utf8")).toBe("{}");
   },
 );
 
