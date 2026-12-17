@@ -16,7 +16,6 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Crypto from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -46,10 +45,11 @@ import * as ConveneDataChannel from "./ConveneDataChannel.ts";
 import * as ConveneWeb from "./ConveneWeb.ts";
 import * as ConveneWorkspaces from "./ConveneWorkspaces.ts";
 import * as ConveneConfiguration from "./ConveneConfiguration.ts";
+import * as ConveneControlHeartbeat from "./ConveneControlHeartbeat.ts";
+import * as ConveneRelayControl from "./ConveneRelayControl.ts";
 
 const isGitCommandError = Schema.is(GitCommandError);
 const CONTROL_HEARTBEAT_SECONDS = 15;
-const CONTROL_HEARTBEAT_TIMEOUT_NANOS = Duration.toNanosUnsafe(Duration.seconds(35));
 
 function notificationDisplayName(value: string) {
   const singleLine = value.replace(/\s+/gu, " ").trim();
@@ -138,6 +138,8 @@ function isRunnerNotification(stored: ApplicationStoredEvent) {
 const start = Effect.fn("ConveneConnection.start")(function* (
   state: SubscriptionRef.SubscriptionRef<ConnectionState>,
   requests: Queue.Queue<ReportWaiter>,
+  relay: Effect.Success<ReturnType<typeof ConveneRelayControl.make>>,
+  manual: boolean,
 ) {
   const platform = yield* ConvenePlatform.ConvenePlatform;
   const broker = yield* ConveneMcp.ConveneMcp;
@@ -148,7 +150,8 @@ const start = Effect.fn("ConveneConnection.start")(function* (
   const workspaces = yield* ConveneWorkspaces.ConveneWorkspaces;
   const configurationCache = yield* ConveneConfiguration.ConveneConfiguration;
   const connection = yield* platform.readConnection;
-  if (Option.isNone(connection)) {
+  const direct = yield* relay.reconcile(connection, manual);
+  if (direct === undefined) {
     yield* SubscriptionRef.set(state, {
       phase: "unpaired",
       baseUrl: null,
@@ -157,7 +160,16 @@ const start = Effect.fn("ConveneConnection.start")(function* (
     });
     return yield* Effect.never;
   }
-  const paired = connection.value;
+  const paired = direct.connection;
+  if (direct.stopped) {
+    yield* SubscriptionRef.set(state, {
+      phase: "offline",
+      baseUrl: paired.baseUrl,
+      runnerId: paired.runnerId,
+      error: "Connection unavailable. Check the platform and reconnect.",
+    });
+    return yield* Effect.never;
+  }
   yield* SubscriptionRef.set(state, {
     phase: "connecting",
     baseUrl: paired.baseUrl,
@@ -222,7 +234,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       .pipe(
         Stream.runForEach(({ body, input }) =>
           Effect.gen(function* () {
-            if (!body) return;
+            if (!body || direct.stopped) return;
             if (input) {
               const key = encodeJson([body.thread_id, input.id]);
               if (!input.live || !input.turnId) {
@@ -244,6 +256,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             }
             const connectionId = yield* Ref.get(notificationConnection);
             const display = connectionId === null ? {} : yield* notificationDisplay(body.thread_id);
+            if (direct.stopped) return;
             yield* platform.request(
               "execution-runner-notifications",
               Ref.get(notificationConnection).pipe(
@@ -264,13 +277,25 @@ const start = Effect.fn("ConveneConnection.start")(function* (
     Effect.tapError(() => Effect.logWarning("Convene notification stream unavailable.")),
     // oxlint-disable-next-line t3code/no-unbounded-retry -- the subscription follows the pairing scope until unpaired, individual deliveries never retry
     Effect.retry({ schedule: Schedule.spaced("3 seconds") }),
+    Effect.raceFirst(Deferred.await(direct.terminated)),
     Effect.forkChild,
   );
 
+  const requireActivePairing = Effect.suspend(() =>
+    direct.stopped
+      ? Effect.fail(
+          new ConveneIntegrationError({ operation: "connect", code: "PAIRING_TERMINATED" }),
+        )
+      : Effect.void,
+  );
+  let selectedMinor: number | undefined;
   const connect = Effect.scoped(
     Effect.gen(function* () {
+      selectedMinor = undefined;
+      yield* requireActivePairing;
       const webContext = yield* Layer.build(ConveneWeb.layer);
       const token = yield* platform.accessToken;
+      yield* requireActivePairing;
       const socket = yield* Socket.makeWebSocket(url.toString(), {
         openTimeout: "10 seconds",
       }).pipe(Effect.provide(NodeSocket.layerWebSocketConstructor));
@@ -282,11 +307,14 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         payload: object,
         id?: string,
       ) {
+        const messageId = id ?? (yield* crypto.uuidV4());
+        const occurredAt = DateTime.formatIso(yield* DateTime.now);
+        if (type === "HELLO") yield* requireActivePairing;
         yield* send({
           PROTOCOL_VERSION: 1,
           TYPE: type,
-          MESSAGE_ID: id ?? (yield* crypto.uuidV4()),
-          OCCURRED_AT: DateTime.formatIso(yield* DateTime.now),
+          MESSAGE_ID: messageId,
+          OCCURRED_AT: occurredAt,
           RUNNER_ID: paired.runnerId,
           PAYLOAD: payload,
         });
@@ -413,6 +441,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       yield* sendMessage("HELLO", {
         CLIENT_TYPE: "t3",
         CLIENT_VERSION: packageJson.version,
+        INSTANCE_ID: direct.instanceId,
         RUNNER_BUILD_ID:
           CONVENE_BUILD_INFO.buildId ||
           `convene-t3-${packageJson.version.replace(/[^A-Za-z0-9_-]/g, "-")}`.slice(0, 128),
@@ -444,23 +473,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         replace: boolean;
         reportId?: string;
       }>();
-      const clock = yield* Clock.Clock;
-      const heartbeatStarted = yield* Deferred.make<void>();
-      let lastHeartbeatAck = 0n;
-      const watchHeartbeat = Effect.gen(function* () {
-        yield* Deferred.await(heartbeatStarted);
-        while (true) {
-          const remaining =
-            CONTROL_HEARTBEAT_TIMEOUT_NANOS - (clock.monotonicTimeNanosUnsafe() - lastHeartbeatAck);
-          if (remaining <= 0n) {
-            return yield* new ConveneIntegrationError({
-              operation: "connect",
-              code: "HEARTBEAT_TIMEOUT",
-            });
-          }
-          yield* Effect.sleep(Duration.nanos(remaining));
-        }
-      });
+      const heartbeat = yield* ConveneControlHeartbeat.make();
       const persistConfigurations = Stream.fromQueue(cacheUpdates).pipe(
         Stream.runForEach((update) =>
           Effect.gen(function* () {
@@ -481,8 +494,8 @@ const start = Effect.fn("ConveneConnection.start")(function* (
           }),
         ),
       );
+      let ack: Effect.Success<ReturnType<typeof decodeHelloAck>> | undefined;
       const readControl = Effect.gen(function* () {
-        let ack: Effect.Success<ReturnType<typeof decodeHelloAck>> | undefined;
         let monitorHeartbeat = false;
         while (true) {
           for (const frame of yield* pull) {
@@ -556,18 +569,19 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             }
             if (message.TYPE === "HELLO_ACK" && ack === undefined) {
               ack = yield* decodeHelloAck(message.PAYLOAD);
+              selectedMinor = ack.SELECTED_PROTOCOL.MINOR;
               if (ack.SELECTED_PROTOCOL.MINOR >= 2) {
                 yield* Ref.set(notificationConnection, ack.CONNECTION_ID);
+              }
+              if (ack.SELECTED_PROTOCOL.MINOR >= 3) {
+                yield* SubscriptionRef.set(direct.source, ack.CONNECTION_ID);
               }
               const afterSequence = yield* events.latestApplicationSequence;
               yield* report();
               monitorHeartbeat =
                 ack.SELECTED_PROTOCOL.MINOR >= 2 &&
                 ack.HEARTBEAT_INTERVAL_SECONDS === CONTROL_HEARTBEAT_SECONDS;
-              if (monitorHeartbeat) {
-                lastHeartbeatAck = clock.monotonicTimeNanosUnsafe();
-                yield* Deferred.succeed(heartbeatStarted, undefined);
-              }
+              if (monitorHeartbeat) yield* heartbeat.start;
               yield* sendMessage("HEARTBEAT", {}).pipe(
                 Effect.repeat(Schedule.spaced(`${ack.HEARTBEAT_INTERVAL_SECONDS} seconds`)),
                 Effect.forkScoped,
@@ -615,7 +629,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
                 Effect.forkScoped,
               );
             } else if (message.TYPE === "HEARTBEAT_ACK" && monitorHeartbeat) {
-              lastHeartbeatAck = clock.monotonicTimeNanosUnsafe();
+              yield* heartbeat.acknowledge;
             } else if (message.TYPE === "TARGETS_REPORT_ACK") {
               const ack = yield* decodeReportAck(message.PAYLOAD);
               yield* applyConfigurations(ack.CONFIGURATIONS, true);
@@ -637,11 +651,25 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       });
       // Cache writes and cancelled HTTP finalizers must not hold up OPEN_DATA_CHANNEL.
       yield* Effect.raceAllFirst([
-        readControl.pipe(Effect.ensuring(Ref.set(notificationConnection, null))),
+        readControl.pipe(
+          Effect.ensuring(
+            Ref.set(notificationConnection, null).pipe(
+              Effect.andThen(SubscriptionRef.set(direct.source, null)),
+            ),
+          ),
+        ),
         persistConfigurations,
-        watchHeartbeat,
+        heartbeat.watch,
+        Deferred.await(direct.terminated).pipe(Effect.andThen(requireActivePairing)),
       ]);
     }),
+  ).pipe(
+    Effect.tapError((error) =>
+      ConveneRelayControl.closeCode(error) === 4009 &&
+      (selectedMinor === undefined || selectedMinor >= 3)
+        ? relay.stopReplaced(direct)
+        : Effect.void,
+    ),
   );
   return yield* connect.pipe(
     Effect.tapError(() =>
@@ -653,7 +681,11 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       }),
     ),
     // oxlint-disable-next-line t3code/no-unbounded-retry -- the control link reconnects until its pairing scope closes
-    Effect.retry({ schedule: Schedule.spaced("3 seconds") }),
+    Effect.retry({ schedule: Schedule.spaced("3 seconds"), while: () => !direct.stopped }),
+    Effect.catchIf(
+      () => direct.stopped !== undefined,
+      () => Effect.never,
+    ),
   );
 });
 
@@ -707,9 +739,13 @@ const make = Effect.gen(function* () {
   );
   const requests = yield* Queue.unbounded<ReportWaiter>();
   const changes = yield* PubSub.subscribe(platform.changes);
+  const relay = yield* ConveneRelayControl.make();
   yield* Effect.gen(function* () {
+    let manual = false;
     while (true) {
-      yield* Effect.raceFirst(start(state, requests), PubSub.take(changes));
+      manual =
+        (yield* Effect.raceFirst(start(state, requests, relay, manual), PubSub.take(changes))) ===
+        "manual";
       for (const waiter of yield* Queue.clear(requests)) {
         yield* Deferred.fail(
           waiter,

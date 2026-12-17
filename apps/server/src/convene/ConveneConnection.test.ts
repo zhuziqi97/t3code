@@ -50,6 +50,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as EventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ConveneConfiguration from "./ConveneConfiguration.ts";
 import * as ConveneConnection from "./ConveneConnection.ts";
+import * as ConveneControlHeartbeat from "./ConveneControlHeartbeat.ts";
 import * as ConveneMcp from "./ConveneMcp.ts";
 import * as ConveneNative from "./ConveneNative.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
@@ -61,6 +62,26 @@ const decode = Schema.decodeUnknownEffect(
 );
 
 const decodeBuildId = Schema.decodeUnknownEffect(Schema.String);
+
+it.effect("keeps control heartbeat deadlines independent", () =>
+  Effect.gen(function* () {
+    const platform = yield* ConveneControlHeartbeat.make();
+    const relay = yield* ConveneControlHeartbeat.make();
+    yield* platform.start;
+    yield* relay.start;
+    const platformWatch = yield* platform.watch.pipe(Effect.flip, Effect.forkScoped);
+    const relayWatch = yield* relay.watch.pipe(Effect.flip, Effect.forkScoped);
+
+    yield* TestClock.adjust("15 seconds");
+    yield* relay.acknowledge;
+    yield* TestClock.adjust("20 seconds");
+    assert.equal((yield* Fiber.join(platformWatch)).code, "HEARTBEAT_TIMEOUT");
+    assert.isUndefined(relayWatch.pollUnsafe());
+
+    yield* TestClock.adjust("15 seconds");
+    assert.equal((yield* Fiber.join(relayWatch)).code, "HEARTBEAT_TIMEOUT");
+  }).pipe(Effect.scoped),
+);
 
 const decodeReportedTargets = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -136,7 +157,7 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
     const reports = yield* Queue.unbounded<{ id: unknown; payload: unknown }>();
     const stored = yield* Queue.unbounded<ReadonlyArray<ConveneProjectConfiguration>>();
     const control = yield* Queue.unbounded<object | Socket.CloseEvent>();
-    const platformChanges = yield* PubSub.unbounded<void>();
+    const platformChanges = yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>();
     let cachedEnabled = true;
     let cacheReads = 0;
     const agy = ProviderDriverKind.make("antigravity");
@@ -395,6 +416,7 @@ const controlCases = [
   [1, false],
   [2, false],
   [2, true],
+  [3, false],
 ] as const;
 
 it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heartbeatTimeout]) =>
@@ -427,7 +449,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       kind: "user_input" as const,
     };
     const projectChanges = yield* PubSub.unbounded<ApplicationStoredEvent>();
-    const platformChanges = yield* PubSub.unbounded<void>();
+    const platformChanges = yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>();
     const heartbeats = yield* Queue.unbounded<void>();
     const reports = yield* Queue.unbounded<Schema.Json>();
     const control = yield* Queue.unbounded<object | Socket.CloseEvent>();
@@ -453,6 +475,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
     let reportCount = 0;
     let helloCount = 0;
     let hello: Record<string, unknown> = {};
+    const handoffs = yield* Queue.unbounded<Schema.Json>();
     const configuration: ConveneProjectConfiguration = {
       runner_id: "runner",
       runner_name: "Controlled",
@@ -494,7 +517,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
               if (message.TYPE === "HELLO") {
                 helloCount++;
                 hello = message.PAYLOAD as Record<string, unknown>;
-                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 2 }]);
+                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 3 }]);
                 yield* send({
                   TYPE: "OPEN_DATA_CHANNEL",
                   REQUEST_ID: "before-ack",
@@ -607,6 +630,14 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         }),
         request: (path, body) =>
           Effect.gen(function* () {
+            if (path === "execution-runners/relay-control/handoff") {
+              yield* Queue.offer(handoffs, Effect.isEffect(body) ? yield* body : body);
+              return yield* new ConvenePlatform.ConvenePlatformError({
+                operation: path,
+                status: 409,
+                code: "RELAY_DIRECT_UNAVAILABLE",
+              });
+            }
             if (holdNotification) {
               yield* Deferred.succeed(notificationWaitingForToken, undefined);
               yield* Deferred.await(notificationTokenReady);
@@ -862,7 +893,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         payload: { ...run, status: "completed" },
       });
       const details =
-        minor === 2 ? { thread_title: "Prepare Android", project_name: "Release work" } : {};
+        minor >= 2 ? { thread_title: "Prepare Android", project_name: "Release work" } : {};
       assert.deepStrictEqual(yield* Queue.take(notices), {
         path: "execution-runner-notifications",
         body: {
@@ -880,7 +911,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         path: "execution-runner-notifications",
         body: { kind: "task_completed", event_id: "finish", thread_id: threadId, ...details },
       });
-      if (minor === 2) {
+      if (minor >= 2) {
         for (const [id, title] of [
           ["second-manual-thread", "Review the desktop package"],
           ["automatic-title", undefined],
@@ -904,6 +935,13 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         }
       }
       assert.equal(hello.CLIENT_VERSION, packageJson.version);
+      const firstInstance = yield* decodeBuildId(hello.INSTANCE_ID);
+      assert.match(firstInstance, /^[\da-f-]{36}$/);
+      if (minor === 3)
+        assert.deepEqual(yield* Queue.take(handoffs), {
+          connection_id: "10000000-0000-4000-8000-000000000001",
+          instance_id: firstInstance,
+        });
       const buildId = yield* decodeBuildId(hello.RUNNER_BUILD_ID);
       assert.match(buildId, /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
       yield* Queue.take(heartbeats);
@@ -1153,6 +1191,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       yield* Deferred.await(workspaceReported);
       yield* Queue.take(reports);
       const beforeReconnect = reportCount;
+      assert.equal(yield* Queue.size(handoffs), 0);
       if (minor === 2 && !heartbeatTimeout) {
         holdNotification = true;
         yield* publish({
@@ -1181,7 +1220,8 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         assert.equal(helloCount, 1);
         acknowledgeHeartbeats = true;
       }
-      if (!heartbeatTimeout) yield* Queue.offer(control, new Socket.CloseEvent(1012));
+      if (!heartbeatTimeout)
+        yield* Queue.offer(control, new Socket.CloseEvent(minor === 3 ? 4009 : 1012));
       yield* connection.changes.pipe(
         Stream.filter((s) => s.phase === "offline"),
         Stream.take(1),
@@ -1195,16 +1235,24 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
           body: { kind: "task_completed", event_id: "waiting-for-token", thread_id: threadId },
         });
       }
-      yield* publish({
-        ...update,
-        id: EventId.make("offline-finish"),
-        payload: { ...run, status: "completed" },
-      });
-      assert.deepStrictEqual(yield* Queue.take(notices), {
-        path: "execution-runner-notifications",
-        body: { kind: "task_completed", event_id: "offline-finish", thread_id: threadId },
-      });
-      yield* TestClock.adjust("3 seconds");
+      if (minor < 3) {
+        yield* publish({
+          ...update,
+          id: EventId.make("offline-finish"),
+          payload: { ...run, status: "completed" },
+        });
+        assert.deepStrictEqual(yield* Queue.take(notices), {
+          path: "execution-runner-notifications",
+          body: { kind: "task_completed", event_id: "offline-finish", thread_id: threadId },
+        });
+      }
+      if (minor === 3) {
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(helloCount, 1);
+        yield* PubSub.publish(platformChanges, "manual");
+      } else {
+        yield* TestClock.adjust("3 seconds");
+      }
       yield* Queue.take(reports);
       yield* connection.changes.pipe(
         Stream.filter((s) => s.phase === "online"),
@@ -1212,12 +1260,16 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         Stream.runDrain,
       );
       assert.equal(helloCount, 2);
+      if (minor === 3) assert.notEqual(hello.INSTANCE_ID, firstInstance);
+      else assert.equal(hello.INSTANCE_ID, firstInstance);
       assert.equal(reportCount, beforeReconnect + 1);
-      yield* publish({
-        ...request,
-        id: EventId.make("repeat-after-reconnect"),
-        payload: { ...approval, ...question },
-      });
+      if (minor < 3) {
+        yield* publish({
+          ...request,
+          id: EventId.make("repeat-after-reconnect"),
+          payload: { ...approval, ...question },
+        });
+      }
       yield* publish({
         ...request,
         id: EventId.make("ask-again"),

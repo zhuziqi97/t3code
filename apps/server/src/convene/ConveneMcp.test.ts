@@ -106,7 +106,9 @@ it.effect.each([
             threadKey = key;
           }),
       }),
-      Layer.mock(ConvenePlatform.ConvenePlatform)({ changes: yield* PubSub.unbounded<void>() }),
+      Layer.mock(ConvenePlatform.ConvenePlatform)({
+        changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
+      }),
       Layer.succeed(
         HttpServer.HttpServer,
         HttpServer.HttpServer.of({
@@ -304,7 +306,7 @@ it.effect(
           getThread: (id) => Effect.succeed(thread(id)),
         }),
         Layer.mock(ConvenePlatform.ConvenePlatform)({
-          changes: yield* PubSub.unbounded<void>(),
+          changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
           readConnection: Effect.succeedNone,
           accessToken: Effect.die("device token must stay in the platform connection service"),
           beginPairing: () => Effect.die("unused"),

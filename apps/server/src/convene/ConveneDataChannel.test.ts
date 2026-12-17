@@ -51,7 +51,7 @@ it.effect("reports token failure to the requesting control owner without exposin
       Effect.provide(
         Layer.mergeAll(
           Layer.mock(ConvenePlatform.ConvenePlatform)({
-            changes: yield* PubSub.unbounded<void>(),
+            changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
             accessToken: Effect.fail(
               new ConvenePlatform.ConvenePlatformError({
                 operation: "refresh",
@@ -156,7 +156,7 @@ it.live.each(["platform", "cloud"] as const)("relays WebSocket frames through %s
     const base = HttpServer.formatAddress(server.address);
     const dependencies = Layer.mergeAll(
       Layer.mock(ConvenePlatform.ConvenePlatform)({
-        changes: yield* PubSub.unbounded<void>(),
+        changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
         readConnection: Effect.succeedNone,
         accessToken:
           transport === "cloud"
@@ -270,7 +270,7 @@ it.live.each(["platform", "cloud"] as const)("finishes HTTP resources through %s
     const server = Context.get(services, HttpServer.HttpServer);
     const dependencies = Layer.mergeAll(
       Layer.mock(ConvenePlatform.ConvenePlatform)({
-        changes: yield* PubSub.unbounded<void>(),
+        changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
         readConnection: Effect.succeedNone,
         accessToken:
           transport === "cloud"
@@ -424,7 +424,7 @@ it.live.each(["HTTP", "WS", 4001, 4002] as const)(
         Effect.provide(
           Layer.mergeAll(
             Layer.mock(ConvenePlatform.ConvenePlatform)({
-              changes: yield* PubSub.unbounded<void>(),
+              changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
               accessToken: Effect.die("Cloud must not read the device access token"),
             }),
             Layer.succeed(ConveneNative.ConveneNative, {
@@ -522,7 +522,7 @@ it.live(
             websocket: () => Effect.die("Module RPC must not reach native Web."),
           }),
           Layer.mock(ConvenePlatform.ConvenePlatform)({
-            changes: yield* PubSub.unbounded<void>(),
+            changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
             readConnection: Effect.succeedNone,
             accessToken: Effect.succeed("device-access"),
             beginPairing: () => Effect.die("unused"),

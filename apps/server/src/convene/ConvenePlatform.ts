@@ -15,6 +15,7 @@ export const Connection = Schema.Struct({
   refreshCredential: Schema.String,
 });
 export type Connection = typeof Connection.Type;
+export type ConnectionChange = "manual" | undefined;
 const decodeConnection = Schema.decodeUnknownEffect(Schema.fromJsonString(Connection));
 const encodeConnection = Schema.encodeEffect(Schema.fromJsonString(Connection));
 const decodeErrorDetail = Schema.decodeUnknownOption(
@@ -101,7 +102,7 @@ export class ConvenePlatform extends Context.Service<
       clientProjectId: string,
       uri: string,
     ) => Effect.Effect<HttpClientResponse.HttpClientResponse, ConvenePlatformError>;
-    readonly changes: PubSub.PubSub<void>;
+    readonly changes: PubSub.PubSub<ConnectionChange>;
     readonly reconnect: Effect.Effect<void>;
     readonly request: <A, I>(
       path: string,
@@ -115,8 +116,8 @@ export class ConvenePlatform extends Context.Service<
 const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const http = yield* HttpClient.HttpClient;
-  const changes = yield* PubSub.unbounded<void>();
-  const reconnect = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
+  const changes = yield* PubSub.unbounded<ConnectionChange>();
+  const pairingChanged = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
   let access: { token: string; expiresAt: number; runnerId: string; baseUrl: string } | undefined;
   const readConnection = secrets.get("convene-connection.json").pipe(
     Effect.flatMap((bytes) =>
@@ -231,13 +232,13 @@ const make = Effect.gen(function* () {
         ),
       );
     access = undefined;
-    yield* reconnect;
+    yield* pairingChanged;
   });
   return ConvenePlatform.of({
     readConnection,
     accessToken,
     changes,
-    reconnect,
+    reconnect: PubSub.publish(changes, "manual").pipe(Effect.asVoid),
     request: Effect.fn("ConvenePlatform.request")(function* <A, I>(
       path: string,
       body: Schema.Json | Effect.Effect<Schema.Json>,
@@ -300,7 +301,7 @@ const make = Effect.gen(function* () {
       };
       yield* persistConnection(value);
       access = undefined;
-      yield* reconnect;
+      yield* pairingChanged;
       return value;
     }),
     changeAddress: Effect.fn("ConvenePlatform.changeAddress")(function* (baseUrl) {
@@ -330,7 +331,7 @@ const make = Effect.gen(function* () {
         runnerId: current.runnerId,
         baseUrl,
       };
-      yield* reconnect;
+      yield* pairingChanged;
       return value;
     }),
     disconnect: Effect.gen(function* () {

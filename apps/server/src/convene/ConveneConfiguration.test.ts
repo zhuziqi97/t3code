@@ -53,7 +53,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       let reply = configuration;
-      const changes = yield* PubSub.unbounded<void>();
+      const changes = yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>();
       const context = yield* Layer.build(
         ConveneConfiguration.layer.pipe(
           Layer.provide(
@@ -117,7 +117,7 @@ it.effect(
     let reports = 0;
     let queries = 0;
     return Effect.gen(function* () {
-      const changes = yield* PubSub.unbounded<void>();
+      const changes = yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>();
       return yield* Effect.gen(function* () {
         const settings = yield* ConveneSettings.ConveneSettings;
         assert.equal((yield* settings.queryProject(projectId)).configuration, configuration);
@@ -173,7 +173,7 @@ it.effect(
       const calls: Array<{ path: string; body: Schema.Json }> = [];
       let offline = false;
       let runner = "runner-a";
-      const changes = yield* PubSub.unbounded<void>();
+      const changes = yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>();
       const platform = Layer.mock(ConvenePlatform.ConvenePlatform, {
         changes,
         readConnection: Effect.sync(() =>
