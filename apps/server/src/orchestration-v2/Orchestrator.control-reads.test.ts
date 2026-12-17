@@ -2599,7 +2599,7 @@ it.effect(
           Layer.mergeAll(
             Layer.succeed(ProjectionStore.ProjectionStoreV2, projections),
             Layer.mock(ConvenePlatform.ConvenePlatform)({
-              changes: yield* PubSub.unbounded<void>(),
+              changes: yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>(),
             }),
             Layer.succeed(
               HttpClient.HttpClient,

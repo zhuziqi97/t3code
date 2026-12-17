@@ -3345,7 +3345,7 @@ const makeLifecycleConveneLayer = (
           rememberThread,
         }),
         Layer.unwrap(
-          PubSub.unbounded<void>().pipe(
+          PubSub.unbounded<ConvenePlatform.ConnectionChange>().pipe(
             Effect.map((changes) =>
               Layer.mock(ConvenePlatform.ConvenePlatform)({
                 changes,
