@@ -13,6 +13,12 @@ it.each([
     details: { detail: { reason: "CLIENT_BUILD_CHANGED" } },
     navigate: true,
   },
+  {
+    code: "REMOTE_SESSION_UNAVAILABLE",
+    status: 503,
+    details: { detail: { reason: "CLIENT_BUILD_CHANGED" } },
+    navigate: false,
+  },
 ])(
   "uses both Convene's status and error contract for $code ($navigate)",
   async ({ code, status, details, navigate }) => {

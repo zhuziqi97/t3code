@@ -13,12 +13,14 @@ const primaryConnectionAtom = Atom.make((get) => {
 });
 
 export async function conveneSessionNeedsNavigation(response: Response): Promise<boolean> {
-  if (response.ok) return false;
+  if (response.status !== 401 && response.status !== 409) return false;
   const body: { code?: unknown; detail?: { reason?: unknown } } | null = await response.json();
   return (
     (response.status === 401 &&
       (body?.code === "REMOTE_SESSION_EXPIRED" || body?.code === "REMOTE_SESSION_NOT_FOUND")) ||
-    (body?.code === "REMOTE_SESSION_UNAVAILABLE" && body.detail?.reason === "CLIENT_BUILD_CHANGED")
+    (response.status === 409 &&
+      body?.code === "REMOTE_SESSION_UNAVAILABLE" &&
+      body.detail?.reason === "CLIENT_BUILD_CHANGED")
   );
 }
 
@@ -37,6 +39,7 @@ export function startConveneSessionRecovery(): void {
   if (!navigationBase || !requestBase.startsWith(`${navigationBase}/_sessions/`)) return;
 
   let wasConnected = false;
+  let navigating = false;
   let checking: AbortController | undefined;
   appAtomRegistry.subscribe(
     primaryConnectionAtom,
@@ -49,6 +52,7 @@ export function startConveneSessionRecovery(): void {
       // A page that never connected must not loop through navigation at startup.
       if (
         !wasConnected ||
+        navigating ||
         checking ||
         state?.network === "offline" ||
         (state?.phase !== "backoff" && state?.phase !== "blocked")
@@ -60,7 +64,10 @@ export function startConveneSessionRecovery(): void {
       void sessionExpired(requestBase, probe.signal)
         .then((expired) => {
           // Let the stable device page mint a new session and serve its matching build.
-          if (expired && !probe.signal.aborted) window.location.reload();
+          if (expired && !probe.signal.aborted) {
+            navigating = true;
+            window.location.reload();
+          }
         })
         .catch(() => {})
         .finally(() => {
