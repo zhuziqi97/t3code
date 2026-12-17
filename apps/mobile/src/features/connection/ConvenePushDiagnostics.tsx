@@ -148,7 +148,7 @@ function PushStatusRows({
             description={
               delivery?.status === "accepted"
                 ? gt`The push service accepted the message. Check your phone to confirm it appeared.`
-                : (deliveryLabel ?? unknown)
+                : (deliveryLabel ?? undefined)
             }
             detail={deliveryLabel === null ? unknown : displayTime(delivery?.at ?? null)}
             divider
