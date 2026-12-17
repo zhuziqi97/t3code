@@ -75,7 +75,7 @@ jobs:
       - name: Align candidate version
         id: candidate
         run: |
-          node scripts/update-release-package-versions.ts "$APP_VERSION"
+          node scripts/update-release-package-versions.ts "$APP_VERSION" --convene-arch
           echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
       - name: Build shared desktop bundle
         # Private presets are added only during packaging, never to the shared Web bundle.

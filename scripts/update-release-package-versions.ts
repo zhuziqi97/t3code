@@ -52,6 +52,7 @@ export { releasePackageFiles };
 
 interface UpdateReleasePackageVersionsOptions {
   readonly rootDir?: string | undefined;
+  readonly conveneArch?: boolean | undefined;
 }
 
 const PackageJsonSchema = Schema.Record(Schema.String, Schema.Unknown);
@@ -66,6 +67,15 @@ export const updateReleasePackageVersions = Effect.fn("updateReleasePackageVersi
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const rootDir = path.resolve(options.rootDir ?? process.cwd());
+  const archVersion = options.conveneArch ? /^(\d+\.\d+\.\d+)-([1-9]\d*)$/u.exec(version) : null;
+  const archRecipe = path.join(rootDir, "packaging/arch/PKGBUILD");
+  if (options.conveneArch && !archVersion) {
+    return yield* new ReleasePackageManifestError({
+      operation: "encode",
+      filePath: archRecipe,
+      cause: `C3 Arch versions must use major.minor.patch-release: ${version}`,
+    });
+  }
   let changed = false;
 
   for (const relativePath of releasePackageFiles) {
@@ -117,6 +127,18 @@ export const updateReleasePackageVersions = Effect.fn("updateReleasePackageVersi
     changed = true;
   }
 
+  if (archVersion) {
+    const [, pkgver, pkgrel] = archVersion;
+    const source = yield* fs.readFileString(archRecipe);
+    const next = source
+      .replace(/^pkgver=.*$/mu, `pkgver=${pkgver}`)
+      .replace(/^pkgrel=.*$/mu, `pkgrel=${pkgrel}`);
+    if (source !== next) {
+      yield* fs.writeFileString(archRecipe, next);
+      changed = true;
+    }
+  }
+
   return { changed };
 });
 
@@ -151,19 +173,24 @@ export const updateReleasePackageVersionsCommand = Command.make(
       Flag.withDescription("Workspace root used to resolve the release package manifests."),
       Flag.optional,
     ),
+    conveneArch: Flag.Boolean("convene-arch").pipe(
+      Flag.withDescription("Also update the C3 Arch recipe for a stable C3 release."),
+      Flag.withDefault(false),
+    ),
     githubOutput: Flag.Boolean("github-output").pipe(
       Flag.withDescription("Append changed=<boolean> to GITHUB_OUTPUT."),
       Flag.withDefault(false),
     ),
   },
-  ({ version, root, githubOutput }) =>
+  ({ version, root, conveneArch, githubOutput }) =>
     updateReleasePackageVersions(version, {
       rootDir: Option.getOrUndefined(root),
+      conveneArch,
     }).pipe(
       Effect.tap(({ changed }) =>
         changed
           ? Effect.void
-          : Console.log("All package.json versions already match release version."),
+          : Console.log("All selected files already match the release version."),
       ),
       Effect.tap(({ changed }) => (githubOutput ? writeGithubOutput(changed) : Effect.void)),
     ),
