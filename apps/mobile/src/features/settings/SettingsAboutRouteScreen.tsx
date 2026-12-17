@@ -212,50 +212,45 @@ function ConveneAndroidUpdate({ base, build }: { readonly base: string; readonly
     if (inFlight.current) return;
     inFlight.current = true;
     setChecking(true);
-    try {
-      const result = await checkConveneAndroidUpdate(fetch, base, build);
-      switch (result.kind) {
-        case "unavailable":
-          Dialog.alert(gt`No Android preview is available from this platform.`);
-          break;
-        case "current":
-          Dialog.alert(gt`Up to date`);
-          break;
-        case "bad-link":
-          Dialog.alert(gt`The Android download link is unavailable.`);
-          break;
-        case "available": {
-          const {
-            version_name: version,
-            build_number: build,
-            release_notes: notes,
-          } = result.release;
-          Dialog.confirm({
-            title: gt`Android preview ${{ version }} (${{ build: String(build) }})`,
-            message: notes.trim() || undefined,
-            confirmText: gt`Open APK download`,
-            onConfirm: () => {
-              void (async () => {
-                try {
-                  if (await conveneAndroidDownloadAvailable(fetch, result.url)) {
-                    await Linking.openURL(result.url);
-                    return;
-                  }
-                } catch {
-                  // The preview may have been withdrawn since the check.
-                }
-                Dialog.alert(gt`The Android download link is unavailable.`);
-              })();
-            },
-          });
-          break;
-        }
-      }
-    } catch {
+    const result = await checkConveneAndroidUpdate(fetch, base, build).catch(() => null);
+    inFlight.current = false;
+    setChecking(false);
+    if (!result) {
       Dialog.alert(gt`Could not check for Android updates. Check your connection and try again.`);
-    } finally {
-      inFlight.current = false;
-      setChecking(false);
+      return;
+    }
+    switch (result.kind) {
+      case "unavailable":
+        Dialog.alert(gt`No Android preview is available from this platform.`);
+        break;
+      case "current":
+        Dialog.alert(gt`Up to date`);
+        break;
+      case "bad-link":
+        Dialog.alert(gt`The Android download link is unavailable.`);
+        break;
+      case "available": {
+        const { version_name: version, build_number: build, release_notes: notes } = result.release;
+        Dialog.confirm({
+          title: gt`Android preview ${{ version }} (${{ build: String(build) }})`,
+          message: notes.trim() || undefined,
+          confirmText: gt`Open APK download`,
+          onConfirm: () => {
+            void (async () => {
+              try {
+                if (await conveneAndroidDownloadAvailable(fetch, result.url)) {
+                  await Linking.openURL(result.url);
+                  return;
+                }
+              } catch {
+                // The preview may have been withdrawn since the check.
+              }
+              Dialog.alert(gt`The Android download link is unavailable.`);
+            })();
+          },
+        });
+        break;
+      }
     }
   };
   const buildKnown = Number.isSafeInteger(build) && build > 0;
