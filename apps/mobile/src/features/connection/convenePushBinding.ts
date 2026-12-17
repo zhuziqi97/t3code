@@ -1,7 +1,7 @@
 import { parseConveneMobileIssueUri } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import type { createConveneAccess } from "./conveneAccess";
-import { conveneApi } from "./conveneAccountApi";
+import { conveneApi, type LockScreenDetail } from "./conveneAccountApi";
 import { platformAccountKey, type SavedConveneAccount } from "./conveneAccountStorage";
 
 const Notification = Schema.Union([
@@ -20,6 +20,10 @@ const Notification = Schema.Union([
 ]);
 const isConveneNotification = Schema.is(Notification);
 export type ConvenePushKind = typeof Notification.Type.kind;
+export type ConvenePushPreferenceChange = { readonly disabled: readonly string[] } & (
+  | { readonly kind: ConvenePushKind }
+  | { readonly lockScreenDetail: LockScreenDetail }
+);
 
 export function convenePushTarget(account: SavedConveneAccount | null, payload: unknown) {
   if (
@@ -118,17 +122,18 @@ export function createConvenePushBinding({
 
   // A reopened screen must read after any outstanding replacement, never a stale default.
   let preferences = Promise.resolve();
-  function pushPreferences(
-    account: SavedConveneAccount,
-    change?: { disabled: readonly string[]; kind: ConvenePushKind },
-  ) {
+  function pushPreferences(account: SavedConveneAccount, change?: ConvenePushPreferenceChange) {
     const operation = preferences.then(() =>
       withConvenePlatformAccess(account, (base, token) => {
         const next =
           change &&
-          (change.disabled.includes(change.kind)
-            ? change.disabled.filter((kind) => kind !== change.kind)
-            : [...change.disabled, change.kind]);
+          ("kind" in change
+            ? {
+                disabled_kinds: change.disabled.includes(change.kind)
+                  ? change.disabled.filter((kind) => kind !== change.kind)
+                  : [...change.disabled, change.kind],
+              }
+            : { disabled_kinds: change.disabled, lock_screen_detail: change.lockScreenDetail });
         return conveneApi(base).pushPreferences(token, next);
       }),
     );

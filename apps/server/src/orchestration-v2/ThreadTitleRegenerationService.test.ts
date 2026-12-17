@@ -26,6 +26,7 @@ import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import { ConveneInteractiveRename } from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
@@ -415,15 +416,61 @@ describe("ThreadTitleRegenerationService", () => {
         assert.isNotOk(abandoned.thread.titleRegeneration);
 
         yield* armRegeneration({ command: "command:title:arm:2", threadId });
-        yield* threads.dispatch({
-          type: "thread.metadata.update",
-          commandId: CommandId.make("command:title:arm:rename"),
-          threadId,
-          title: "Manual title",
-        });
+        yield* threads
+          .dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("command:title:arm:rename"),
+            threadId,
+            title: "Manual title",
+          })
+          .pipe(Effect.provideService(ConveneInteractiveRename, true));
         const renamed = yield* threads.getThreadProjection(threadId);
         assert.equal(renamed.thread.title, "Manual title");
         assert.isNotOk(renamed.thread.titleRegeneration);
+        assert.isTrue(renamed.thread.conveneManuallyNamed);
+
+        const failedRequest = yield* armRegeneration({ command: "command:title:arm:3", threadId });
+        yield* threads.dispatch({
+          type: "thread.title.regeneration.complete",
+          commandId: CommandId.make("command:title:failed"),
+          threadId,
+          requestId: failedRequest,
+        });
+        assert.isTrue((yield* threads.getThreadProjection(threadId)).thread.conveneManuallyNamed);
+
+        const generatedRequest = yield* armRegeneration({
+          command: "command:title:arm:4",
+          threadId,
+        });
+        yield* threads.dispatch({
+          type: "thread.title.regeneration.complete",
+          commandId: CommandId.make("command:title:generated"),
+          threadId,
+          requestId: generatedRequest,
+          title: "Generated title",
+        });
+        assert.isUndefined(
+          (yield* threads.getThreadProjection(threadId)).thread.conveneManuallyNamed,
+        );
+
+        yield* threads
+          .dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("command:title:second-rename"),
+            threadId,
+            title: "Another manual title",
+          })
+          .pipe(Effect.provideService(ConveneInteractiveRename, true));
+        assert.isTrue((yield* threads.getThreadProjection(threadId)).thread.conveneManuallyNamed);
+        yield* threads.dispatch({
+          type: "thread.metadata.update",
+          commandId: CommandId.make("command:title:tool-rename"),
+          threadId,
+          title: "Tool title",
+        });
+        const toolRenamed = (yield* threads.getThreadProjection(threadId)).thread;
+        assert.isTrue(toolRenamed.titleRenamed);
+        assert.isUndefined(toolRenamed.conveneManuallyNamed);
       }).pipe(Effect.provide(harness.layer));
     }),
   );

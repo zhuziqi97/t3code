@@ -848,6 +848,10 @@ function pendingThreadTitleGenerationEffect(
 // Clients seed a new thread with its first message, and empty threads start as "New thread" or
 // an agent's placeholder. Any other title on a thread without messages was chosen on purpose.
 // A fork or side chat starts with a title its first message replaces, so only a rename keeps it.
+export const ConveneInteractiveRename = Context.Reference<boolean>("t3/ConveneInteractiveRename", {
+  defaultValue: () => false,
+});
+
 function hasTitleSetBeforeFirstMessage(
   thread: OrchestrationV2AppThread,
   titleSeed: string | undefined,
@@ -5590,6 +5594,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       markUnreadVisitedAt = DateTime.subtract(latestRunCompletedAt, { milliseconds: 1 });
     }
+    const conveneInteractiveRename = yield* ConveneInteractiveRename;
     const updatedThread: OrchestrationV2AppThread = (() => {
       switch (command.type) {
         case "thread.archive":
@@ -5781,7 +5786,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   };
           return {
             ...thread,
-            ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
+            ...(command.title === undefined
+              ? {}
+              : {
+                  title: command.title,
+                  titleRenamed: true,
+                  ...(command.title === thread.title
+                    ? {}
+                    : { conveneManuallyNamed: conveneInteractiveRename ? true : undefined }),
+                }),
             ...(command.limitRecovery === undefined ? {} : { limitRecovery }),
             ...(command.limitRecovery !== undefined &&
             limitRecovery?.snooze === true &&
@@ -6170,14 +6183,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: thread.updatedAt,
           };
         case "thread.imported-title.repair":
-          return { ...thread, title: command.title };
+          return { ...thread, title: command.title, conveneManuallyNamed: undefined };
         case "thread.title.regeneration.complete":
           return thread.titleRegeneration?.requestId === command.requestId
             ? {
                 ...thread,
                 ...(command.title === undefined
                   ? {}
-                  : { title: command.title, titleRenamed: false }),
+                  : { title: command.title, titleRenamed: false, conveneManuallyNamed: undefined }),
                 ...(command.outcome === undefined
                   ? {}
                   : {
@@ -8517,6 +8530,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const thread: OrchestrationV2AppThread = {
         ...projection.thread,
         title: command.titleSeed ?? projection.thread.title,
+        ...(command.titleSeed === undefined || command.titleSeed === projection.thread.title
+          ? {}
+          : { conveneManuallyNamed: undefined }),
         titleRegeneration: { requestId: command.commandId, startedAt: now },
         updatedAt: now,
       };

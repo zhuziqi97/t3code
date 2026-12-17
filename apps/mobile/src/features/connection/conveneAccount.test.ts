@@ -378,17 +378,19 @@ it("reads and replaces only this phone's notification exclusions without changin
   });
   const push = phone("timpush", async () => "unused");
   const initial = await push.pushPreferences(account);
-  expect(initial).toEqual(["issue_mentioned", "future_kind"]);
+  expect(initial).toEqual({ disabled_kinds: ["issue_mentioned", "future_kind"] });
   const saved = await push.pushPreferences(account, {
-    disabled: initial,
+    disabled: initial.disabled_kinds,
     kind: "user_input_required",
   });
-  expect(saved).toEqual(["issue_mentioned", "future_kind", "user_input_required"]);
+  expect(saved).toEqual({
+    disabled_kinds: ["issue_mentioned", "future_kind", "user_input_required"],
+  });
   expect(
     await push.pushPreferences(account, { disabled: ["task_completed"], kind: "task_completed" }),
-  ).toEqual([]);
+  ).toEqual({ disabled_kinds: [] });
   expect(requests.slice(1)).toEqual(
-    [null, { disabled_kinds: saved }, { disabled_kinds: [] }].map((body) => ({
+    [null, saved, { disabled_kinds: [] }].map((body) => ({
       path,
       body,
       origin: account.base,
@@ -396,6 +398,27 @@ it("reads and replaces only this phone's notification exclusions without changin
     })),
   );
   expect(push.device?.pushDisabled).toBeUndefined();
+});
+
+it("detects lock screen support and keeps unknown categories when changing the detail", async () => {
+  const path = pushPath + "/preferences";
+  const requests = stubPlatform((request) => {
+    if (request.path === refreshPath) return ok(credential);
+    if (request.path !== path) throw new Error(request.path);
+    return ok(request.body ?? { disabled_kinds: ["future_kind"], lock_screen_detail: "hidden" });
+  });
+  const push = phone("timpush", async () => "unused");
+  const initial = await push.pushPreferences(account);
+  expect(initial.lock_screen_detail).toBe("hidden");
+  const saved = await push.pushPreferences(account, {
+    disabled: initial.disabled_kinds,
+    lockScreenDetail: "title_and_project",
+  });
+  expect(saved).toEqual({
+    disabled_kinds: ["future_kind"],
+    lock_screen_detail: "title_and_project",
+  });
+  expect(requests.at(-1)?.body).toEqual(saved);
 });
 
 it("rejects unavailable or malformed preferences and never writes under a stale grant", async () => {

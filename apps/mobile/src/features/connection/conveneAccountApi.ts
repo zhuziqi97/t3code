@@ -125,9 +125,14 @@ export async function fetchConvene<T>(url: string, body?: object, token?: string
   }
 }
 
-const decodePreferences = Schema.decodeUnknownSync(
-  Schema.Struct({ disabled_kinds: Schema.Array(Schema.String) }),
-);
+const LockScreenDetail = Schema.Literals(["hidden", "title", "title_and_project"]);
+export type LockScreenDetail = typeof LockScreenDetail.Type;
+const PushPreferences = Schema.Struct({
+  disabled_kinds: Schema.Array(Schema.String),
+  lock_screen_detail: Schema.optionalKey(LockScreenDetail),
+});
+export type ConvenePushPreferences = typeof PushPreferences.Type;
+const decodePreferences = Schema.decodeUnknownSync(PushPreferences);
 
 export function conveneApi(base: string) {
   const root = base + "/api/v1/mobile";
@@ -153,13 +158,9 @@ export function conveneApi(base: string) {
         binding ?? { provider: null, registration_id: null },
         token,
       ),
-    pushPreferences: async (token: string, disabled?: readonly string[]) => {
-      const result = await fetchConvene<unknown>(
-        root + "/push/preferences",
-        disabled === undefined ? undefined : { disabled_kinds: disabled },
-        token,
-      );
-      return decodePreferences(result).disabled_kinds;
+    pushPreferences: async (token: string, change?: ConvenePushPreferences) => {
+      const result = await fetchConvene<unknown>(root + "/push/preferences", change, token);
+      return decodePreferences(result);
     },
     list: (token: string) => fetchConvene<ConveneRunner[]>(root + "/runners", undefined, token),
     close: (session_id: string, token: string) =>

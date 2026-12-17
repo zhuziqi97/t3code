@@ -28,6 +28,7 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as ServerConfig from "../config.ts";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Semaphore from "effect/Semaphore";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
@@ -46,6 +47,12 @@ import * as ConveneWorkspaces from "./ConveneWorkspaces.ts";
 import * as ConveneConfiguration from "./ConveneConfiguration.ts";
 
 const isGitCommandError = Schema.is(GitCommandError);
+
+function notificationDisplayName(value: string) {
+  const singleLine = value.replace(/\s+/gu, " ").trim();
+  if (!singleLine || /[/\\]/u.test(singleLine)) return undefined;
+  return Array.from(singleLine).slice(0, 80).join("");
+}
 
 const ControlMessage = Schema.Struct({
   TYPE: Schema.Literals([
@@ -156,11 +163,26 @@ const start = Effect.fn("ConveneConnection.start")(function* (
   });
   const url = new URL(`${paired.baseUrl.replace(/\/$/, "")}/api/v1/execution-runners/ws`);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const notificationConnection = yield* Ref.make<string | null>(null);
 
   // Follow this pairing across control socket reconnects. Only buffer notification IDs,
   // never a backlog of conversation events while an HTTP request is outstanding.
   yield* Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const notificationDisplay = Effect.fn("ConveneConnection.notificationDisplay")(function* (
+      threadId: Parameters<typeof projections.findThread>[0],
+    ) {
+      const thread = yield* projections.findThread(threadId).pipe(Effect.orElseSucceed(() => null));
+      if (!thread?.conveneManuallyNamed || thread.deletedAt !== null) return {};
+      const threadTitle = notificationDisplayName(thread.title);
+      if (!threadTitle) return {};
+      const project = yield* projects.get(thread.projectId).pipe(Effect.orElseSucceed(Option.none));
+      const projectName =
+        Option.isSome(project) && project.value.hasCustomTitle
+          ? notificationDisplayName(project.value.title)
+          : undefined;
+      return { thread_title: threadTitle, ...(projectName ? { project_name: projectName } : {}) };
+    });
     const notified = new Set<string>();
     const afterSequence = yield* events.latestApplicationSequence;
     yield* events
@@ -217,9 +239,15 @@ const start = Effect.fn("ConveneConnection.start")(function* (
               if (!liveQuestionRequestIds(current).includes(input.id)) return;
               notified.add(key);
             }
+            const connectionId = yield* Ref.get(notificationConnection);
+            const display = connectionId === null ? {} : yield* notificationDisplay(body.thread_id);
             yield* platform.request(
               "execution-runner-notifications",
-              body,
+              Ref.get(notificationConnection).pipe(
+                Effect.map((current) =>
+                  connectionId === current ? { ...body, ...display } : body,
+                ),
+              ),
               NotificationReceipt,
               paired,
             );
@@ -507,6 +535,9 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             }
             if (message.TYPE === "HELLO_ACK" && ack === undefined) {
               ack = yield* decodeHelloAck(message.PAYLOAD);
+              if (ack.SELECTED_PROTOCOL.MINOR >= 2) {
+                yield* Ref.set(notificationConnection, ack.CONNECTION_ID);
+              }
               const afterSequence = yield* events.latestApplicationSequence;
               yield* report();
               yield* sendMessage("HEARTBEAT", {}).pipe(
@@ -576,7 +607,10 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       });
       // Cache writes and cancelled HTTP finalizers must not hold up OPEN_DATA_CHANNEL.
       // Both workers stay owned by this connection; a cache failure still reconnects it.
-      yield* Effect.raceFirst(readControl, persistConfigurations);
+      yield* Effect.raceFirst(
+        readControl.pipe(Effect.ensuring(Ref.set(notificationConnection, null))),
+        persistConfigurations,
+      );
     }),
   );
   return yield* connect.pipe(

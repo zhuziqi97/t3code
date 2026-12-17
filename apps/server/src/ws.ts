@@ -252,6 +252,7 @@ import * as ManagedProviders from "./policy/managedProviders.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as ConveneSettings from "./convene/ConveneSettings.ts";
 import * as ConveneConnection from "./convene/ConveneConnection.ts";
+import { CONVENE_BUILD_INFO } from "./conveneBuildInfo.ts";
 import * as ConveneConfiguration from "./convene/ConveneConfiguration.ts";
 import * as ConveneResources from "./convene/ConveneResources.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
@@ -2742,7 +2743,15 @@ const makeWsRpcLayer = (
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
                       )
-                  ).pipe(Effect.provide(intakeContext)),
+                  ).pipe(
+                    Effect.provide(intakeContext),
+                    Effect.provideService(
+                      Orchestrator.ConveneInteractiveRename,
+                      CONVENE_BUILD_INFO.buildId !== undefined &&
+                        command.type === "thread.metadata.update" &&
+                        command.title !== undefined,
+                    ),
+                  ),
                 )
                 .pipe(
                   Effect.tap((result) =>

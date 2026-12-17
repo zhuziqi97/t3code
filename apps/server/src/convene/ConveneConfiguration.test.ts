@@ -192,7 +192,7 @@ it.effect(
                 operation: path,
                 code: "OFFLINE",
               });
-            calls.push({ path, body });
+            calls.push({ path, body: Effect.isEffect(body) ? yield* body : body });
             const result = path.endsWith("/bind") ? { configuration } : configuration;
             return yield* Schema.decodeUnknownEffect(schema)(result).pipe(
               Effect.mapError(

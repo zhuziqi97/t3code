@@ -10,7 +10,7 @@ import { AppState, Linking, Pressable, View } from "react-native";
 
 import * as Notifications from "expo-notifications";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
-import type { ConvenePushKind } from "./convenePushBinding";
+import type { ConvenePushPreferenceChange } from "./convenePushBinding";
 import { pushPreferences, convenePushAvailable, syncConvenePush, timPush } from "./convenePush";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -18,6 +18,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { confirm } from "../../components/ui/Dialog";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { ListSection } from "../../components/ui/ListSection";
+import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { ConveneSettingsRow } from "../settings/components/ConveneSettingsRow";
@@ -32,7 +33,7 @@ import {
 } from "./conveneAccount";
 import { conveneComputerStatus } from "./conveneComputers";
 import { isConveneHttpError } from "./conveneAccess";
-import { convenePlatformUrl } from "./conveneAccountApi";
+import { convenePlatformUrl, type ConvenePushPreferences } from "./conveneAccountApi";
 import {
   platformAccountKey,
   type SavedConveneAccount,
@@ -188,18 +189,19 @@ function NotificationKinds({ account }: { account: SavedConveneAccount }) {
   const gt = useGT();
   const [result, setResult] = useState<{
     identity: SavedConveneAccount["identity"];
-    disabled?: readonly string[];
+    preferences?: ConvenePushPreferences;
     failure?: "unsupported" | "failed";
   }>();
   const [saving, setSaving] = useState(false);
+  const [detailExpanded, setDetailExpanded] = useState(false);
   const pending = useRef(false);
   const { identity } = account;
-  const { disabled, failure } = result?.identity === identity ? result : {};
+  const { preferences, failure } = result?.identity === identity ? result : {};
 
   const sync = useCallback(
-    (change?: { kind: ConvenePushKind; disabled: readonly string[] }) =>
+    (change?: ConvenePushPreferenceChange) =>
       pushPreferences(account, change).then(
-        (value) => setResult({ identity, disabled: value }),
+        (value) => setResult({ identity, preferences: value }),
         (error: unknown) => {
           // A timed-out POST may have committed. Reload before the next full replacement.
           setResult({
@@ -219,11 +221,11 @@ function NotificationKinds({ account }: { account: SavedConveneAccount }) {
     void sync();
   }, [sync]);
 
-  async function toggle(kind: ConvenePushKind) {
-    if (!disabled || pending.current) return;
+  async function update(change: ConvenePushPreferenceChange) {
+    if (pending.current) return;
     pending.current = true;
     setSaving(true);
-    await sync({ kind, disabled });
+    await sync(change);
     pending.current = false;
     setSaving(false);
   }
@@ -247,7 +249,14 @@ function NotificationKinds({ account }: { account: SavedConveneAccount }) {
         divider
       />
     );
-  if (!disabled) return <ConveneSettingsRow label={gt`Loading notification settings…`} divider />;
+  if (!preferences)
+    return <ConveneSettingsRow label={gt`Loading notification settings…`} divider />;
+  const { disabled_kinds: disabled, lock_screen_detail: detail } = preferences;
+  const details = [
+    ["hidden", gt`Hide details`],
+    ["title", gt`Show title`],
+    ["title_and_project", gt`Show title and source`],
+  ] as const;
   const kinds = [
     ["approval_required", gt`Approval requests`],
     ["user_input_required", gt`Requests for input`],
@@ -266,7 +275,7 @@ function NotificationKinds({ account }: { account: SavedConveneAccount }) {
             {...(needsAccess && { description: gt`Authorize messages and issues` })}
             checked={checked}
             disabled={saving || needsAccess}
-            onPress={() => void toggle(kind)}
+            onPress={() => void update({ kind, disabled })}
             divider
             accessory={
               <View
@@ -284,6 +293,38 @@ function NotificationKinds({ account }: { account: SavedConveneAccount }) {
           />
         );
       })}
+      <ConveneSettingsRow
+        label={gt`Lock screen details`}
+        description={
+          detail === undefined
+            ? gt`This platform does not support lock screen preferences.`
+            : details.find(([value]) => value === detail)?.[1]
+        }
+        expanded={detail === undefined ? undefined : detailExpanded}
+        onPress={detail === undefined ? undefined : () => setDetailExpanded(!detailExpanded)}
+        divider
+      />
+      {detail !== undefined &&
+        detailExpanded &&
+        details.map(([value, label]) => (
+          <ListChoiceRow
+            key={value}
+            label={label}
+            description={
+              value === "title_and_project"
+                ? gt`May also show the project and computer name. Automatically generated titles stay hidden.`
+                : value === "title"
+                  ? gt`Automatically generated titles stay hidden.`
+                  : undefined
+            }
+            selected={value === detail}
+            disabled={saving}
+            separated
+            onPress={() => {
+              if (value !== detail) void update({ lockScreenDetail: value, disabled });
+            }}
+          />
+        ))}
     </>
   );
 }

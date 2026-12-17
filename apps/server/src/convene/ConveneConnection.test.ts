@@ -390,7 +390,7 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
   ),
 );
 
-it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (minor) =>
+it.live.each([0, 1, 2] as const)("keeps control workers independent on 1.%s", (minor) =>
   Effect.gen(function* () {
     const cacheStarted = yield* Deferred.make<void>();
     const releaseCache = yield* Deferred.make<void>();
@@ -398,6 +398,9 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
     const dataResults = yield* Queue.unbounded<Record<string, unknown>>();
     const cloudBound = yield* Deferred.make<void>();
     const cloudClosed = yield* Deferred.make<void>();
+    const notificationWaitingForToken = yield* Deferred.make<void>();
+    const notificationTokenReady = yield* Deferred.make<void>();
+    let holdNotification = false;
     let failDataToken = false;
     let tokenReads = 0;
     const updateSource = yield* Deferred.make<string>();
@@ -483,7 +486,7 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
               if (message.TYPE === "HELLO") {
                 helloCount++;
                 hello = message.PAYLOAD as Record<string, unknown>;
-                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 1 }]);
+                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 2 }]);
                 yield* send({
                   TYPE: "OPEN_DATA_CHANNEL",
                   REQUEST_ID: "before-ack",
@@ -595,13 +598,17 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
           refreshCredential: "credential",
         }),
         request: (path, body) =>
-          Queue.offer(notices, { path, body }).pipe(
-            Effect.andThen(
-              Effect.fail(
-                new ConvenePlatform.ConvenePlatformError({ operation: path, status: 503 }),
-              ),
-            ),
-          ),
+          Effect.gen(function* () {
+            if (holdNotification) {
+              yield* Deferred.succeed(notificationWaitingForToken, undefined);
+              yield* Deferred.await(notificationTokenReady);
+            }
+            yield* Queue.offer(notices, { path, body: Effect.isEffect(body) ? yield* body : body });
+            return yield* new ConvenePlatform.ConvenePlatformError({
+              operation: path,
+              status: 503,
+            });
+          }),
         accessToken: Effect.suspend(() => {
           tokenReads++;
           return failDataToken
@@ -623,6 +630,12 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
           }),
       }),
       Layer.mock(ProjectStore.ProjectStoreV2)({
+        get: (id) =>
+          Effect.succeedSome({
+            projectId: id,
+            title: "Release work",
+            hasCustomTitle: true,
+          } as ProjectStore.ProjectRow),
         list: () =>
           Effect.succeed(
             includeProject
@@ -664,6 +677,20 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
           ),
       }),
       Layer.mock(ProjectionStore.ProjectionStoreV2)({
+        findThread: (id) =>
+          Effect.succeed({
+            id,
+            projectId,
+            title:
+              id === "notification-thread"
+                ? "Prepare Android"
+                : id === "second-manual-thread"
+                  ? "Review the desktop package"
+                  : "Private first message",
+            conveneManuallyNamed:
+              id === "notification-thread" || id === "second-manual-thread" ? true : undefined,
+            deletedAt: null,
+          } as OrchestrationV2AppThread),
         getThreadRecords: () =>
           Effect.succeed({
             runtimeRequests: [question],
@@ -826,18 +853,48 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
         id: EventId.make("finish"),
         payload: { ...run, status: "completed" },
       });
+      const details =
+        minor === 2 ? { thread_title: "Prepare Android", project_name: "Release work" } : {};
       assert.deepStrictEqual(yield* Queue.take(notices), {
         path: "execution-runner-notifications",
-        body: { kind: "user_input_required", event_id: "question", thread_id: threadId },
+        body: {
+          kind: "user_input_required",
+          event_id: "question",
+          thread_id: threadId,
+          ...details,
+        },
       });
       assert.deepStrictEqual(yield* Queue.take(notices), {
         path: "execution-runner-notifications",
-        body: { kind: "approval_required", event_id: "ask", thread_id: threadId },
+        body: { kind: "approval_required", event_id: "ask", thread_id: threadId, ...details },
       });
       assert.deepStrictEqual(yield* Queue.take(notices), {
         path: "execution-runner-notifications",
-        body: { kind: "task_completed", event_id: "finish", thread_id: threadId },
+        body: { kind: "task_completed", event_id: "finish", thread_id: threadId, ...details },
       });
+      if (minor === 2) {
+        for (const [id, title] of [
+          ["second-manual-thread", "Review the desktop package"],
+          ["automatic-title", undefined],
+        ] as const) {
+          const other = ThreadId.make(id);
+          yield* publish({
+            ...update,
+            threadId: other,
+            id: EventId.make(id),
+            payload: { ...run, threadId: other, status: "completed" },
+          });
+          assert.deepStrictEqual(yield* Queue.take(notices), {
+            path: "execution-runner-notifications",
+            body: {
+              kind: "task_completed",
+              event_id: id,
+              thread_id: other,
+              ...(title ? { thread_title: title, project_name: "Release work" } : {}),
+            },
+          });
+        }
+      }
       assert.equal(hello.CLIENT_VERSION, packageJson.version);
       const buildId = yield* decodeBuildId(hello.RUNNER_BUILD_ID);
       assert.match(buildId, /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
@@ -925,7 +982,7 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
           OUTCOME: "failed",
           ERROR_CODE: "INVALID_PARAMS",
         });
-      if (minor === 1) {
+      if (minor >= 1) {
         failDataToken = true;
         yield* Queue.offer(control, {
           TYPE: "OPEN_DATA_CHANNEL",
@@ -1088,12 +1145,38 @@ it.live.each([0, 1] as const)("keeps control workers independent on 1.%s", (mino
       yield* Deferred.await(workspaceReported);
       yield* Queue.take(reports);
       const beforeReconnect = reportCount;
+      if (minor === 2) {
+        holdNotification = true;
+        yield* publish({
+          ...update,
+          id: EventId.make("waiting-for-token"),
+          payload: { ...run, status: "completed" },
+        });
+        yield* Deferred.await(notificationWaitingForToken);
+      }
       yield* Queue.offer(control, new Socket.CloseEvent(1012));
       yield* connection.changes.pipe(
         Stream.filter((s) => s.phase === "offline"),
         Stream.take(1),
         Stream.runDrain,
       );
+      if (minor === 2) {
+        holdNotification = false;
+        yield* Deferred.succeed(notificationTokenReady, undefined);
+        assert.deepStrictEqual(yield* Queue.take(notices), {
+          path: "execution-runner-notifications",
+          body: { kind: "task_completed", event_id: "waiting-for-token", thread_id: threadId },
+        });
+      }
+      yield* publish({
+        ...update,
+        id: EventId.make("offline-finish"),
+        payload: { ...run, status: "completed" },
+      });
+      assert.deepStrictEqual(yield* Queue.take(notices), {
+        path: "execution-runner-notifications",
+        body: { kind: "task_completed", event_id: "offline-finish", thread_id: threadId },
+      });
       yield* TestClock.adjust("3 seconds");
       yield* Queue.take(reports);
       assert.equal(helloCount, 2);
