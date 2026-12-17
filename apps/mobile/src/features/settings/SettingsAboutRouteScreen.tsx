@@ -3,15 +3,22 @@ import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
+import { fetch } from "expo/fetch";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Linking, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useDeadlinePassed } from "../../lib/clock";
 import { isConveneMobileBuild, mobileProductName } from "../../lib/mobileBranding";
+import { defaultConvenePlatform, useConveneAccount } from "../connection/conveneAccount";
+import {
+  checkConveneAndroidUpdate,
+  CONVENE_ANDROID_APPLICATION_ID,
+  conveneAndroidDownloadAvailable,
+} from "../updates/convene-android-updates";
 import {
   type AppUpdateCheckState,
   isAppUpdateCheckAvailable,
@@ -182,7 +189,86 @@ function AppSettingsSection() {
           <Text className="text-lg text-foreground-muted">{upstreamVersion}</Text>
         </View>
       ) : null}
+      {isConveneMobileBuild &&
+      Platform.OS === "android" &&
+      Application.applicationId === CONVENE_ANDROID_APPLICATION_ID ? (
+        <ConveneAndroidUpdateRow build={Number(build)} />
+      ) : null}
     </SettingsSection>
+  );
+}
+
+function ConveneAndroidUpdateRow({ build }: { readonly build: number }) {
+  const account = useConveneAccount();
+  const base = account.account?.base ?? account.preferredBase ?? defaultConvenePlatform;
+  return <ConveneAndroidUpdate key={base} base={base} build={build} />;
+}
+
+function ConveneAndroidUpdate({ base, build }: { readonly base: string; readonly build: number }) {
+  const gt = useGT();
+  const inFlight = useRef(false);
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setChecking(true);
+    try {
+      const result = await checkConveneAndroidUpdate(fetch, base, build);
+      switch (result.kind) {
+        case "unavailable":
+          Dialog.alert(gt`No Android preview is available from this platform.`);
+          break;
+        case "current":
+          Dialog.alert(gt`Up to date`);
+          break;
+        case "bad-link":
+          Dialog.alert(gt`The Android download link is unavailable.`);
+          break;
+        case "available": {
+          const {
+            version_name: version,
+            build_number: build,
+            release_notes: notes,
+          } = result.release;
+          Dialog.confirm({
+            title: gt`Android preview ${{ version }} (${{ build: String(build) }})`,
+            message: notes.trim() || undefined,
+            confirmText: gt`Open APK download`,
+            onConfirm: () => {
+              void (async () => {
+                try {
+                  if (await conveneAndroidDownloadAvailable(fetch, result.url)) {
+                    await Linking.openURL(result.url);
+                    return;
+                  }
+                } catch {
+                  // The preview may have been withdrawn since the check.
+                }
+                Dialog.alert(gt`The Android download link is unavailable.`);
+              })();
+            },
+          });
+          break;
+        }
+      }
+    } catch {
+      Dialog.alert(gt`Could not check for Android updates. Check your connection and try again.`);
+    } finally {
+      inFlight.current = false;
+      setChecking(false);
+    }
+  };
+  const buildKnown = Number.isSafeInteger(build) && build > 0;
+  return (
+    <SettingsRow
+      icon="arrow.down.circle"
+      label={gt`Check for Android updates`}
+      value={
+        checking ? gt`Checking…` : !buildKnown ? gt`Installed build number unavailable` : undefined
+      }
+      disabled={checking || !buildKnown}
+      onPress={() => void check()}
+    />
   );
 }
 
