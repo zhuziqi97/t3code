@@ -1,10 +1,11 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
-import { ConveneIntegrationError } from "@t3tools/contracts";
+import { CONVENE_SESSION_LEASE_CAPABILITY, ConveneIntegrationError } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -13,7 +14,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Crypto from "effect/crypto/SecureRandom";
 import * as Socket from "effect/socket/Socket";
 import * as ConveneControlHeartbeat from "./ConveneControlHeartbeat.ts";
+import * as ConveneDataChannel from "./ConveneDataChannel.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
+import * as ConveneSessionLeases from "./ConveneSessionLeases.ts";
+import * as ConveneWeb from "./ConveneWeb.ts";
 
 const Uuid = Schema.String.check(Schema.isUUID());
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -52,18 +56,14 @@ const decodeReady = Schema.decodeUnknownOption(
       RESUME_TOKEN: Schema.NonEmptyString,
       HEARTBEAT_INTERVAL_SECONDS: Schema.Literal(15),
       HEARTBEAT_TIMEOUT_SECONDS: Schema.Literal(35),
+      CAPABILITIES: Schema.optional(Schema.Array(Schema.String)),
     }),
   ),
 );
 const decodePong = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      TYPE: Schema.Literal("PONG"),
-      CONNECTION_ID: Uuid,
-      ID: Uuid,
-    }),
-  ),
+  Schema.Struct({ TYPE: Schema.Literal("PONG"), CONNECTION_ID: Uuid, ID: Uuid }),
 );
+const decodeFrame = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 const frameText = (frame: string | Uint8Array | Socket.CloseEvent) =>
   typeof frame === "string"
     ? frame
@@ -94,37 +94,45 @@ const stop = Effect.fn("ConveneRelayControl.stop")(function* (pairing: Pairing, 
 
 const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   pairing: Pairing,
-  sourceId: string,
+  sourceId: string | null,
   url: string,
   credential: Credential,
-  recordResume: (token: string) => void,
+  leases: Effect.Success<ReturnType<typeof ConveneSessionLeases.make>>,
+  recordResume: (token: string, leaseCapable: boolean) => void,
 ) {
   const crypto = yield* Crypto.SecureRandom;
+  const requireSource = Effect.gen(function* () {
+    const current = yield* SubscriptionRef.get(pairing.source);
+    if (current !== null && (sourceId === null || current === sourceId)) return;
+    if ("RESUME_TOKEN" in credential && (yield* leases.hasLiveLease)) return;
+    return yield* new ConveneIntegrationError({
+      operation: "relay-control",
+      code: "SOURCE_CHANGED",
+    });
+  });
+  yield* requireSource;
   const socket = yield* Socket.makeWebSocket(url, { openTimeout: "10 seconds" }).pipe(
     Effect.provide(NodeSocket.layerWebSocketConstructor),
   );
   const writer = yield* socket.writer;
   const { pull } = yield* socket.reader;
-  const requireSource = SubscriptionRef.get(pairing.source).pipe(
-    Effect.flatMap((id) =>
-      id === sourceId
-        ? Effect.void
-        : Effect.fail(
-            new ConveneIntegrationError({ operation: "relay-control", code: "SOURCE_CHANGED" }),
-          ),
-    ),
-  );
+  const endpoint = new URL(url);
+  let dataUrl: string | undefined;
+  if (endpoint.pathname.endsWith("/_convene/runner/control")) {
+    endpoint.pathname = endpoint.pathname.replace(/\/runner\/control$/u, "/data");
+    dataUrl = endpoint.href;
+  }
+  const send = (frame: object) => writer.write(encodeJson(frame));
   yield* requireSource;
-  yield* writer.write(
-    encodeJson({
-      TYPE: "RUNNER_HELLO",
-      VERSION: 1,
-      RUNNER_ID: pairing.connection.runnerId,
-      INSTANCE_ID: pairing.instanceId,
-      ...credential,
-    }),
-  );
-  const [first] = yield* pull.pipe(Effect.timeout("10 seconds"));
+  yield* send({
+    TYPE: "RUNNER_HELLO",
+    VERSION: 1,
+    RUNNER_ID: pairing.connection.runnerId,
+    INSTANCE_ID: pairing.instanceId,
+    ...(dataUrl ? { CAPABILITIES: [CONVENE_SESSION_LEASE_CAPABILITY] } : {}),
+    ...credential,
+  });
+  const [first, ...initialFrames] = yield* pull.pipe(Effect.timeout("10 seconds"));
   const decoded = decodeReady(frameText(first));
   if (Option.isNone(decoded) || decoded.value.RUNNER_ID !== pairing.connection.runnerId) {
     return yield* new ConveneIntegrationError({
@@ -134,20 +142,43 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   }
   yield* requireSource;
   const ready = decoded.value;
-  recordResume(ready.RESUME_TOKEN);
+  const leaseCapable =
+    dataUrl !== undefined &&
+    (ready.CAPABILITIES?.includes(CONVENE_SESSION_LEASE_CAPABILITY) ?? false);
+  recordResume(ready.RESUME_TOKEN, leaseCapable);
 
   const heartbeat = yield* ConveneControlHeartbeat.make();
   yield* heartbeat.start;
+  const handleLease =
+    leaseCapable && dataUrl !== undefined
+      ? yield* Layer.build(ConveneWeb.layer).pipe(
+          Effect.flatMap((web) =>
+            leases.connect({
+              connectionId: ready.CONNECTION_ID,
+              dataUrl,
+              send,
+              open: (frame, receivedAt) =>
+                ConveneDataChannel.open(pairing.connection.baseUrl, frame, send, receivedAt).pipe(
+                  Effect.provide(web),
+                  Effect.catch(() => Effect.logWarning("Convene relay data connection failed.")),
+                ),
+            }),
+          ),
+        )
+      : undefined;
   const pending = new Set<string>();
   const ping = Effect.gen(function* () {
     const id = yield* crypto.uuidV4();
     pending.add(id);
-    yield* writer.write(encodeJson({ TYPE: "PING", CONNECTION_ID: ready.CONNECTION_ID, ID: id }));
+    yield* send({ TYPE: "PING", CONNECTION_ID: ready.CONNECTION_ID, ID: id });
   });
   const read = Effect.gen(function* () {
+    let frames: ReadonlyArray<Parameters<typeof frameText>[0]> = initialFrames;
     while (true) {
-      for (const frame of yield* pull) {
-        const pong = decodePong(frameText(frame));
+      for (const frame of frames) {
+        const decoded = decodeFrame(frameText(frame));
+        if (Option.isNone(decoded)) continue;
+        const pong = decodePong(decoded.value);
         if (
           Option.isSome(pong) &&
           pong.value.CONNECTION_ID === ready.CONNECTION_ID &&
@@ -155,8 +186,9 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
         ) {
           pending.clear();
           yield* heartbeat.acknowledge;
-        }
+        } else if (handleLease && Option.isNone(pong)) yield* handleLease(decoded.value);
       }
+      frames = yield* pull;
     }
   });
   yield* Effect.raceAllFirst([
@@ -168,25 +200,33 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
 
 const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing: Pairing) {
   const platform = yield* ConvenePlatform.ConvenePlatform;
-  let resume: { url: string; token: string } | undefined;
-  let blockedSource: string | undefined;
-  let retrySource: string | undefined;
+  const leases = yield* ConveneSessionLeases.make();
+  let resume: { url: string; token: string; leaseCapable: boolean } | undefined;
+  let blockedSource: string | null | undefined;
+  let retrySource: string | null | undefined;
   let retrySeconds = 3;
-  const sourceChanged = (connectionId: string) =>
+  const sourceChanged = (connectionId: string | null) =>
     SubscriptionRef.changes(pairing.source).pipe(
       Stream.filter((id) => id !== connectionId),
       Stream.runHead,
       Effect.as(null),
     );
-  const backOff = Effect.fnUntraced(function* (connectionId: string) {
+  const backOff = Effect.fnUntraced(function* (connectionId: string | null) {
     yield* sourceChanged(connectionId).pipe(Effect.timeoutOption(`${retrySeconds} seconds`));
     retrySeconds = Math.min(retrySeconds * 2, 30);
   });
   while (!pairing.stopped) {
-    const current = yield* SubscriptionRef.changes(pairing.source).pipe(
-      Stream.filter((id): id is string => id !== null && id !== blockedSource),
-      Stream.runHead,
-    );
+    const offline =
+      blockedSource !== null &&
+      resume?.leaseCapable &&
+      (yield* SubscriptionRef.get(pairing.source)) === null &&
+      (yield* leases.hasLiveLease);
+    const current = offline
+      ? Option.some(null)
+      : yield* SubscriptionRef.changes(pairing.source).pipe(
+          Stream.filter((id): id is string => id !== null && id !== blockedSource),
+          Stream.runHead,
+        );
     if (Option.isNone(current)) return;
     const connectionId = current.value;
     if (connectionId !== retrySource) {
@@ -196,8 +236,8 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
     let offer: { url: string; credential: Credential };
     if (resume) {
       offer = { url: resume.url, credential: { RESUME_TOKEN: resume.token } };
-      resume = undefined;
     } else {
+      if (connectionId === null) continue;
       const ticket = yield* Effect.raceFirst(
         Effect.result(
           platform
@@ -237,10 +277,10 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
 
     let ready = false;
     const result = yield* Effect.result(
-      connect(pairing, connectionId, offer.url, offer.credential, (token) => {
+      connect(pairing, connectionId, offer.url, offer.credential, leases, (token, leaseCapable) => {
         ready = true;
         retrySeconds = 3;
-        resume = { url: offer.url, token };
+        resume = { url: offer.url, token, leaseCapable };
       }).pipe(Effect.scoped, Effect.withTracerEnabled(false)),
     );
     if (result._tag === "Success") return;
@@ -249,7 +289,10 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
       yield* stop(pairing, code === 4003 ? "revoked" : "replaced");
       return;
     }
-    if (code === 4001 && !ready && "RESUME_TOKEN" in offer.credential) continue;
+    if (code === 4001 && !ready && "RESUME_TOKEN" in offer.credential) {
+      resume = undefined;
+      continue;
+    }
     if (
       result.failure._tag === "ConveneIntegrationError" &&
       result.failure.code === "SOURCE_CHANGED"

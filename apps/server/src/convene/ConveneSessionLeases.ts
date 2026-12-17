@@ -1,0 +1,148 @@
+import { ConveneLeaseControl, type ConveneDataResult } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as FiberMap from "effect/FiberMap";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import type * as Socket from "effect/socket/Socket";
+
+type Open = Extract<typeof ConveneLeaseControl.Type, { TYPE: "OPEN_DATA_CHANNEL" }>;
+const decode = Schema.decodeUnknownOption(ConveneLeaseControl);
+
+type Lease = {
+  readonly session: string;
+  readonly revision: number;
+  readonly expiresAt: string;
+  readonly deadline: bigint;
+};
+
+export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
+  const clock = yield* Clock.Clock;
+  const known = new Map<string, Lease | "revoked">();
+  const hasLiveLease = Effect.sync(() => {
+    const now = clock.monotonicTimeNanosUnsafe();
+    return [...known.values()].some((lease) => lease !== "revoked" && lease.deadline > now);
+  });
+
+  const connect = Effect.fn("ConveneSessionLeases.connect")(function* <R>(options: {
+    readonly connectionId: string;
+    readonly dataUrl: string;
+    readonly send: (frame: object) => Effect.Effect<void, Socket.SocketError>;
+    readonly open: (control: Open, receivedAt: bigint) => Effect.Effect<void, never, R>;
+  }) {
+    const owner = yield* Effect.scope;
+    const timers = yield* FiberMap.make<string, void>();
+    const active = new Map<string, Scope.Closeable>();
+    const streams = new Map<string, Fiber.Fiber<void>>();
+
+    const retire = Effect.fnUntraced(function* (id: string) {
+      const scope = active.get(id);
+      active.delete(id);
+      if (scope) yield* Scope.close(scope, Exit.void);
+    }, Effect.uninterruptible);
+
+    const handle = Effect.fn("ConveneSessionLeases.handle")(function* (value: unknown) {
+      const parsed = decode(value);
+      if (Option.isNone(parsed) || parsed.value.CONNECTION_ID !== options.connectionId) return;
+      const frame = parsed.value;
+      if (frame.TYPE === "CANCEL_DATA_CHANNEL") {
+        const fiber = streams.get(frame.REQUEST_ID);
+        if (fiber) yield* Fiber.interrupt(fiber).pipe(Effect.forkIn(owner));
+        return;
+      }
+      const id = frame.LEASE_ID;
+      const prior = known.get(id);
+      const now = clock.monotonicTimeNanosUnsafe();
+      if (frame.TYPE === "OPEN_DATA_CHANNEL") {
+        const scope = active.get(id);
+        if (
+          !scope ||
+          !prior ||
+          prior === "revoked" ||
+          prior.deadline <= now ||
+          prior.session !== frame.REMOTE_SESSION_ID ||
+          new URL(frame.DATA_URL).href !== options.dataUrl ||
+          streams.has(frame.REQUEST_ID)
+        ) {
+          if (frame.REPORT_THRESHOLD_MS !== undefined) {
+            yield* options.send({
+              TYPE: "DATA_CHANNEL_RESULT",
+              REQUEST_ID: frame.REQUEST_ID,
+              CONNECTION_ID: options.connectionId,
+              OUTCOME: "failed",
+              STAGE: "token",
+              ELAPSED_MS: 0,
+              ERROR_CODE: "INVALID_PARAMS",
+              TIMINGS_MS: {},
+            } satisfies typeof ConveneDataResult.Type);
+          }
+          return;
+        }
+        const fiber = yield* options
+          .open(frame, clock.currentTimeNanosUnsafe())
+          .pipe(
+            Effect.ensuring(Effect.sync(() => streams.delete(frame.REQUEST_ID))),
+            Effect.withTracerEnabled(false),
+            Effect.forkIn(scope),
+          );
+        streams.set(frame.REQUEST_ID, fiber);
+        return;
+      }
+      if (prior === "revoked" || (prior && frame.REVISION < prior.revision)) return;
+      if (frame.TYPE === "LEASE_REVOKE") {
+        known.set(id, "revoked");
+        yield* retire(id).pipe(Effect.forkIn(owner, { startImmediately: true }));
+        yield* FiberMap.remove(timers, id).pipe(Effect.forkIn(owner));
+        return;
+      }
+
+      const expiresAt = Date.parse(frame.EXPIRES_AT);
+      if (
+        !Number.isFinite(expiresAt) ||
+        (prior && (prior.session !== frame.REMOTE_SESSION_ID || prior.deadline <= now))
+      )
+        return;
+      const duplicate = prior?.revision === frame.REVISION;
+      if (duplicate && frame.EXPIRES_AT !== prior.expiresAt) return;
+      const remaining = Math.min(900_000, expiresAt - clock.currentTimeMillisUnsafe());
+      const lease = duplicate
+        ? prior
+        : {
+            session: frame.REMOTE_SESSION_ID,
+            revision: frame.REVISION,
+            expiresAt: frame.EXPIRES_AT,
+            deadline: now + Duration.toNanosUnsafe(Duration.millis(Math.max(0, remaining))),
+          };
+      if (duplicate && active.has(id)) return;
+      known.set(id, lease);
+      if (lease.deadline <= now) {
+        yield* retire(id).pipe(Effect.forkIn(owner, { startImmediately: true }));
+        return;
+      }
+      if (!active.has(id)) active.set(id, yield* Scope.fork(owner, "parallel"));
+      yield* FiberMap.run(
+        timers,
+        id,
+        Effect.suspend(() =>
+          Effect.sleep(Duration.nanos(lease.deadline - clock.monotonicTimeNanosUnsafe())).pipe(
+            Effect.andThen(
+              Effect.suspend(() => (known.get(id) === lease ? retire(id) : Effect.void)),
+            ),
+          ),
+        ),
+      );
+      yield* options.send({
+        TYPE: "LEASE_ACK",
+        CONNECTION_ID: options.connectionId,
+        LEASE_ID: id,
+        REVISION: lease.revision,
+      });
+    });
+    return handle;
+  });
+  return { connect, hasLiveLease };
+});

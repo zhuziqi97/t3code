@@ -74,6 +74,7 @@ const decodeMessageType = Schema.decodeUnknownEffect(
       TYPE: Schema.String,
       REQUEST_ID: Schema.optional(Schema.Unknown),
       CONNECTION_ID: Schema.optional(Schema.Unknown),
+      LEASE_ID: Schema.optional(Schema.Unknown),
       REPORT_THRESHOLD_MS: Schema.optional(Schema.Unknown),
     }),
   ),
@@ -507,6 +508,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
               if (
                 Option.isNone(decoded) ||
                 ack === undefined ||
+                raw.LEASE_ID !== undefined ||
                 decoded.value.CONNECTION_ID !== ack.CONNECTION_ID ||
                 (decoded.value.DATA_URL !== undefined && ack.SELECTED_PROTOCOL.MINOR < 1)
               ) {

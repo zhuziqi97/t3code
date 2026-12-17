@@ -182,6 +182,39 @@ export const ConveneDataResult = Schema.Struct({
     socket_closed: Schema.optional(Schema.Number),
   }),
 });
+export const CONVENE_SESSION_LEASE_CAPABILITY = "SESSION_LEASE_V1";
+
+const leaseUuid = Schema.String.check(Schema.isUUID());
+const leaseFields = {
+  LEASE_ID: leaseUuid,
+  CONNECTION_ID: leaseUuid,
+  REVISION: Schema.Int.check(Schema.isGreaterThan(0)),
+};
+export const ConveneLeaseControl = Schema.Union([
+  Schema.Struct({
+    TYPE: Schema.Literal("LEASE_UPSERT"),
+    ...leaseFields,
+    REMOTE_SESSION_ID: leaseUuid,
+    EXPIRES_AT: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/u),
+    ),
+  }),
+  Schema.Struct({ TYPE: Schema.Literal("LEASE_REVOKE"), ...leaseFields }),
+  Schema.Struct({
+    ...ConveneDataControl.fields,
+    TYPE: Schema.Literal("OPEN_DATA_CHANNEL"),
+    KIND: Schema.Literals(["HTTP", "WS"]),
+    DATA_URL: ConveneDataUrl,
+    BIND_TOKEN: Schema.NonEmptyString,
+    LEASE_ID: leaseUuid,
+    REMOTE_SESSION_ID: leaseUuid,
+  }),
+  Schema.Struct({
+    TYPE: Schema.Literal("CANCEL_DATA_CHANNEL"),
+    REQUEST_ID: ConveneDataControl.fields.REQUEST_ID,
+    CONNECTION_ID: leaseUuid,
+  }),
+]);
 export const ConveneHttpOpen = Schema.Struct({
   TYPE: Schema.Literal("HTTP_OPEN"),
   METHOD: Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
