@@ -390,7 +390,14 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
   ),
 );
 
-it.live.each([0, 1, 2] as const)("keeps control workers independent on 1.%s", (minor) =>
+const controlCases = [
+  [0, false],
+  [1, false],
+  [2, false],
+  [2, true],
+] as const;
+
+it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heartbeatTimeout]) =>
   Effect.gen(function* () {
     const cacheStarted = yield* Deferred.make<void>();
     const releaseCache = yield* Deferred.make<void>();
@@ -401,6 +408,7 @@ it.live.each([0, 1, 2] as const)("keeps control workers independent on 1.%s", (m
     const notificationWaitingForToken = yield* Deferred.make<void>();
     const notificationTokenReady = yield* Deferred.make<void>();
     let holdNotification = false;
+    let acknowledgeHeartbeats = true;
     let failDataToken = false;
     let tokenReads = 0;
     const updateSource = yield* Deferred.make<string>();
@@ -506,7 +514,7 @@ it.live.each([0, 1, 2] as const)("keeps control workers independent on 1.%s", (m
               if (message.TYPE === "HEARTBEAT") {
                 assert.equal(message.PROTOCOL_VERSION, 1);
                 assert.deepEqual(message.PAYLOAD, {});
-                yield* send({ TYPE: "HEARTBEAT_ACK", PAYLOAD: {} });
+                if (acknowledgeHeartbeats) yield* send({ TYPE: "HEARTBEAT_ACK", PAYLOAD: {} });
                 yield* Queue.offer(heartbeats, undefined);
               }
               if (message.TYPE === "TARGETS_REPORT") {
@@ -1145,7 +1153,7 @@ it.live.each([0, 1, 2] as const)("keeps control workers independent on 1.%s", (m
       yield* Deferred.await(workspaceReported);
       yield* Queue.take(reports);
       const beforeReconnect = reportCount;
-      if (minor === 2) {
+      if (minor === 2 && !heartbeatTimeout) {
         holdNotification = true;
         yield* publish({
           ...update,
@@ -1154,13 +1162,32 @@ it.live.each([0, 1, 2] as const)("keeps control workers independent on 1.%s", (m
         });
         yield* Deferred.await(notificationWaitingForToken);
       }
-      yield* Queue.offer(control, new Socket.CloseEvent(1012));
+      if (heartbeatTimeout || minor < 2) {
+        // The control socket still receives writes. Only the peer's acknowledgements stop.
+        yield* Queue.offer(control, {
+          TYPE: "CONFIGURATION_CHANGED",
+          PAYLOAD: { CONFIGURATION: configuration },
+        });
+        yield* Queue.take(applied);
+        acknowledgeHeartbeats = false;
+        for (let index = 0; index < 2; index++) {
+          yield* TestClock.adjust("15 seconds");
+          yield* Queue.take(heartbeats);
+        }
+        yield* TestClock.adjust("4 seconds");
+        assert.equal((yield* connection.status).phase, "online");
+        yield* TestClock.adjust("1 second");
+        assert.equal((yield* connection.status).phase, heartbeatTimeout ? "offline" : "online");
+        assert.equal(helloCount, 1);
+        acknowledgeHeartbeats = true;
+      }
+      if (!heartbeatTimeout) yield* Queue.offer(control, new Socket.CloseEvent(1012));
       yield* connection.changes.pipe(
         Stream.filter((s) => s.phase === "offline"),
         Stream.take(1),
         Stream.runDrain,
       );
-      if (minor === 2) {
+      if (minor === 2 && !heartbeatTimeout) {
         holdNotification = false;
         yield* Deferred.succeed(notificationTokenReady, undefined);
         assert.deepStrictEqual(yield* Queue.take(notices), {
@@ -1179,6 +1206,11 @@ it.live.each([0, 1, 2] as const)("keeps control workers independent on 1.%s", (m
       });
       yield* TestClock.adjust("3 seconds");
       yield* Queue.take(reports);
+      yield* connection.changes.pipe(
+        Stream.filter((s) => s.phase === "online"),
+        Stream.take(1),
+        Stream.runDrain,
+      );
       assert.equal(helloCount, 2);
       assert.equal(reportCount, beforeReconnect + 1);
       yield* publish({

@@ -16,6 +16,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Crypto from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -47,6 +48,8 @@ import * as ConveneWorkspaces from "./ConveneWorkspaces.ts";
 import * as ConveneConfiguration from "./ConveneConfiguration.ts";
 
 const isGitCommandError = Schema.is(GitCommandError);
+const CONTROL_HEARTBEAT_SECONDS = 15;
+const CONTROL_HEARTBEAT_TIMEOUT_NANOS = Duration.toNanosUnsafe(Duration.seconds(35));
 
 function notificationDisplayName(value: string) {
   const singleLine = value.replace(/\s+/gu, " ").trim();
@@ -441,6 +444,23 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         replace: boolean;
         reportId?: string;
       }>();
+      const clock = yield* Clock.Clock;
+      const heartbeatStarted = yield* Deferred.make<void>();
+      let lastHeartbeatAck = 0n;
+      const watchHeartbeat = Effect.gen(function* () {
+        yield* Deferred.await(heartbeatStarted);
+        while (true) {
+          const remaining =
+            CONTROL_HEARTBEAT_TIMEOUT_NANOS - (clock.monotonicTimeNanosUnsafe() - lastHeartbeatAck);
+          if (remaining <= 0n) {
+            return yield* new ConveneIntegrationError({
+              operation: "connect",
+              code: "HEARTBEAT_TIMEOUT",
+            });
+          }
+          yield* Effect.sleep(Duration.nanos(remaining));
+        }
+      });
       const persistConfigurations = Stream.fromQueue(cacheUpdates).pipe(
         Stream.runForEach((update) =>
           Effect.gen(function* () {
@@ -463,6 +483,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       );
       const readControl = Effect.gen(function* () {
         let ack: Effect.Success<ReturnType<typeof decodeHelloAck>> | undefined;
+        let monitorHeartbeat = false;
         while (true) {
           for (const frame of yield* pull) {
             if (typeof frame !== "string" && !(frame instanceof Uint8Array)) continue;
@@ -540,6 +561,13 @@ const start = Effect.fn("ConveneConnection.start")(function* (
               }
               const afterSequence = yield* events.latestApplicationSequence;
               yield* report();
+              monitorHeartbeat =
+                ack.SELECTED_PROTOCOL.MINOR >= 2 &&
+                ack.HEARTBEAT_INTERVAL_SECONDS === CONTROL_HEARTBEAT_SECONDS;
+              if (monitorHeartbeat) {
+                lastHeartbeatAck = clock.monotonicTimeNanosUnsafe();
+                yield* Deferred.succeed(heartbeatStarted, undefined);
+              }
               yield* sendMessage("HEARTBEAT", {}).pipe(
                 Effect.repeat(Schedule.spaced(`${ack.HEARTBEAT_INTERVAL_SECONDS} seconds`)),
                 Effect.forkScoped,
@@ -586,6 +614,8 @@ const start = Effect.fn("ConveneConnection.start")(function* (
                 ),
                 Effect.forkScoped,
               );
+            } else if (message.TYPE === "HEARTBEAT_ACK" && monitorHeartbeat) {
+              lastHeartbeatAck = clock.monotonicTimeNanosUnsafe();
             } else if (message.TYPE === "TARGETS_REPORT_ACK") {
               const ack = yield* decodeReportAck(message.PAYLOAD);
               yield* applyConfigurations(ack.CONFIGURATIONS, true);
@@ -606,11 +636,11 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         }
       });
       // Cache writes and cancelled HTTP finalizers must not hold up OPEN_DATA_CHANNEL.
-      // Both workers stay owned by this connection; a cache failure still reconnects it.
-      yield* Effect.raceFirst(
+      yield* Effect.raceAllFirst([
         readControl.pipe(Effect.ensuring(Ref.set(notificationConnection, null))),
         persistConfigurations,
-      );
+        watchHeartbeat,
+      ]);
     }),
   );
   return yield* connect.pipe(
