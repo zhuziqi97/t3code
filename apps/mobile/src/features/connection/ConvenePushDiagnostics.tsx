@@ -77,16 +77,15 @@ function PushStatusRows({
     registrationPending.current = true;
     setRegistering(true);
     setRegistrationFailed(false);
-    try {
-      const registration = await syncConvenePush(account, gt`Convene notifications`, "register");
-      setRegistrationFailed(registration === null);
-    } catch {
-      setRegistrationFailed(true);
-    } finally {
-      registrationPending.current = false;
-      setRegistering(false);
-      reload();
-    }
+    const registration = await syncConvenePush(
+      account,
+      gt`Convene notifications`,
+      "register",
+    ).catch(() => null);
+    setRegistrationFailed(registration === null);
+    registrationPending.current = false;
+    setRegistering(false);
+    reload();
   }
 
   const unknown = gt`Unknown`;
