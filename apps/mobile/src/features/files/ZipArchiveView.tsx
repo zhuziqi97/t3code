@@ -27,7 +27,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
-import { AppBar, type AppBarAction } from "../../components/ui/AppBar";
+import { AppBar } from "../../components/ui/AppBar";
 import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -51,6 +51,7 @@ import {
 import { appendComposerDraftAttachments } from "../../state/use-composer-drafts";
 import { AttachmentDocumentBody, nativeViewerKind } from "./AttachmentDocumentBody";
 import { FilePreviewLoading } from "./FilePreviewFeedback";
+import type { useOriginalFileDownload } from "./useOriginalFileDownload";
 import {
   buildZipTree,
   flattenZipTree,
@@ -363,10 +364,10 @@ function ZipTreeRowView(props: {
 }
 
 function ZipArchiveHeader(props: {
-  readonly download?: { title: string; action: AppBarAction } | null | undefined;
+  readonly download?: ReturnType<typeof useOriginalFileDownload> | undefined;
   readonly name: string;
   readonly subtitle: string;
-  readonly onSave: () => void;
+  readonly onShare: () => void;
   readonly onRemove: (() => void) | null;
 }) {
   const navigation = useNavigation();
@@ -380,7 +381,11 @@ function ZipArchiveHeader(props: {
       }}
       actions={[
         ...(props.download ? [props.download.action] : []),
-        { accessibilityLabel: gt`Save ZIP`, icon: "square.and.arrow.up", onPress: props.onSave },
+        {
+          accessibilityLabel: props.download ? gt`Share` : gt`Save ZIP`,
+          icon: "square.and.arrow.up",
+          onPress: props.onShare,
+        },
         ...(props.onRemove
           ? [
               {
@@ -440,6 +445,7 @@ function ZipArchiveFailure(props: {
   readonly failure: ZipFailure;
   readonly onLoadAnyway: () => void;
   readonly onRetry: () => void;
+  readonly download?: ReturnType<typeof useOriginalFileDownload> | undefined;
   readonly onSave: () => void;
 }) {
   const gt = useGT();
@@ -470,8 +476,12 @@ function ZipArchiveFailure(props: {
             <View className="relative">
               <Button
                 tone={canRetry ? "secondary" : "primary"}
-                label={gt`Save ZIP`}
-                onPress={props.onSave}
+                label={
+                  props.download?.isDownloading
+                    ? props.download.action.accessibilityLabel
+                    : gt`Save ZIP`
+                }
+                onPress={props.download?.action.onPress ?? props.onSave}
               />
               {canRetry ? (
                 <View
@@ -589,7 +599,7 @@ function ZipArchiveList(props: {
 }
 
 export function ZipArchiveView(props: {
-  readonly download?: { title: string; action: AppBarAction } | null | undefined;
+  readonly download?: ReturnType<typeof useOriginalFileDownload> | undefined;
   readonly name: string;
   readonly subtitle: string;
   readonly sizeBytes: number;
@@ -640,7 +650,7 @@ export function ZipArchiveView(props: {
                   )}`
               : props.subtitle
           }
-          onSave={props.onSave}
+          onShare={props.onSave}
           onRemove={props.onRemove}
         />
       )}
@@ -670,6 +680,7 @@ export function ZipArchiveView(props: {
             <FilePasswordPrompt incorrect={state.incorrect} onSubmit={unlock} />
           ) : (
             <ZipArchiveFailure
+              download={props.download}
               failure={state.failure}
               onLoadAnyway={loadAnyway}
               onRetry={retry}

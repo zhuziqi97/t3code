@@ -12,13 +12,17 @@ const server = vi.hoisted(() => ({
   capabilities: { repositoryIdentity: false } as ServerConfig["environment"]["capabilities"],
   refresh: vi.fn(async () => "file:///first.zip"),
   original: vi.fn(async () => "https://test.example/original.zip"),
-  save: vi.fn(async () => true),
+  save: vi.fn<typeof import("../../lib/attachmentDownload").saveOriginalFile>(async () => true),
+  share: vi.fn(async () => {}),
 }));
 
 vi.mock("../../state/entities", () => ({
   useEnvironmentServerConfig: () => ({ environment: { capabilities: server.capabilities } }),
 }));
-vi.mock("../../lib/attachmentDownload", () => ({ saveOriginalFile: server.save }));
+vi.mock("../../lib/attachmentDownload", () => ({
+  saveOriginalFile: server.save,
+  shareLocalAttachment: server.share,
+}));
 vi.mock("../../lib/mobileBranding", () => ({ isConveneMobileBuild: true }));
 vi.mock("../../lib/conveneAssetHeaders", () => ({ conveneAssetHeaders: () => undefined }));
 vi.mock("../../state/assets", () => ({
@@ -129,10 +133,12 @@ vi.mock("../../components/ui/AppBar", () => {
     );
   return {
     AppBar: (props: {
+      readonly title?: string;
       readonly actions?: ReadonlyArray<{ accessibilityLabel: string; onPress: () => void }>;
       readonly menus?: ReadonlyArray<{ readonly items: ReadonlyArray<Item> }>;
     }) => (
       <div>
+        <span>{props.title}</span>
         {props.actions?.map((action) => (
           <button
             key={action.accessibilityLabel}
@@ -183,6 +189,8 @@ function setup() {
   navigation.remove = null;
   server.capabilities = { repositoryIdentity: false };
   server.refresh.mockClear();
+  server.save.mockClear();
+  server.share.mockClear();
   appAtomRegistry.set(composerDraftsAtom, {});
   files.set(
     "file:///first.zip",
@@ -229,8 +237,14 @@ function setup() {
   };
 }
 
-it("opens an oversized ZIP chat attachment after the user confirms", async () => {
+it("saves an oversized ZIP chat attachment with progress and cancellation, independently of sharing", async () => {
   const screen = setup();
+  const transfer = Promise.withResolvers<boolean>();
+  server.save.mockImplementationOnce(({ signal, onProgress }) => {
+    signal.addEventListener("abort", () => transfer.resolve(false), { once: true });
+    onProgress?.({ bytesWritten: 26, totalBytes: 52 });
+    return transfer.promise;
+  });
   server.capabilities = {
     repositoryIdentity: false,
     attachmentUploads: true,
@@ -252,7 +266,7 @@ it("opens an oversized ZIP chat attachment after the user confirms", async () =>
             attachmentId: "attachment-1",
             name: "archive.zip",
             mimeType: "application/zip",
-            sizeBytes: String(51 * 1024 * 1024),
+            sizeBytes: String(52 * 1024 * 1024),
           },
         }}
       />,
@@ -261,10 +275,12 @@ it("opens an oversized ZIP chat attachment after the user confirms", async () =>
   await screen.settle(() =>
     expect(screen.container.textContent).toContain("This file is too large to preview."),
   );
-  expect(screen.container.textContent).toContain("51.0 MB");
-  await act(async () =>
-    screen.container.querySelector<HTMLButtonElement>('[aria-label="Download file"]')!.click(),
-  );
+  expect(screen.container.textContent).toContain("52.0 MB");
+  const bodyAction = (label: string) =>
+    Array.from(screen.container.querySelectorAll("button")).find(
+      (button) => button.textContent === label,
+    );
+  await act(async () => bodyAction("Save ZIP")!.click());
   expect(server.original).toHaveBeenCalledWith(
     "environment-1",
     expect.objectContaining({
@@ -281,6 +297,18 @@ it("opens an oversized ZIP chat attachment after the user confirms", async () =>
       attachment: { name: "archive.zip", mimeType: "application/zip" },
     }),
   );
+  expect(server.share).not.toHaveBeenCalled();
+  expect(screen.container.textContent).toContain("Downloading 50%");
+  expect(screen.container.querySelector('[aria-label="Cancel download"]')).not.toBeNull();
+  await act(async () => bodyAction("Cancel download")!.click());
+  expect(server.save.mock.calls[0]?.[0].signal.aborted).toBe(true);
+  expect(bodyAction("Save ZIP")).toBeDefined();
+  expect(screen.container.querySelector('[aria-label="Download file"]')).not.toBeNull();
+  await act(async () =>
+    screen.container.querySelector<HTMLButtonElement>('[aria-label="Share"]')!.click(),
+  );
+  expect(server.share).toHaveBeenCalledOnce();
+  expect(server.save).toHaveBeenCalledOnce();
   expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   const load = Array.from(screen.container.querySelectorAll("button")).find(
     (button) => button.textContent === "Load anyway",
@@ -300,6 +328,21 @@ it("opens an oversized ZIP chat attachment after the user confirms", async () =>
     (button) => button.textContent === "Add to chat",
   );
   expect(add?.disabled).toBe(false);
+});
+
+it("keeps the original ZIP save action when a system download is unavailable", async () => {
+  const screen = setup();
+  const onSave = vi.fn();
+  await screen.render({ ...screen.props, isLocal: false, sizeBytes: 52 * 1024 * 1024, onSave });
+  await screen.settle(() =>
+    expect(screen.container.textContent).toContain("This file is too large to preview."),
+  );
+  const body = Array.from(screen.container.querySelectorAll("button")).find(
+    (button) => button.textContent === "Save ZIP",
+  );
+  await act(async () => body!.click());
+  expect(onSave).toHaveBeenCalledOnce();
+  expect(screen.container.querySelector('[aria-label="Save ZIP"]')).not.toBeNull();
 });
 
 it("opens a freshly signed workspace archive without replacing its URL mid-load", async () => {

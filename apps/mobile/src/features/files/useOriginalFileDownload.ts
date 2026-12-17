@@ -72,6 +72,7 @@ export function useOriginalFileDownload(input: {
   };
   return {
     action,
+    isDownloading: percent !== null,
     title:
       percent === null ? name : percent < 0 ? gt`Downloading…` : gt`Downloading ${{ percent }}%`,
   };
