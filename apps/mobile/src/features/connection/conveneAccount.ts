@@ -109,13 +109,7 @@ let authWrites = Promise.resolve();
 let lastCallback: { url: string; result: Promise<boolean> } | undefined;
 
 const routeSubscriptions = new Map<string, () => void>();
-const cloudChecks = new Map<
-  string,
-  {
-    check: ReturnType<typeof createConveneCloudSessionCheck>;
-    pending: boolean;
-  }
->();
+const cloudChecks = new Map<string, ReturnType<typeof createConveneCloudSessionCheck>>();
 const revokedRunners = new Set<string>();
 const runnerRemovals = new Map<string, Promise<void>>();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -569,13 +563,12 @@ function scheduleRelayExpiry() {
 
 async function checkFailedCloudRelays(account: SavedConveneAccount, version: number) {
   await Promise.all(
-    [...cloudChecks].map(async ([id, state]) => {
+    [...cloudChecks].map(async ([id, probe]) => {
       const relay = view.relays.get(id);
-      if (!state.pending || relay?.transport !== "CLOUD") return;
-      state.pending = false;
-      const result = await state.check();
+      if (relay?.transport !== "CLOUD") return;
+      const result = await probe.onRefresh();
       if (
-        result === "keep" ||
+        (result !== "ended" && result !== "revoked") ||
         version !== epoch ||
         view.relays.get(id)?.sessionId !== relay.sessionId
       )
@@ -639,10 +632,7 @@ async function connectRunner(
     });
     failedRoutes.delete(runner.runner_id);
     const probe = cloud
-      ? {
-          check: createConveneCloudSessionCheck(route.http_base_url, route.access_token),
-          pending: false,
-        }
+      ? createConveneCloudSessionCheck(route.http_base_url, route.access_token)
       : undefined;
     if (probe) cloudChecks.set(runner.runner_id, probe);
     else cloudChecks.delete(runner.runner_id);
@@ -670,9 +660,9 @@ async function connectRunner(
             state.value,
             active && connectionRouteId(active.target),
           );
-          if (cloudStatus === "online") probe.pending = false;
+          if (cloudStatus === "online") probe.connected();
           if (check) {
-            probe.pending = true;
+            probe.request();
             requestAccountRefresh();
           }
           if (current.cloudStatus !== cloudStatus)
@@ -834,8 +824,7 @@ export function retryConveneComputer(environmentId: EnvironmentId) {
       !view.account.preferences[runnerId]?.disabled
     ) {
       if (relay.transport === "CLOUD") {
-        const probe = cloudChecks.get(runnerId);
-        if (probe && relay.cloudStatus === "reconnecting") probe.pending = true;
+        if (relay.cloudStatus === "reconnecting") cloudChecks.get(runnerId)?.request();
         return Promise.all([
           runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, environmentId, {
             reportFailure: false,

@@ -85,14 +85,22 @@ it.each([
   [401, { code: "REMOTE_SESSION_EXPIRED" }, "ended"],
   [401, { code: "REMOTE_SESSION_NOT_FOUND" }, "ended"],
   [401, { code: "RUNNER_REVOKED" }, "revoked"],
-  [401, { code: "AUTH_INVALID_CREDENTIALS" }, "keep"],
+  [401, { code: "AUTH_INVALID_CREDENTIALS" }, "undecided"],
   [
     409,
     { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CLIENT_BUILD_CHANGED" } },
     "ended",
   ],
-  [409, { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CONNECTION_REPLACED" } }, "keep"],
-  [503, { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CLIENT_BUILD_CHANGED" } }, "keep"],
+  [
+    409,
+    { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CONNECTION_REPLACED" } },
+    "undecided",
+  ],
+  [
+    503,
+    { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CLIENT_BUILD_CHANGED" } },
+    "undecided",
+  ],
 ] as const)(
   "classifies HTTP %s on the current CLOUD session as %j",
   async (status, error, decision) => {
@@ -100,9 +108,10 @@ it.each([
     const request = vi.fn(() => response.promise);
     vi.stubGlobal("fetch", request);
     const url = "https://relay.example/prefix/clients/runner/_sessions/current/";
-    const check = createConveneCloudSessionCheck(url, "route-bearer");
-    const first = check();
-    expect(check()).toBe(first);
+    const probe = createConveneCloudSessionCheck(url, "route-bearer");
+    probe.request();
+    const first = probe.onRefresh();
+    expect(probe.onRefresh()).toBe(first);
     expect(request).toHaveBeenCalledExactlyOnceWith(
       url + "api/auth/session",
       expect.objectContaining({
@@ -117,24 +126,53 @@ it.each([
   },
 );
 
-it("keeps the CLOUD session on an unstructured response or an aborted probe", async () => {
-  const check = createConveneCloudSessionCheck("https://relay.example/session/", "route-bearer");
-  stubPlatform(() => new Response("Gateway error", { status: 401 }));
-  await expect(check()).resolves.toBe("keep");
-  vi.useRealTimers();
-  vi.useFakeTimers();
-  vi.stubGlobal(
-    "fetch",
-    (_url: string, options: RequestInit) =>
-      new Promise((_resolve, reject) => {
-        options.signal?.addEventListener("abort", () => reject(options.signal?.reason), {
-          once: true,
-        });
-      }),
-  );
-  const timed = check();
-  await vi.advanceTimersByTimeAsync(12_000);
-  await expect(timed).resolves.toBe("keep");
+it.each(["503", "timeout", "unstructured"] as const)(
+  "rechecks an undecided %s on a later refresh while the same fault continues",
+  async (fault) => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    const probe = createConveneCloudSessionCheck("https://relay.example/session/", "route-bearer");
+    const fetch = vi.fn((_url: string, options: RequestInit) =>
+      fault === "timeout"
+        ? new Promise<Response>((_resolve, reject) => {
+            options.signal?.addEventListener("abort", () => reject(options.signal?.reason), {
+              once: true,
+            });
+          })
+        : Promise.resolve(new Response("Gateway error", { status: fault === "503" ? 503 : 401 })),
+    );
+    vi.stubGlobal("fetch", fetch);
+    probe.request();
+    const first = probe.onRefresh();
+    if (fault === "timeout") await vi.advanceTimersByTimeAsync(12_000);
+    await expect(first).resolves.toBe("undecided");
+    fetch.mockResolvedValueOnce(Response.json({ code: "REMOTE_SESSION_EXPIRED" }, { status: 401 }));
+
+    expect(probe.onRefresh()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(probe.onRefresh()).resolves.toBe("ended");
+    expect(probe.onRefresh()).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("does not reschedule a healthy check or revive a cleared request with a late failure", async () => {
+  const probe = createConveneCloudSessionCheck("https://relay.example/session/", "route-bearer");
+  const requests = stubPlatform(() => Response.json({ authenticated: true }));
+  probe.request();
+  await expect(probe.onRefresh()).resolves.toBe("healthy");
+  expect(probe.onRefresh()).toBeUndefined();
+  expect(requests).toHaveLength(1);
+
+  const delayed = Promise.withResolvers<Response>();
+  stubPlatform(() => delayed.promise);
+  probe.request();
+  const late = probe.onRefresh();
+  probe.connected();
+  delayed.resolve(new Response(null, { status: 503 }));
+  await expect(late).resolves.toBe("undecided");
+  expect(probe.onRefresh()).toBeUndefined();
 });
 
 it("preserves a non-JSON relay failure while closing the failed activation", async () => {

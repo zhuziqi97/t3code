@@ -139,34 +139,66 @@ export function fetchConvene<T>(url: string, body?: object, token?: string): Pro
 }
 
 export function createConveneCloudSessionCheck(base: string, token: string) {
-  type Decision = "ended" | "revoked" | "keep";
+  type Decision = "ended" | "revoked" | "healthy" | "undecided";
   let checking: Promise<Decision> | undefined;
-  return () =>
-    (checking ??= requestConvene<Decision>(
+  let generation = 0;
+  let pending: number | undefined;
+  let retryAt = 0;
+
+  function onRefresh() {
+    if (checking) return checking;
+    const request = pending;
+    if (request === undefined || Date.now() < retryAt) return;
+    checking = requestConvene<Decision>(
       `${base.replace(/\/$/u, "")}/api/auth/session`,
       undefined,
       token,
       async (response) => {
-        if (response.status !== 401 && response.status !== 409) return "keep";
-        const error: { code?: unknown; detail?: { reason?: unknown } } | null =
-          await response.json();
-        if (response.status === 401 && error?.code === "RUNNER_REVOKED") return "revoked";
+        if (response.status !== 200 && response.status !== 401 && response.status !== 409)
+          return "undecided";
+        const body: {
+          authenticated?: unknown;
+          code?: unknown;
+          detail?: { reason?: unknown };
+        } | null = await response.json();
+        if (response.status === 200 && body?.authenticated === true) return "healthy";
+        if (response.status === 401 && body?.code === "RUNNER_REVOKED") return "revoked";
         if (
           (response.status === 401 &&
-            (error?.code === "REMOTE_SESSION_EXPIRED" ||
-              error?.code === "REMOTE_SESSION_NOT_FOUND")) ||
+            (body?.code === "REMOTE_SESSION_EXPIRED" ||
+              body?.code === "REMOTE_SESSION_NOT_FOUND")) ||
           (response.status === 409 &&
-            error?.code === "REMOTE_SESSION_UNAVAILABLE" &&
-            error.detail?.reason === "CLIENT_BUILD_CHANGED")
+            body?.code === "REMOTE_SESSION_UNAVAILABLE" &&
+            body.detail?.reason === "CLIENT_BUILD_CHANGED")
         )
           return "ended";
-        return "keep";
+        return "undecided";
       },
     )
-      .catch(() => "keep" as const)
+      .catch(() => "undecided" as const)
+      .then((result) => {
+        if (pending === request) {
+          if (result === "undecided") retryAt = Date.now() + 5_000;
+          else pending = undefined;
+        }
+        return result;
+      })
       .finally(() => {
         checking = undefined;
-      }));
+      });
+    return checking;
+  }
+
+  return {
+    onRefresh,
+    request() {
+      pending ??= ++generation;
+    },
+    connected() {
+      pending = undefined;
+      retryAt = 0;
+    },
+  };
 }
 
 const LockScreenDetail = Schema.Literals(["hidden", "title", "title_and_project"]);
