@@ -148,8 +148,8 @@ export function ConveneEnvironmentSettings() {
               const status =
                 diagnosis === "disabled"
                   ? off
-                  : diagnosis === "offline"
-                    ? gt`Offline`
+                  : diagnosis === "not-connected" || diagnosis === "alternate"
+                    ? gt`Not connected`
                     : diagnosis === "network"
                       ? gt`Network connection failed`
                       : typeof diagnosis === "number"
@@ -158,22 +158,24 @@ export function ConveneEnvironmentSettings() {
                           ? gt`Connection unavailable`
                           : diagnosis === "online"
                             ? gt`Online`
-                            : gt`Connecting…`;
+                            : diagnosis === "reconnecting"
+                              ? gt`Reconnecting…`
+                              : gt`Connecting…`;
               const guidance =
-                diagnosis === "offline"
-                  ? gt`Open C3 Code on this computer and keep it online. This phone will reconnect automatically.`
-                  : diagnosis === "network"
-                    ? gt`Check your network connection, then refresh the computer list.`
-                    : diagnosis === "unavailable" || typeof diagnosis === "number"
-                      ? gt`Refresh the computer list to try connecting again.`
-                      : undefined;
+                diagnosis === "network"
+                  ? gt`Check your network connection, then refresh the computer list.`
+                  : diagnosis === "not-connected" ||
+                      diagnosis === "unavailable" ||
+                      typeof diagnosis === "number"
+                    ? gt`Refresh the computer list to try connecting again.`
+                    : undefined;
               const lastSeenAt = runner.last_seen_at ?? state.observedOnlineAt.get(runnerId);
               const lastSeen = lastSeenAt ? formatConveneTimestamp(lastSeenAt, locale) : null;
               const source = localEnvironmentId ? localNetwork : undefined;
               const tone =
                 diagnosis === "online"
                   ? "positive"
-                  : guidance && diagnosis !== "offline"
+                  : guidance && diagnosis !== "not-connected"
                     ? "warning"
                     : "muted";
               return (

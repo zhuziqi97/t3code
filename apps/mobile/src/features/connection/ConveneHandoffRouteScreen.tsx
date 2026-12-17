@@ -74,7 +74,9 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
     state.account?.base === targetPlatform;
   const status = activeForTarget ? conveneComputerStatus(state, runnerId) : null;
   const targetRelay =
-    activeForTarget && status === "online" ? state.relays.get(runnerId) : undefined;
+    activeForTarget && (status === "online" || status === "alternate")
+      ? state.relays.get(runnerId)
+      : undefined;
   const resumed = useRef(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the requested browser session once its relay has registered
@@ -134,13 +136,13 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
           <>
             {runnerId &&
             target?.threadId &&
-            state.issue !== "network" &&
-            state.issue !== "unavailable" ? (
+            (state.relays.has(runnerId) ||
+              (state.issue !== "network" && state.issue !== "unavailable")) ? (
               <Text accessibilityLiveRegion="polite">
                 {status === "disabled"
                   ? gt`Enable this computer’s Convene connection in My computers, then reopen the session link.`
-                  : status === "offline"
-                    ? gt`The computer for this session is offline. Keep this screen open or refresh after it reconnects.`
+                  : status === "not-connected"
+                    ? gt`Not connected`
                     : status === "network"
                       ? gt`Check your network connection, then refresh the computer list.`
                       : typeof status === "number"
@@ -149,7 +151,9 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
                           ? gt`Connection unavailable`
                           : state.runnersLoaded && status === "missing"
                             ? gt`This computer is unavailable in the signed-in Convene account.`
-                            : gt`Connecting…`}
+                            : status === "reconnecting"
+                              ? gt`Reconnecting…`
+                              : gt`Connecting…`}
               </Text>
             ) : null}
             <Button label={gt`Your computers`} onPress={openEnvironments} fullWidth />

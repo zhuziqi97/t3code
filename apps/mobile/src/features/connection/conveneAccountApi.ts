@@ -59,15 +59,17 @@ export type ConveneAccess = ConveneIdentity & {
   readonly expires_at: string;
 };
 
-export type ConveneRunner = {
-  readonly runner_id: string;
-  readonly name: string;
-  readonly online: boolean;
-  readonly connection_id: string | null;
-  readonly client_version: string | null;
-  readonly last_seen_at: string | null;
-  readonly transport: "PLATFORM" | "CLOUD" | null;
-};
+const Runner = Schema.Struct({
+  runner_id: Schema.String.check(Schema.isUUID()),
+  name: Schema.String,
+  online: Schema.Boolean,
+  connection_id: Schema.NullOr(Schema.String.check(Schema.isUUID())),
+  client_version: Schema.NullOr(Schema.String),
+  last_seen_at: Schema.NullOr(Schema.String),
+  transport: Schema.NullOr(Schema.Literals(["PLATFORM", "CLOUD"])),
+});
+const decodeRunners = Schema.decodeUnknownSync(Schema.Array(Runner));
+export type ConveneRunner = typeof Runner.Type;
 
 type OpenRoute = {
   readonly runner_id: string;
@@ -90,7 +92,12 @@ function errorText(value: unknown) {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
-export async function fetchConvene<T>(url: string, body?: object, token?: string): Promise<T> {
+async function requestConvene<T>(
+  url: string,
+  body: object | undefined,
+  token: string | undefined,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), 12_000);
   try {
@@ -106,6 +113,14 @@ export async function fetchConvene<T>(url: string, body?: object, token?: string
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: timeout.signal,
     });
+    return await read(response);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function fetchConvene<T>(url: string, body?: object, token?: string): Promise<T> {
+  return requestConvene(url, body, token, async (response) => {
     const json = await response.json().catch(() => null);
     if (!response.ok) {
       const code = errorText(json?.error?.code) ?? errorText(json?.code);
@@ -120,9 +135,38 @@ export async function fetchConvene<T>(url: string, body?: object, token?: string
       throw new Error("Invalid Convene response");
     }
     return json.success === true ? json.data : json;
-  } finally {
-    clearTimeout(timer);
-  }
+  });
+}
+
+export function createConveneCloudSessionCheck(base: string, token: string) {
+  type Decision = "ended" | "revoked" | "keep";
+  let checking: Promise<Decision> | undefined;
+  return () =>
+    (checking ??= requestConvene<Decision>(
+      `${base.replace(/\/$/u, "")}/api/auth/session`,
+      undefined,
+      token,
+      async (response) => {
+        if (response.status !== 401 && response.status !== 409) return "keep";
+        const error: { code?: unknown; detail?: { reason?: unknown } } | null =
+          await response.json();
+        if (response.status === 401 && error?.code === "RUNNER_REVOKED") return "revoked";
+        if (
+          (response.status === 401 &&
+            (error?.code === "REMOTE_SESSION_EXPIRED" ||
+              error?.code === "REMOTE_SESSION_NOT_FOUND")) ||
+          (response.status === 409 &&
+            error?.code === "REMOTE_SESSION_UNAVAILABLE" &&
+            error.detail?.reason === "CLIENT_BUILD_CHANGED")
+        )
+          return "ended";
+        return "keep";
+      },
+    )
+      .catch(() => "keep" as const)
+      .finally(() => {
+        checking = undefined;
+      }));
 }
 
 const LockScreenDetail = Schema.Literals(["hidden", "title", "title_and_project"]);
@@ -162,7 +206,8 @@ export function conveneApi(base: string) {
       const result = await fetchConvene<unknown>(root + "/push/preferences", change, token);
       return decodePreferences(result);
     },
-    list: (token: string) => fetchConvene<ConveneRunner[]>(root + "/runners", undefined, token),
+    list: async (token: string) =>
+      decodeRunners(await fetchConvene<unknown>(root + "/runners", undefined, token)),
     close: (session_id: string, token: string) =>
       fetchConvene(root + "/runners/close", { session_id }, token),
     logout: (device_id: string, refresh_token: string) =>

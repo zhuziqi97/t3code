@@ -2,7 +2,12 @@ import { parseConveneMobileIssueUri, type ConveneMobileMessage } from "@t3tools/
 import { createConvenePlatformApi, inboxTarget } from "../convene/platformApi";
 import { formatConveneInboxTimestamp } from "../convene/formatConveneTimestamp";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { conveneApi, fetchConvene, type ConveneAccess } from "./conveneAccountApi";
+import {
+  conveneApi,
+  createConveneCloudSessionCheck,
+  fetchConvene,
+  type ConveneAccess,
+} from "./conveneAccountApi";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 import { createConveneAccess, refreshRunnerConnections, connectionFailure } from "./conveneAccess";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
@@ -71,22 +76,95 @@ function ok(data: unknown) {
   return Response.json({ success: true, data });
 }
 
+it("rejects a malformed directory row instead of authorizing cleanup from a partial list", async () => {
+  stubPlatform(() => ok([{ runner_id: "10000000-0000-4000-8000-000000000001", online: false }]));
+  await expect(conveneApi(account.base).list(credential.access_token)).rejects.toBeDefined();
+});
+
+it.each([
+  [401, { code: "REMOTE_SESSION_EXPIRED" }, "ended"],
+  [401, { code: "REMOTE_SESSION_NOT_FOUND" }, "ended"],
+  [401, { code: "RUNNER_REVOKED" }, "revoked"],
+  [401, { code: "AUTH_INVALID_CREDENTIALS" }, "keep"],
+  [
+    409,
+    { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CLIENT_BUILD_CHANGED" } },
+    "ended",
+  ],
+  [409, { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CONNECTION_REPLACED" } }, "keep"],
+  [503, { code: "REMOTE_SESSION_UNAVAILABLE", detail: { reason: "CLIENT_BUILD_CHANGED" } }, "keep"],
+] as const)(
+  "classifies HTTP %s on the current CLOUD session as %j",
+  async (status, error, decision) => {
+    const response = Promise.withResolvers<Response>();
+    const request = vi.fn(() => response.promise);
+    vi.stubGlobal("fetch", request);
+    const url = "https://relay.example/prefix/clients/runner/_sessions/current/";
+    const check = createConveneCloudSessionCheck(url, "route-bearer");
+    const first = check();
+    expect(check()).toBe(first);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      url + "api/auth/session",
+      expect.objectContaining({
+        method: "GET",
+        credentials: "omit",
+        redirect: "error",
+        headers: expect.objectContaining({ Authorization: "Bearer route-bearer" }),
+      }),
+    );
+    response.resolve(Response.json(error, { status }));
+    await expect(first).resolves.toBe(decision);
+  },
+);
+
+it("keeps the CLOUD session on an unstructured response or an aborted probe", async () => {
+  const check = createConveneCloudSessionCheck("https://relay.example/session/", "route-bearer");
+  stubPlatform(() => new Response("Gateway error", { status: 401 }));
+  await expect(check()).resolves.toBe("keep");
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    "fetch",
+    (_url: string, options: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        options.signal?.addEventListener("abort", () => reject(options.signal?.reason), {
+          once: true,
+        });
+      }),
+  );
+  const timed = check();
+  await vi.advanceTimersByTimeAsync(12_000);
+  await expect(timed).resolves.toBe("keep");
+});
+
 it("preserves a non-JSON relay failure while closing the failed activation", async () => {
+  const runner = "10000000-0000-4000-8000-000000000003";
+  const other = "10000000-0000-4000-8000-000000000004";
   const session = "10000000-0000-4000-8000-000000000001";
-  const base = `${account.base}/clients/runner/_sessions/${session}/`;
+  const base = `${account.base}/clients/${runner}/_sessions/${session}/`;
   let activated = false;
   const requests = stubPlatform(({ path, body }) => {
     if (path === refreshPath) return ok(credential);
     if (path === runnerPath)
-      return ok(["runner", "other"].map((runner_id) => ({ runner_id, online: true })));
+      return ok(
+        [runner, other].map((runner_id) => ({
+          runner_id,
+          name: runner_id,
+          online: true,
+          transport: "CLOUD",
+          connection_id: session,
+          client_version: null,
+          last_seen_at: null,
+        })),
+      );
     if (path === "/api/v1/mobile/logout") return ok({});
-    if (path === runnerPath + "/open" && (body as { runner_id: string }).runner_id === "other")
+    if (path === runnerPath + "/open" && (body as { runner_id: string }).runner_id === other)
       throw new Error(
         "fetch failed: java.net.ConnectException: Failed to connect to /127.0.0.1:17832",
       );
     if (path === runnerPath + "/open")
       return ok({
-        runner_id: "runner",
+        runner_id: runner,
         session_id: session,
         http_base_url: base,
         expires_at: credential.expires_at,
@@ -102,7 +180,7 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
     throw new Error(path);
   });
   await expect(
-    conveneApi(account.base).open("runner", credential.access_token),
+    conveneApi(account.base).open(runner, credential.access_token),
   ).rejects.toMatchObject({
     _tag: "ConveneHttpError",
     status: 500,
@@ -125,12 +203,12 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
     );
   expect(await connect()).toEqual(
     new Map<string, number | string>([
-      ["runner", 500],
-      ["other", "network"],
+      [runner, 500],
+      [other, "network"],
     ]),
   );
   activated = true;
-  expect(await connect()).toEqual(new Map([["other", "network"]]));
+  expect(await connect()).toEqual(new Map([[other, "network"]]));
 });
 
 it("distinguishes transport failures from an expired grant and unclassified errors", async () => {

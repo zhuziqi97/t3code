@@ -5,13 +5,18 @@ import {
   type SavedConveneAccount,
 } from "./conveneAccountStorage";
 import {
+  createConveneCloudObserver,
   createConveneRecovery,
   conveneComputerRows,
   conveneComputerStatus,
   hasUsableConveneComputer,
   rememberObservedComputers,
 } from "./conveneComputers";
-import { refreshRunnerConnections, type RunnerConnectionIssue } from "./conveneAccess";
+import {
+  refreshRunnerConnections,
+  unusableConveneRoutes,
+  type RunnerConnectionIssue,
+} from "./conveneAccess";
 import { expect, it, vi } from "vite-plus/test";
 
 import {
@@ -99,6 +104,51 @@ const account: SavedConveneAccount = {
   preferences: {},
 };
 
+it("keeps a live CLOUD session through a source change and retries the same route after a fault", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(0);
+    const relay = { transport: "CLOUD" as const, connectionId: "old", expiresAt: 30_000 };
+    const connect = vi.fn(async () => {});
+    const routes = new Map([[runner.runner_id, relay]]);
+    const refresh = () =>
+      refreshRunnerConnections(
+        [{ ...runner, connection_id: "new", transport: "PLATFORM" }],
+        routes,
+        new Set([runner.runner_id]),
+        connect,
+        () => {},
+      );
+    await refresh();
+    expect(connect).not.toHaveBeenCalled();
+    vi.setSystemTime(relay.expiresAt);
+    await refresh();
+    expect(connect).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("cleans up expired and disabled CLOUD routes without a directory, and honors actual deletions", () => {
+  const cloud = { transport: "CLOUD" as const, expiresAt: 10 };
+  const relays = new Map<string, { transport: "CLOUD" | "PLATFORM"; expiresAt: number }>([
+    ["expired", cloud],
+    ["disabled", { ...cloud, expiresAt: 50 }],
+    ["absent", { ...cloud, expiresAt: 50 }],
+    ["still-listed", { ...cloud, expiresAt: 50 }],
+    ["platform", { transport: "PLATFORM" as const, expiresAt: 10 }],
+  ]);
+  const preferences = { disabled: { disabled: true } };
+  expect(unusableConveneRoutes(relays, preferences, 10)).toEqual(["expired", "disabled"]);
+  const known = new Set(["still-listed", "platform"]);
+  expect(unusableConveneRoutes(relays, preferences, 10, known)).toEqual([
+    "expired",
+    "disabled",
+    "absent",
+  ]);
+  expect(unusableConveneRoutes(relays, {}, 0, new Set())).toEqual([...relays.keys()]);
+});
+
 it("does not present a stale relay as connected or a relay error as phone revocation", () => {
   const id = runner.runner_id;
   const state = {
@@ -110,7 +160,7 @@ it("does not present a stale relay as connected or a relay error as phone revoca
   };
   const offline = { ...state, runners: [{ ...runner, online: false }] };
   expect(conveneComputerStatus(state, id)).toBe("online");
-  expect(conveneComputerStatus(offline, id)).toBe("offline");
+  expect(conveneComputerStatus(offline, id)).toBe("not-connected");
   expect(conveneComputerStatus({ ...offline, issue: "network" }, id)).toBe("network");
   expect(conveneComputerStatus({ ...state, issue: "unavailable" }, id)).toBe("unavailable");
   expect(conveneComputerStatus({ ...state, unreachable: new Map([[id, 401]]) }, id)).toBe(401);
@@ -125,22 +175,64 @@ it("does not present a stale relay as connected or a relay error as phone revoca
   ).toBe("disabled");
 });
 
+it("reports a verified CLOUD connection even if directory sync or source presence is unavailable", () => {
+  const id = runner.runner_id;
+  const route = {
+    environmentId,
+    expiresAt: Number.MAX_SAFE_INTEGER,
+    cloudStatus: "online" as const,
+  };
+  const state = {
+    account,
+    runners: [{ ...runner, online: false }],
+    issue: "network",
+    relays: new Map([[id, route]]),
+    unreachable: new Map(),
+  };
+  expect(conveneComputerStatus(state, id)).toBe("online");
+  expect(hasUsableConveneComputer(state, new Map([[environmentId, { enabled: true }]]))).toBe(true);
+  expect(
+    conveneComputerStatus(
+      { ...state, relays: new Map([[id, { ...route, cloudStatus: "reconnecting" }]]) },
+      id,
+    ),
+  ).toBe("reconnecting");
+});
+
+it("distinguishes an active LAN path and probes only once for a continuing CLOUD refusal", () => {
+  const observe = createConveneCloudObserver("cloud");
+  const connected = {
+    phase: "connected" as const,
+    attempt: 1,
+    lastFailure: null,
+    refusedRouteIds: [],
+  };
+  expect(observe(connected, "lan")).toEqual({ status: "alternate", check: false });
+  const refused = { ...connected, refusedRouteIds: ["cloud"] };
+  expect(observe(refused, "lan")).toEqual({ status: "alternate", check: true });
+  expect(observe(refused, "lan")).toEqual({ status: "alternate", check: false });
+  expect(observe({ ...refused, attempt: 2 }, "lan")).toEqual({ status: "alternate", check: false });
+  expect(observe(connected, "cloud")).toEqual({ status: "online", check: false });
+  expect(observe(refused, "lan")).toEqual({ status: "alternate", check: true });
+});
+
 it.each(["failed", "restarted"])(
   "waits for the %s runner to reopen before handing off, without blocking another computer",
   async (reason) => {
     const id = runner.runner_id;
-    const healthy = { ...runner, runner_id: "other" };
+    const platform = { ...runner, transport: "PLATFORM" as const };
+    const healthy = { ...platform, runner_id: "other" };
     const relay = {
       environmentId,
       connectionId: runner.connection_id,
-      transport: runner.transport,
+      transport: platform.transport,
       expiresAt: Number.MAX_SAFE_INTEGER,
     };
     const relays = new Map([
       [id, { ...relay, connectionId: reason === "failed" ? runner.connection_id : "previous" }],
       ["other", relay],
     ]);
-    const runners = [runner, healthy];
+    const runners = [platform, healthy];
     const failed = new Set(reason === "failed" ? [id] : []);
     let unreachable: ReadonlyMap<string, RunnerConnectionIssue> = new Map();
     const status = (key: string) =>

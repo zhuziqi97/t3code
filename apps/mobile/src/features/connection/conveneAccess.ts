@@ -30,6 +30,21 @@ export function connectionFailure(error: unknown) {
 
 export type RunnerConnectionIssue = number | "network" | "connecting" | null;
 
+export function unusableConveneRoutes(
+  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" }>,
+  preferences: SavedConveneAccount["preferences"],
+  now: number,
+  knownRunners?: ReadonlySet<string>,
+) {
+  return [...relays].flatMap(([id, relay]) =>
+    (relay.transport === "CLOUD" && relay.expiresAt <= now) ||
+    preferences[id]?.disabled ||
+    (knownRunners && !knownRunners.has(id))
+      ? [id]
+      : [],
+  );
+}
+
 // Publish the fresh list and its pending routes together. Old relay handles stay
 // available for cleanup, but cannot satisfy a handoff until registration succeeds.
 export async function refreshRunnerConnections(
@@ -44,6 +59,7 @@ export async function refreshRunnerConnections(
 ) {
   const pending = usable.filter((runner) => {
     const prior = relays.get(runner.runner_id);
+    if (prior?.transport === "CLOUD") return prior.expiresAt <= Date.now();
     return (
       !prior ||
       prior.expiresAt <= Date.now() + 60_000 ||

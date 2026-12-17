@@ -5,10 +5,45 @@ import type { RunnerConnectionIssue } from "./conveneAccess";
 import type { ConveneRunner } from "./conveneAccountApi";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 
+export type ConveneCloudStatus = "online" | "connecting" | "reconnecting" | "alternate";
+
+export function createConveneCloudObserver(routeId: string) {
+  let previousFailure: "refused" | "authentication" | "transport" | undefined;
+  return (
+    state: Pick<SupervisorConnectionState, "phase" | "attempt" | "lastFailure" | "refusedRouteIds">,
+    activeRouteId: string | undefined,
+  ): { status: ConveneCloudStatus; check: boolean } => {
+    const refused = state.refusedRouteIds.includes(routeId);
+    const failure = refused
+      ? "refused"
+      : state.phase === "blocked" && state.lastFailure?.reason === "authentication"
+        ? "authentication"
+        : state.phase === "backoff" && state.attempt >= 2
+          ? "transport"
+          : undefined;
+    const check = failure !== undefined && failure !== previousFailure;
+    if (failure || state.phase === "connected") previousFailure = failure;
+    if (state.phase === "connected") {
+      if (!refused && activeRouteId === routeId) return { status: "online", check };
+      if (activeRouteId && activeRouteId !== routeId) return { status: "alternate", check };
+    }
+    const connecting =
+      state.phase === "available" || (state.phase === "connecting" && !previousFailure);
+    return { status: connecting ? "connecting" : "reconnecting", check };
+  };
+}
+
 type ConveneComputerState = {
   readonly account: SavedConveneAccount | null;
   readonly runners: ReadonlyArray<ConveneRunner>;
-  readonly relays: ReadonlyMap<string, { readonly environmentId: EnvironmentId }>;
+  readonly relays: ReadonlyMap<
+    string,
+    {
+      readonly environmentId: EnvironmentId;
+      readonly expiresAt?: number;
+      readonly cloudStatus?: ConveneCloudStatus;
+    }
+  >;
   readonly unreachable: ReadonlyMap<string, RunnerConnectionIssue>;
 };
 
@@ -18,14 +53,14 @@ export function conveneComputerStatus(
   runner = state.runners.find((item) => item.runner_id === runnerId),
 ) {
   if (state.account?.preferences[runnerId]?.disabled) return "disabled";
-  // A failed refresh leaves the previous list and relay handles in place.
+  const relay = state.relays.get(runnerId);
+  if (relay?.cloudStatus && (relay.expiresAt ?? 0) > Date.now()) return relay.cloudStatus;
   if (state.issue === "network" || state.issue === "unavailable") return state.issue;
   if (!runner) return "missing";
-  if (runner.online === false) return "offline";
-  if (runner.online !== true) return "unavailable";
+  if (!runner.online) return "not-connected";
   const failure = state.unreachable.get(runnerId);
   if (failure !== undefined) return failure ?? "unavailable";
-  return state.relays.has(runnerId) ? "online" : "connecting";
+  return relay && !relay.cloudStatus ? "online" : "connecting";
 }
 
 export function hasUsableConveneComputer(
@@ -34,9 +69,15 @@ export function hasUsableConveneComputer(
 ) {
   return state.runners.some((runner) => {
     const relay = state.relays.get(runner.runner_id);
+    const usable = relay?.cloudStatus
+      ? (relay.expiresAt ?? 0) > Date.now() &&
+        (relay.cloudStatus === "online" ||
+          relay.cloudStatus === "alternate" ||
+          (relay.cloudStatus === "connecting" && runner.online))
+      : runner.online;
     return (
       relay &&
-      runner.online &&
+      usable &&
       !state.account?.preferences[runner.runner_id]?.disabled &&
       !state.unreachable.has(runner.runner_id) &&
       entries.get(relay.environmentId)?.enabled === true

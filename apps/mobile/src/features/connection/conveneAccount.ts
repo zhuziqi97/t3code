@@ -6,10 +6,12 @@ import {
   createConveneAccess,
   connectionFailure,
   refreshRunnerConnections,
+  unusableConveneRoutes,
   type RunnerConnectionIssue,
 } from "./conveneAccess";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
@@ -22,10 +24,12 @@ import { AppState, Linking, Platform } from "react-native";
 import { environmentCatalog } from "../../connection/catalog";
 import { registerConveneConnection } from "../../connection/onboarding";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentSession } from "../../state/session";
 import {
   CONVENE_CALLBACK,
   PUBLIC_CONVENE_URL,
   conveneApi,
+  createConveneCloudSessionCheck,
   convenePlatformUrl,
   fetchConvene,
   parseConveneCallback,
@@ -34,9 +38,11 @@ import {
 } from "./conveneAccountApi";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
 import {
+  createConveneCloudObserver,
   createConveneRecovery,
   hasUsableConveneComputer,
   rememberObservedComputers,
+  type ConveneCloudStatus,
 } from "./conveneComputers";
 import {
   CONVENE_ACCOUNT_STORAGE,
@@ -62,6 +68,7 @@ type Relay = {
   connectionId: string | null;
   transport: "CLOUD" | "PLATFORM";
   expiresAt: number;
+  cloudStatus?: ConveneCloudStatus;
 };
 
 type AccountView = {
@@ -102,6 +109,16 @@ let authWrites = Promise.resolve();
 let lastCallback: { url: string; result: Promise<boolean> } | undefined;
 
 const routeSubscriptions = new Map<string, () => void>();
+const cloudChecks = new Map<
+  string,
+  {
+    check: ReturnType<typeof createConveneCloudSessionCheck>;
+    pending: boolean;
+  }
+>();
+const revokedRunners = new Set<string>();
+const runnerRemovals = new Map<string, Promise<void>>();
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 const recovery = createConveneRecovery(requestAccountRefresh);
 const failedRoutes = recovery.failed;
 const retiredRoutes = new Set<string>();
@@ -178,13 +195,13 @@ async function readyCatalog() {
   });
 }
 
-async function removeRoutes(prefix: string) {
+async function removeRoutes(matches: (routeId: string) => boolean) {
   const { entries } = await readyCatalog();
   let failure: unknown;
   for (const [environmentId, entry] of entries) {
     for (const route of connectionRoutes(entry)) {
       const routeId = connectionRouteId(route.target);
-      if (!routeId.startsWith(prefix)) continue;
+      if (!matches(routeId)) continue;
       const result = await runAtomCommand(
         appAtomRegistry,
         environmentCatalog.removeRoute,
@@ -209,7 +226,7 @@ async function removeRoutes(prefix: string) {
 async function retryRetiredRoutes() {
   const results = await Promise.allSettled(
     [...retiredRoutes].map(async (prefix) => {
-      await removeRoutes(prefix);
+      await removeRoutes((routeId) => routeId.startsWith(prefix));
       retiredRoutes.delete(prefix);
     }),
   );
@@ -226,6 +243,9 @@ function setAccount(
   inboxSummary.setAccount(account);
   for (const stop of routeSubscriptions.values()) stop();
   routeSubscriptions.clear();
+  cloudChecks.clear();
+  revokedRunners.clear();
+  clearTimeout(expiryTimer);
   recovery.reset();
   if (saved.revoking?.length) recovery.schedule();
   publish({
@@ -492,27 +512,81 @@ export async function signInConvene(
   }
 }
 
-async function removeRunnerRelay(
-  account: SavedConveneAccount,
-  runnerId: string,
-  token: string | null,
-) {
+function removeRunnerRelay(account: SavedConveneAccount, runnerId: string, token: string | null) {
+  const routeId = conveneDeviceRoutePrefix(account.identity.device_id) + runnerId;
+  const pending = runnerRemovals.get(routeId);
+  if (pending) return pending;
   const relay = view.relays.get(runnerId);
-  await removeRoutes(conveneDeviceRoutePrefix(account.identity.device_id) + runnerId);
-  if (!relay) return;
-  const relays = new Map(view.relays);
-  relays.delete(runnerId);
-  routeSubscriptions.get(runnerId)?.();
-  routeSubscriptions.delete(runnerId);
-  failedRoutes.delete(runnerId);
-  publish({ relays });
-  if (token) {
-    await conveneApi(account.base)
-      .close(relay.sessionId, token)
-      .catch(() => {
-        // The server expires abandoned sessions. The local connection is already closed.
-      });
-  }
+  const work = removeRoutes((id) => id === routeId)
+    .then(() => {
+      if (!relay || view.relays.get(runnerId)?.sessionId !== relay.sessionId) return;
+      const relays = new Map(view.relays);
+      relays.delete(runnerId);
+      routeSubscriptions.get(runnerId)?.();
+      routeSubscriptions.delete(runnerId);
+      failedRoutes.delete(runnerId);
+      cloudChecks.delete(runnerId);
+      publish({ relays });
+      scheduleRelayExpiry();
+      if (token)
+        void conveneApi(account.base)
+          .close(relay.sessionId, token)
+          .catch(() => {});
+    })
+    .finally(() => runnerRemovals.delete(routeId));
+  runnerRemovals.set(routeId, work);
+  return work;
+}
+
+async function clearUnavailableRelays(
+  account: SavedConveneAccount,
+  token: string | null,
+  knownRunners?: ReadonlySet<string>,
+) {
+  const retired = unusableConveneRoutes(view.relays, account.preferences, Date.now(), knownRunners);
+  await Promise.all(retired.map((id) => removeRunnerRelay(account, id, token)));
+}
+
+function scheduleRelayExpiry() {
+  clearTimeout(expiryTimer);
+  const deadline = Math.min(
+    ...[...view.relays.values()]
+      .filter((relay) => relay.transport === "CLOUD")
+      .map((relay) => relay.expiresAt),
+  );
+  if (!Number.isFinite(deadline)) return;
+  expiryTimer = setTimeout(
+    () => {
+      const account = view.account;
+      if (account)
+        void clearUnavailableRelays(account, access.credential?.access_token ?? null)
+          .catch(() => {})
+          .finally(requestAccountRefresh);
+    },
+    Math.min(2_147_483_647, Math.max(0, deadline - Date.now())),
+  );
+}
+
+async function checkFailedCloudRelays(account: SavedConveneAccount, version: number) {
+  await Promise.all(
+    [...cloudChecks].map(async ([id, state]) => {
+      const relay = view.relays.get(id);
+      if (!state.pending || relay?.transport !== "CLOUD") return;
+      state.pending = false;
+      const result = await state.check();
+      if (
+        result === "keep" ||
+        version !== epoch ||
+        view.relays.get(id)?.sessionId !== relay.sessionId
+      )
+        return;
+      if (result === "revoked") {
+        revokedRunners.add(id);
+        publish({ unreachable: new Map(view.unreachable).set(id, 401) });
+      }
+      await removeRunnerRelay(account, id, access.credential?.access_token ?? null);
+    }),
+  );
 }
 
 async function connectRunner(
@@ -521,6 +595,9 @@ async function connectRunner(
   token: string,
   version: number,
 ) {
+  const routeId = conveneDeviceRoutePrefix(account.identity.device_id) + runner.runner_id;
+  await runnerRemovals.get(routeId);
+  if (version !== epoch) return;
   const prior = view.relays.get(runner.runner_id);
   const api = conveneApi(account.base);
   const route = await api.open(runner.runner_id, token);
@@ -533,7 +610,7 @@ async function connectRunner(
       {
         httpBaseUrl: route.http_base_url,
         accessToken: route.access_token,
-        connectionId: conveneDeviceRoutePrefix(account.identity.device_id) + runner.runner_id,
+        connectionId: routeId,
         label: runner.name,
       },
       { reportFailure: false },
@@ -548,6 +625,8 @@ async function connectRunner(
         pinned: true,
       });
     }
+    if (version !== epoch) return;
+    const cloud = route.transport === "CLOUD";
     publish({
       relays: new Map(view.relays).set(runner.runner_id, {
         environmentId: result.value,
@@ -555,18 +634,51 @@ async function connectRunner(
         connectionId: runner.connection_id,
         transport: route.transport,
         expiresAt: Date.parse(route.expires_at),
+        ...(cloud ? { cloudStatus: "connecting" } : {}),
       }),
     });
     failedRoutes.delete(runner.runner_id);
+    const probe = cloud
+      ? {
+          check: createConveneCloudSessionCheck(route.http_base_url, route.access_token),
+          pending: false,
+        }
+      : undefined;
+    if (probe) cloudChecks.set(runner.runner_id, probe);
+    else cloudChecks.delete(runner.runner_id);
+    scheduleRelayExpiry();
     routeSubscriptions.get(runner.runner_id)?.();
     const observe = recovery.observe(runner.runner_id);
+    const observeCloud = createConveneCloudObserver(routeId);
     const status = environmentCatalog.stateAtom(result.value);
+    const prepared = environmentSession.preparedConnectionValueAtom(result.value);
+    const routeState = Atom.make((get) => ({
+      state: get(status),
+      active: probe ? Option.getOrUndefined(get(prepared)) : undefined,
+    }));
     routeSubscriptions.set(
       runner.runner_id,
       appAtomRegistry.subscribe(
-        status,
-        (value) => {
-          if (version === epoch && AsyncResult.isSuccess(value)) observe(value.value);
+        routeState,
+        ({ state, active }) => {
+          if (version !== epoch || !AsyncResult.isSuccess(state)) return;
+          const current = view.relays.get(runner.runner_id);
+          if (!current || current.sessionId !== route.session_id) return;
+          observe(state.value);
+          if (!probe) return;
+          const { status: cloudStatus, check } = observeCloud(
+            state.value,
+            active && connectionRouteId(active.target),
+          );
+          if (cloudStatus === "online") probe.pending = false;
+          if (check) {
+            probe.pending = true;
+            requestAccountRefresh();
+          }
+          if (current.cloudStatus !== cloudStatus)
+            publish({
+              relays: new Map(view.relays).set(runner.runner_id, { ...current, cloudStatus }),
+            });
         },
         { immediate: true },
       ),
@@ -591,19 +703,25 @@ export function refreshConvene() {
     if (!account && !saved.revoking?.length && retiredRoutes.size === 0) return;
     publish({ refreshing: true });
     try {
+      if (account) await clearUnavailableRelays(account, access.credential?.access_token ?? null);
       await Promise.all([retryRetiredRoutes(), flushRevocations()]);
-      if (!account) return;
+      if (!account || version !== epoch) return;
+      const checking = checkFailedCloudRelays(account, version).catch(() => {});
       const { runners, token } = await access.listRunners(account, version);
       if (version !== epoch) return;
       const known = new Set(runners.map((runner) => runner.runner_id));
-      for (const runnerId of view.relays.keys()) {
-        if (!known.has(runnerId)) await removeRunnerRelay(account, runnerId, token);
-      }
+      await clearUnavailableRelays(account, token, known);
+      await checking;
+      if (version !== epoch) return;
       for (const runner of runners) {
-        if (!runner.online && view.relays.has(runner.runner_id)) failedRoutes.add(runner.runner_id);
+        if (!runner.online && view.relays.get(runner.runner_id)?.transport === "PLATFORM")
+          failedRoutes.add(runner.runner_id);
       }
       const usable = runners.filter(
-        (runner) => runner.online && !account.preferences[runner.runner_id]?.disabled,
+        (runner) =>
+          runner.online &&
+          !account.preferences[runner.runner_id]?.disabled &&
+          !revokedRunners.has(runner.runner_id),
       );
       const observedOnlineAt = rememberObservedComputers(view.observedOnlineAt, runners);
       await refreshRunnerConnections(
@@ -612,8 +730,16 @@ export function refreshConvene() {
         failedRoutes,
         (runner) => connectRunner(account, runner, token, version),
         (unreachable) => {
-          if (version === epoch)
-            publish({ runners, runnersLoaded: true, observedOnlineAt, issue: null, unreachable });
+          if (version !== epoch) return;
+          const failures = new Map(unreachable);
+          for (const id of revokedRunners) failures.set(id, 401);
+          publish({
+            runners,
+            runnersLoaded: true,
+            observedOnlineAt,
+            issue: null,
+            unreachable: failures,
+          });
         },
       );
       if (version !== epoch) return;
@@ -707,6 +833,16 @@ export function retryConveneComputer(environmentId: EnvironmentId) {
       view.account &&
       !view.account.preferences[runnerId]?.disabled
     ) {
+      if (relay.transport === "CLOUD") {
+        const probe = cloudChecks.get(runnerId);
+        if (probe && relay.cloudStatus === "reconnecting") probe.pending = true;
+        return Promise.all([
+          runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, environmentId, {
+            reportFailure: false,
+          }),
+          refreshConvene(),
+        ]).then(() => {});
+      }
       failedRoutes.add(runnerId);
       return refreshConvene();
     }
