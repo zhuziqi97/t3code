@@ -99,6 +99,7 @@ const makePrimaryBroker = Effect.fn("clientRuntime.connection.broker.makePrimary
     target: PrimaryConnectionTarget,
   ) {
     const bearerToken = yield* auth.bearerToken;
+    const convene = target.conveneNoHeartbeat ? { conveneNoHeartbeat: true as const } : {};
     if (Option.isNone(bearerToken)) {
       return {
         environmentId: target.environmentId,
@@ -107,6 +108,7 @@ const makePrimaryBroker = Effect.fn("clientRuntime.connection.broker.makePrimary
         socketUrl: primarySocketUrl(target, presentation.metadata, yield* readClientOwnerParams),
         httpAuthorization: null,
         target,
+        ...convene,
       } satisfies PreparedConnection;
     }
 
@@ -120,6 +122,7 @@ const makePrimaryBroker = Effect.fn("clientRuntime.connection.broker.makePrimary
     return {
       ...authorized,
       target,
+      ...convene,
     } satisfies PreparedConnection;
   });
 });
@@ -185,6 +188,7 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
       ...authorized,
       target,
       ...(convene ? { authenticatedDiscovery: true } : {}),
+      ...(convene && profile.conveneNoHeartbeat ? { conveneNoHeartbeat: true } : {}),
     } satisfies PreparedConnection;
   });
 });

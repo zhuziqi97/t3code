@@ -20,6 +20,8 @@ import {
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ConveneSocket from "./ConveneSocket.ts";
 
+export const CONVENE_NO_HEARTBEAT_HEADER = "x-c3-convene-no-heartbeat";
+
 export class ConveneWebError extends Schema.TaggedError<ConveneWebError>()("ConveneWebError", {
   cause: Schema.Defect(),
 }) {
@@ -40,6 +42,7 @@ export class ConveneWeb extends Context.Service<
     readonly websocket: (
       path: string,
       protocol: string | null,
+      noHeartbeat?: boolean,
     ) => Effect.Effect<Socket.Socket, ConveneWebError, Scope.Scope>;
   }
 >()("t3/convene/ConveneWeb") {}
@@ -92,9 +95,14 @@ const make = Effect.gen(function* () {
         input.headers
           .filter(
             ([key]) =>
-              !["authorization", "cookie", "host", "content-length", "accept-encoding"].includes(
-                key.toLowerCase(),
-              ),
+              ![
+                "authorization",
+                "cookie",
+                "host",
+                "content-length",
+                "accept-encoding",
+                CONVENE_NO_HEARTBEAT_HEADER,
+              ].includes(key.toLowerCase()),
           )
           .map(([key, value]) => [key.toLowerCase(), value]),
       );
@@ -111,7 +119,7 @@ const make = Effect.gen(function* () {
         .execute(request)
         .pipe(Effect.mapError((cause) => new ConveneWebError({ cause })));
     }),
-    websocket: Effect.fn("ConveneWeb.websocket")(function* (path, protocol) {
+    websocket: Effect.fn("ConveneWeb.websocket")(function* (path, protocol, noHeartbeat) {
       const token = yield* credential;
       const url = localUrl(path);
       url.protocol = "ws:";
@@ -119,7 +127,10 @@ const make = Effect.gen(function* () {
         Effect.sync(
           () =>
             new NodeWS.WebSocket(url, protocol ?? [], {
-              headers: { authorization: `Bearer ${token}` },
+              headers: {
+                authorization: `Bearer ${token}`,
+                ...(noHeartbeat ? { [CONVENE_NO_HEARTBEAT_HEADER]: "1" } : {}),
+              },
             }),
         ),
         (socket) => Effect.sync(() => ConveneSocket.close(socket)),

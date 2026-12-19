@@ -5,6 +5,7 @@ import * as ConveneConnection from "./convene/ConveneConnection.ts";
 import { CONVENE_BUILD_INFO } from "./conveneBuildInfo.ts";
 import * as ConveneConfiguration from "./convene/ConveneConfiguration.ts";
 import * as ConveneResources from "./convene/ConveneResources.ts";
+import { CONVENE_NO_HEARTBEAT_HEADER } from "./convene/ConveneWeb.ts";
 import {
   AgentToolsListError,
   GitCommandError,
@@ -5182,6 +5183,9 @@ export const makeWsRoute = <E, R>(
         return httpEffect;
       }).pipe(Effect.provide(RpcSerialization.layerJson));
       const splitFrames = url.value.searchParams.has(SOCKET_FRAME_PARTS_QUERY_PARAM);
+      const conveneNoHeartbeat =
+        session.subject === EnvironmentAuth.CONVENE_WEB_SESSION_SUBJECT &&
+        request.headers[CONVENE_NO_HEARTBEAT_HEADER] === "1";
       const framedRpcWebSocketHttpEffect = rpcWebSocketHttpEffect.pipe(
         Effect.provideService(
           HttpServerRequest.HttpServerRequest,
@@ -5189,9 +5193,10 @@ export const makeWsRoute = <E, R>(
           // wrapped through the request it reads.
           Object.create(request, {
             upgrade: {
-              value: Effect.map(request.upgrade, (socket) =>
-                withSocketHeartbeat(splitFrames ? splitLargeSocketFrames(socket) : socket),
-              ),
+              value: Effect.map(request.upgrade, (socket) => {
+                const framed = splitFrames ? splitLargeSocketFrames(socket) : socket;
+                return conveneNoHeartbeat ? framed : withSocketHeartbeat(framed);
+              }),
             },
           }),
         ),

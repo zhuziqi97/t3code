@@ -20,11 +20,14 @@ import {
 } from "@t3tools/contracts";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
@@ -59,6 +62,363 @@ import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetry
 
 const decode = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+);
+
+type RetryPeer = "ready" | "reject" | "close-before-report-ack";
+
+const withRetryFixture = <A, E, R>(
+  verify: (fixture: Effect.Success<ReturnType<typeof retryFixture>>) => Effect.Effect<A, E, R>,
+  options?: RetryFixtureOptions,
+) =>
+  retryFixture(options).pipe(
+    Effect.flatMap(verify),
+    Effect.provide(
+      ServerConfig.layerTest(process.cwd(), { prefix: "t3-convene-retry-" }).pipe(
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
+    Effect.scoped,
+    Effect.provide(TestClock.layer()),
+  );
+
+interface RetryFixtureOptions {
+  readonly minor?: 2 | 4;
+  readonly relay?: boolean;
+  readonly initialMode?: RetryPeer;
+}
+
+const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions) {
+  const platformChanges = yield* PubSub.unbounded<ConvenePlatform.ConnectionChange>();
+  const requests = yield* Queue.unbounded<"ws" | "refresh">();
+  const phases = yield* Queue.unbounded<string>();
+  const platformClose = yield* Queue.unbounded<number>();
+  const relayClose = yield* Queue.unbounded<number>();
+  const relayReady = yield* Queue.unbounded<void>();
+  const relayClosed = yield* Queue.unbounded<void>();
+  const cappedRetryCancelled = yield* Deferred.make<void>();
+  let paired = true;
+  let platformMode: RetryPeer = options?.initialMode ?? "ready";
+  let refreshFailureAt = Number.POSITIVE_INFINITY;
+  let handoffs = 0;
+
+  const routes = Layer.mergeAll(
+    HttpRouter.add(
+      "GET",
+      "/api/v1/execution-runners/ws",
+      Effect.gen(function* () {
+        yield* Queue.offer(requests, "ws");
+        if (platformMode === "reject") return HttpServerResponse.empty({ status: 503 });
+        const { upgrade } = yield* HttpServerRequest.HttpServerRequest;
+        const socket = yield* upgrade;
+        const reader = yield* socket.reader;
+        const writer = yield* socket.writer;
+        const send = (frame: object) => writer.write(JSON.stringify(frame));
+        yield* Stream.fromQueue(platformClose).pipe(
+          Stream.runForEach((code) => writer.write(new Socket.CloseEvent(code))),
+          Effect.forkScoped,
+        );
+        while (true) {
+          for (const frame of yield* reader.pull) {
+            const message = yield* decode(frame);
+            if (message.TYPE === "HELLO") {
+              yield* send({
+                TYPE: "HELLO_ACK",
+                PAYLOAD: {
+                  HEARTBEAT_INTERVAL_SECONDS: 15,
+                  CONNECTION_ID: "10000000-0000-4000-8000-000000000001",
+                  SELECTED_PROTOCOL: { MAJOR: 1, MINOR: options?.minor ?? 4 },
+                },
+              });
+            }
+            if (message.TYPE === "TARGETS_REPORT") {
+              if (platformMode === "close-before-report-ack") {
+                yield* writer.write(new Socket.CloseEvent(1012));
+                return HttpServerResponse.empty();
+              }
+              yield* send({
+                TYPE: "TARGETS_REPORT_ACK",
+                PAYLOAD: { REPORT_ID: message.MESSAGE_ID, CONFIGURATIONS: [] },
+              });
+            }
+            if (message.TYPE === "HEARTBEAT") {
+              yield* send({ TYPE: "HEARTBEAT_ACK", PAYLOAD: {} });
+            }
+          }
+        }
+      }),
+    ),
+    HttpRouter.add(
+      "GET",
+      "/runner/control",
+      Effect.gen(function* () {
+        const socket = yield* (yield* HttpServerRequest.HttpServerRequest).upgrade;
+        const reader = yield* socket.reader;
+        const writer = yield* socket.writer;
+        const [first] = yield* reader.pull;
+        assert.equal((yield* decode(first)).TYPE, "RUNNER_HELLO");
+        yield* writer.write(
+          JSON.stringify({
+            TYPE: "RUNNER_READY",
+            VERSION: 1,
+            RUNNER_ID: "runner",
+            CONNECTION_ID: "20000000-0000-4000-8000-000000000002",
+            RESUME_TOKEN: "local-resume",
+            HEARTBEAT_INTERVAL_SECONDS: 15,
+            HEARTBEAT_TIMEOUT_SECONDS: 35,
+            CAPABILITIES: ["NO_HEARTBEAT_V1"],
+          }),
+        );
+        yield* Queue.offer(relayReady, undefined);
+        const code = yield* Queue.take(relayClose);
+        yield* writer.write(new Socket.CloseEvent(code));
+        yield* Effect.exit(reader.pull);
+        yield* Queue.offer(relayClosed, undefined);
+        return HttpServerResponse.empty();
+      }),
+    ),
+  );
+  const serverContext = yield* Layer.build(
+    HttpRouter.serve(routes, { disableListenLog: true, disableLogger: true }).pipe(
+      Layer.provideMerge(NodeHttpServer.layerTest),
+    ),
+  );
+  const server = Context.get(serverContext, HttpServer.HttpServer);
+  const baseUrl = HttpServer.formatAddress(server.address);
+  const dependencies = Layer.mergeAll(
+    Layer.succeed(HttpServer.HttpServer, server),
+    FetchHttpClient.layer,
+    DesktopTelemetryReceiver.layerTest({ setConveneUpdateSource: () => Effect.void }),
+    Layer.mock(EnvironmentAuth.EnvironmentAuth)({ revokeSession: () => Effect.succeed(true) }),
+    Layer.mock(ConvenePlatform.ConvenePlatform)({
+      readConnection: Effect.sync(() =>
+        paired
+          ? Option.some({ baseUrl, runnerId: "runner", refreshCredential: "test" })
+          : Option.none(),
+      ),
+      changes: platformChanges,
+      accessToken: Effect.gen(function* () {
+        if ((yield* Clock.currentTimeMillis) < refreshFailureAt) return "access";
+        yield* Queue.offer(requests, "refresh");
+        return yield* new ConvenePlatform.ConvenePlatformError({
+          operation: "execution-runner-tokens/refresh",
+          status: 503,
+        });
+      }),
+      request: (path) =>
+        Effect.gen(function* () {
+          assert.equal(path, "execution-runners/relay-control/handoff");
+          handoffs++;
+          if (!options?.relay) {
+            return yield* new ConvenePlatform.ConvenePlatformError({
+              operation: path,
+              status: 409,
+            });
+          }
+          // The fixture bypasses the HTTP handoff decoder to use a loopback WS peer.
+          return {
+            relay_url: baseUrl.replace(/^http:/, "ws:") + "/runner/control",
+            token: "local-handoff",
+            expires_at: DateTime.add(yield* DateTime.now, { seconds: 30 }),
+          } as never;
+        }),
+    }),
+    Layer.mock(ConveneMcp.ConveneMcp)({
+      configure: () => Effect.void,
+      setSynchronizer: () => Effect.void,
+    }),
+    Layer.mock(ConveneConfiguration.ConveneConfiguration)({ record: () => Effect.void }),
+    Layer.mock(ProjectStore.ProjectStoreV2)({ list: () => Effect.succeed([]) }),
+    Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
+    Layer.mock(ConveneWorkspaces.ConveneWorkspaces)({ changes: Stream.empty }),
+    Layer.mock(EventStore.OrchestrationEventStore)({
+      latestApplicationSequence: Effect.succeed(0),
+      streamApplicationEvents: () => Stream.empty,
+      streamProjectedApplicationEvents: () => Stream.empty,
+    }),
+    Layer.mock(ConveneNative.ConveneNative)({}),
+  );
+  const clock = yield* Clock.Clock;
+  const context = yield* Layer.build(
+    ConveneConnection.layer.pipe(Layer.provide(dependencies)),
+  ).pipe(
+    Effect.provideService(Clock.Clock, {
+      ...clock,
+      sleep: (duration) =>
+        clock
+          .sleep(duration)
+          .pipe(
+            Effect.onInterrupt(() =>
+              Duration.toMillis(duration) === 30_000
+                ? Deferred.succeed(cappedRetryCancelled, undefined)
+                : Effect.void,
+            ),
+          ),
+    }),
+  );
+  const connection = Context.get(context, ConveneConnection.ConveneConnection);
+  yield* Stream.runForEach(connection.changes, ({ phase }) => Queue.offer(phases, phase)).pipe(
+    Effect.forkScoped,
+  );
+  const phase = (expected: string) =>
+    Stream.fromQueue(phases).pipe(
+      Stream.filter((value) => value === expected),
+      Stream.runHead,
+    );
+  return {
+    requests,
+    phase,
+    platformClose: (code: number) => Queue.offer(platformClose, code),
+    relayClose: (code: number) =>
+      Queue.offer(relayClose, code).pipe(Effect.andThen(Queue.take(relayClosed))),
+    relayReady: Queue.take(relayReady),
+    cappedRetryCancelled: Deferred.await(cappedRetryCancelled),
+    platformMode: (mode: RetryPeer) =>
+      Effect.sync(() => {
+        platformMode = mode;
+      }),
+    refreshFailureAt: (time: number) =>
+      Effect.sync(() => {
+        refreshFailureAt = time;
+      }),
+    reconnect: PubSub.publish(platformChanges, "manual"),
+    unpair: Effect.sync(() => {
+      paired = false;
+    }).pipe(Effect.andThen(PubSub.publish(platformChanges, undefined))),
+    handoffs: Effect.sync(() => handoffs),
+  };
+});
+
+it.live("bounds fast platform failures across a 905-second disconnect", () =>
+  withRetryFixture((fixture) =>
+    Effect.gen(function* () {
+      yield* fixture.phase("online");
+      assert.equal(yield* Queue.take(fixture.requests), "ws");
+      yield* fixture.platformMode("reject");
+      yield* fixture.refreshFailureAt(870_000);
+      yield* fixture.platformClose(1012);
+      yield* fixture.phase("offline");
+
+      const counts = { ws: 0, refresh: 0 };
+      const firstRetries: number[] = [];
+      const clock = yield* TestClock.testClockWith(Effect.succeed);
+      for (;;) {
+        const wakeAt = clock.stateUnsafe().sleeps[0]?.[0];
+        if (wakeAt === undefined) return yield* Effect.die("Expected a platform retry");
+        if (wakeAt > 905_000) break;
+        yield* TestClock.setTime(wakeAt);
+        counts[yield* Queue.take(fixture.requests)]++;
+        yield* fixture.phase("offline");
+        if (firstRetries.length < 6) firstRetries.push(wakeAt / 1000);
+      }
+      yield* TestClock.setTime(905_000);
+      assert.deepEqual(
+        { counts, firstRetries },
+        {
+          counts: { ws: 31, refresh: 1 },
+          firstRetries: [3, 9, 21, 45, 75, 105],
+        },
+      );
+      for (const time of [915_000, 945_000]) {
+        assert.equal(clock.stateUnsafe().sleeps[0]?.[0], time);
+        yield* TestClock.setTime(time);
+        assert.equal(yield* Queue.take(fixture.requests), "refresh");
+        yield* fixture.phase("offline");
+        assert.equal(yield* Queue.size(fixture.requests), 0);
+      }
+    }),
+  ),
+);
+
+it.live("resets platform retry on sync or manual reconnect, including legacy peers", () =>
+  withRetryFixture(
+    (fixture) =>
+      Effect.gen(function* () {
+        const clock = yield* TestClock.testClockWith(Effect.succeed);
+        const failedAttempt = () =>
+          Effect.gen(function* () {
+            assert.equal(yield* Queue.take(fixture.requests), "ws");
+            yield* fixture.phase("offline");
+          });
+        yield* failedAttempt();
+        assert.equal(clock.currentTimeMillisUnsafe(), 0);
+        yield* fixture.platformMode("close-before-report-ack");
+        yield* TestClock.setTime(3_000);
+        yield* failedAttempt();
+        assert.equal(clock.stateUnsafe().sleeps[0]?.[0], 9_000);
+        yield* TestClock.setTime(9_000);
+        yield* failedAttempt();
+        assert.equal(clock.stateUnsafe().sleeps[0]?.[0], 21_000);
+
+        yield* fixture.platformMode("reject");
+        yield* fixture.reconnect;
+        yield* failedAttempt();
+        assert.equal(clock.currentTimeMillisUnsafe(), 9_000);
+        assert.equal(clock.stateUnsafe().sleeps[0]?.[0], 12_000);
+
+        yield* fixture.platformMode("ready");
+        yield* TestClock.setTime(12_000);
+        assert.equal(yield* Queue.take(fixture.requests), "ws");
+        yield* fixture.phase("online");
+        yield* fixture.platformClose(1012);
+        yield* fixture.phase("offline");
+        assert.equal(clock.stateUnsafe().sleeps[0]?.[0], 15_000);
+        yield* TestClock.setTime(15_000);
+        assert.equal(yield* Queue.take(fixture.requests), "ws");
+        yield* fixture.phase("online");
+        yield* TestClock.setTime(21_000);
+        assert.equal(yield* Queue.size(fixture.requests), 0);
+      }),
+    { minor: 2, initialMode: "reject" },
+  ),
+);
+
+it.live.each(["revoked", "replaced", "unpaired"] as const)(
+  "stops a sleeping platform retry when the pairing is %s",
+  (stop) =>
+    withRetryFixture(
+      (fixture) =>
+        Effect.gen(function* () {
+          const clock = yield* TestClock.testClockWith(Effect.succeed);
+          assert.equal(yield* Queue.take(fixture.requests), "ws");
+          yield* fixture.phase("online");
+          yield* fixture.relayReady;
+          yield* fixture.platformMode("reject");
+          yield* fixture.platformClose(1012);
+          yield* fixture.phase("offline");
+          for (const time of [3_000, 9_000, 21_000, 45_000]) {
+            yield* TestClock.setTime(time);
+            assert.equal(yield* Queue.take(fixture.requests), "ws");
+            yield* fixture.phase("offline");
+          }
+          assert.equal(yield* fixture.handoffs, 1);
+          assert.equal(clock.stateUnsafe().sleeps[0]?.[0], 75_000);
+
+          if (stop === "unpaired") {
+            yield* fixture.unpair;
+            yield* fixture.phase("unpaired");
+          } else {
+            yield* fixture.relayClose(stop === "revoked" ? 4003 : 4009);
+          }
+          yield* fixture.cappedRetryCancelled;
+          assert.equal(clock.currentTimeMillisUnsafe(), 45_000);
+          yield* TestClock.setTime(106_000);
+          assert.equal(yield* Queue.size(fixture.requests), 0);
+          assert.isEmpty(clock.stateUnsafe().sleeps);
+          assert.equal(yield* fixture.handoffs, 1);
+
+          if (stop === "unpaired") return;
+          yield* fixture.platformMode("ready");
+          yield* fixture.reconnect;
+          if (stop === "replaced") {
+            assert.equal(yield* Queue.take(fixture.requests), "ws");
+            yield* fixture.phase("online");
+          } else {
+            yield* fixture.phase("offline");
+            assert.equal(yield* Queue.size(fixture.requests), 0);
+          }
+        }),
+      { relay: true },
+    ),
 );
 
 const decodeBuildId = Schema.decodeUnknownEffect(Schema.String);
@@ -417,6 +777,7 @@ const controlCases = [
   [2, false],
   [2, true],
   [3, false],
+  [4, false],
 ] as const;
 
 it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heartbeatTimeout]) =>
@@ -517,7 +878,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
               if (message.TYPE === "HELLO") {
                 helloCount++;
                 hello = message.PAYLOAD as Record<string, unknown>;
-                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 3 }]);
+                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 4 }]);
                 yield* send({
                   TYPE: "OPEN_DATA_CHANNEL",
                   REQUEST_ID: "before-ack",
@@ -937,14 +1298,14 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       assert.equal(hello.CLIENT_VERSION, packageJson.version);
       const firstInstance = yield* decodeBuildId(hello.INSTANCE_ID);
       assert.match(firstInstance, /^[\da-f-]{36}$/);
-      if (minor === 3)
+      if (minor >= 3)
         assert.deepEqual(yield* Queue.take(handoffs), {
           connection_id: "10000000-0000-4000-8000-000000000001",
           instance_id: firstInstance,
         });
       const buildId = yield* decodeBuildId(hello.RUNNER_BUILD_ID);
       assert.match(buildId, /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.include((yield* Queue.clear(dataResults))[0], {
         REQUEST_ID: "before-ack",
         OUTCOME: "failed",
@@ -1018,7 +1379,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       });
       yield* Queue.take(applied);
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       const rejected = yield* Queue.clear(dataResults);
       assert.equal(rejected.length, invalid.length);
       assert.equal(tokenReads, readsBeforeInvalid);
@@ -1071,7 +1432,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         reverse = !reverse;
         updatedAt = IsoDateTime.make("2026-10-23T00:00:00.000Z");
         yield* TestClock.adjust("15 seconds");
-        yield* Queue.take(heartbeats);
+        if (minor < 4) yield* Queue.take(heartbeats);
         yield* Queue.offer(control, {
           TYPE: "TARGETS_REPORT_ACK",
           PAYLOAD: { REPORT_ID: `same-config:${index}`, CONFIGURATIONS: [configuration] },
@@ -1135,7 +1496,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       // No project event exists for external worktree changes or directory recovery.
       externalKey = "external-worktree";
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.ok(
         (yield* decodeReportedTargets(yield* Queue.take(reports))).TARGETS.some(
           (target) => target.NATIVE_WORKSPACE_KEY === externalKey,
@@ -1143,11 +1504,11 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       );
       externalKey = null;
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.equal((yield* decodeReportedTargets(yield* Queue.take(reports))).TARGETS.length, 2);
       available = false;
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.equal(
         (yield* decodeReportedTargets(yield* Queue.take(reports))).TARGETS.find(
           (target) => target.NATIVE_WORKSPACE_KEY === "root",
@@ -1156,7 +1517,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       );
       available = true;
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       yield* Queue.take(reports);
       includeBrokenProject = true;
       yield* connection.synchronize;
@@ -1178,6 +1539,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       assert.isFalse(isolated.TARGETS.some((t) => t.NATIVE_PROJECT_ID === brokenProjectId));
       assert.equal((yield* connection.status).phase, "online");
       assert.equal(helloCount, 1);
+      if (minor === 4) assert.equal(yield* Queue.size(heartbeats), 0);
       scanFailure = false;
       yield* connection.synchronize;
       const recovered = yield* decodeReportedTargets(yield* Queue.take(reports));
@@ -1211,7 +1573,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         acknowledgeHeartbeats = false;
         for (let index = 0; index < 2; index++) {
           yield* TestClock.adjust("15 seconds");
-          yield* Queue.take(heartbeats);
+          if (minor < 4) yield* Queue.take(heartbeats);
         }
         yield* TestClock.adjust("4 seconds");
         assert.equal((yield* connection.status).phase, "online");
@@ -1221,7 +1583,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         acknowledgeHeartbeats = true;
       }
       if (!heartbeatTimeout)
-        yield* Queue.offer(control, new Socket.CloseEvent(minor === 3 ? 4009 : 1012));
+        yield* Queue.offer(control, new Socket.CloseEvent(minor >= 3 ? 4009 : 1012));
       yield* connection.changes.pipe(
         Stream.filter((s) => s.phase === "offline"),
         Stream.take(1),
@@ -1246,7 +1608,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
           body: { kind: "task_completed", event_id: "offline-finish", thread_id: threadId },
         });
       }
-      if (minor === 3) {
+      if (minor >= 3) {
         yield* TestClock.adjust("15 seconds");
         assert.equal(helloCount, 1);
         yield* PubSub.publish(platformChanges, "manual");
@@ -1260,7 +1622,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         Stream.runDrain,
       );
       assert.equal(helloCount, 2);
-      if (minor === 3) assert.notEqual(hello.INSTANCE_ID, firstInstance);
+      if (minor >= 3) assert.notEqual(hello.INSTANCE_ID, firstInstance);
       else assert.equal(hello.INSTANCE_ID, firstInstance);
       assert.equal(reportCount, beforeReconnect + 1);
       if (minor < 3) {

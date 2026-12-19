@@ -36,6 +36,7 @@ it.live(
         Layer.provide(ServerEnvironment.layerIdentity),
         Layer.provide(Layer.succeedContext(configContext)),
       );
+      const upgrades: Array<string | undefined> = [];
       const routes = Layer.mergeAll(
         HttpRouter.add(
           "POST",
@@ -46,6 +47,7 @@ it.live(
             const principal = yield* auth.authenticateHttpRequest(request);
             assert.equal(principal.subject, "convene-web");
             assert.equal(request.headers.cookie, undefined);
+            assert.equal(request.headers[ConveneWeb.CONVENE_NO_HEARTBEAT_HEADER], undefined);
             assert.equal(request.headers["content-type"], "application/octet-stream");
             assert.equal(
               new URL(request.url, "http://native").searchParams.get("name"),
@@ -63,6 +65,7 @@ it.live(
             const request = yield* HttpServerRequest.HttpServerRequest;
             const auth = yield* EnvironmentAuth.EnvironmentAuth;
             yield* auth.authenticateWebSocketUpgrade(request, "rpc");
+            upgrades.push(request.headers[ConveneWeb.CONVENE_NO_HEARTBEAT_HEADER]);
             const socket = yield* request.upgrade;
             const writer = yield* socket.writer;
             const reader = yield* socket.reader;
@@ -104,6 +107,7 @@ it.live(
                 ["cookie", "platform-cookie=private"],
                 ["authorization", "Bearer platform-token"],
                 ["Content-Type", "application/octet-stream"],
+                [ConveneWeb.CONVENE_NO_HEARTBEAT_HEADER, "1"],
               ],
               body: Stream.make(bytes),
             });
@@ -113,16 +117,19 @@ it.live(
           const sessions = yield* auth.listSessions();
           assert.equal(sessions.length, 1);
           assert.equal(sessions[0]?.subject, "convene-web");
-          const socket = yield* web.websocket("/ws", null);
-          const reader = yield* socket.reader;
-          const writer = yield* socket.writer;
-          yield* writer.write("native text");
-          assert.deepEqual(yield* reader.pull, ["native text"]);
-          yield* writer.write(bytes);
-          assert.deepEqual(yield* reader.pull, [bytes]);
-          const closed = yield* Effect.flip(reader.pull);
-          assert.equal(closed.reason._tag, "SocketCloseError");
-          if (closed.reason._tag === "SocketCloseError") assert.equal(closed.reason.code, 4004);
+          for (const noHeartbeat of [undefined, true]) {
+            const socket = yield* web.websocket("/ws", null, noHeartbeat);
+            const reader = yield* socket.reader;
+            const writer = yield* socket.writer;
+            yield* writer.write("native text");
+            assert.deepEqual(yield* reader.pull, ["native text"]);
+            yield* writer.write(bytes);
+            assert.deepEqual(yield* reader.pull, [bytes]);
+            const closed = yield* Effect.flip(reader.pull);
+            assert.equal(closed.reason._tag, "SocketCloseError");
+            if (closed.reason._tag === "SocketCloseError") assert.equal(closed.reason.code, 4004);
+          }
+          assert.deepEqual(upgrades, [undefined, "1"]);
         }),
       );
       assert.deepEqual(yield* auth.listSessions(), []);

@@ -50,6 +50,7 @@ import * as ConveneRelayControl from "./ConveneRelayControl.ts";
 
 const isGitCommandError = Schema.is(GitCommandError);
 const CONTROL_HEARTBEAT_SECONDS = 15;
+const INITIAL_PLATFORM_RETRY_SECONDS = 3;
 
 function notificationDisplayName(value: string) {
   const singleLine = value.replace(/\s+/gu, " ").trim();
@@ -290,6 +291,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       : Effect.void,
   );
   let selectedMinor: number | undefined;
+  let retrySeconds = INITIAL_PLATFORM_RETRY_SECONDS;
   const connect = Effect.scoped(
     Effect.gen(function* () {
       selectedMinor = undefined;
@@ -486,6 +488,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
                 runnerId: paired.runnerId,
                 error: null,
               });
+              retrySeconds = INITIAL_PLATFORM_RETRY_SECONDS;
               const waiter = pendingReports.get(update.reportId);
               if (waiter) {
                 yield* Deferred.succeed(waiter, undefined);
@@ -540,12 +543,10 @@ const start = Effect.fn("ConveneConnection.start")(function* (
                 if (fiber) yield* Fiber.interrupt(fiber).pipe(Effect.forkScoped);
               } else {
                 const receivedAt = yield* Clock.currentTimeNanos;
-                const fiber = yield* ConveneDataChannel.open(
-                  paired.baseUrl,
-                  control,
-                  send,
+                const fiber = yield* ConveneDataChannel.open(paired.baseUrl, control, send, {
                   receivedAt,
-                ).pipe(
+                  noHeartbeat: ack.SELECTED_PROTOCOL.MINOR >= 4,
+                }).pipe(
                   Effect.provide(webContext),
                   Effect.scoped,
                   Effect.tapError((error) =>
@@ -580,14 +581,16 @@ const start = Effect.fn("ConveneConnection.start")(function* (
               }
               const afterSequence = yield* events.latestApplicationSequence;
               yield* report();
-              monitorHeartbeat =
-                ack.SELECTED_PROTOCOL.MINOR >= 2 &&
-                ack.HEARTBEAT_INTERVAL_SECONDS === CONTROL_HEARTBEAT_SECONDS;
-              if (monitorHeartbeat) yield* heartbeat.start;
-              yield* sendMessage("HEARTBEAT", {}).pipe(
-                Effect.repeat(Schedule.spaced(`${ack.HEARTBEAT_INTERVAL_SECONDS} seconds`)),
-                Effect.forkScoped,
-              );
+              if (ack.SELECTED_PROTOCOL.MINOR < 4) {
+                monitorHeartbeat =
+                  ack.SELECTED_PROTOCOL.MINOR >= 2 &&
+                  ack.HEARTBEAT_INTERVAL_SECONDS === CONTROL_HEARTBEAT_SECONDS;
+                if (monitorHeartbeat) yield* heartbeat.start;
+                yield* sendMessage("HEARTBEAT", {}).pipe(
+                  Effect.repeat(Schedule.spaced(`${ack.HEARTBEAT_INTERVAL_SECONDS} seconds`)),
+                  Effect.forkScoped,
+                );
+              }
               // External Git worktree edits and directory loss/recovery have no
               // project event. Keep local discovery without uploading an unchanged catalog.
               yield* report().pipe(
@@ -673,22 +676,20 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         : Effect.void,
     ),
   );
-  return yield* connect.pipe(
-    Effect.tapError(() =>
-      SubscriptionRef.set(state, {
-        phase: "offline",
-        baseUrl: paired.baseUrl,
-        runnerId: paired.runnerId,
-        error: "Connection unavailable. Check the platform and reconnect.",
-      }),
-    ),
-    // oxlint-disable-next-line t3code/no-unbounded-retry -- the control link reconnects until its pairing scope closes
-    Effect.retry({ schedule: Schedule.spaced("3 seconds"), while: () => !direct.stopped }),
-    Effect.catchIf(
-      () => direct.stopped !== undefined,
-      () => Effect.never,
-    ),
-  );
+  while (!direct.stopped) {
+    if ((yield* Effect.result(connect))._tag === "Success") return;
+    yield* SubscriptionRef.set(state, {
+      phase: "offline",
+      baseUrl: paired.baseUrl,
+      runnerId: paired.runnerId,
+      error: "Connection unavailable. Check the platform and reconnect.",
+    });
+    if (direct.stopped) break;
+    const delaySeconds = retrySeconds;
+    retrySeconds = Math.min(retrySeconds * 2, 30);
+    yield* Deferred.await(direct.terminated).pipe(Effect.timeoutOption(`${delaySeconds} seconds`));
+  }
+  return yield* Effect.never;
 });
 
 export const readConvenePlatformUrls = Effect.gen(function* () {

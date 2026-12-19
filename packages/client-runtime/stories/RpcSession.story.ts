@@ -327,6 +327,24 @@ describe("Spec: RPC Session, Wire Protocol, and Server Config Stream", () => {
     },
   );
 
+  it.effect("does not probe or time out an idle negotiated Convene socket", () => {
+    const host = Rpc.box("convene-quiet-host");
+    return Story.make({ name: "convene-quiet", hosts: [host] })(
+      Story.Host.configure(host, "suppress automatic Pong", (h) => {
+        h.endpointBehavior(h.httpBaseUrl).suppressPong = true;
+      }),
+      Rpc.openDirect(host, {
+        conveneNoHeartbeat: true,
+        sessionOptions: { pingInterval: "10 seconds" },
+      }),
+      Story.advance("16 minutes"),
+      Rpc.expectPings(host, 0),
+      Rpc.expectDirectOpen(host),
+      Rpc.probe(host),
+      Rpc.closeDirect(host),
+    );
+  });
+
   it.effect("closes the underlying WebSocket cleanly when the direct session scope closes", () => {
     const host = Rpc.box("rpc-scope-close-host");
 

@@ -84,6 +84,7 @@ export interface ConveneConnectionInput {
   readonly accessToken: string;
   readonly connectionId: string;
   readonly label: string;
+  readonly conveneNoHeartbeat?: true;
 }
 
 export interface DirectPairingInput {
@@ -420,6 +421,7 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
           httpBaseUrl,
           wsBaseUrl: wsBaseUrl.toString(),
           authorization: "convene",
+          ...(input.conveneNoHeartbeat ? { conveneNoHeartbeat: true } : {}),
         }),
         credential: new BearerConnectionCredential({ token: input.accessToken }),
       }),

@@ -2,7 +2,7 @@ import { PRIMARY_LOCAL_ENVIRONMENT_ID, type DesktopEnvironmentBootstrap } from "
 import * as Schema from "effect/Schema";
 
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
-import { webRequestBasePath } from "../../webBasePath";
+import { webBasePath, webRequestBasePath } from "../../webBasePath";
 import { msg } from "gt-react";
 import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
 
@@ -80,6 +80,7 @@ export interface PrimaryEnvironmentTarget {
   readonly target: {
     readonly httpBaseUrl: string;
     readonly wsBaseUrl: string;
+    readonly conveneNoHeartbeat?: true;
   };
 }
 
@@ -219,6 +220,7 @@ function resolveConfiguredPrimaryTarget(): PrimaryEnvironmentTarget | null {
 
 function resolveWindowOriginPrimaryTarget(): PrimaryEnvironmentTarget {
   const requestBasePath = webRequestBasePath();
+  const basePath = webBasePath();
   const url = parseTargetUrl({
     rawValue: window.location.origin,
     source: "window-origin",
@@ -242,6 +244,11 @@ function resolveWindowOriginPrimaryTarget(): PrimaryEnvironmentTarget {
       wsBaseUrl: requestBasePath
         ? new URL(requestBasePath + "/ws", url).toString()
         : url.toString(),
+      ...(window.__CONVENE_NO_HEARTBEAT__ === true &&
+      basePath &&
+      requestBasePath.startsWith(`${basePath}/_sessions/`)
+        ? { conveneNoHeartbeat: true }
+        : {}),
     },
   };
 }

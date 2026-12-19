@@ -31,6 +31,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
   const connect = Effect.fn("ConveneSessionLeases.connect")(function* <R>(options: {
     readonly connectionId: string;
     readonly dataUrl: string;
+    readonly longLease: boolean;
     readonly send: (frame: object) => Effect.Effect<void, Socket.SocketError>;
     readonly open: (control: Open, receivedAt: bigint) => Effect.Effect<void, never, R>;
   }) {
@@ -108,7 +109,8 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         return;
       const duplicate = prior?.revision === frame.REVISION;
       if (duplicate && frame.EXPIRES_AT !== prior.expiresAt) return;
-      const remaining = Math.min(900_000, expiresAt - clock.currentTimeMillisUnsafe());
+      const limit = options.longLease ? 43_200_000 : 900_000;
+      const remaining = Math.min(limit, expiresAt - clock.currentTimeMillisUnsafe());
       const lease = duplicate
         ? prior
         : {

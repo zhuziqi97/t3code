@@ -210,6 +210,7 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
         transport: "CLOUD",
         activation_url: base + "_session/mobile",
         activation_token: "handoff",
+        no_heartbeat: true,
       });
     if (path === runnerPath + "/close") return ok({});
     if (path === new URL(base).pathname + "_session/mobile")
@@ -247,6 +248,12 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
     ]),
   );
   activated = true;
+  await expect(
+    conveneApi(account.base).open(runner, credential.access_token),
+  ).resolves.toMatchObject({
+    session_id: session,
+    no_heartbeat: true,
+  });
   expect(await connect()).toEqual(new Map([[other, "network"]]));
 });
 

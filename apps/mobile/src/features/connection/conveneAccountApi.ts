@@ -80,6 +80,7 @@ type OpenRoute = {
   readonly access_token?: string;
   readonly activation_url?: string;
   readonly activation_token?: string;
+  readonly no_heartbeat?: boolean;
 };
 
 export class ConveneHttpError extends Schema.TaggedError<ConveneHttpError>()("ConveneHttpError", {
