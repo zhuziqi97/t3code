@@ -43,6 +43,36 @@ async function readSettings(projectRoot, file, name) {
 module.exports = function withConveneTimPush(config) {
   const hasFcm = Boolean(config.android?.googleServicesFile);
 
+  config = withAndroidManifest(config, (mod) => {
+    const manifest = mod.modResults;
+    AndroidConfig.Permissions.addPermission(manifest, "android.permission.FOREGROUND_SERVICE");
+    AndroidConfig.Permissions.addPermission(
+      manifest,
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+    );
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
+    const name = "tech.ziqi.convenepush.ConvenePushService";
+    app.service = [
+      ...(app.service ?? []).filter((service) => service.$["android:name"] !== name),
+      {
+        $: {
+          "android:name": name,
+          "android:exported": "false",
+          "android:foregroundServiceType": "specialUse",
+        },
+        property: [
+          {
+            $: {
+              "android:name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
+              "android:value": "User-enabled delivery of Convene work notifications",
+            },
+          },
+        ],
+      },
+    ];
+    return mod;
+  });
+
   if (hasFcm) {
     config = withAndroidManifest(config, (mod) => {
       const manifest = mod.modResults;
@@ -100,6 +130,7 @@ dependencyResolutionManagement {
       contents,
       "dependencies {",
       [
+        "    implementation 'io.github.centrifugal:centrifuge-java:0.8.0'",
         `    implementation 'com.tencent.timpush:timpush:${TIM_PUSH_VERSION}'`,
         `    implementation 'com.tencent.timpush:huawei:${TIM_PUSH_VERSION}'`,
         ...(hasFcm ? [`    implementation 'com.tencent.timpush:fcm:${TIM_PUSH_VERSION}'`] : []),
@@ -165,10 +196,10 @@ dependencyResolutionManagement {
       await fs.mkdir(assetsDir, { recursive: true });
       await fs.writeFile(path.join(assetsDir, "timpush-configs.json"), timPush.text);
       await fs.writeFile(path.join(appDir, "agconnect-services.json"), huawei.text);
-      await fs.copyFile(
-        path.join(__dirname, "convene-push/tech/ziqi/convenepush/ConveneTimPushPackage.kt"),
-        path.join(sourceDir, "ConveneTimPushPackage.kt"),
-      );
+      const sources = path.join(__dirname, "convene-push/tech/ziqi/convenepush");
+      for (const file of await fs.readdir(sources)) {
+        await fs.copyFile(path.join(sources, file), path.join(sourceDir, file));
+      }
       const key = JSON.stringify(appKey).replaceAll("$", "\\$");
       await fs.writeFile(
         path.join(sourceDir, "ConveneTimPushConfig.kt"),
