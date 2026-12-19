@@ -98,7 +98,7 @@ function OfficialUpdates({
     if (checkingNow.current || update) return;
     checkingNow.current = true;
     if (manual) setChecking(true);
-    try {
+    await (async () => {
       const last = lastCheck.current ?? Number(await getItemAsync(lastCheckKey).catch(() => null));
       const now = Date.now();
       if (!isActive() || (!manual && now - last < checkInterval)) return;
@@ -117,14 +117,14 @@ function OfficialUpdates({
               : gt`The official Android release information is invalid.`,
         );
       }
-    } catch {
+    })().catch(() => {
       if (manual) {
         Dialog.alert(gt`Could not check for Android updates. Check your connection and try again.`);
       }
-    } finally {
-      checkingNow.current = false;
-      if (manual) setChecking(false);
-    }
+    });
+
+    checkingNow.current = false;
+    if (manual) setChecking(false);
   }
 
   const checkOnForeground = useEffectEvent((isActive: () => boolean) => check(false, isActive));
@@ -207,10 +207,9 @@ function AndroidUpdateSheet({
       setState(result === "cancelled" ? "idle" : result);
     } catch {
       setState("failed");
-    } finally {
-      subscription.remove();
-      busy.current = false;
     }
+    subscription.remove();
+    busy.current = false;
   }
 
   async function install() {
@@ -222,9 +221,8 @@ function AndroidUpdateSheet({
       setState(result === "permission" ? "permission" : "verified");
     } catch {
       setState("install-failed");
-    } finally {
-      busy.current = false;
     }
+    busy.current = false;
   }
 
   const downloading = state === "downloading" || state === "cancelling";
