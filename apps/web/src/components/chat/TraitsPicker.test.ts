@@ -80,7 +80,7 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([EFFORT, fastModeDescriptor(false), CONTEXT_WINDOW])).toEqual({
       ultracode: false,
       label: "High · 1M",
-      speedLabel: null,
+      speedIcon: null,
     });
   });
 
@@ -88,12 +88,12 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([EFFORT, fastModeDescriptor(true), CONTEXT_WINDOW])).toEqual({
       ultracode: false,
       label: "High Fast · 1M",
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
     expect(display([EFFORT, CONTEXT_WINDOW, fastModeDescriptor(true)])).toEqual({
       ultracode: false,
       label: "High Fast · 1M",
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
   });
 
@@ -119,7 +119,7 @@ describe("buildTraitsTriggerDisplay", () => {
         ).toEqual({
           ultracode: false,
           label: "Balanced · 1M · High Fast",
-          speedLabel: "Fast",
+          speedIcon: "fast",
         });
       }
       expect(
@@ -132,7 +132,7 @@ describe("buildTraitsTriggerDisplay", () => {
           },
           t,
         ),
-      ).toEqual({ ultracode: false, label: "1M · High Ultrafast", speedLabel: "Ultrafast" });
+      ).toEqual({ ultracode: false, label: "1M · High Ultrafast", speedIcon: "ultrafast" });
     },
   );
 
@@ -155,7 +155,7 @@ describe("buildTraitsTriggerDisplay", () => {
     ).toEqual({
       ultracode: false,
       label: "1M · High Fast · Thinking On",
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
   });
 
@@ -170,17 +170,17 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([thinking, fastModeDescriptor(true)])).toEqual({
       ultracode: false,
       label: `${label} · Fast`,
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
     expect(display([thinking, { ...EFFORT, id: "reasoning" }, fastModeDescriptor(true)])).toEqual({
       ultracode: false,
       label: `${label} · High Fast`,
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
     expect(display([thinking, fastModeDescriptor(false)])).toEqual({
       ultracode: false,
       label: label,
-      speedLabel: null,
+      speedIcon: null,
     });
   });
 
@@ -188,7 +188,7 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([CONTEXT_WINDOW, fastModeDescriptor(true)])).toEqual({
       ultracode: false,
       label: "1M · Fast",
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
   });
 
@@ -209,7 +209,7 @@ describe("buildTraitsTriggerDisplay", () => {
             },
             t,
           ),
-        ).toEqual({ ultracode: false, label: `${label} Fast`, speedLabel: "Fast" });
+        ).toEqual({ ultracode: false, label: `${label} Fast`, speedIcon: "fast" });
       }
     },
   );
@@ -218,12 +218,12 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([EFFORT, serviceTierDescriptor("default")])).toEqual({
       ultracode: false,
       label: "High",
-      speedLabel: null,
+      speedIcon: null,
     });
     expect(display([EFFORT, serviceTierDescriptor("priority")])).toEqual({
       ultracode: false,
       label: "High Fast",
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
   });
 
@@ -231,7 +231,7 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([EFFORT, serviceTierDescriptor("ultrafast")])).toEqual({
       ultracode: false,
       label: "High Ultrafast",
-      speedLabel: "Ultrafast",
+      speedIcon: "ultrafast",
     });
   });
 
@@ -242,14 +242,14 @@ describe("buildTraitsTriggerDisplay", () => {
         EFFORT,
         { ...descriptor, options: descriptor.options.filter(({ id }) => id !== "priority") },
       ]),
-    ).toEqual({ ultracode: false, label: "High Ultrafast", speedLabel: "Ultrafast" });
+    ).toEqual({ ultracode: false, label: "High Ultrafast", speedIcon: "ultrafast" });
   });
 
   it("keeps other Codex service tiers in the label", () => {
     expect(display([EFFORT, serviceTierDescriptor("flex")])).toEqual({
       ultracode: false,
       label: "High · Flex",
-      speedLabel: null,
+      speedIcon: null,
     });
   });
 
@@ -262,12 +262,12 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([EFFORT, nonSpeedDescriptor])).toEqual({
       ultracode: false,
       label: "High · Standard",
-      speedLabel: null,
+      speedIcon: null,
     });
     expect(display([nonSpeedDescriptor])).toEqual({
       ultracode: false,
       label: "Standard",
-      speedLabel: null,
+      speedIcon: null,
     });
   });
 
@@ -275,12 +275,12 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([serviceTierDescriptor("default")])).toEqual({
       ultracode: false,
       label: "Standard",
-      speedLabel: null,
+      speedIcon: null,
     });
     expect(display([serviceTierDescriptor("priority")])).toEqual({
       ultracode: false,
       label: "Fast",
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
   });
 
@@ -288,7 +288,7 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([serviceTierDescriptor("ultrafast")])).toEqual({
       ultracode: false,
       label: "Ultrafast",
-      speedLabel: "Ultrafast",
+      speedIcon: "ultrafast",
     });
   });
 
@@ -302,7 +302,7 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([EFFORT, thinking])).toEqual({
       ultracode: false,
       label: "High · Thinking On",
-      speedLabel: null,
+      speedIcon: null,
     });
   });
 
@@ -310,12 +310,12 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([fastModeDescriptor(true)])).toEqual({
       ultracode: false,
       label: "Fast",
-      speedLabel: "Fast",
+      speedIcon: "fast",
     });
     expect(display([fastModeDescriptor(false)])).toEqual({
       ultracode: false,
       label: "Normal",
-      speedLabel: null,
+      speedIcon: null,
     });
   });
 
@@ -323,7 +323,7 @@ describe("buildTraitsTriggerDisplay", () => {
     expect(display([EFFORT, CONTEXT_WINDOW])).toEqual({
       ultracode: false,
       label: "High · 1M",
-      speedLabel: null,
+      speedIcon: null,
     });
   });
 
@@ -337,7 +337,7 @@ describe("buildTraitsTriggerDisplay", () => {
         { id: "high", label: "High" },
       ],
     };
-    expect(display([unresolved])).toEqual({ ultracode: false, label: "", speedLabel: null });
+    expect(display([unresolved])).toEqual({ ultracode: false, label: "", speedIcon: null });
   });
 
   it("still renders prompt-controlled ultrathink with Fast", () => {
@@ -351,7 +351,7 @@ describe("buildTraitsTriggerDisplay", () => {
         },
         t,
       ),
-    ).toEqual({ ultracode: false, label: "Ultrathink Fast", speedLabel: "Fast" });
+    ).toEqual({ ultracode: false, label: "Ultrathink Fast", speedIcon: "fast" });
   });
 });
 
@@ -489,10 +489,10 @@ it("localizes service tier and boolean trigger values while preserving classifie
       { ...base, descriptors: [descriptor, serviceTierDescriptor("priority")] },
       zh,
     ),
-  ).toEqual({ ultracode: false, label: "Ultra 快速", speedLabel: "快速" });
+  ).toEqual({ ultracode: false, label: "Ultra 快速", speedIcon: "fast" });
   expect(
     buildTraitsTriggerDisplay({ ...base, descriptors: [fastModeDescriptor(false)] }, zh),
-  ).toEqual({ ultracode: false, label: "普通", speedLabel: null });
+  ).toEqual({ ultracode: false, label: "普通", speedIcon: null });
   expect(
     buildTraitsTriggerDisplay(
       {
@@ -509,7 +509,7 @@ it("localizes service tier and boolean trigger values while preserving classifie
       },
       zh,
     ),
-  ).toEqual({ ultracode: false, label: "思考 开启", speedLabel: null });
+  ).toEqual({ ultracode: false, label: "思考 开启", speedIcon: null });
   expect(descriptor.currentValue).toBe("ultra");
 });
 

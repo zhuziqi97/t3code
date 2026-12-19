@@ -266,7 +266,7 @@ const withService = <A, E>(
         CloudLink.layerWithAwarenessCatchUp().pipe(
           Layer.provideMerge(EnvironmentKeys.layer),
           Layer.provideMerge(layerDependencies),
-          Layer.provide(
+          Layer.provideMerge(
             ConfigProvider.layer(
               ConfigProvider.fromEnv({
                 env: { T3CODE_RELAY_URL: "https://relay.test" },

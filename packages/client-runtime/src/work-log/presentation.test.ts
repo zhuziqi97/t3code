@@ -225,8 +225,8 @@ describe("summarizeToolGroup", () => {
       entry("search", { itemType: "web_search" }),
       entry("thought", { itemType: "reasoning", tone: "thinking" }),
     ];
-    expect(summarizeToolGroup(entries, t).summary).toBe(
-      "已使用 Raw Integration 原文 集成, 已运行 1 条命令, 已更改 2 个文件 和 已执行 1 项其他操作",
+    expect(summarizeToolGroup(entries, t, "zh").summary).toBe(
+      "已使用 Raw Integration 原文 集成、已运行 1 条命令、已更改 2 个文件和已执行 1 项其他操作",
     );
     expect(entries[2]?.command).toBe("printf Raw");
     expect(summarizeToolGroup([entries[5]!], t).summary).toBe("已思考");

@@ -106,7 +106,16 @@ function makeFakeBrowserWindow() {
       goForward: vi.fn(),
     },
     on: vi.fn((eventName: string, listener: (...args: readonly unknown[]) => void) => {
-      webContentsListeners.set(eventName, listener);
+      const previous = webContentsListeners.get(eventName);
+      webContentsListeners.set(
+        eventName,
+        previous === undefined
+          ? listener
+          : (...args) => {
+              previous(...args);
+              listener(...args);
+            },
+      );
     }),
     once: vi.fn<(eventName: string, listener: (...args: readonly unknown[]) => void) => void>(),
     openDevTools: vi.fn(),
@@ -1817,7 +1826,7 @@ describe("DesktopWindow", () => {
 
           yield* Ref.set(state.databaseMigrationProgress, { current: 2, total: 7 });
           yield* TestClock.adjust("1 second");
-          assert.include(splashHtml(), "Upgrading database (2 of 7)");
+          assert.include(splashHtml(), "Finishing update · step 2 of 7");
 
           const readyExit = yield* Effect.exit(
             desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773")),
@@ -1828,11 +1837,11 @@ describe("DesktopWindow", () => {
 
           yield* Ref.set(state.databaseMigrationProgress, { current: 3, total: 7 });
           yield* TestClock.adjust("1 second");
-          assert.include(splashHtml(), "Upgrading database (3 of 7)");
+          assert.include(splashHtml(), "Finishing update · step 3 of 7");
           yield* Ref.set(state.databaseMigrationProgress, null);
           yield* TestClock.adjust("1 second");
           assert.include(splashHtml(), "Connecting to WSL…");
-          assert.notInclude(splashHtml(), "Upgrading database");
+          assert.notInclude(splashHtml(), "Finishing update");
 
           yield* desktopWindow.activate;
           assert.equal(yield* Ref.get(scenario.createCalls), 3);

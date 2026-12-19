@@ -54,7 +54,7 @@ describe("ACP registry replay fixtures", () => {
         ...(modeWrite ? { options: [{ id: ACP_SESSION_MODE_OPTION_ID, value: "plan" }] } : {}),
       };
       const recorded = yield* readReplayFixtureTranscript(
-        new URL("./fixtures/simple/registry_transcript.ndjson", import.meta.url),
+        new URL("../testkit/fixtures/simple/registry_transcript.ndjson", import.meta.url),
       );
       const sessionIndex = recorded.entries.findIndex(
         (entry) => "label" in entry && entry.label === "session.created",

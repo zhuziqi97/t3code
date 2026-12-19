@@ -404,8 +404,9 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   const resumedFromMemory = retained !== undefined;
   const remember = Effect.fnUntraced(function* (
     items?: ReadonlyArray<OrchestrationV2ThreadStreamItem>,
+    resynchronizing = false,
   ) {
-    if (yield* Ref.get(forceSnapshot)) return;
+    if (!resynchronizing && (yield* Ref.get(forceSnapshot))) return;
     const current = yield* SubscriptionRef.get(state);
     const sequence = yield* SubscriptionRef.get(lastSequence);
     // Only a synchronized projection from the scope that owns the thread is
@@ -1166,7 +1167,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           attempt = undefined;
           yield* Ref.set(awaitingCompletion, true);
         }
-        yield* remember(items);
+        yield* remember(items, resyncing);
       }),
     );
   });

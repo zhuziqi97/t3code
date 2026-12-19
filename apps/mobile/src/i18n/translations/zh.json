@@ -8219,6 +8219,34 @@
       }
     ]
   ],
+  "b2645880ac0acc75": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已列出工作区恢复选项",
+        "declined": "已拒绝列出工作区恢复选项",
+        "failed": "未能列出工作区恢复选项",
+        "inProgress": "正在列出工作区恢复选项",
+        "other": "正在列出工作区恢复选项",
+        "stopped": "已停止列出工作区恢复选项"
+      }
+    ]
+  ],
+  "1cbce45c839a1fbc": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已恢复会话工作区",
+        "declined": "已拒绝恢复会话工作区",
+        "failed": "未能恢复会话工作区",
+        "inProgress": "正在恢复会话工作区",
+        "other": "正在恢复会话工作区",
+        "stopped": "已停止恢复会话工作区"
+      }
+    ]
+  ],
   "60ee21cddc4b38d4": [
     [
       "status",
@@ -8230,6 +8258,48 @@
         "inProgress": "正在获取会话工作树状态",
         "other": "正在获取会话工作树状态",
         "stopped": "已停止获取会话工作树状态"
+      }
+    ]
+  ],
+  "34200d88f3904691": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已设置主屏幕小组件",
+        "declined": "已拒绝设置主屏幕小组件",
+        "failed": "未能设置主屏幕小组件",
+        "inProgress": "正在设置主屏幕小组件",
+        "other": "正在设置主屏幕小组件",
+        "stopped": "已停止设置主屏幕小组件"
+      }
+    ]
+  ],
+  "d9942401035785f8": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已列出主屏幕小组件",
+        "declined": "已拒绝列出主屏幕小组件",
+        "failed": "未能列出主屏幕小组件",
+        "inProgress": "正在列出主屏幕小组件",
+        "other": "正在列出主屏幕小组件",
+        "stopped": "已停止列出主屏幕小组件"
+      }
+    ]
+  ],
+  "7d81e12c573ee3cc": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已删除主屏幕小组件",
+        "declined": "已拒绝删除主屏幕小组件",
+        "failed": "未能删除主屏幕小组件",
+        "inProgress": "正在删除主屏幕小组件",
+        "other": "正在删除主屏幕小组件",
+        "stopped": "已停止删除主屏幕小组件"
       }
     ]
   ],

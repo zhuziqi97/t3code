@@ -75,16 +75,6 @@ const state = vi.hoisted(() => ({
   sessionLookupFails: false,
 }));
 
-vi.mock("gt-react", async (importOriginal) => {
-  const gt = await importOriginal<typeof import("gt-react")>();
-  return { ...gt, useMessages: () => gt.mSource };
-});
-vi.mock("react", async (original) => ({
-  ...(await original<typeof import("react")>()),
-  useCallback: (callback: unknown) => callback,
-  useMemo: (factory: () => unknown) => factory(),
-  useRef: (current: unknown) => ({ current }),
-}));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({
     state: { matches: [], location: { href: "/" } },

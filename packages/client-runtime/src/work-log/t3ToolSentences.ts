@@ -802,6 +802,40 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "List\nListing\nListed\nworkspace recovery options",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Listing workspace recovery options",
+            completed: "Listed workspace recovery options",
+            failed: "Failed to list workspace recovery options",
+            declined: "Declined to list workspace recovery options",
+            stopped: "Stopped listing workspace recovery options",
+            other: "Listing workspace recovery options",
+          },
+        )}`,
+    },
+  ],
+  [
+    "Recover\nRecovering\nRecovered\nthread workspace",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Recovering thread workspace",
+            completed: "Recovered thread workspace",
+            failed: "Failed to recover thread workspace",
+            declined: "Declined to recover thread workspace",
+            stopped: "Stopped recovering thread workspace",
+            other: "Recovering thread workspace",
+          },
+        )}`,
+    },
+  ],
+  [
     "Get\nGetting\nGot\nthread worktree status",
     {
       detail: ({ status }: { status: string }) =>
@@ -814,6 +848,57 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
             declined: "Declined to get thread worktree status",
             stopped: "Stopped getting thread worktree status",
             other: "Getting thread worktree status",
+          },
+        )}`,
+    },
+  ],
+  [
+    "Set\nSetting\nSet\na Home Screen widget",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Setting a Home Screen widget",
+            completed: "Set a Home Screen widget",
+            failed: "Failed to set a Home Screen widget",
+            declined: "Declined to set a Home Screen widget",
+            stopped: "Stopped setting a Home Screen widget",
+            other: "Setting a Home Screen widget",
+          },
+        )}`,
+    },
+  ],
+  [
+    "List\nListing\nListed\nHome Screen widgets",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Listing Home Screen widgets",
+            completed: "Listed Home Screen widgets",
+            failed: "Failed to list Home Screen widgets",
+            declined: "Declined to list Home Screen widgets",
+            stopped: "Stopped listing Home Screen widgets",
+            other: "Listing Home Screen widgets",
+          },
+        )}`,
+    },
+  ],
+  [
+    "Delete\nDeleting\nDeleted\na Home Screen widget",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Deleting a Home Screen widget",
+            completed: "Deleted a Home Screen widget",
+            failed: "Failed to delete a Home Screen widget",
+            declined: "Declined to delete a Home Screen widget",
+            stopped: "Stopped deleting a Home Screen widget",
+            other: "Deleting a Home Screen widget",
           },
         )}`,
     },

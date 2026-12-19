@@ -127,7 +127,7 @@ it.live.each(["codex", "claudeAgent"] as const)(
       yield* runGit(["worktree", "add", "--detach", checkout, "HEAD"]);
       const wire = yield* readProviderReplayTranscript(
         new URL(
-          `../orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/${driver === "codex" ? "codex" : "claude"}_transcript.ndjson`,
+          `../../testkit/fixtures/tool_call_read_only_on_request/${driver === "codex" ? "codex" : "claude"}_transcript.ndjson`,
           import.meta.url,
         ),
       );
@@ -358,7 +358,7 @@ it.live.each([
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: `convene-${fixture}-` });
     const wire = yield* readProviderReplayTranscript(
       new URL(
-        `../orchestration-v2/testkit/fixtures/${fixture}/${driver === "codex" ? "codex" : "claude"}_transcript.ndjson`,
+        `../../testkit/fixtures/${fixture}/${driver === "codex" ? "codex" : "claude"}_transcript.ndjson`,
         import.meta.url,
       ),
     );
