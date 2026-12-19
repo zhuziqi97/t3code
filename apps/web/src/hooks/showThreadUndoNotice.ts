@@ -209,8 +209,8 @@ function refreshNotice() {
       await Promise.all(
         current.map(async (entry) => {
           const { undo, failureTitle, claim } = entry;
-          const m = await getMessages();
-          const reportFailure = (error: unknown) => {
+          const reportFailure = async (error: unknown) => {
+            const m = await getMessages();
             toastManager.add(
               stackedThreadToast({
                 type: "error",
@@ -222,7 +222,7 @@ function refreshNotice() {
           try {
             const result = await undo();
             if (result._tag === "Refused") {
-              reportFailure(new Error(result.message));
+              await reportFailure(new Error(result.message));
               if (claim.isCurrent()) {
                 refused.push(entry);
               } else {
@@ -233,11 +233,11 @@ function refreshNotice() {
             claim.finish();
             if (result._tag === "Success") undone++;
             else if (!isAtomCommandInterrupted(result)) {
-              reportFailure(squashAtomCommandFailure(result));
+              await reportFailure(squashAtomCommandFailure(result));
             }
           } catch (error) {
             claim.finish();
-            reportFailure(error);
+            await reportFailure(error);
           }
         }),
       );

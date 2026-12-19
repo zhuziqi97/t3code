@@ -3061,7 +3061,9 @@ describe("AcpAdapter", () => {
         acp.thread.currentProviderThread().nativeThreadRef?.nativeId,
         "persisted-session",
       );
-      assert.isNull(acp.thread.currentProviderThread().nativeMetadata);
+      const metadata = acp.thread.currentProviderThread().nativeMetadata;
+      assert.equal(metadata?.modelSelection?.model, "default");
+      assert.lengthOf(metadata?.models ?? [], 2);
       assert.equal(startCalls, 1);
       assert.equal(resumeCalls, 1);
       const loaded = yield* acp.harness.session.readThreadSnapshot({
@@ -3753,7 +3755,16 @@ describe("AcpAdapter", () => {
         flavor: { interruptPromptOnCancel: true },
         runtime: {
           onPrompt: Effect.fn("sseStop.onPrompt")(function* (_p, _o, ctrl) {
-            const conn = yield* ctrl.mcpConnect({ serverId: "t3-code" });
+            const server = ctrl.attachedInput().acpMcpServers?.[0];
+            if (
+              server === undefined ||
+              !("type" in server) ||
+              server.type !== "acp" ||
+              typeof server.serverId !== "string"
+            ) {
+              return assert.fail("Expected the advertised ACP transport");
+            }
+            const conn = yield* ctrl.mcpConnect({ serverId: server.serverId });
             yield* ctrl
               .mcpMessage({
                 connectionId: conn.connectionId,

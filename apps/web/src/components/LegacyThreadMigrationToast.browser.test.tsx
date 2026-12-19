@@ -1,4 +1,4 @@
-import { mSource } from "gt-react";
+import { useMessages } from "gt-react";
 import { useEffect, useLayoutEffect } from "react";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
@@ -27,6 +27,7 @@ vi.mock("./ui/toast", async (original) => ({
 }));
 import { changeLanguage } from "../../test/changeLanguage";
 import { startLegacyThreadMigrationToast } from "./LegacyThreadMigrationToast";
+import { useStableCallback } from "../hooks/useStableCallback";
 
 vi.mock("../rpc/atomRegistry", () => ({
   appAtomRegistry: {
@@ -41,7 +42,8 @@ vi.mock("../rpc/atomRegistry", () => ({
   },
 }));
 function LegacyThreadMigrationToast() {
-  useEffect(() => startLegacyThreadMigrationToast(mSource), []);
+  const messages = useStableCallback(useMessages());
+  useEffect(() => startLegacyThreadMigrationToast(messages), [messages]);
   useLayoutEffect(() => {
     state.notify?.();
   });

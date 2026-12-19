@@ -513,6 +513,7 @@ describe("AcpRegistryAdapter", () => {
       readonly liveConfiguration?: AcpRegistryLiveConfiguration;
       readonly turnModels?: ReadonlyArray<string>;
       readonly rejectedModel?: string;
+      readonly actualModelAfterRejection?: string;
     }) {
       const configurations: Array<AcpRegistryLiveConfiguration | undefined> = [];
       let controller: FakeAcpRuntimeController | undefined;
@@ -567,7 +568,7 @@ describe("AcpRegistryAdapter", () => {
             assert.isDefined(input.rejectedModel, `unexpected failure: ${String(error)}`);
             assert.equal(
               makeProviderFailure({ cause: error }).message,
-              `The agent did not accept the model "${input.rejectedModel}". Choose another model for this provider, then retry.`,
+              `The agent did not accept the model "${input.rejectedModel}"; actual model is "${input.actualModelAfterRejection}". Choose another model for this provider, then retry.`,
             );
           },
           onSuccess: () => assert.isUndefined(input.rejectedModel),
@@ -797,6 +798,8 @@ describe("AcpRegistryAdapter", () => {
           storedModel: model,
           ...(duringTurn ? { turnModels: [model, model] } : {}),
           rejectedModel: model,
+          actualModelAfterRejection:
+            catalog === "config" ? "hermes" : catalog === "legacy" ? "other" : "unknown",
         }).pipe(Effect.provide(layerTest));
       },
     );
@@ -1038,7 +1041,11 @@ describe("AcpRegistryAdapter", () => {
       const copilot = yield* inspectTransport({ agentId: "github-copilot-cli" });
       assert.deepEqual(copilot.initial.httpMcpServers, http("Bearer opened-token", "deferred"));
       assert.deepEqual(copilot.initial.acpMcpServers, [
-        { type: "acp", name: "t3-code", serverId: "t3-code" },
+        {
+          type: "acp",
+          name: "t3-code",
+          serverId: "mcp-session-acp-registry-mcp-transport:t3-code",
+        },
       ]);
       assert.deepEqual(copilot.initial.mcpServers, stdio("Bearer opened-token", false));
       assert.deepEqual(

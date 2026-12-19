@@ -146,7 +146,11 @@ describe("discardComposerDraft", () => {
       expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toBe(
         "new reply",
       );
+      expect(releaseDraftAttachments).not.toHaveBeenCalled();
+      expect(undoNotice().action).toBe("Discarded");
+      await vi.runAllTimersAsync();
       expect(releaseDraftAttachments).toHaveBeenCalledOnce();
+      expect(useThreadUndoNotice.getState().notice).toBeNull();
     },
   );
 });
