@@ -202,12 +202,10 @@ function AndroidUpdateSheet({
     const subscription = nativeModule.addListener("onDownloadProgress", ({ percent }) => {
       setProgress(percent);
     });
-    try {
-      const result = await nativeModule.download(update.url, version, build, size, sha256);
-      setState(result === "cancelled" ? "idle" : result);
-    } catch {
-      setState("failed");
-    }
+    const result = await nativeModule
+      .download(update.url, version, build, size, sha256)
+      .catch(() => "failed" as const);
+    setState(result === "cancelled" ? "idle" : result);
     subscription.remove();
     busy.current = false;
   }
@@ -216,12 +214,8 @@ function AndroidUpdateSheet({
     if (busy.current) return;
     busy.current = true;
     setState("installing");
-    try {
-      const result = await nativeModule.install();
-      setState(result === "permission" ? "permission" : "verified");
-    } catch {
-      setState("install-failed");
-    }
+    const result = await nativeModule.install().catch(() => "install-failed" as const);
+    setState(result === "installer" ? "verified" : result);
     busy.current = false;
   }
 

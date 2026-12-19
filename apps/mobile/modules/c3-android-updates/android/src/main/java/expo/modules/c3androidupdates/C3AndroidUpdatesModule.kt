@@ -39,7 +39,7 @@ class C3AndroidUpdatesModule : Module() {
       }
     }
 
-    AsyncFunction("install").Coroutine {
+    AsyncFunction("install").Coroutine<String> {
       withContext(Dispatchers.Main) {
         val activity = requireNotNull(appContext.currentActivity)
         val apk = checkNotNull(verifiedApk?.takeIf { it.isFile })
