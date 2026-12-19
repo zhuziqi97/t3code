@@ -266,15 +266,6 @@ export function formatProviderAuthLabel(
   return namedKey ? translate("provider.auth.cursorNamedApiKey", { name: namedKey[1] }) : label;
 }
 
-export function providerAuthLabel(
-  auth: Pick<ServerProvider["auth"], "label" | "type">,
-  resolve: MessageResolver = m,
-): string | undefined {
-  return auth.type === "customEndpoint"
-    ? resolve(msg("Custom API endpoint"))
-    : (auth.label ?? auth.type);
-}
-
 // Antigravity's local health check verifies installation, not Google sign-in.
 // API-key and Agent Platform warnings still need attention.
 function isAntigravitySignInUnchecked(provider: ServerProvider): boolean {

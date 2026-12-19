@@ -67,22 +67,28 @@ describe("resolveProviderCatalog", () => {
         },
       },
     };
+    let refreshes = 0;
+    const refresh = Effect.sync(() => {
+      refreshes += 1;
+      return manifest;
+    });
     return Effect.gen(function* () {
       const service = yield* ModelCatalog.ModelCatalog;
       const readCatalog = service.current(ProviderDriverKind.make("synthetic"));
       assert.strictEqual((yield* readCatalog)?.models[0]?.badge, "new");
       yield* TestClock.adjust("7 days");
       assert.strictEqual((yield* readCatalog)?.models[0]?.badge, undefined);
+      assert.strictEqual(refreshes, 0);
     }).pipe(
       Effect.provide(
         ModelManifest.layerModelCatalog.pipe(
           Layer.provide(
             Layer.succeed(ModelManifest.ModelManifest, {
               current: Effect.succeed(manifest),
-              refresh: Effect.die("Catalog reads must not refresh the manifest"),
-              forceRefresh: Effect.die("Catalog reads must not refresh the manifest"),
-              refreshOnDemand: Effect.die("Catalog reads must not refresh the manifest"),
-              refreshInBackground: Effect.die("Catalog reads must not refresh the manifest"),
+              refresh: refresh,
+              forceRefresh: refresh,
+              refreshOnDemand: refresh,
+              refreshInBackground: refresh.pipe(Effect.asVoid),
             }),
           ),
         ),

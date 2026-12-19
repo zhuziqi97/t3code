@@ -29,7 +29,6 @@ import type {
   ServerProvider,
   ServerProviderState,
   ModelCapabilities,
-  ModelSelection,
   ProviderOptionDescriptor,
   ServerProviderModel,
   ServerProviderSkill,
@@ -39,7 +38,6 @@ import { RuntimeMode, ServerSettingsError } from "@t3tools/contracts";
 import {
   codexModelFamily,
   createModelCapabilities,
-  getModelSelectionStringOptionValue,
   mergeCustomModels,
 } from "@t3tools/shared/model";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -116,30 +114,6 @@ function codexCyberAccessDefault(
   if (daybreak && options.some((option) => option.id === "daybreakBlue")) return "daybreakBlue";
   const catalogDefault = options[0]?.id;
   return isCodexCyberAccessProgram(catalogDefault) ? catalogDefault : undefined;
-}
-
-export function resolveCodexCyberAccessProgram(
-  models: ReadonlyArray<ServerProviderModel>,
-  selection: ModelSelection,
-  configuration: unknown,
-) {
-  const model = models.find((candidate) => candidate.slug === selection.model);
-  if (!model || model.isCustom) return undefined;
-  const descriptor = model.capabilities?.optionDescriptors?.find(
-    (option) => option.id === CYBER_ACCESS_PROGRAM_ID,
-  );
-  if (descriptor?.type !== "select") return undefined;
-  const options = descriptor.options.filter((option) => isCodexCyberAccessProgram(option.id));
-  const explicit = getModelSelectionStringOptionValue(selection, CYBER_ACCESS_PROGRAM_ID);
-  if (explicit !== undefined) {
-    return isCodexCyberAccessProgram(explicit) && options.some((option) => option.id === explicit)
-      ? explicit
-      : undefined;
-  }
-  const config = Option.getOrUndefined(decodeCodexCyberAccessConfig(configuration));
-  return config === undefined
-    ? undefined
-    : codexCyberAccessDefault(options, config.daybreak === true);
 }
 
 // Null is Codex's auth-dependent OpenAI default; undefined is a route that cannot be read.

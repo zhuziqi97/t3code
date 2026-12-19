@@ -66,6 +66,8 @@ const makeAcpInstance = (
     displayName: "ACP Test",
     enabled: true,
     snapshot: {
+      startRefresh: () => Effect.die("Unexpected background refresh"),
+      cancelRefresh: () => Effect.void,
       resolveMaintenance: () =>
         Effect.succeed(
           makeManualOnlyProviderMaintenanceCapabilities({

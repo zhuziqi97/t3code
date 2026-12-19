@@ -8,7 +8,7 @@ vi.mock("../../i18n", async (original) => {
 });
 
 import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
-import type { EnvironmentPullRequestEntry } from "./pullRequestList.logic";
+import type { EnvironmentPullRequestEntry } from "@t3tools/client-runtime/pull-request-list-merge";
 import { PullRequestRow } from "./PullRequestRow";
 import {
   pullRequestChecksState,

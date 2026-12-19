@@ -3337,7 +3337,7 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
   }),
 );
 
-export const layerWsRpc = (
+const layerWsRpc = (
   currentSession: EnvironmentAuth.AuthenticatedSession,
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
   serverBrowser: ServerBrowser.ServerBrowser["Service"],

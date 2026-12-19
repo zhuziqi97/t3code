@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { getProviderStatusMessage } from "./ProviderStatusBanner";
 import { describe, expect, it } from "vite-plus/test";
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
@@ -71,8 +72,8 @@ describe("compatibility banners", () => {
     };
     const key = getProviderStatusBannerKey(status);
     expect(shouldShowProviderStatusBanner(status, false)).toBe(true);
-    expect(getProviderStatusMessage(status, createI18n({ lng: "zh" }).t)).toBe(chinese);
-    expect(getProviderStatusMessage(status, createI18n({ lng: "en" }).t)).toBe(
+    expect(getProviderStatusMessage(status, mSource, createI18n({ lng: "zh" }).t)).toBe(chinese);
+    expect(getProviderStatusMessage(status, mSource, createI18n({ lng: "en" }).t)).toBe(
       message.replaceAll("T3 Code", "C3 Code"),
     );
     expect(getProviderStatusBannerKey(status)).toBe(key);

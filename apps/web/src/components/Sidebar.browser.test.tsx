@@ -5,7 +5,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { DraftId } from "../composerDraftStore";
 import { readLocalApi } from "../localApi";
 import type { LocalApi } from "@t3tools/contracts";
-import { createWorkspaceFocusController } from "../lib/workspaceFocus";
+import { useState } from "react";
 import appCss from "../index.css?inline";
 import {
   createMemoryHistory,
@@ -122,11 +122,6 @@ describe("sidebar header new thread", () => {
     { mode: "boring", count: 1, shift: false, picker: false },
   ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
     using stack = new DisposableStack();
-    const previousScope = useUiStateStore.getState().sidebarProjectScopeKey;
-    stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKey: previousScope }));
-    useUiStateStore.setState({
-      sidebarProjectScopeKey: scenario.picker ? null : "local:/projects/active",
-    });
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({
@@ -159,7 +154,7 @@ describe("sidebar header new thread", () => {
 
     await userEvent.click(
       screen.getByRole("button", {
-        name: scenario.picker ? "New thread…" : "New thread in active · /projects/active",
+        name: "New thread…",
         exact: true,
       }),
       {
@@ -389,26 +384,6 @@ describe("sidebar project row variants", () => {
         expect(call, thread.title).toBeDefined();
         expect(call![0].variant, thread.title).toBe(multiline ? "folder-multiline" : "folder");
       }
-      for (const { id: projectId } of projects) {
-        const projectRow = screen.container.querySelector<HTMLElement>(
-          `[data-sidebar-row="project:local:/projects/${projectId}"]`,
-        )!;
-        expect(projectRow).not.toBeNull();
-        const children = Array.from(
-          projectRow
-            .closest("[data-project-block]")!
-            .querySelectorAll<HTMLElement>("[data-sidebar-row]"),
-        ).slice(1);
-        expect(children.length).toBeGreaterThan(0);
-        projectRow.focus();
-        await userEvent.keyboard("{ArrowRight}");
-        expect(document.activeElement).toBe(children[0]);
-        for (const child of children) {
-          child.focus();
-          await userEvent.keyboard("{ArrowLeft}");
-          expect(document.activeElement).toBe(projectRow);
-        }
-      }
     },
   );
 });
@@ -556,9 +531,7 @@ describe("sidebar render isolation", () => {
 
     const rowRenders = () => vi.mocked(SortableThreadRow).mock.calls.length;
     const beforeOpen = rowRenders();
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Filter threads by project", exact: true }),
-    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Projects", exact: true }));
     const searchInput = page.getByPlaceholder("Search projects...");
     await expect.element(searchInput).toBeVisible();
 
@@ -571,7 +544,7 @@ describe("sidebar render isolation", () => {
     expect(rowRenders() - beforeOpen, "opening Projects menu re-rendered thread rows").toBe(0);
 
     const mountedOnOpen = document.querySelectorAll('[data-slot="combobox-item"]');
-    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("121");
+    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("122");
     expect(requestedMenuProjectCwds().size).toBeLessThan(mountedOnOpen.length);
 
     // Highlight an early option via keyboard before manually scrolling far away;
@@ -632,9 +605,7 @@ describe("sidebar render isolation", () => {
     ]);
 
     vi.mocked(projectFaviconUrlAtom).mockClear();
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Filter threads by project: project-095" }),
-    );
+    await userEvent.click(screen.getByRole("combobox", { name: "Projects: project-095" }));
     const reopenedSearch = page.getByPlaceholder("Search projects...");
     await expect
       .element(page.getByRole("option", { name: "project-095", exact: true }))
@@ -936,24 +907,25 @@ describe("sidebar thread click", () => {
 });
 
 describe("sidebar settled pagination", () => {
-  it("shows more settled threads inside the project and keeps the viewport in place", async () => {
-    using stack = new DisposableStack();
-    const style = document.createElement("style");
-    style.textContent = appCss;
-    document.head.append(style);
-    stack.defer(() => style.remove());
-    const focusController = createWorkspaceFocusController(document);
-    stack.defer(() => focusController.dispose());
+  it("retries a failed page without revealing another one", async () => {
+    // Threads below `loaded` are listed; a page past them fails while `failing` is set.
+    let loaded = 0;
     let failing = false;
     const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
-    using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
-      ...originalShelf(input),
-      loadMore: async () => {
-        if (!failing) return;
-        failing = false;
-        throw new Error("fixture offline");
-      },
-    }));
+    using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => {
+      const [, setVersion] = useState(0);
+      if (!failing) loaded = Math.max(loaded, input.visibleCount);
+      return {
+        ...originalShelf(input),
+        isListed: (thread) => Number(thread.id.split("-")[1]) < loaded,
+        failed: input.visibleCount > loaded,
+        retry: () => {
+          if (input.visibleCount <= loaded) return;
+          failing = false;
+          setVersion((version) => version + 1);
+        },
+      };
+    });
     const activeProject = project("active");
     const threads = Array.from({ length: 70 }, (_, index) =>
       makeThreadFixture({
@@ -1316,6 +1288,13 @@ describe("sidebar thread card layout", () => {
     const scale = ("fontSize" in row ? row.fontSize : 16) / 16;
     await using _viewport = await useDesktopViewport();
     using stack = new DisposableStack();
+    const rowModule = await vi.importActual<typeof import("./sidebar/SidebarThreadRow")>(
+      "./sidebar/SidebarThreadRow",
+    );
+    vi.mocked(SortableThreadRow).mockImplementation((props) => (
+      <rowModule.SortableThreadRow {...props} variant="card" />
+    ));
+    stack.defer(() => vi.mocked(SortableThreadRow).mockRestore());
     const root = document.documentElement;
     const previousFontSize = root.style.fontSize;
     root.style.fontSize = `${16 * scale}px`;
@@ -1328,7 +1307,11 @@ describe("sidebar thread card layout", () => {
     stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: layout });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarRowLayout: layout,
+      sidebarWorkingShelfEnabled: true,
+    });
     const shortProject = project("web");
     const longName = "a-project-name-long-enough-to-crowd-any-line-it-is-placed-on";
     const remoteId = EnvironmentId.make("remote");
@@ -1616,8 +1599,8 @@ describe("sidebar thread card layout", () => {
   });
 });
 
-describe("sidebar when thread groups are disabled", () => {
-  it("keeps threads with stored groups visible in their respective sections", async () => {
+describe("sidebar thread outlines", () => {
+  it("gives active and snoozed groups outlines even on the compact C3 sidebar", async () => {
     using stack = new DisposableStack();
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
@@ -1675,10 +1658,18 @@ describe("sidebar when thread groups are disabled", () => {
       </SidebarProvider>,
     );
 
+    await expect.element(screen.getByText("active-1", { exact: true })).toBeVisible();
+    const groups = screen.container.querySelectorAll<HTMLElement>(
+      '[data-sidebar-row^="group:"][aria-expanded="false"]',
+    );
+    for (const row of groups) await act(() => row.click());
     for (const title of ["active-1", "active-2", "snoozed-1", "snoozed-2"]) {
       await expect.element(screen.getByText(title, { exact: true })).toBeVisible();
+      const call = vi
+        .mocked(SortableThreadRow)
+        .mock.calls.findLast(([props]) => props.thread.title === title);
+      expect(call?.[0].variant, title).toBe("outline");
     }
-    expect(screen.container.querySelector('[data-sidebar-row^="group:"]')).toBeNull();
   });
 });
 

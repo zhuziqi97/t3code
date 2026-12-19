@@ -123,12 +123,12 @@ const setup = (policy: typeof CodexPredictionConfig.Encoded = config) =>
     let randomValue = 0.25;
     const samples: Array<
       Parameters<
-        NonNullable<ProviderAdapter.ProviderAdapterV2SessionRuntime["nativePrediction"]>["sample"]
+        NonNullable<ProviderAdapter.ProviderAdapterSessionRuntime["nativePrediction"]>["sample"]
       >[0]
     > = [];
     const requests: Array<{ url: string; headers: Readonly<Record<string, string>> }> = [];
     const nativePrediction: NonNullable<
-      ProviderAdapter.ProviderAdapterV2SessionRuntime["nativePrediction"]
+      ProviderAdapter.ProviderAdapterSessionRuntime["nativePrediction"]
     > = {
       context: () =>
         Effect.sync(() => (contextAvailable ? { token: currentToken, model: currentModel } : null)),
@@ -159,7 +159,7 @@ const setup = (policy: typeof CodexPredictionConfig.Encoded = config) =>
     let runtime = {
       nativePrediction,
       providerSessionId: "session-a",
-    } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+    } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime;
     const context = yield* Layer.build(
       ComposerPredictions.layer.pipe(
         Layer.provide(
@@ -247,7 +247,7 @@ const setup = (policy: typeof CodexPredictionConfig.Encoded = config) =>
             {
               ...projection.providerThreads[0]!,
               providerSessionId:
-                "session-b" as ProviderAdapter.ProviderAdapterV2SessionRuntime["providerSessionId"],
+                "session-b" as ProviderAdapter.ProviderAdapterSessionRuntime["providerSessionId"],
             },
           ],
         };

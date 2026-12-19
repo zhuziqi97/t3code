@@ -206,7 +206,7 @@ function Review({ approve = false }: { approve?: boolean }) {
     <PullRequestReviewForm
       active
       completionScope={null}
-      term="pr"
+      approvalAdvisory={false}
       environmentId={environmentId}
       reference={reference}
       headSha={undefined}

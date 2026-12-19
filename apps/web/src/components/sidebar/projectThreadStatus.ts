@@ -1,5 +1,5 @@
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
-import { mFallback } from "gt-react";
+import { mSource } from "gt-react";
 import type { TFunction } from "i18next";
 import type { SidebarThreadSummary } from "../../types";
 import { hasUnseenRunEnd, resolveThreadStatusPill } from "../Sidebar.logic";
@@ -41,7 +41,7 @@ export function resolveProjectThreadStatus(thread: Input): ProjectThreadStatus |
     };
   }
   const status = resolveThreadStatusPill({ thread });
-  const statusLabel = status ? mFallback(status.label) : undefined;
+  const statusLabel = status ? mSource(status.label) : undefined;
   const runStatus = thread.latestRun?.status;
   if (
     (statusLabel === "Completed" && runStatus !== "completed") ||

@@ -4,14 +4,14 @@ import { fakeTimers, act, render as renderTestUi, type Screen } from "../../../t
 import { expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({ search: vi.fn(), install: vi.fn(), installed: vi.fn() }));
-vi.mock("../../openVsxThemes", async (original) => ({
-  ...(await original<typeof import("../../openVsxThemes")>()),
+vi.mock("@t3tools/shared/openVsxThemes", async (original) => ({
+  ...(await original<typeof import("@t3tools/shared/openVsxThemes")>()),
   searchOpenVsxThemes: state.search,
   importOpenVsxThemeExtension: state.install,
 }));
 
 import { changeLanguage } from "../../i18n";
-import type { OpenVsxThemeExtension } from "../../openVsxThemes";
+import type { OpenVsxThemeExtension } from "@t3tools/shared/openVsxThemes";
 import {
   getCustomThemes,
   installCustomTheme,

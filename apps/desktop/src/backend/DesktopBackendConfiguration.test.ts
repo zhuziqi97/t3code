@@ -1,3 +1,4 @@
+import * as Ref from "effect/Ref";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -294,6 +295,7 @@ describe("DesktopBackendConfiguration", () => {
         JSON.stringify(presets),
       );
 
+      const cleanupCalls = yield* Ref.make(0);
       const config = yield* Effect.gen(function* () {
         const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
         return yield* configuration.resolvePrimary;
@@ -304,13 +306,10 @@ describe("DesktopBackendConfiguration", () => {
             Layer.provideMerge(DesktopAppSettings.layerTest()),
             Layer.provideMerge(DesktopWslEnvironment.layerTest()),
             Layer.provideMerge(
-              Layer.succeed(
-                DesktopWslServerTree.DesktopWslServerTree,
-                DesktopWslServerTree.DesktopWslServerTree.of({
-                  ensure: Effect.die("Windows primary must not extract the WSL server tree"),
-                  cleanupLegacy: Effect.die("Windows primary must not clean the WSL server tree"),
-                }),
-              ),
+              DesktopWslServerTree.layerTest({
+                result: { ok: true, root: path.join(baseDir, "unexpected-wsl-tree") },
+                cleanupLegacy: Ref.update(cleanupCalls, (count) => count + 1),
+              }),
             ),
             Layer.provideMerge(
               layerEnvironment(baseDir, {
@@ -323,6 +322,7 @@ describe("DesktopBackendConfiguration", () => {
         ),
       );
 
+      assert.equal(yield* Ref.get(cleanupCalls), 0);
       assert.equal(
         config.entryPath,
         path.join(resourcesPath, "server.asar/apps/server/dist/bin.mjs"),

@@ -1,3 +1,6 @@
+import * as HomeWidgets from "../../../homeWidgets.ts";
+import * as Sqlite from "../../../persistence/Sqlite.ts";
+import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSyncReactor.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
@@ -99,6 +102,7 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(EnvironmentTheme.EnvironmentThemeService)({}),
   Layer.mock(PullRequestService.PullRequestService)({
     servesProject: () => Effect.succeed(false),
+    pollsChecks: () => false,
   }),
   Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
   ServerSettings.layerTest({}),
@@ -154,6 +158,14 @@ it.effect("production mcp layer lists worktree tools over http", () =>
           }),
         ),
         Layer.provide(PreviewAutomationBroker.layer),
+        Layer.provide(HomeWidgets.layer.pipe(Layer.provide(Sqlite.layerMemory))),
+        Layer.provide(
+          Layer.succeed(PullRequestSyncReactor.PullRequestSyncReactor)({
+            start: () => Effect.void,
+            drain: Effect.void,
+            requestSync: () => Effect.void,
+          }),
+        ),
         Layer.provide(PreviewBrowser.layer),
         Layer.provide(Layer.mock(EffectOutbox.EffectOutboxV2)({})),
         Layer.provide(

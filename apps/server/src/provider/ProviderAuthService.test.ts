@@ -318,6 +318,7 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
               getInstance: (id) =>
                 Effect.sync(() => instances.find((instance) => instance.instanceId === id)),
               listInstances: Effect.succeed(instances),
+              beforeInstanceClose: () => Effect.void,
               listUnavailable: Effect.succeed([]),
               streamChanges: Stream.fromPubSub(registryChanges),
               subscribeChanges: PubSub.subscribe(registryChanges),
@@ -380,6 +381,7 @@ const makeSubscriptionHarness = Effect.fn("ProviderAuthService.test.makeSubscrip
                 subscribeChanges: PubSub.subscribe(changes),
                 streamChanges: Stream.fromPubSub(changes),
                 listInstances: Effect.sync(() => (current ? [current] : [])),
+                beforeInstanceClose: () => Effect.void,
                 listUnavailable: Effect.succeed([]),
                 getInstance: () => Effect.sync(() => current),
               }),

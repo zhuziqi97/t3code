@@ -1,6 +1,7 @@
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
-import * as UsageLimitSources from "../../usage/UsageLimitSources.ts";
-import { claudeUsageLimitFailure } from "./fixtures/usage_limit/claude_output.ts";
+import * as UsageLimitSources from "../src/usage/UsageLimitSources.ts";
+import { claudeUsageLimitFailure } from "../testkit/fixtures/usage_limit/claude_output.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -185,7 +186,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         Effect.provide(
           UsageLimitSources.layerResetFallback.pipe(
             Layer.provide(
-              Layer.mock(UsageLimitSources.UsageLimitSources)({
+              Layer.succeed(UsageLimitSources.UsageLimitSources)({
                 current: Effect.succeed([
                   hub("home", endpoint, [
                     account(
@@ -207,6 +208,9 @@ describe("Claude Agent SDK replay fixtures", () => {
                   ]),
                 ]),
                 refresh: Effect.void,
+                requestRefresh: Effect.void,
+                streamChanges: Stream.empty,
+                consumeResetCredit: () => Effect.succeed({ outcome: "noCredit" }),
               }),
             ),
           ),

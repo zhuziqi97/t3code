@@ -68,6 +68,7 @@ const providerInstanceRegistryLayer = (
   Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
     getInstance: (id) => Effect.succeed(list.find((instance) => instance.instanceId === id)),
     listInstances: Effect.succeed(list),
+    beforeInstanceClose: () => Effect.void,
     listUnavailable: Effect.succeed([]),
     streamChanges: Stream.empty,
     subscribeChanges: Effect.never,

@@ -6,7 +6,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { nextTerminalAttachSeedState } from "@t3tools/client-runtime/state/terminal";
 import { AsyncResult, Atom } from "effect/reactivity";
-import type { GhosttyTerminalSurfaceOptions } from "~/terminal/ghostty/surface";
+import type { GhosttyTerminalSurfaceOptions } from "@t3tools/terminal-ghostty/surface";
 
 const state = vi.hoisted(() => ({
   createSurface:
@@ -61,8 +61,8 @@ vi.mock("../state/session", async (original) => ({
   readEnvironmentScope: () => true,
   useEnvironmentScope: () => true,
 }));
-vi.mock("~/terminal/ghostty/surface", async (original) => ({
-  ...(await original<typeof import("~/terminal/ghostty/surface")>()),
+vi.mock("@t3tools/terminal-ghostty/surface", async (original) => ({
+  ...(await original<typeof import("@t3tools/terminal-ghostty/surface")>()),
   GhosttyTerminalSurface: { create: state.createSurface },
 }));
 vi.mock("~/lib/selectionActions", async (importOriginal) => ({

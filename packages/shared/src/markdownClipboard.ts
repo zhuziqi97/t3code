@@ -1452,7 +1452,7 @@ export function chatMarkdownClipboardPayload(
   return { text: texts.join("\n\n"), html: htmls.join("") };
 }
 
-export function cloneMarkdownClipboardRange(range: Range): DocumentFragment {
+function cloneMarkdownClipboardRange(range: Range): DocumentFragment {
   const fragment = range.cloneContents();
   const ancestor = range.commonAncestorContainer;
   const element =

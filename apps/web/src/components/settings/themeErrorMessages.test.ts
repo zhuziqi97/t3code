@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createI18n } from "@t3tools/client-runtime/i18n";
-import { searchOpenVsxThemes } from "../../openVsxThemes";
+import { searchOpenVsxThemes } from "@t3tools/shared/openVsxThemes";
 import {
   installCustomTheme,
   invalidateCustomThemes,
   parseThemeFile,
   THEME_FILE_VERSION,
 } from "../../themePalette";
-import { parseThemeImport, parseVsCodeThemeFile } from "../../vscodeThemeImport";
+import { parseThemeImport, parseVsCodeThemeFile } from "@t3tools/shared/vscodeThemeImport";
 import { describeOversizedThemeFile } from "./ThemeImportDialog";
 import { translateThemeError } from "./themeErrorMessages";
 

@@ -12,9 +12,9 @@ vi.mock("gt-react", async (importOriginal) => {
     ...values: ReadonlyArray<unknown>
   ): unknown =>
     Array.isArray(strings)
-      ? gt.mFallback(gt.msg(strings as unknown as TemplateStringsArray, ...(values as never[])))
+      ? gt.mSource(gt.msg(strings as unknown as TemplateStringsArray, ...(values as never[])))
       : translate;
-  return { ...gt, useGT: () => translate, useMessages: () => gt.mFallback };
+  return { ...gt, useGT: () => translate, useMessages: () => gt.mSource };
 });
 
 function findValueChange(

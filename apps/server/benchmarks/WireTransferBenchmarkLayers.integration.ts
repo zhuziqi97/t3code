@@ -139,6 +139,8 @@ function makeBenchmarkProviderInstance(provider: ServerProvider): ProviderInstan
     displayName: provider.displayName,
     enabled: provider.enabled,
     snapshot: {
+      startRefresh: () => Effect.die("Unexpected background refresh"),
+      cancelRefresh: () => Effect.void,
       resolveMaintenance: Effect.fn("wireBench.ProviderInstance.resolveMaintenance")(() =>
         Effect.succeed(
           makeManualOnlyProviderMaintenanceCapabilities({
@@ -357,6 +359,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     Layer.succeed(
       UsageLimitSources.UsageLimitSources,
       UsageLimitSources.UsageLimitSources.of({
+        requestRefresh: Effect.void,
         current: Effect.succeed([]),
         streamChanges: Stream.make([]),
         refresh: Effect.void,

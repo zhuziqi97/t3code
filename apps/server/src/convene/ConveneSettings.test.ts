@@ -58,8 +58,15 @@ function pairedSettingsFixture() {
             writes.push(connection);
           }),
         ),
-      create: () => Effect.die("not used"),
-      getOrCreateRandom: () => Effect.die("not used"),
+      create: (_name, value) =>
+        decodeSavedConnection(new TextDecoder().decode(value)).pipe(
+          Effect.orDie,
+          Effect.map((connection) => {
+            saved = connection;
+            writes.push(connection);
+          }),
+        ),
+      getOrCreateRandom: (_name, bytes) => Effect.succeed(new Uint8Array(bytes)),
       remove: () =>
         Effect.sync(() => {
           saved = undefined;
@@ -428,8 +435,11 @@ it.effect(
             Effect.sync(() => {
               saved = value;
             }),
-          create: () => Effect.die("not used"),
-          getOrCreateRandom: () => Effect.die("not used"),
+          create: (_name, value) =>
+            Effect.sync(() => {
+              saved = value;
+            }),
+          getOrCreateRandom: (_name, bytes) => Effect.succeed(new Uint8Array(bytes)),
           remove: () =>
             Effect.sync(() => {
               saved = undefined;

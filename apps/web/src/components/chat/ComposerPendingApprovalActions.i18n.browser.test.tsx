@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { RuntimeRequestId } from "@t3tools/contracts";
@@ -26,6 +27,7 @@ it("switches the default labels without remounting and sends the original decisi
     root.rerender(
       <ComposerPendingApprovalActions
         requestId={requestId}
+        environmentId={EnvironmentId.make("fixture")}
         canRespond
         isResponding={false}
         onRespondToApproval={respond}
@@ -58,6 +60,7 @@ it("localizes known provider labels while preserving custom choices and warnings
     root.rerender(
       <ComposerPendingApprovalActions
         requestId={requestId}
+        environmentId={EnvironmentId.make("fixture")}
         canRespond
         isResponding={false}
         options={[
@@ -91,6 +94,7 @@ it.each([
     root.rerender(
       <ComposerPendingApprovalActions
         requestId={requestId}
+        environmentId={EnvironmentId.make("fixture")}
         {...state}
         onRespondToApproval={respond}
       />,

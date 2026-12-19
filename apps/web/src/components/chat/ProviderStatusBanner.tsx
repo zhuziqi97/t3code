@@ -1,3 +1,6 @@
+import type { TFunction } from "i18next";
+import { i18n, useTranslate } from "../../i18n";
+import { formatProviderStatusMessage } from "../settings/providerStatus";
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
@@ -122,6 +125,7 @@ export function welcomeSetupFor(status: ServerProvider): "install" | "signIn" | 
 export function getProviderStatusMessage(
   status: ServerProvider,
   resolve: MessageResolver = mSource,
+  t: TFunction = i18n.t,
 ): string {
   if (
     status.auth.status !== "unauthenticated" &&
@@ -130,7 +134,7 @@ export function getProviderStatusMessage(
   ) {
     return status.compatibilityAdvisory.message;
   }
-  if (status.message) return status.message;
+  if (status.message) return formatProviderStatusMessage(status.message, t);
   const providerName = status.displayName?.trim() || formatProviderDriverKindLabel(status.driver);
   if (!status.installed && hasProviderSetup(status)) {
     return resolve(
@@ -165,6 +169,7 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const t = useTranslate();
   const navigate = useNavigate();
   const { environments } = useEnvironments();
   const canRefresh = useAtomValue(serverEnvironment.refreshProviders.permissionAtom(environmentId));
@@ -261,7 +266,7 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
         ? gt`${{ provider: providerName }} ${{ version: status.version ?? "" }} is known to be broken`
         : gt`${{ provider: providerName }} ${{ version: status.version ?? "" }} is unsupported`
       : gt`${{ provider: providerName }} provider status`;
-  const message = incompatible?.message ?? getProviderStatusMessage(status, messages);
+  const message = incompatible?.message ?? getProviderStatusMessage(status, messages, t);
   const isWarning =
     incompatible?.status !== "broken" && (status.status === "warning" || incompatible !== null);
 

@@ -4,7 +4,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import {
   materializeCodexThreadTitle,
   materializeReplayTranscriptRuntimeInstructions,
-} from "../orchestration-v2/testkit/ReplayRuntimeInstructions.ts";
+} from "../../testkit/ReplayRuntimeInstructions.ts";
 import { assert, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -33,10 +33,10 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
-import { CodexOrchestratorReplayHarness } from "../orchestration-v2/Adapters/CodexAdapterV2.testkit.ts";
-import { ClaudeOrchestratorReplayHarness } from "../orchestration-v2/Adapters/ClaudeAdapterV2.testkit.ts";
+import { CodexOrchestratorReplayHarness } from "../orchestration-v2/Adapters/CodexAdapter.testkit.ts";
+import { ClaudeOrchestratorReplayHarness } from "../orchestration-v2/Adapters/ClaudeAdapter.testkit.ts";
 import type { RuntimePolicyV2Override } from "../orchestration-v2/RuntimePolicy.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import {
   materializeReplayTranscriptWorkspace,
   readProviderReplayTranscript,
@@ -49,7 +49,7 @@ import {
   TURN_INTERRUPT_PROMPT,
   TURN_INTERRUPT_MID_TOOL_PROMPT,
   WORKSPACE_NEVER_POLICY,
-} from "../orchestration-v2/testkit/fixtures/shared.ts";
+} from "../../testkit/fixtures/shared.ts";
 import * as ConveneNative from "./ConveneNative.ts";
 import * as ConveneWorkspaces from "./ConveneWorkspaces.ts";
 import * as ServerConfig from "../config.ts";
@@ -323,10 +323,8 @@ it.live.each(["codex", "claudeAgent"] as const)(
         assert.isTrue(listed.type === "threads" && listed.threads.length === 1);
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            nativeLayer,
-            Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
-            Logger.layer([logger], { mergeWithExisting: false }),
+          Layer.mergeAll(nativeLayer, Logger.layer([logger], { mergeWithExisting: false })).pipe(
+            Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
           ),
         ),
       );

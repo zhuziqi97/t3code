@@ -428,6 +428,6 @@ export function createProjectFaviconUrlAtomFamily<R, E>(input: {
   );
 }
 
-export { ASSET_URL_MAX_IN_FLIGHT, resolveAssetUrl } from "./assetUrlMinter.ts";
+export { resolveAssetUrl } from "./assetUrlMinter.ts";
 export * as AssetUrlMinter from "./assetUrlMinter.ts";
 export * as ProjectFaviconUrls from "./projectFaviconUrls.ts";

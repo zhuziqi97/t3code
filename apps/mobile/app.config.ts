@@ -254,8 +254,7 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
-const microphonePermission =
-  `Allow ${productName} to use your microphone for voice input and video recording.`;
+const microphonePermission = `Allow ${productName} to use your microphone for voice input and video recording.`;
 
 const config: ExpoConfig = {
   name: variant.appName,

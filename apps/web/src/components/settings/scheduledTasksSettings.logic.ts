@@ -30,9 +30,8 @@ import {
   type WebhookFilterDraft,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { type M, mSource, getLocale, msg } from "gt-react";
+import { type M, mSource, msg } from "gt-react";
 
 import {
   resolveProjectSettings,
@@ -50,9 +49,6 @@ import type { ResolvedSettingsScope } from "./settingsScope";
 
 const WEEKDAY_LABELS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 /** Abbreviated weekday name, 0 = Sunday. */
-export function weekdayShortLabel(day: number, locale: string = getLocale()): string {
-  return sharedWeekdayShortLabel(day, locale);
-}
 
 export function scheduleLabel(
   schedule: ScheduledTaskSchedule,

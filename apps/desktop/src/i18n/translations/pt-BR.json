@@ -202,7 +202,11 @@
   "50423d47fe8e463f": "Esta cópia não pode instalar atualizações. Execute o AppImage diretamente ou instale o pacote .deb no Ubuntu ou Debian.",
   "9836bb67559ddebc": "Abrir página de downloads",
   "7c9d5e7e2c649b84": "O C3 Code não conseguiu iniciar",
-  "39cff59b75591d52": ["Baixando ", ["version"], ". O C3 Code reinicia quando o download terminar."],
+  "39cff59b75591d52": [
+    "Baixando ",
+    ["version"],
+    ". O C3 Code reinicia quando o download terminar."
+  ],
   "a9478756840b55d5": [
     "Baixando ",
     ["version"],

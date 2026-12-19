@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { DEFAULT_TERMINAL_ID, type TerminalSummary } from "@t3tools/contracts";
-import { mFallback, type M } from "gt-i18n";
+import { mSource, type M } from "gt-i18n";
 
 import { getTerminalLabel, nextTerminalId, resolveTerminalSessionLabel } from "./terminalLabels.ts";
 import { resolveTerminalSessionLabel as resolveTranslatedTerminalLabel } from "./terminalLabelsCopy.ts";
@@ -96,7 +96,7 @@ describe("resolveTerminalSessionLabel", () => {
 });
 
 const japanese: M = (encodedMsg, options) => {
-  const english = mFallback(encodedMsg, options);
+  const english = mSource(encodedMsg, options);
   return (
     typeof english === "string" ? english.replace("Terminal", "ターミナル") : english
   ) as typeof english;

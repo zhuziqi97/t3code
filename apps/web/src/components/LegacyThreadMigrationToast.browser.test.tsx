@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { useEffect, useLayoutEffect } from "react";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
@@ -40,7 +41,7 @@ vi.mock("../rpc/atomRegistry", () => ({
   },
 }));
 function LegacyThreadMigrationToast() {
-  useEffect(startLegacyThreadMigrationToast, []);
+  useEffect(() => startLegacyThreadMigrationToast(mSource), []);
   useLayoutEffect(() => {
     state.notify?.();
   });

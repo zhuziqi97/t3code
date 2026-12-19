@@ -775,11 +775,11 @@ function layerTest(input: {
             failEventStream: input.failEventStream ?? false,
           }).pipe(
             Effect.map((adapter) =>
-              ProviderAdapterRegistry.layerSingle(
-                input.retired === undefined
-                  ? adapter
-                  : { ...adapter, retired: Deferred.await(input.retired) },
-              ),
+              ProviderAdapterRegistry.layerSingle({
+                ...adapter,
+                ...(input.retired && { retired: Deferred.await(input.retired) }),
+                ...(input.superseded && { superseded: Deferred.await(input.superseded) }),
+              }),
             ),
           ),
         );

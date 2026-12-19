@@ -18,18 +18,3 @@ export function editorLabelForPlatform(
 
   return editorLabels.get(editorId) ?? resolve(msg({ context: "noun, a code editor app" })`Editor`);
 }
-
-export function openInEditorMenuLabel(
-  editorId: EditorId | null,
-  resolve: MessageResolver = mSource,
-): string {
-  return editorId === null || editorId === "file-manager"
-    ? resolve(msg("Open in editor"))
-    : resolve(
-        msg`Open in ${{
-          editor:
-            editorLabels.get(editorId) ??
-            resolve(msg({ context: "noun, a code editor app" })`Editor`),
-        }}`,
-      );
-}

@@ -109,17 +109,6 @@ export function formatCpuTime(seconds: number, resolve: MessageResolver = mSourc
   );
 }
 
-export function formatHistoryWindowLabel(
-  windowMs: number,
-  resolve: MessageResolver = mSource,
-): string {
-  const minutes = Math.round(windowMs / 60_000);
-  const hours = Math.round(minutes / 60);
-  return minutes < 60
-    ? resolve(msg({ context: "diagnostics history period in minutes" })`${{ value: minutes }}m`)
-    : resolve(msg({ context: "diagnostics history period in hours" })`${{ value: hours }}h`);
-}
-
 export function formatSamplingStatus(
   intervalMs: number,
   resolve: MessageResolver = mSource,

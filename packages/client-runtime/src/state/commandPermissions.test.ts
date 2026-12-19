@@ -1,3 +1,5 @@
+import { SessionHttpClientUnavailable } from "./environmentSessions.ts";
+import { createEnvironmentSessionAtoms } from "./session.ts";
 import { requestGuarded, runStreamGuarded } from "../rpc/client.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -36,12 +38,6 @@ import { createEnvironmentRpcCommand, runAtomCommand } from "./runtime.ts";
 import { AVAILABLE_CONNECTION_STATE, BearerConnectionTarget } from "../connection/model.ts";
 import { createPeerLinkEnvironmentAtoms } from "./peerLinks.ts";
 
-vi.mock("./session.ts", () => ({
-  createEnvironmentSessionAtoms: () => ({ sessionStateAtom: sessions }),
-}));
-const sessions = Atom.family((_id: EnvironmentId) =>
-  Atom.make<AsyncResult.AsyncResult<AuthSessionState, string>>(AsyncResult.initial()),
-);
 const env = EnvironmentId.make("target");
 const other = EnvironmentId.make("other");
 const grant = (allowed: boolean): AuthSessionState => ({
@@ -60,6 +56,10 @@ const runtime = Atom.runtime(
     run: (_id: EnvironmentId, effect: Effect.Effect<unknown>) => effect,
   } as unknown as EnvironmentRegistry["Service"]),
 );
+const sessions = createEnvironmentSessionAtoms(runtime).sessionStateAtom;
+function seedSession<A>(registry: AtomRegistry.AtomRegistry, atom: Atom.Atom<A>, value: A) {
+  registry.ensureNode(atom).setInitialValue(value);
+}
 const permissions = createCommandPermissions(runtime, WS_METHODS.scheduledTasksDelete);
 const setup = Effect.gen(function* () {
   const registry = AtomRegistry.make();
@@ -93,8 +93,8 @@ describe("command permissions", () => {
       scopes: [AuthProvidersManageScope],
       permissions: [AuthProvidersManageScope],
     };
-    registry.set(sessions(env), AsyncResult.success(managed));
-    registry.set(sessions(other), AsyncResult.success(grant(true)));
+    seedSession(registry, sessions(env), AsyncResult.success(managed));
+    seedSession(registry, sessions(other), AsyncResult.success(grant(true)));
     try {
       expect(registry.get(command.permissionAtom(env))).toBe(true);
       expect(registry.get(command.permissionAtom(other))).toBe(false);
@@ -107,7 +107,7 @@ describe("command permissions", () => {
         )._tag,
       ).toBe("Failure");
       expect(installations).toBe(0);
-      registry.set(sessions(env), AsyncResult.success(grant(false)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(false)));
       expect(
         (
           await runAtomCommand(registry, command, {
@@ -117,7 +117,7 @@ describe("command permissions", () => {
         )._tag,
       ).toBe("Failure");
       expect(installations).toBe(0);
-      registry.set(sessions(env), AsyncResult.success(managed));
+      seedSession(registry, sessions(env), AsyncResult.success(managed));
       expect(
         (
           await runAtomCommand(registry, command, {
@@ -141,8 +141,8 @@ describe("command permissions", () => {
         Effect.gen(function* () {
           const registry = yield* setup;
           const recovery = createCommandPermissions(runtime, WS_METHODS.threadWorkspaceRecover);
-          registry.set(sessions(env), AsyncResult.success(grant(true)));
-          registry.set(sessions(other), AsyncResult.success(grant(false)));
+          seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
+          seedSession(registry, sessions(other), AsyncResult.success(grant(false)));
           expect(registry.get(recovery.permissionAtom(env))).toBe(true);
           yield* recovery.authorize(registry, env);
           expect(registry.get(recovery.permissionAtom(other))).toBe(false);
@@ -157,12 +157,13 @@ describe("command permissions", () => {
     Effect.gen(function* () {
       const registry = yield* setup;
       const refresh = createCommandPermissions(runtime, WS_METHODS.serverRefreshProviders);
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
       expect(registry.get(refresh.permissionAtom(env))).toBe(false);
       expect((yield* refresh.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
         "EnvironmentAuthorizationError",
       );
-      registry.set(
+      seedSession(
+        registry,
         sessions(env),
         AsyncResult.success({
           ...grant(false),
@@ -172,12 +173,12 @@ describe("command permissions", () => {
       );
       expect(registry.get(refresh.permissionAtom(env))).toBe(true);
       yield* refresh.authorize(registry, env);
-      registry.set(sessions(other), AsyncResult.success(grant(false)));
+      seedSession(registry, sessions(other), AsyncResult.success(grant(false)));
       expect(registry.get(refresh.permissionAtom(other))).toBe(false);
       expect((yield* refresh.authorize(registry, other).pipe(Effect.flip))._tag).toBe(
         "EnvironmentAuthorizationError",
       );
-      registry.set(sessions(env), AsyncResult.success(grant(false)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(false)));
       expect(registry.get(refresh.permissionAtom(env))).toBe(false);
       expect((yield* refresh.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
         "EnvironmentAuthorizationError",
@@ -192,18 +193,19 @@ describe("command permissions", () => {
     Effect.gen(function* () {
       const registry = yield* setup;
       const command = createCommandPermissions(runtime, method);
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
       expect(registry.get(command.permissionAtom(env))).toBe(false);
       expect((yield* command.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
         "EnvironmentAuthorizationError",
       );
-      registry.set(
+      seedSession(
+        registry,
         sessions(env),
         AsyncResult.success({ ...grant(true), scopes: [scope], permissions: [scope] }),
       );
       expect(registry.get(command.permissionAtom(env))).toBe(true);
       yield* command.authorize(registry, env);
-      registry.set(sessions(other), AsyncResult.success(grant(false)));
+      seedSession(registry, sessions(other), AsyncResult.success(grant(false)));
       expect(registry.get(command.permissionAtom(other))).toBe(false);
     }),
   );
@@ -217,10 +219,11 @@ describe("command permissions", () => {
     Effect.gen(function* () {
       const registry = yield* setup;
       const check = createCommandPermissions(runtime, method);
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
       expect(registry.get(check.permissionAtom(env))).toBe(false);
       const hold = (held: typeof scopes) =>
-        registry.set(
+        seedSession(
+          registry,
           sessions(env),
           AsyncResult.success({ ...grant(false), scopes: held, permissions: held }),
         );
@@ -240,11 +243,11 @@ describe("command permissions", () => {
       Effect.gen(function* () {
         const registry = yield* setup;
         const permissions = createCommandPermissions(runtime, method);
-        registry.set(sessions(env), AsyncResult.success(grant(true)));
+        seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
         expect(registry.get(permissions.permissionAtom(env))).toBe(true);
         expect(permissions.permissionAtom(env)).toBe(permissions.permissionAtom(env));
         yield* permissions.authorize(registry, env);
-        registry.set(sessions(other), AsyncResult.success(grant(false)));
+        seedSession(registry, sessions(other), AsyncResult.success(grant(false)));
         expect(registry.get(permissions.permissionAtom(other))).toBe(false);
         const denied = yield* permissions.authorize(registry, other).pipe(Effect.flip);
         expect(denied._tag).toBe("EnvironmentAuthorizationError");
@@ -255,9 +258,10 @@ describe("command permissions", () => {
       const registry = yield* setup;
       const saving = createCommandPermissions(runtime, WS_METHODS.workflowsSaveDefinition);
       // The server runs that file, so the grant that answers a question does not cover it.
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
       expect(registry.get(saving.permissionAtom(env))).toBe(false);
-      registry.set(
+      seedSession(
+        registry,
         sessions(env),
         AsyncResult.success({
           ...grant(true),
@@ -273,7 +277,7 @@ describe("command permissions", () => {
       const registry = yield* setup;
       const fiber = yield* permissions.authorize(registry, env).pipe(Effect.forkChild);
       yield* Effect.yieldNow;
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
       yield* Fiber.join(fiber);
     }),
   );
@@ -282,22 +286,30 @@ describe("command permissions", () => {
     () =>
       Effect.gen(function* () {
         const registry = yield* setup;
-        registry.set(sessions(env), AsyncResult.failure(Cause.fail("offline")));
+        seedSession(
+          registry,
+          sessions(env),
+          AsyncResult.failure(Cause.fail(new SessionHttpClientUnavailable())),
+        );
         expect((yield* permissions.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
           "EnvironmentAuthorizationError",
         );
-        registry.set(sessions(env), AsyncResult.success({ ...grant(true), authenticated: false }));
+        seedSession(
+          registry,
+          sessions(env),
+          AsyncResult.success({ ...grant(true), authenticated: false }),
+        );
         expect((yield* permissions.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
           "EnvironmentAuthorizationError",
         );
-        registry.set(sessions(env), AsyncResult.waiting(AsyncResult.success(grant(true))));
+        seedSession(registry, sessions(env), AsyncResult.waiting(AsyncResult.success(grant(true))));
         yield* permissions.authorize(registry, env);
       }),
   );
   it("rechecks permission after waiting in a serial command lane", async () => {
     const registry = AtomRegistry.make();
     const unmount = registry.mount(sessions(env));
-    registry.set(sessions(env), AsyncResult.success(grant(true)));
+    seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
     let release!: () => void;
     let started!: () => void;
     const entered = new Promise<void>((resolve) => {
@@ -325,7 +337,7 @@ describe("command permissions", () => {
       const first = runAtomCommand(registry, command, target, quiet);
       await entered;
       const second = runAtomCommand(registry, command, target, quiet);
-      registry.set(sessions(env), AsyncResult.success(grant(false)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(false)));
       release();
       expect((await first)._tag).toBe("Success");
       expect((await second)._tag).toBe("Failure");
@@ -341,7 +353,8 @@ describe("command permissions", () => {
         const registry = yield* setup;
         const manage = createCommandPermissions(runtime, WS_METHODS.conveneManage);
         const configure = createCommandPermissions(runtime, WS_METHODS.conveneMutateProject);
-        registry.set(
+        seedSession(
+          registry,
           sessions(env),
           AsyncResult.success({
             ...grant(false),
@@ -355,7 +368,8 @@ describe("command permissions", () => {
         expect((yield* manage.authorize(registry, env).pipe(Effect.flip)).requiredPermission).toBe(
           AuthEnvironmentMaintainScope,
         );
-        registry.set(
+        seedSession(
+          registry,
           sessions(env),
           AsyncResult.success({
             ...grant(false),
@@ -385,7 +399,8 @@ describe("command permissions", () => {
             WS_METHODS.serverDiscoverProviderInstallations,
           );
           const operate = createCommandPermissions(runtime, WS_METHODS.scheduledTasksRunNow);
-          registry.set(
+          seedSession(
+            registry,
             sessions(env),
             AsyncResult.success({
               ...grant(false),
@@ -400,7 +415,8 @@ describe("command permissions", () => {
           expect(registry.get(installations.permissionAtom(other))).toBe(false);
           expect(registry.get(read.permissionAtom(env))).toBe(true);
           expect(registry.get(operate.permissionAtom(env))).toBe(false);
-          registry.set(
+          seedSession(
+            registry,
             sessions(env),
             AsyncResult.success({ ...grant(false), scopes: [], permissions: [] }),
           );
@@ -428,14 +444,14 @@ describe("command permissions", () => {
           runtime,
           WS_METHODS.serverCancelProviderRefresh,
         );
-        registry.set(sessions(env), AsyncResult.success(grant(true)));
+        seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
         expect(registry.get(cancellation.permissionAtom(env))).toBe(false);
         const permitted = {
           ...grant(false),
           scopes: [AuthProvidersManageScope],
           permissions: [AuthProvidersManageScope],
         };
-        registry.set(sessions(env), AsyncResult.success(permitted));
+        seedSession(registry, sessions(env), AsyncResult.success(permitted));
         expect(registry.get(cancellation.permissionAtom(env))).toBe(true);
         expect(registry.get(cancellation.permissionAtom(other))).toBe(false);
       }),
@@ -448,12 +464,13 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const registry = yield* setup;
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
+      seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
       const git = createCommandPermissions(runtime, WS_METHODS.vcsInit);
       expect((yield* git.authorize(registry, env).pipe(Effect.flip)).requiredPermission).toBe(
         AuthSourceControlWriteScope,
       );
-      registry.set(
+      seedSession(
+        registry,
         sessions(env),
         AsyncResult.success({
           ...grant(false),
@@ -474,7 +491,8 @@ it.effect(
         AuthOrchestrationOperateScope,
       );
       yield* prepare.authorize(registry, env, { ...input, threadId: undefined });
-      registry.set(
+      seedSession(
+        registry,
         sessions(env),
         AsyncResult.success({
           ...grant(true),
@@ -500,7 +518,7 @@ it.effect.each(["commit", "push", "commit_push", "create_pr", "commit_push_pr"] 
         scopes: [AuthSourceControlWriteScope],
         permissions: [AuthSourceControlWriteScope],
       };
-      registry.set(sessions(env), AsyncResult.success(session));
+      seedSession(registry, sessions(env), AsyncResult.success(session));
       expect(registry.get(command.permissionAtom(env, input))).toBe(true);
       yield* command.authorize(registry, env, input);
       const readsThread = action === "create_pr" || action === "commit_push_pr";
@@ -512,7 +530,8 @@ it.effect.each(["commit", "push", "commit_push", "create_pr", "commit_push_pr"] 
       } else {
         yield* command.authorize(registry, env, withThread);
       }
-      registry.set(
+      seedSession(
+        registry,
         sessions(env),
         AsyncResult.success({
           ...session,
@@ -581,12 +600,14 @@ it.effect(
           },
         } as EnvironmentRegistry["Service"]),
       );
+      const sessions = createEnvironmentSessionAtoms(peerRuntime).sessionStateAtom;
       const peerLinks = createPeerLinkEnvironmentAtoms(peerRuntime);
       const list = peerLinks.list({ environmentId: env, input: {} });
       registry.mount(list);
       const readLinks = AtomRegistry.getResult(registry, list, { suspendOnWaiting: true });
       const setAccess = (writable: boolean) =>
-        registry.set(
+        seedSession(
+          registry,
           sessions(env),
           AsyncResult.success({
             ...grant(false),
@@ -595,7 +616,8 @@ it.effect(
           }),
         );
       registry.mount(sessions(other));
-      registry.set(
+      seedSession(
+        registry,
         sessions(other),
         AsyncResult.success({
           ...grant(false),
@@ -656,13 +678,14 @@ it.effect(
 it.effect("requires access management to answer a link request", () =>
   Effect.gen(function* () {
     const registry = yield* setup;
-    registry.set(sessions(env), AsyncResult.success(grant(true)));
+    seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
     const answer = createCommandPermissions(runtime, WS_METHODS.peerLinksAnswerRequest);
     expect(registry.get(answer.permissionAtom(env))).toBe(false);
     expect((yield* answer.authorize(registry, env).pipe(Effect.flip)).requiredPermission).toBe(
       AuthAccessWriteScope,
     );
-    registry.set(
+    seedSession(
+      registry,
       sessions(env),
       AsyncResult.success({
         ...grant(false),
@@ -679,7 +702,7 @@ it.effect("honors exact empty permissions and preserves legacy parent grants", (
   Effect.gen(function* () {
     const registry = yield* setup;
     const git = createCommandPermissions(runtime, WS_METHODS.vcsInit);
-    registry.set(sessions(env), AsyncResult.success({ ...grant(true), permissions: [] }));
+    seedSession(registry, sessions(env), AsyncResult.success({ ...grant(true), permissions: [] }));
     expect(registry.get(git.permissionAtom(env))).toBe(false);
     const denied = yield* git.authorize(registry, env).pipe(Effect.flip);
     expect(denied).toMatchObject({
@@ -687,7 +710,7 @@ it.effect("honors exact empty permissions and preserves legacy parent grants", (
       requiredScope: AuthOrchestrationOperateScope,
     });
     const { permissions: _exact, ...legacy } = grant(true);
-    registry.set(sessions(env), AsyncResult.success(legacy));
+    seedSession(registry, sessions(env), AsyncResult.success(legacy));
     expect(registry.get(git.permissionAtom(env))).toBe(true);
     yield* git.authorize(registry, env);
   }),
@@ -759,14 +782,14 @@ it("rechecks destination operate permission for native prediction request and ca
     trigger: "live" as const,
   };
   try {
-    registry.set(sessions(env), AsyncResult.success(grant(true)));
-    registry.set(sessions(other), AsyncResult.success(grant(false)));
+    seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
+    seedSession(registry, sessions(other), AsyncResult.success(grant(false)));
     expect(registry.get(request.permissionAtom(env))).toBe(true);
     expect(registry.get(cancel.permissionAtom(env))).toBe(true);
     expect(registry.get(request.permissionAtom(other))).toBe(false);
     expect(registry.get(cancel.permissionAtom(other))).toBe(false);
-    registry.set(sessions(env), AsyncResult.success(grant(false)));
-    registry.set(sessions(other), AsyncResult.success(grant(true)));
+    seedSession(registry, sessions(env), AsyncResult.success(grant(false)));
+    seedSession(registry, sessions(other), AsyncResult.success(grant(true)));
     expect((await runAtomCommand(registry, request, { environmentId: env, input }))._tag).toBe(
       "Failure",
     );
@@ -780,7 +803,7 @@ it("rechecks destination operate permission for native prediction request and ca
     ).toBe("Failure");
     expect(requests).toBe(0);
     expect(cancellations).toBe(0);
-    registry.set(sessions(env), AsyncResult.success(grant(true)));
+    seedSession(registry, sessions(env), AsyncResult.success(grant(true)));
     expect((await runAtomCommand(registry, request, { environmentId: env, input }))._tag).toBe(
       "Success",
     );

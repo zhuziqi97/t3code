@@ -5,7 +5,7 @@ import type {
   ProviderInstanceConfig,
   ProviderInstanceId,
 } from "@t3tools/contracts";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 import { squashAtomCommandFailure, type AtomCommandResult } from "./state/runtime.ts";
 
 export function managedAcpRegistryUpdateTarget(instance: ProviderInstanceConfig | undefined) {
@@ -59,7 +59,7 @@ export async function runAcpRegistryUpdate(
     }) => Promise<AtomCommandResult<unknown, unknown>>;
   },
   publish: (state: AcpRegistryUpdateState) => void,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): Promise<void> {
   const fail = (stage: "prepare" | "refresh", result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag === "Success") return false;

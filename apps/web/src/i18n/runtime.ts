@@ -52,10 +52,6 @@ export function subscribeI18n(listener: () => void): () => void {
   };
 }
 
-export function getI18nSnapshot(): I18nSnapshot {
-  return snapshot;
-}
-
 export function getFormattingLocale(): string | undefined {
   return snapshot.formattingLocale;
 }

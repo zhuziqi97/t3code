@@ -35,13 +35,7 @@ export function useProjectDrag(groups: readonly SidebarProjectSnapshot[]) {
       setActiveKey(null);
       const target = overId === null ? undefined : groupFor(overId);
       if (target && source !== target) {
-        reorderProjects(
-          groups.flatMap((group) =>
-            group.memberProjects.map((member) => member.physicalProjectKey),
-          ),
-          source.memberProjects.map((member) => member.physicalProjectKey),
-          target.memberProjects.map((member) => member.physicalProjectKey),
-        );
+        reorderProjects(groups, groups.indexOf(source), groups.indexOf(target));
       }
       return true;
     },

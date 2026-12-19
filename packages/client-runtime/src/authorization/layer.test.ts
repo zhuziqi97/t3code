@@ -1,3 +1,4 @@
+import { makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import {
   AuthStandardClientScopes,
   EnvironmentId,
@@ -28,7 +29,6 @@ import {
 } from "../connection/catalog.ts";
 import * as ConnectionCredentialStore from "../connection/credentialStore.ts";
 import { BearerConnectionTarget } from "../connection/model.ts";
-import * as ConnectionProfileStore from "../connection/profileStore.ts";
 import * as ConnectionResolver from "../connection/resolver.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
@@ -297,31 +297,13 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
     ),
     enabled: true,
   };
-  const unused = () => Effect.die("unused");
+  const platform = yield* makeFakePlatform();
+  platform.storage.credentials.set(
+    target.connectionId,
+    new BearerConnectionCredential({ token: "bearer-token" }),
+  );
   const layer = ConnectionResolver.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        harness.layer,
-        Layer.succeed(ConnectionProfileStore.ConnectionProfileStore, {
-          get: unused,
-          put: unused,
-          remove: unused,
-        }),
-        Layer.succeed(ConnectionCredentialStore.ConnectionCredentialStore, {
-          get: () => Effect.succeedSome(new BearerConnectionCredential({ token: "bearer-token" })),
-          put: unused,
-          remove: unused,
-        }),
-        Layer.succeed(ClientCapabilities.PrimaryEnvironmentAuth, {
-          bearerToken: Effect.succeedNone,
-        }),
-        Layer.succeed(ClientCapabilities.SshEnvironmentGateway, {
-          provision: unused,
-          prepare: unused,
-          disconnect: unused,
-        }),
-      ),
-    ),
+    Layer.provide(Layer.mergeAll(harness.layer, platform.makeLayer())),
   );
   const resolver = yield* ConnectionResolver.ConnectionResolver.pipe(Effect.provide(layer));
   return yield* Effect.forEach(Array.from({ length: times }), () =>

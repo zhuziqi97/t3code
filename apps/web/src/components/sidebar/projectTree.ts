@@ -31,7 +31,7 @@ export function sortProjectTreeActiveThreads<
     .map(({ thread }) => thread);
 }
 
-export function projectExpansionKeys(project: SidebarProjectSnapshot): string[] {
+function projectExpansionKeys(project: SidebarProjectSnapshot): string[] {
   return [
     project.projectKey,
     ...project.memberProjects.map((member) => member.physicalProjectKey),

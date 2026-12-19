@@ -547,7 +547,14 @@ export function isRelayLearnedRoute(route: ConnectionRoute): boolean {
   );
 }
 
-function isPairedOverConnect(route: ConnectionRoute): boolean {
+export function signsInThroughConnect(route: ConnectionRoute | undefined): boolean {
+  return (
+    route !== undefined &&
+    (route.target._tag === "RelayConnectionTarget" || isRelayLearnedRoute(route))
+  );
+}
+
+export function isPairedOverConnect(route: ConnectionRoute): boolean {
   const profile = Option.getOrNull(route.profile);
   return profile?._tag === "BearerConnectionProfile" && profile.pairedOver === "t3-connect";
 }

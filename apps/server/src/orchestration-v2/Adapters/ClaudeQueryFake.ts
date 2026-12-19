@@ -886,14 +886,16 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
           }
         }),
         setModel: (nextModel) =>
-          Effect.sync(() => {
-            modelWrites.push(nextModel);
-            selectionWrites.push({ model: nextModel });
-          }).pipe(
-            Effect.andThen(
-              options.onSetModel?.(nextModel, controller, processIndex) ?? Effect.void,
-            ),
-          ),
+          nextModel === undefined
+            ? Effect.void
+            : Effect.sync(() => {
+                modelWrites.push(nextModel);
+                selectionWrites.push({ model: nextModel });
+              }).pipe(
+                Effect.andThen(
+                  options.onSetModel?.(nextModel, controller, processIndex) ?? Effect.void,
+                ),
+              ),
         applyFlagSettings: (settings) =>
           Effect.sync(() => {
             flagSettingsWrites.push(settings);

@@ -258,7 +258,7 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
     idAllocator,
     queryRunner: fake.runner,
     resolveSettings: options.resolveSettings ?? NOOP_RESOLVE_SETTINGS,
-    ...(options.modelCatalog === undefined ? {} : { modelCatalog: options.modelCatalog }),
+    ...(options.modelCatalog === undefined ? {} : { modelCatalog: () => options.modelCatalog! }),
     ...(options.routeModelCatalog === undefined
       ? {}
       : { routeModelCatalog: options.routeModelCatalog }),
@@ -6093,7 +6093,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
           contextWindow: 200_000,
           maxOutputTokens: 32_000,
         });
-        const main = CLAUDE_TEST_MODEL_SELECTION.model;
+        const main = CLAUDE_TEST_MODEL_SELECTION.model!;
         const helper = "claude-haiku-4-5";
         const reopen =
           scenario === "reopened" || scenario === "new runtime" || scenario === "per-process";

@@ -26,9 +26,9 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ConveneNative from "./ConveneNative.ts";
 import * as ConveneWorkspaces from "./ConveneWorkspaces.ts";
 import * as ServerConfig from "../config.ts";
@@ -53,10 +53,10 @@ const provider: ServerProvider = {
   slashCommands: [],
   skills: [],
 };
-const adapter: ProviderAdapterV2["Service"] = {
+const adapter: ProviderAdapter["Service"] = {
   instanceId: modelSelection.instanceId,
   driver: provider.driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("These command tests do not run a provider."),
 };

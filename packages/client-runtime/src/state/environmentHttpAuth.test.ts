@@ -143,11 +143,18 @@ function makeHarness(reply: (requestNumber: number) => Response | Promise<Respon
     >[0]
   > = [];
   const proofs: Array<ManagedRelay.ManagedRelayDpopProofInput> = [];
+  const refuseUnexpectedAuthorization = () =>
+    Effect.fail(
+      new ConnectionBlockedError({
+        reason: "configuration",
+        detail: "The HTTP fixture supports only relay DPoP authorization.",
+      }),
+    );
   const remoteAuthorization = RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.of({
-    authorizeBearer: () => Effect.die("Unexpected bearer connection preparation."),
-    authorizeDpop: () => Effect.die("HTTP requests must not prepare a WebSocket connection."),
-    authorizeDirectDpop: () => Effect.die("HTTP requests must not prepare a WebSocket connection."),
-    authorizeDirectDpopHttp: () => Effect.die("Unexpected direct DPoP authorization."),
+    authorizeBearer: refuseUnexpectedAuthorization,
+    authorizeDpop: refuseUnexpectedAuthorization,
+    authorizeDirectDpop: refuseUnexpectedAuthorization,
+    authorizeDirectDpopHttp: refuseUnexpectedAuthorization,
     authorizeDpopHttp: (input) =>
       Effect.sync(() => {
         authorizations.push(input);
@@ -164,7 +171,7 @@ function makeHarness(reply: (requestNumber: number) => Response | Promise<Respon
         };
       }),
     rememberCheckedDescriptor: () => Effect.void,
-    renewDpopBeforeExpiry: () => Effect.die("HTTP requests must not renew a socket's token."),
+    renewDpopBeforeExpiry: refuseUnexpectedAuthorization,
   });
   const signer = ManagedRelay.ManagedRelayDpopSigner.of({
     thumbprint: Effect.succeed("test-thumbprint"),

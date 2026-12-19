@@ -416,7 +416,8 @@ const openAgyHarness = Effect.fn("openAgyHarness")(function* (options: OpenAgyOp
     instanceId,
     selfInvocation,
     withProcess: (_stop, task) => task,
-    userMcpServers: () => Effect.succeed([]),    defaultModel: Effect.undefined,
+    userMcpServers: () => Effect.succeed([]),
+    defaultModel: Effect.undefined,
     ...(options.profileDirectory ? { profileDirectory: options.profileDirectory } : {}),
     ...(options.supportsNativeGoals ? { supportsNativeGoals: options.supportsNativeGoals } : {}),
     ...(options.onSessionEvent ? { onSessionEvent: options.onSessionEvent } : {}),
@@ -652,7 +653,8 @@ describe("AntigravityAdapter compaction", () => {
           instanceId: ProviderInstanceId.make("antigravity-compaction-test"),
           selfInvocation: yield* resolveSelfInvocation(),
           withProcess: (_stop, task) => task,
-          userMcpServers: () => Effect.succeed([]),          defaultModel: Effect.undefined,
+          userMcpServers: () => Effect.succeed([]),
+          defaultModel: Effect.undefined,
           supportsNativeGoals: Ref.get(goalSupport).pipe(
             Effect.tap(() => Deferred.succeed(startupMilestone, undefined)),
           ),
@@ -820,7 +822,8 @@ describe("AntigravityAdapter profile MCP wait", () => {
               return inner;
             }).pipe(Effect.orDie),
           withProcess: (_stop, task) => task,
-          userMcpServers: () => Effect.succeed([]),          defaultModel: Effect.undefined,
+          userMcpServers: () => Effect.succeed([]),
+          defaultModel: Effect.undefined,
           profileDirectory,
         });
         const runtime = yield* flavor.makeRuntime({
@@ -922,7 +925,8 @@ describe("AntigravityAdapter profile MCP wait", () => {
             return inner;
           }).pipe(Effect.orDie),
         withProcess: (_stop, task) => task,
-        userMcpServers: () => Effect.succeed([]),        defaultModel: Effect.undefined,
+        userMcpServers: () => Effect.succeed([]),
+        defaultModel: Effect.undefined,
         profileDirectory,
       });
       const runtime = yield* flavor.makeRuntime({
@@ -990,7 +994,8 @@ describe("AntigravityAdapter profile MCP wait", () => {
         selfInvocation: undefined as never,
         makeRuntime: () => Effect.succeed(inner),
         withProcess: (_stop, task) => task,
-        userMcpServers: () => Effect.succeed([]),        defaultModel: Effect.undefined,
+        userMcpServers: () => Effect.succeed([]),
+        defaultModel: Effect.undefined,
         profileDirectory,
       });
       const runtime = yield* flavor.makeRuntime({
@@ -1056,7 +1061,8 @@ describe("AntigravityAdapter profile MCP wait", () => {
         selfInvocation: undefined as never,
         makeRuntime: () => Effect.succeed(inner),
         withProcess: (_stop, task) => task,
-        userMcpServers: () => Effect.succeed([]),        defaultModel: Effect.undefined,
+        userMcpServers: () => Effect.succeed([]),
+        defaultModel: Effect.undefined,
         profileDirectory,
       });
       const runtime = yield* flavor.makeRuntime({
@@ -1116,7 +1122,8 @@ describe("AntigravityAdapter session open", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         makeRuntime: () => Effect.fail(cause),
         withProcess: (_stop, task) => task,
-        userMcpServers: () => Effect.succeed([]),        defaultModel: Effect.undefined,
+        userMcpServers: () => Effect.succeed([]),
+        defaultModel: Effect.undefined,
       });
       const error = yield* adapter
         .openSession({

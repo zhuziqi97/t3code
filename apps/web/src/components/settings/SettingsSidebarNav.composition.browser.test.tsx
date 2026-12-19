@@ -1,4 +1,4 @@
-import { mFallback } from "gt-react";
+import { mSource } from "gt-react";
 import { AppRouteModal } from "../AppRouteModal";
 import { settingsNavGroups } from "./settingsSearch";
 import { SETTINGS_SECTION_LABELS } from "./settingsSearch";
@@ -244,7 +244,7 @@ it("moves focus through the settings navigation using Tab and the arrow keys", a
   const items = navigation.getByRole("group").getByRole("button");
   const sections = settingsNavGroups(false)
     .flatMap((group) => group.paths)
-    .map((to) => mFallback(SETTINGS_SECTION_LABELS[to]));
+    .map((to) => mSource(SETTINGS_SECTION_LABELS[to]));
 
   expect(items.elements()).toHaveLength(sections.length);
   await page.getByRole("combobox", { name: "Search settings" }).click();

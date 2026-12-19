@@ -1,4 +1,4 @@
-// oxlint-disable t3code/no-mock-soup-in-tests -- legacy onboarding harness exercises the real registry and substitutes transport and persistence.
+import { makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import {
   AuthStandardClientScopes,
   EnvironmentId,
@@ -10,13 +10,11 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as RpcHttp from "../rpc/http.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
-import * as Persistence from "../platform/persistence.ts";
 import { fetchRemoteSessionState } from "../authorization/remote.ts";
 import {
   BearerConnectionCredential,
@@ -24,8 +22,6 @@ import {
   BearerConnectionRegistration,
   PrimaryConnectionRegistration,
 } from "./catalog.ts";
-import * as Connectivity from "./connectivity.ts";
-import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionDriver from "./driver.ts";
 import {
   BearerConnectionTarget,
@@ -35,20 +31,7 @@ import {
 import * as Onboarding from "./onboarding.ts";
 import { prepareBearerConnectionUpdate, preparePairingRegistration } from "./onboarding.ts";
 import * as EnvironmentRegistry from "./registry.ts";
-import * as ConnectionProfileStore from "./profileStore.ts";
 import { connectionRoutes, routeHttpBaseUrl } from "./routes.ts";
-import * as ConnectionWakeups from "./wakeups.ts";
-
-const layerClientPresentation = Layer.succeed(
-  ClientCapabilities.ClientPresentation,
-  ClientCapabilities.ClientPresentation.of({
-    metadata: {
-      label: "T3 Code Test",
-      deviceType: "desktop",
-      os: "Test OS",
-    },
-  }),
-);
 
 function layerPairingHttp(
   calls: Array<{ readonly url: string; readonly init: RequestInit }>,
@@ -170,40 +153,32 @@ function layerPairingOnboarding(
   provision?: ClientCapabilities.SshEnvironmentGateway["Service"]["provision"],
   savedCredential?: BearerConnectionCredential,
 ) {
-  const dependencies = Layer.mergeAll(
-    layerClientPresentation,
-    layerPairingHttp(calls, options),
-    Layer.mock(Persistence.ConnectionTargetStore)({
-      list: Effect.succeed([]),
-      listDisabled: Effect.succeed([]),
-      listPinned: Effect.succeed([]),
-      listLastConnectedRoutes: Effect.succeed(new Map()),
+  return Layer.unwrap(
+    Effect.gen(function* () {
+      const platform = yield* makeFakePlatform({
+        clientMetadata: {
+          label: "T3 Code Test",
+          deviceType: "desktop",
+          os: "Test OS",
+        },
+      });
+      if (provision) platform.ssh.setProvisionHandler(provision);
+      if (savedCredential) {
+        platform.storage.credentials.set(PAIRED_PROFILE.connectionId, savedCredential);
+      }
+      const dependencies = Layer.mergeAll(
+        platform.makeLayer(),
+        layerPairingHttp(calls, options),
+        Layer.succeed(ConnectionDriver.ConnectionDriver)({
+          connect: () => Effect.never,
+          preflight: () => Effect.succeed("unchecked"),
+          checkHost: () => Effect.succeed("unchecked"),
+        }),
+      );
+      return Onboarding.layer.pipe(
+        Layer.provideMerge(EnvironmentRegistry.layer.pipe(Layer.provideMerge(dependencies))),
+      );
     }),
-    Layer.mock(Persistence.ConnectionRegistrationStore)({
-      register: () => Effect.void,
-      setEnabled: () => Effect.void,
-      setPinned: () => Effect.void,
-      setRoutes: () => Effect.void,
-    }),
-    Layer.mock(Persistence.EnvironmentCacheStore)({}),
-    Layer.mock(ConnectionProfileStore.ConnectionProfileStore)({}),
-    Layer.mock(ConnectionCredentialStore.ConnectionCredentialStore)({
-      get: () => Effect.succeed(Option.fromUndefinedOr(savedCredential)),
-      put: () => Effect.void,
-    }),
-    Layer.mock(ClientCapabilities.SshEnvironmentGateway)(provision ? { provision } : {}),
-    Layer.succeed(
-      Connectivity.Connectivity,
-      Connectivity.Connectivity.of({ status: Effect.succeed("online"), changes: Stream.never }),
-    ),
-    Layer.mock(ConnectionDriver.ConnectionDriver)({ connect: () => Effect.never }),
-    Layer.succeed(
-      ConnectionWakeups.ConnectionWakeups,
-      ConnectionWakeups.ConnectionWakeups.of({ changes: Stream.never }),
-    ),
-  );
-  return Onboarding.layer.pipe(
-    Layer.provideMerge(EnvironmentRegistry.layer.pipe(Layer.provideMerge(dependencies))),
   );
 }
 

@@ -11,7 +11,7 @@ import {
   runReplayFixture,
 } from "../testkit/ProviderReplayFixtures.ts";
 
-import { materializeCodexThreadTitle } from "./ReplayRuntimeInstructions.ts";
+import { materializeCodexThreadTitle } from "../testkit/ReplayRuntimeInstructions.ts";
 
 describe("Codex replay fixtures", () => {
   itRunsReplayFixtures("codex", (input) =>

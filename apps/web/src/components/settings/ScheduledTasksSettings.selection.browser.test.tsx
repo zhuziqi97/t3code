@@ -113,6 +113,7 @@ function setup(mode: "missing" | "disabled") {
   state.task = {
     id: ScheduledTaskId.make("saved-task"),
     title: "Saved task",
+    sendMode: "queue",
     prompt: "Keep the original route",
     enabled: true,
     schedule: { type: "interval", everyMs: 60_000 },
@@ -157,7 +158,7 @@ function setup(mode: "missing" | "disabled") {
           provider,
           {
             ...provider,
-            instanceId: state.task.modelSelection.instanceId,
+            instanceId: state.task!.modelSelection.instanceId,
             enabled: false,
           },
         ],

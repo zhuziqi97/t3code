@@ -51,7 +51,7 @@ const UPDATE_STAGE_LABELS: Record<ServerUpdateStage, string> = {
 };
 const pendingUpdateEnvironmentIds = new Set<EnvironmentId>();
 
-export function serverUpdateStageLabel(
+function serverUpdateStageLabel(
   stage: ServerUpdateStage,
   resolve: MessageResolver = mSource,
 ): string {

@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { createI18n } from "@t3tools/client-runtime/i18n";
@@ -105,8 +106,8 @@ describe("getProviderStatusMessage", () => {
         message,
       };
       const key = getProviderStatusBannerKey(status);
-      expect(getProviderStatusMessage(status, createI18n({ lng: "zh" }).t)).toBe(chinese);
-      expect(getProviderStatusMessage(status, createI18n({ lng: "en" }).t)).toBe(message);
+      expect(getProviderStatusMessage(status, mSource, createI18n({ lng: "zh" }).t)).toBe(chinese);
+      expect(getProviderStatusMessage(status, mSource, createI18n({ lng: "en" }).t)).toBe(message);
       expect(getProviderStatusBannerKey(status)).toBe(key);
       expect(shouldShowProviderStatusBanner(status, key !== null)).toBe(false);
       expect(status.message).toBe(message);
@@ -120,10 +121,12 @@ describe("getProviderStatusMessage", () => {
       message: "Timed out while checking Codex app-server provider status.",
     };
     const key = getProviderStatusBannerKey(status);
-    expect(getProviderStatusMessage(status, createI18n({ lng: "zh" }).t)).toBe(
+    expect(getProviderStatusMessage(status, mSource, createI18n({ lng: "zh" }).t)).toBe(
       "检查 Codex app-server 状态超时。",
     );
-    expect(getProviderStatusMessage(status, createI18n({ lng: "en" }).t)).toBe(status.message);
+    expect(getProviderStatusMessage(status, mSource, createI18n({ lng: "en" }).t)).toBe(
+      status.message,
+    );
     expect(getProviderStatusBannerKey(status)).toBe(key);
     expect(shouldShowProviderStatusBanner(status, key !== null)).toBe(false);
     expect(status.message).toBe("Timed out while checking Codex app-server provider status.");

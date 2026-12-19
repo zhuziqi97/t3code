@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { formatDesktopUpdateMessage } from "@t3tools/client-runtime/i18n";
 import type {
   DesktopBridge,
@@ -139,7 +140,7 @@ function ReleaseNotesLink({
 export function showDesktopUpdateDownloadedToast(
   shell: DesktopUpdateShell,
   state: DesktopUpdateState,
-  _m: M,
+  _m: M = mSource,
 ): void {
   if (state.convene) return;
   const releaseUrl = getDesktopUpdateReleaseUrl(getDesktopUpdateDownloadedVersion(state), state);

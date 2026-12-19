@@ -298,7 +298,7 @@ export function resumeCompactionAvailableAtMs(input: {
   return updatedAt + (input.promptCacheTtlMs ?? CLAUDE_RESUME_COMPACTION_FALLBACK_MS);
 }
 
-export function shouldOfferResumeCompaction(input: {
+function shouldOfferResumeCompaction(input: {
   readonly provider: string | null | undefined;
   readonly usedTokens: number | null | undefined;
   readonly updatedAt: string | null | undefined;
