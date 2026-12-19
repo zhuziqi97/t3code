@@ -21491,5 +21491,7 @@
   "336da797aa8577dd": "Authorize the app after installation.",
   "bd37c4f83a2f34cc": "Download the mobile app, then authorize it separately.",
   "c1f760a93ab9c2d1": "Download mobile app",
-  "1eb2a7a94a1911a2": "Mobile app download"
+  "1eb2a7a94a1911a2": "Mobile app download",
+  "8b188ea0f73dcccf": ["Matching package: ", ["filename"]],
+  "53b41cde6b21fcfd": "Version and installation help"
 }
