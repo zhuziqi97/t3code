@@ -8,7 +8,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { type EnvironmentId } from "@t3tools/contracts";
 import { type EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { useAtomValue } from "@effect/atom-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
@@ -46,6 +46,26 @@ export type EnvironmentUnavailableState = {
   readonly label: string;
   readonly connection: EnvironmentConnectionPresentation;
 };
+
+export function EnvironmentReconnectActions({
+  phase,
+  disconnectAction,
+  onRetry,
+}: {
+  readonly phase: EnvironmentConnectionPresentation["phase"];
+  readonly disconnectAction: ReactNode;
+  readonly onRetry: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <>
+      {disconnectAction}
+      <Button size="xs" variant="ghost" disabled={phase === "connecting"} onClick={onRetry}>
+        {phase === "reconnecting" || phase === "connecting" ? gt`Retry now` : gt`Reconnect`}
+      </Button>
+    </>
+  );
+}
 
 interface SystemComposerBannersInput {
   readonly activeEnvironment: EnvironmentPresentation | null;
@@ -226,36 +246,15 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         // Actions are right-aligned, so the retry button stays last and stays mounted: Disconnect
         // appearing later or an attempt starting must never slide Disconnect under the cursor.
         actions: (
-          <>
-            {unavailableConnection.phase !== "connecting" ? (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() =>
-                  void handleReconnectActiveEnvironmentStable(
-                    activeEnvironmentUnavailableState.environmentId,
-                  )
-                }
-              >
-                {environmentReconnecting
-                  ? t("convene.connection.retryNow")
-                  : t("convene.connection.reconnect")}
-              </Button>
-            ) : null}
-            {disconnectAction}
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={unavailableConnection.phase === "connecting"}
-              onClick={() =>
-                void handleReconnectActiveEnvironmentStable(
-                  activeEnvironmentUnavailableState.environmentId,
-                )
-              }
-            >
-              {environmentReconnecting ? gt`Retry now` : gt`Reconnect`}
-            </Button>
-          </>
+          <EnvironmentReconnectActions
+            phase={unavailableConnection.phase}
+            disconnectAction={disconnectAction}
+            onRetry={() =>
+              void handleReconnectActiveEnvironmentStable(
+                activeEnvironmentUnavailableState.environmentId,
+              )
+            }
+          />
         ),
       });
     }
