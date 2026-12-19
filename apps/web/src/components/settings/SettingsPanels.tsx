@@ -323,6 +323,9 @@ function AboutVersionSection() {
   const platform = updateState?.convene;
   const platformDownloadsUrl = conveneDownloadsPage(platform?.baseUrl) ?? platform?.downloadsUrl;
   const platformHelpUrl = platform?.helpUrl;
+  const platformReleaseNotes = updateState?.releaseNotes.find(
+    ({ version }) => version === platform?.releaseVersion,
+  )?.intro;
   const matchingPackage = platform?.downloadUrl?.split("/").at(-1);
   const description =
     updateState?.status === "manual" && updateState.availableVersion && !updatesDenial ? (
@@ -429,7 +432,7 @@ function AboutVersionSection() {
                   size="sm"
                   onClick={() => void window.desktopBridge?.openExternal(platformHelpUrl)}
                 >
-                  <T>Version and installation help</T>
+                  {gt`Installation help`}
                 </Button>
               ) : null}
             </div>
@@ -537,6 +540,14 @@ function AboutVersionSection() {
                 </SelectItem>
               </SelectPopup>
             </Select>
+          }
+        />
+      ) : null}
+      {platformReleaseNotes ? (
+        <SettingsRow
+          title={gt`Release notes`}
+          description={
+            <span className="whitespace-pre-wrap wrap-anywhere">{platformReleaseNotes}</span>
           }
         />
       ) : null}
