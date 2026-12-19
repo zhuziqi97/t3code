@@ -44,7 +44,7 @@ function PushSettings({ account }: { readonly account: SavedConveneAccount | nul
         setMessage(gt`Allow notifications in system settings to register this device.`);
         return;
       }
-      setCredential(id);
+      setCredential(id === "centrifugo" ? undefined : id);
       setMessage(
         account
           ? gt`Device registered for Convene notifications.`

@@ -19,7 +19,7 @@ import org.json.JSONObject
 
 class ConveneTimPushPackage : ReactPackage {
   override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> =
-    listOf(ConveneTimPushModule(context))
+    listOf(ConveneTimPushModule(context), ConveneBackgroundPushModule(context))
 
   override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> =
     emptyList()

@@ -97,12 +97,13 @@ async function requestConvene<T>(
   body: object | undefined,
   token: string | undefined,
   read: (response: Response) => Promise<T>,
+  method = body ? "POST" : "GET",
 ): Promise<T> {
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), 12_000);
   try {
     const response = await fetch(url, {
-      method: body ? "POST" : "GET",
+      method,
       redirect: "error",
       credentials: "omit",
       headers: {
@@ -119,23 +120,38 @@ async function requestConvene<T>(
   }
 }
 
-export function fetchConvene<T>(url: string, body?: object, token?: string): Promise<T> {
-  return requestConvene(url, body, token, async (response) => {
-    const json = await response.json().catch(() => null);
-    if (!response.ok) {
-      const code = errorText(json?.error?.code) ?? errorText(json?.code);
-      const message = errorText(json?.error?.message) ?? errorText(json?.message);
-      throw new ConveneHttpError({
-        status: response.status,
-        ...(code ? { code } : {}),
-        message: message ?? `HTTP ${response.status}`,
-      });
-    }
-    if (!json || typeof json !== "object" || (json.success !== true && !("access_token" in json))) {
-      throw new Error("Invalid Convene response");
-    }
-    return json.success === true ? json.data : json;
-  });
+export function fetchConvene<T>(
+  url: string,
+  body?: object,
+  token?: string,
+  method?: "DELETE",
+): Promise<T> {
+  return requestConvene(
+    url,
+    body,
+    token,
+    async (response) => {
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        const code = errorText(json?.error?.code) ?? errorText(json?.code);
+        const message = errorText(json?.error?.message) ?? errorText(json?.message);
+        throw new ConveneHttpError({
+          status: response.status,
+          ...(code ? { code } : {}),
+          message: message ?? `HTTP ${response.status}`,
+        });
+      }
+      if (
+        !json ||
+        typeof json !== "object" ||
+        (json.success !== true && !("access_token" in json))
+      ) {
+        throw new Error("Invalid Convene response");
+      }
+      return json.success === true ? json.data : json;
+    },
+    method,
+  );
 }
 
 export function createConveneCloudSessionCheck(base: string, token: string) {

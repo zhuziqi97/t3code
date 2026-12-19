@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { fetchConvene } from "./conveneAccountApi";
 
 const PushStatus = Schema.Struct({
-  provider: Schema.NullOr(Schema.Literals(["timpush", "apns"])),
+  provider: Schema.NullOr(Schema.Literals(["timpush", "apns", "centrifugo"])),
   binding: Schema.Literals(["bound", "unbound"]),
   disabled_kinds: Schema.Array(Schema.String),
   provider_configured: Schema.NullOr(Schema.Boolean),
