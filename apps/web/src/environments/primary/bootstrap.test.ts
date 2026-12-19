@@ -82,4 +82,16 @@ describe("environmentBootstrap", () => {
       "https://remote.example.com/.well-known/t3/environment",
     );
   });
+
+  it("binds the no-heartbeat bootstrap flag to the mounted Convene session", () => {
+    window.__CONVENE_NO_HEARTBEAT__ = true;
+    expect(readPrimaryEnvironmentTarget()?.target).not.toHaveProperty("conveneNoHeartbeat");
+
+    window.__T3_BASE_PATH__ = "/clients/runner";
+    window.__T3_REQUEST_BASE_PATH__ = "/clients/runner/_sessions/session";
+    expect(readPrimaryEnvironmentTarget()?.target).toHaveProperty("conveneNoHeartbeat", true);
+
+    delete window.__CONVENE_NO_HEARTBEAT__;
+    expect(readPrimaryEnvironmentTarget()?.target).not.toHaveProperty("conveneNoHeartbeat");
+  });
 });

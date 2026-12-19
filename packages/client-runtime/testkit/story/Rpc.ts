@@ -404,6 +404,7 @@ export const Rpc = {
       readonly target?: "bearer" | "primary";
       readonly throttledClock?: boolean;
       readonly awaitReady?: boolean;
+      readonly conveneNoHeartbeat?: true;
     } = {},
   ): StoryStep {
     return doStep(`open direct RPC session to ${box.environmentId}`, (state) =>
@@ -446,6 +447,7 @@ export const Rpc = {
           httpBaseUrl: host.httpBaseUrl,
           socketUrl: `${host.wsBaseUrl}/ws`,
           httpAuthorization: null,
+          ...(options.conveneNoHeartbeat ? { conveneNoHeartbeat: true } : {}),
         };
 
         let connectEffect = factory.connect(prepared).pipe(Scope.provide(scope));

@@ -1337,7 +1337,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       // A busy server can miss one foreground probe while the socket is still
       // healthy, so the first miss asks again and only the follow-up's miss
       // replaces the session.
-      let toleratesMiss = isForegroundProbe(next);
+      let toleratesMiss = !lease.prepared.conveneNoHeartbeat && isForegroundProbe(next);
       let silentSocket: Fiber.Fiber<"silent" | "alive"> | undefined;
       // A signal during a running check, such as a network change that kills
       // the socket, needs a fresh check only if the running one sees a frame.
@@ -1351,7 +1351,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       // The web and desktop foreground probe allows a busy host 15 seconds,
       // and a busy host can answer a fresh request before a queued probe.
       const armSilentSocketCheck = Effect.fnUntraced(function* (signal: ConnectedLeaseSignal) {
-        if (isForegroundProbe(signal)) return;
+        if (lease.prepared.conveneNoHeartbeat || isForegroundProbe(signal)) return;
         if (silentSocket !== undefined) {
           recheck = true;
           return;
@@ -1361,7 +1361,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       yield* armSilentSocketCheck(next);
       let replacementDue: Fiber.Fiber<void> | undefined;
       const armReplacement = Effect.fnUntraced(function* (signal: ConnectedLeaseSignal) {
-        if (replacement !== undefined || replacementDue !== undefined) return;
+        if (
+          lease.prepared.conveneNoHeartbeat ||
+          replacement !== undefined ||
+          replacementDue !== undefined
+        )
+          return;
         if (!isResume(signal)) return;
         replacementDue = yield* Effect.forkChild(Effect.sleep(RESUME_REPLACEMENT_AFTER));
       });

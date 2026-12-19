@@ -605,6 +605,7 @@ async function connectRunner(
         accessToken: route.access_token,
         connectionId: routeId,
         label: runner.name,
+        ...(route.no_heartbeat === true ? { conveneNoHeartbeat: true } : {}),
       },
       { reportFailure: false },
     );

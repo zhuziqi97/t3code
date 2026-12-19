@@ -15,6 +15,7 @@ export class PrimaryConnectionTarget extends Schema.TaggedClass<PrimaryConnectio
     ...ConnectionTargetBase,
     httpBaseUrl: Schema.String,
     wsBaseUrl: Schema.String,
+    conveneNoHeartbeat: Schema.optionalKey(Schema.Literal(true)),
   },
 ) {}
 
@@ -178,6 +179,7 @@ export interface PreparedConnection {
   /** What the server said about itself while this connection was prepared. */
   readonly descriptor?: ExecutionEnvironmentDescriptor;
   readonly authenticatedDiscovery?: true;
+  readonly conveneNoHeartbeat?: true;
 }
 
 export type SupervisorConnectionPhase =

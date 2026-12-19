@@ -5,6 +5,7 @@ declare global {
     __T3_REQUEST_BASE_PATH__?: string;
     __T3_ASSET_BASE_PATH__?: string;
     __T3_INITIAL_PROJECT_ID__?: string | null;
+    __CONVENE_NO_HEARTBEAT__?: boolean;
   }
 }
 

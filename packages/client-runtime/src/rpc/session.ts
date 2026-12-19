@@ -522,7 +522,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
         const clock = yield* Clock.Clock;
         const socket = joinSocketFrameParts(yield* Effect.service(Socket.Socket));
         return withIdleOnlyClientPings(socket, clock, {
-          pingInterval,
+          pingInterval: connection.conveneNoHeartbeat ? Duration.infinity : pingInterval,
           pingTimeout: PING_TIMEOUT_DURATION,
           onPingTimeout: () => {
             pingTimedOut = true;
