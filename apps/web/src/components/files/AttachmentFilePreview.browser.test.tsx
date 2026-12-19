@@ -1230,9 +1230,9 @@ it.each(["draft", "thread"] as const)(
               : { _tag: "media-file", threadId: ThreadId.make("test"), path: "/repo/binary.txt" },
         }}
       />,
-      { locale: "de" },
+      { locale: "zh" },
     );
-    await expect.element(screen.getByText("Diese Datei enthält Binärdaten.")).toBeVisible();
+    await expect.element(screen.getByText("此文件包含二进制数据。")).toBeVisible();
     expect(fetch).toHaveBeenCalled();
   },
 );

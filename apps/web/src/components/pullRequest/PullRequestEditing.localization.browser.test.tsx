@@ -448,7 +448,7 @@ it("uses the settled review language and leaves summary changes made during subm
   await act(async () => pending.finish({ _tag: "Success" }));
   expect(fixture.toast).toHaveBeenCalledExactlyOnceWith({
     type: "success",
-    title: "PR 已批准",
+    title: "已提交审查",
   });
   expect(usePullRequestReviewStore.getState().summaries[pullRequestReviewKey(reference)]).toBe(
     "New draft 原文",

@@ -578,9 +578,9 @@ function TerminalSessionViewport({
     const failure = initializationFailureRef.current;
     const mount = containerRef.current;
     if (failure && mount) {
-      mount.textContent = t("terminal.initRetry", {
-        message: thrownErrorMessage(failure.error, m) ?? t("terminal.initFailed"),
-      });
+      const message =
+        thrownErrorMessage(failure.error, m) ?? m(msg("Unable to initialize libghostty-vt"));
+      mount.textContent = m(msg`${{ message }}. Close and reopen the terminal to retry.`);
     }
   }, [m, t]);
   const visibleRef = useRef(visible);
@@ -1383,6 +1383,7 @@ function TerminalSessionViewport({
         setupTerminal?.dispose();
         setupTerminal = null;
         if (cancelled) return;
+        initializationFailureRef.current = { error };
         const message =
           thrownErrorMessage(error, readMessages()) ??
           readMessages()(msg("Unable to initialize libghostty-vt"));

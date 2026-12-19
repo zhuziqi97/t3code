@@ -199,10 +199,10 @@ it("retranslates initialization errors while retaining raw diagnostics and avoid
   state.createSurface.mockRejectedValue(new Error("raw WASM diagnostic"));
   await render();
   expect(container.textContent).toBe(
-    "raw WASM diagnostic: close and reopen the terminal to retry.",
+    "raw WASM diagnostic. Close and reopen the terminal to retry.",
   );
   await switchLanguage("zh");
-  expect(container.textContent).toBe("raw WASM diagnostic；请关闭并重新打开终端后重试。");
+  expect(container.textContent).toBe("raw WASM diagnostic。请关闭后重新打开终端以重试。");
   expect(state.createSurface).toHaveBeenCalledOnce();
   expect(state.command).not.toHaveBeenCalled();
 });

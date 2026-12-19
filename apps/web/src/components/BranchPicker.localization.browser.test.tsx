@@ -154,9 +154,9 @@ it("updates the empty search and accessible input without resetting the query", 
   await act(async () => {
     await changeLanguage("zh");
   });
-  expect(document.body.textContent).toContain("未找到 Git 引用。");
+  expect(document.body.textContent).toContain("未找到引用。");
   expect(input().value).toBe("missing-raw-ref");
-  expect(input().getAttribute("aria-label")).toBe("搜索 Git 引用…");
+  expect(input().getAttribute("aria-label")).toBe("搜索引用…");
   expect(selected).not.toHaveBeenCalled();
 });
 
@@ -182,11 +182,11 @@ it("keeps the future worktree base while loading and translates its label and pa
     await changeLanguage("zh");
   });
   expect(container.textContent).toContain("基于 default-raw");
-  expect(document.body.textContent).toContain("正在加载 Git 引用…");
+  expect(document.body.textContent).toContain("正在加载引用…");
   Object.assign(baseState, { refs, pending: false, data: { nextCursor: "more", totalCount: 10 } });
   await act(async () => root.rerender(picker()));
   expect(container.textContent).toContain("基于 default-raw (remote)");
-  expect(document.body.textContent).toContain("已显示 4 / 10 个 Git 引用");
+  expect(document.body.textContent).toContain("显示 10 个引用中的 4 个");
   baseState.error = "Network /tmp/原文 404";
   await act(async () => root.rerender(picker()));
   await act(async () => {
