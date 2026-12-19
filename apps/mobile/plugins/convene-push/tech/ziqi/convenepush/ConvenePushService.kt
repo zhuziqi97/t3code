@@ -60,19 +60,28 @@ class ConvenePushService : Service() {
     @Volatile internal var gap = false
       private set
 
+    @Volatile internal var gapRefreshPending = false
+      private set
+
     internal fun starting(resume: Boolean) {
       state = "connecting"
-      gap = resume
+      if (resume) markGap()
     }
 
-    internal fun acknowledgeGap() {
-      gap = false
+    private fun markGap() {
+      gap = true
+      gapRefreshPending = true
+    }
+
+    internal fun markGapRefreshRequested() {
+      gapRefreshPending = false
     }
 
     internal fun stop(context: Context) {
       pending.set(null)
       state = "stopped"
       gap = false
+      gapRefreshPending = false
       pendingClick.set(null)
       context.stopService(Intent(context, ConvenePushService::class.java))
       val manager = context.getSystemService(NotificationManager::class.java)
@@ -173,14 +182,14 @@ class ConvenePushService : Service() {
       override fun onSubscribed(client: Client, event: ServerSubscribedEvent) {
         if (!current() || event.channel != channel) return
         denied = false
-        if (event.wasRecovering() && !event.recovered) gap = true
+        if (event.wasRecovering() && !event.recovered) markGap()
         state = "connected"
       }
 
       override fun onUnsubscribed(client: Client, event: ServerUnsubscribedEvent) {
         if (current() && event.channel == channel) {
           state = "connecting"
-          gap = true
+          markGap()
         }
       }
 

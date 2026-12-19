@@ -3,6 +3,7 @@ import { NativeModules, Platform } from "react-native";
 type Status = {
   readonly state: "stopped" | "connecting" | "connected" | "revoked" | "changed";
   readonly gap: boolean;
+  readonly gapRefreshPending: boolean;
   readonly notificationsAllowed: boolean;
   readonly batteryUnrestricted: boolean;
 };
@@ -25,7 +26,7 @@ interface AndroidBackgroundPush {
   ): Promise<void>;
   stop(): Promise<void>;
   status(): Promise<Status>;
-  acknowledgeGap(): void;
+  markGapRefreshRequested(): void;
   openBatterySettings(): Promise<void>;
   takePendingClick(): Promise<string | null>;
 }

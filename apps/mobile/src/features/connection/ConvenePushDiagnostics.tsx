@@ -229,7 +229,10 @@ function PushStatusRows({
           divider
         />
       )}
-      {background && (
+      {background && !background.supported && (
+        <ConveneSettingsRow label={gt`Built-in push requires Android 8 or later.`} divider />
+      )}
+      {background?.supported && (
         <>
           <ConveneSettingsRow
             label={gt`Android notification channel`}

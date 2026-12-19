@@ -92,6 +92,7 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
     promise.resolve(Arguments.createMap().apply {
       putString("state", ConvenePushService.state)
       putBoolean("gap", ConvenePushService.gap)
+      putBoolean("gapRefreshPending", ConvenePushService.gapRefreshPending)
       putBoolean("notificationsAllowed", manager.areNotificationsEnabled() &&
         channel?.importance != NotificationManager.IMPORTANCE_NONE)
       putBoolean("batteryUnrestricted", context.getSystemService(PowerManager::class.java)
@@ -100,8 +101,8 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
   }
 
   @ReactMethod
-  fun acknowledgeGap() {
-    ConvenePushService.acknowledgeGap()
+  fun markGapRefreshRequested() {
+    ConvenePushService.markGapRefreshRequested()
   }
 
   @ReactMethod

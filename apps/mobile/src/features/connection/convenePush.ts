@@ -151,9 +151,11 @@ function serializePush<T>(run: () => Promise<T>) {
 }
 
 export async function readBackgroundPushSelection(account: SavedConveneAccount) {
-  if (!backgroundPush || !(await backgroundPush.supported())) return null;
+  if (!backgroundPush) return null;
+  const supported = await backgroundPush.supported();
   const selection = await readSelection();
   return {
+    supported,
     selected: selection.account === platformAccountKey(account),
     vendorPreferred: await backgroundPush.prefersVendor(),
   };
@@ -175,11 +177,15 @@ async function syncBackground(
       await backgroundPush.stop();
       return null;
     }
-    if (local.gap || local.state === "stopped") {
-      const refreshed = await refreshConveneInboxSummary(true);
-      await refreshConvene();
-      if ((refreshed || !account.platformData) && revision === selectionRevision)
-        backgroundPush.acknowledgeGap();
+    if (local.gapRefreshPending) {
+      const refreshed = account.platformData ? await refreshConveneInboxSummary(true) : null;
+      if (
+        (!account.platformData || refreshed) &&
+        revision === selectionRevision &&
+        (await currentConveneAccount())?.identity === account.identity
+      ) {
+        backgroundPush.markGapRefreshRequested();
+      }
     }
     if (local.state === "revoked") {
       await refreshConvene();
@@ -247,6 +253,9 @@ async function syncBackground(
     channel,
     selection.generation === grant.binding_generation,
   );
+  if (selection.generation === grant.binding_generation && account.platformData) {
+    void refreshConveneInboxSummary(true);
+  }
   return "centrifugo";
 }
 
