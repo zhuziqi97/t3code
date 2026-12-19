@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import type { ServerConfig } from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import * as Option from "effect/Option";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { NETWORK_BLOCKING_HINT } from "../errors/network.ts";
 import { DPOP_CLOCK_HINT, DPOP_UNKNOWN_HINT, DPOP_RETRY_HINT } from "../relay/errorPresentation.ts";
@@ -61,9 +61,9 @@ function failureError(
 
 const connectionErrorSuffixes = [
   [` ${NETWORK_BLOCKING_HINT}`, "connections.error.networkHint"],
-  [` ${mFallback(DPOP_CLOCK_HINT)}`, "connections.error.clockHint"],
-  [` ${mFallback(DPOP_UNKNOWN_HINT)}`, "connections.error.unknownDpopHint"],
-  [` ${mFallback(DPOP_RETRY_HINT)}`, "connections.error.retryDpopHint"],
+  [` ${mSource(DPOP_CLOCK_HINT)}`, "connections.error.clockHint"],
+  [` ${mSource(DPOP_UNKNOWN_HINT)}`, "connections.error.unknownDpopHint"],
+  [` ${mSource(DPOP_RETRY_HINT)}`, "connections.error.retryDpopHint"],
 ] as const;
 
 const fixedMessages: Record<string, string> = {
@@ -321,7 +321,7 @@ export function presentConnectionState(
 /** The connection's error in the active language, or null when it has none. */
 export function connectionErrorText(
   connection: Pick<EnvironmentConnectionPresentation, "error" | "i18nError">,
-  resolve: M = mFallback,
+  resolve: M = mSource,
   t?: TFunction,
 ): string | null {
   if (connection.error === null) return null;
@@ -333,7 +333,7 @@ export function connectionErrorText(
 
 export function connectionStatusText(
   connection: EnvironmentConnectionPresentation,
-  resolve: M = mFallback,
+  resolve: M = mSource,
   t?: TFunction,
 ): string {
   const error = connectionErrorText(connection, resolve, t);
@@ -370,7 +370,7 @@ export function connectionStatusText(
 
 export function connectionStatusTitle(
   connection: EnvironmentConnectionPresentation,
-  resolve: M = mFallback,
+  resolve: M = mSource,
   t?: TFunction,
 ): string {
   if (connection.awaitingApproval) {

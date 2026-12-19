@@ -8,7 +8,7 @@ import type {
   DesktopUpdateState,
 } from "@t3tools/contracts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
@@ -136,6 +136,10 @@ export function getArm64IntelBuildWarningDescription(
   return translate("update.architecture.next");
 }
 
+export const manualUpdateGuidance = msg(
+  "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
+);
+
 export function getDesktopUpdateButtonTooltip(
   state: DesktopUpdateState,
   translate: TFunction = i18n.t,
@@ -202,12 +206,13 @@ export function getDesktopUpdateButtonTooltip(
       ? translate("update.failed")
       : formatDesktopUpdateMessage(state.message, translate);
   }
+  if (state.status === "manual") return m(msg("Manual update required"));
   const disabledReason = getDesktopUpdateDisabledReason(state, translate);
   if (disabledReason) {
     return disabledReason;
   }
   const build = desktopUpdateChannelOf(state.currentVersion);
-  if (state.status === "up-to-date" && build !== state.channel) {
+  if (state.enabled && state.status === "up-to-date" && build !== state.channel) {
     return m(
       msg`This ${{ build: translate(build === "nightly" ? "about.nightly" : "about.stable") }} build ignores ${{ track: translate(state.channel === "nightly" ? "about.nightly" : "about.stable") }} releases. Review the update track in Settings to finish the switch.`,
     );
@@ -238,8 +243,17 @@ export function getDesktopUpdateInstallConfirmationMessage(
   return version ? translate("update.confirmVersion", { version }) : translate("update.confirm");
 }
 
-export function getDesktopUpdateActionError(result: DesktopUpdateActionResult): string | null {
-  if (!result.accepted || result.completed) return null;
+export function getDesktopUpdateActionError(
+  result: DesktopUpdateActionResult,
+  expectedVersion?: string,
+  _resolve: MessageResolver = mSource,
+): string | null {
+  if (!result.accepted) {
+    return expectedVersion !== undefined && result.state.downloadedVersion !== expectedVersion
+      ? getDesktopUpdateButtonTooltip(result.state)
+      : null;
+  }
+  if (result.completed) return null;
   if (typeof result.state.message !== "string") return null;
   const message = result.state.message.trim();
   return message.length > 0 ? message : null;
@@ -278,7 +292,7 @@ export function shouldToastDesktopUpdateActionResult(result: DesktopUpdateAction
 }
 
 export function canCheckForUpdate(state: DesktopUpdateState | null): boolean {
-  if (!state || !state.enabled) return false;
+  if (!state) return false;
   return (
     state.status !== "checking" && state.status !== "downloading" && state.status !== "disabled"
   );

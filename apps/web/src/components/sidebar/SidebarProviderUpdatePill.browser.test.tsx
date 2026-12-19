@@ -12,6 +12,7 @@ vi.mock("@effect/atom-react", async (importOriginal) => ({
 vi.mock("../../state/server", async (original) => ({
   ...(await original<typeof import("../../state/server")>()),
   primaryServerProvidersAtom: {},
+  primaryServerProvidersIgnoringCheckedAtAtom: {},
 }));
 
 const checkedAt = "2026-10-19T03:00:00.000Z";

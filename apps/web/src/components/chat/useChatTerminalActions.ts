@@ -1,8 +1,7 @@
 import { useTranslate } from "../../i18n";
-
-import { msg } from "gt-react";
+import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -93,6 +92,7 @@ interface ChatTerminalActionsInput {
  */
 export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   const t = useTranslate();
+  const m = useMessages();
   const view = useOwnerWindow();
   const {
     environmentId,

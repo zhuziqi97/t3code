@@ -2,7 +2,7 @@ import { msg, part, plural, select } from "gt-i18n";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 
 import "../platform/intlPolyfills.ts";
-import { applyLanguage, m } from "./messages.ts";
+import { applyLanguage, currentFormattingLocale, m } from "./messages.ts";
 
 describe("mobile-nitro i18n (GT v12)", () => {
   afterEach(async () => {
@@ -34,6 +34,12 @@ describe("mobile-nitro i18n (GT v12)", () => {
     expect(m(msg("Cancel"))).toBe("取消");
     // Second call exercises the plain-string cache path.
     expect(m(msg("Cancel"))).toBe("取消");
+    await applyLanguage("system", ["de-AT"]);
+    expect(currentFormattingLocale()).toBe("de-AT");
+    expect(m(msg("Cancel"))).toBe("Abbrechen");
+    await applyLanguage("system", ["de-CH"]);
+    expect(currentFormattingLocale()).toBe("de-CH");
+    expect(m(msg("Cancel"))).toBe("Abbrechen");
     expect(m(msg`#${{ number: 42 }} changes`)).not.toBe("#42 changes");
     await applyLanguage("en", []);
     expect(m(msg("Cancel"))).toBe("Cancel");

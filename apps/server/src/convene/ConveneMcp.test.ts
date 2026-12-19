@@ -40,6 +40,9 @@ it.effect.each([
   "already-unavailable",
   "wrong-path",
   "stale-thread-key",
+  "handoff-ack",
+  "handoff-missing-target",
+  "handoff-offline",
 ] as const)("prepares a worktree MCP lease using current report state (%s)", (scenario) =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("first-worktree-project");
@@ -100,6 +103,10 @@ it.effect.each([
       Layer.mock(ConveneWorkspaces.ConveneWorkspaces)({
         threadKey: () => Effect.sync(() => threadKey),
         list: () => Effect.sync(() => [currentWorkspace]),
+        rebindThread: (_projectId, _threadId, key) =>
+          Effect.sync(() => {
+            threadKey = key;
+          }),
         rememberThread: (_projectId, _threadId, key) =>
           Effect.sync(() => {
             remembered.push(key);
@@ -133,6 +140,37 @@ it.effect.each([
               ? { ...configuration, targets: [{ ...target, path: "/another/checkout" }] }
               : configuration,
       ]);
+      if (scenario.startsWith("handoff-")) {
+        if (scenario !== "handoff-offline") {
+          yield* broker.setSynchronizer(
+            Effect.die("required rebind used a best-effort report"),
+            undefined,
+            Deferred.succeed(reportRequested, undefined).pipe(
+              Effect.andThen(Deferred.await(reportApplied)),
+            ),
+          );
+        }
+        const binding = broker.rebindThread(threadId, workspace.path, true);
+        if (scenario === "handoff-offline") {
+          assert.equal((yield* Effect.flip(binding)).category, "workspace_unavailable");
+          return;
+        }
+        const bind = yield* binding.pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(reportRequested);
+        assert.equal(bind.pollUnsafe(), undefined);
+        assert.equal(threadKey, workspace.key);
+        if (scenario === "handoff-ack") yield* broker.configure([reported]);
+        yield* Deferred.succeed(reportApplied, undefined);
+        if (scenario === "handoff-ack") {
+          yield* Fiber.join(bind);
+        } else {
+          assert.equal(
+            (yield* Fiber.join(bind).pipe(Effect.flip)).category,
+            "workspace_unavailable",
+          );
+        }
+        return;
+      }
       yield* broker.setSynchronizer(
         Effect.sync(() => reports++).pipe(
           Effect.andThen(Deferred.succeed(reportRequested, undefined)),

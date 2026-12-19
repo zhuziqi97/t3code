@@ -4,6 +4,7 @@ import type {
   DesktopUpdateCheckResult,
   DesktopUpdateState,
 } from "@t3tools/contracts";
+import type { M } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 
 import {
@@ -138,6 +139,7 @@ function ReleaseNotesLink({
 export function showDesktopUpdateDownloadedToast(
   shell: DesktopUpdateShell,
   state: DesktopUpdateState,
+  _m: M,
 ): void {
   if (state.convene) return;
   const releaseUrl = getDesktopUpdateReleaseUrl(getDesktopUpdateDownloadedVersion(state), state);

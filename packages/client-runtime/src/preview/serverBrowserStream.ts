@@ -9,7 +9,8 @@ import {
   type PreviewStreamHostSetup,
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 export const PREVIEW_STREAM_BASE_PATH = "/api/preview-stream";
 
@@ -37,7 +38,7 @@ export interface PreviewStreamControl {
 export const previewStreamControlLabel = (
   control: PreviewStreamControl | null,
   t?: TFunction,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string =>
   !control
     ? (t?.("browser.control.connecting") ?? resolve(msg("Connecting...")))
@@ -624,7 +625,7 @@ const decodeHostSetup = (reason: string): PreviewStreamHostSetup => {
 export const previewStreamHostSetupMessage = (
   setup: PreviewStreamHostSetup,
   t?: TFunction,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ) =>
   setup.need === "sandbox"
     ? (t?.("browser.setup.sandbox") ??
@@ -643,22 +644,22 @@ export const previewStreamHostSetupMessage = (
 export function previewStreamStatusMessage(status: PreviewStreamStatus, t?: TFunction): string {
   switch (status.state) {
     case "preparing":
-      return t?.("browser.preparing") ?? mFallback(msg("Preparing browser…"));
+      return t?.("browser.preparing") ?? mSource(msg("Preparing browser…"));
     case "ready":
       return "";
     case "installing":
       return status.unpacking
         ? (t?.("browser.unpacking") ??
-            mFallback(msg("Unpacking the browser component. Try again shortly.")))
+            mSource(msg("Unpacking the browser component. Try again shortly.")))
         : (t?.("browser.installing") ??
-            mFallback(msg("Installing the browser component. Try again shortly.")));
+            mSource(msg("Installing the browser component. Try again shortly.")));
     case "failed":
       return status.reason === "install"
         ? (t?.("browser.installFailed") ??
-            mFallback(msg("The browser component could not be installed.")))
+            mSource(msg("The browser component could not be installed.")))
         : status.reason === "unsupported"
           ? (t?.("browser.unsupportedHost") ??
-            mFallback(msg("The browser is unavailable on this host.")))
-          : (t?.("browser.launchFailed") ?? mFallback(msg("The browser could not start.")));
+            mSource(msg("The browser is unavailable on this host.")))
+          : (t?.("browser.launchFailed") ?? mSource(msg("The browser could not start.")));
   }
 }

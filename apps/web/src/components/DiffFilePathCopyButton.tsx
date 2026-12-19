@@ -1,6 +1,6 @@
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { useTranslate } from "../i18n";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
+import { useMessages, useGT } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useRef } from "react";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
@@ -14,33 +14,34 @@ export function DiffFilePathCopyButton({
   filePath: string;
   workspaceRoot: string | undefined;
 }) {
-  const t = useTranslate();
+  const m = useMessages();
+  const gt = useGT();
   const ref = useRef<HTMLButtonElement>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
-    onError: (error) => showAnchoredCopyErrorToast(ref, error),
+    onError: (error) => showAnchoredCopyErrorToast(ref, error, m),
     timeout: ANCHORED_COPY_TOAST_TIMEOUT_MS,
   });
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            ref={ref}
-            size="icon-micro"
-            variant="ghost-muted"
-            aria-label={t("diff.copyFilePath")}
-            onClick={() =>
-              copyToClipboard(formatFilePathForClipboard(filePath, workspaceRoot), undefined)
-            }
-          />
-        }
-      >
-        {isCopied ? <CheckIcon className="size-3 text-success" /> : <CopyIcon className="size-3" />}
-      </TooltipTrigger>
-      <TooltipPopup>
-        <p>{isCopied ? t("common.copied") : t("diff.copyPath")}</p>
-      </TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      render={
+        <Button
+          ref={ref}
+          size="icon-micro"
+          variant="ghost-muted"
+          aria-label={isCopied ? gt`Copied` : gt`Copy file path`}
+          onClick={() =>
+            copyToClipboard(formatFilePathForClipboard(filePath, workspaceRoot), undefined)
+          }
+        />
+      }
+      label={
+        <>
+          <p>{isCopied ? gt`Copied` : gt`Copy path`}</p>
+        </>
+      }
+    >
+      {isCopied ? <CheckIcon className="size-3 text-success" /> : <CopyIcon className="size-3" />}
+    </SharedTooltipTrigger>
   );
 }

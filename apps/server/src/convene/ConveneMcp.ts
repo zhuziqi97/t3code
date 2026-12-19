@@ -56,10 +56,12 @@ export class ConveneMcp extends Context.Service<
     readonly rebindThread: (
       threadId: ThreadId,
       worktreePath: string | null,
+      requiresAck?: boolean,
     ) => Effect.Effect<void, ConveneMcpError>;
     readonly setSynchronizer: (
       synchronize: Effect.Effect<void, ConveneIntegrationError> | null,
       cachedMcpEnabled?: CachedMcpEnabled,
+      requiredSynchronizer?: Effect.Effect<void, ConveneIntegrationError>,
     ) => Effect.Effect<void>;
     readonly release: (threadId: ThreadId, providerSessionId?: string) => Effect.Effect<void>;
     readonly forward: (
@@ -83,6 +85,7 @@ const make = Effect.gen(function* () {
   // The connection also serves native orchestration calls. Register its report waiter here
   // so startup can await it without making the orchestration layer depend on that connection.
   let synchronize: Effect.Effect<void, ConveneIntegrationError> = Effect.void;
+  let requiredSynchronizer: Effect.Effect<void, ConveneIntegrationError> | undefined;
   const leases = new Map<
     string,
     {
@@ -124,6 +127,7 @@ const make = Effect.gen(function* () {
   const rebindThread = Effect.fn("ConveneMcp.rebindThread")(function* (
     threadId: ThreadId,
     worktreePath: string | null,
+    requiresAck = false,
   ) {
     const thread = yield* projections
       .getThread(threadId)
@@ -133,7 +137,10 @@ const make = Effect.gen(function* () {
         ),
       );
     // A later explicit selection can supersede an older pending metadata effect.
-    if (!thread || thread.worktreePath !== worktreePath) return;
+    if (!thread || thread.worktreePath !== worktreePath) {
+      if (requiresAck) return yield* new ConveneMcpError({ category: "workspace_unavailable" });
+      return;
+    }
     const locations = yield* workspaces
       .list(thread.projectId)
       .pipe(
@@ -160,9 +167,27 @@ const make = Effect.gen(function* () {
           (cause) => new ConveneMcpError({ category: "workspace_unavailable", cause }),
         ),
       );
-    yield* synchronize.pipe(
+    const report = requiresAck ? requiredSynchronizer : synchronize;
+    if (report === undefined)
+      return yield* new ConveneMcpError({ category: "workspace_unavailable" });
+    yield* report.pipe(
       Effect.mapError((cause) => new ConveneMcpError({ category: "workspace_unavailable", cause })),
     );
+    if (
+      requiresAck &&
+      !configurations?.some(
+        (config) =>
+          config.project.native_project_id === thread.projectId &&
+          config.targets.some(
+            (reported) =>
+              reported.native_workspace_key === target.key &&
+              reported.availability === "AVAILABLE" &&
+              reported.path === target.path,
+          ),
+      )
+    ) {
+      return yield* new ConveneMcpError({ category: "workspace_unavailable" });
+    }
   });
 
   const readPreparation = Effect.fn("ConveneMcp.readPreparation")(function* (
@@ -378,9 +403,10 @@ const make = Effect.gen(function* () {
     prepare,
     forward,
     rebindThread,
-    setSynchronizer: Effect.fn("ConveneMcp.setSynchronizer")((next, cached?: CachedMcpEnabled) =>
+    setSynchronizer: Effect.fn("ConveneMcp.setSynchronizer")((next, cached, strict) =>
       Effect.sync(() => {
         synchronize = next ?? Effect.void;
+        requiredSynchronizer = strict;
         cachedMcpEnabled = cached;
       }),
     ),

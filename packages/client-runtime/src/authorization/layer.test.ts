@@ -213,10 +213,10 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
     getAgentActivitySnapshot: unexpected,
     resetTokenCache: Effect.void,
   });
-  const authLayer =
-    input.directWebSocketHeaders === true
-      ? RemoteEnvironmentAuthorization.layerWithOptions({ directWebSocketHeaders: true })
-      : RemoteEnvironmentAuthorization.layer;
+  const credentials = new Map(input.credentials);
+  const authLayer = RemoteEnvironmentAuthorization.layerWithOptions({
+    directWebSocketHeaders: input.directWebSocketHeaders === true,
+  });
   const layer = authLayer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
@@ -231,7 +231,17 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
           deviceId: Effect.succeedSome("device-1"),
         }),
         Layer.succeed(TokenStore.RemoteDpopAccessTokenStore, tokenStore),
-        ConnectionCredentialStore.layerMemory(input.credentials),
+        Layer.succeed(ConnectionCredentialStore.ConnectionCredentialStore, {
+          get: (id) => Effect.sync(() => Option.fromUndefinedOr(credentials.get(id))),
+          put: (id, credential) =>
+            Effect.sync(() => {
+              credentials.set(id, credential);
+            }),
+          remove: (id) =>
+            Effect.sync(() => {
+              credentials.delete(id);
+            }),
+        }),
         Layer.succeed(
           ClientCapabilities.ClientPresentation,
           ClientCapabilities.ClientPresentation.of({
@@ -1194,7 +1204,7 @@ describe("RemoteEnvironmentAuthorization", () => {
         const release = yield* Deferred.make<void, ManagedRelay.ManagedRelayClientError>();
         const failure = new ManagedRelay.ManagedRelayRequestTimeoutError({
           activity: "Relay environment connection",
-          timeoutMs: ManagedRelay.MANAGED_RELAY_REQUEST_TIMEOUT_MS,
+          timeoutMs: 30_000,
           traceId: null,
         });
         const harness = yield* makeHarness({

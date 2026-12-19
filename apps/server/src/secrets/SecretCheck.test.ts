@@ -24,11 +24,12 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as ModelManifest from "../provider/ModelManifest.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderInstanceRegistryMutator from "../provider/ProviderInstanceRegistryMutator.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as SecretCheck from "./SecretCheck.ts";
 
 const FAKE_KIND = SecretProviderKind.make("fake");
@@ -137,7 +138,7 @@ const setup = Effect.fn("SecretCheckTest.setup")(function* (
             applyUsageLimits: () => Effect.void,
           },
           orchestrationAdapter: {
-            getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+            getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
           } as unknown as ProviderInstance["orchestrationAdapter"],
           textGeneration: {} as ProviderInstance["textGeneration"],
         } satisfies ProviderInstance;
@@ -193,6 +194,7 @@ const layerTest = Layer.mergeAll(
   ServerConfig.layerTest(process.cwd(), { prefix: "t3-secret-check-" }),
   ModelManifest.layerTest,
   ProviderLatestVersions.layer,
+  ServerSettings.layerTest(),
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request) =>

@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { i18n } from "~/i18n";
 
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
+
 import { requestConfirmDialog } from "~/confirmDialog";
 
 const pendingConfirmations = new Map<Window, number>();

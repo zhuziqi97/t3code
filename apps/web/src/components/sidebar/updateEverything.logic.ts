@@ -16,9 +16,9 @@ import {
 } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
-import { msg } from "gt-react";
+import { type M, mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import {
   resolveServerSelfUpdateCapability,
   resolveVersionMismatch,
@@ -186,7 +186,7 @@ export function collectServerUpdateTargets(
   targetVersion: string,
   releaseArchivesPublished = false,
   t?: TFunction,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): {
   readonly targets: ServerUpdateTarget[];
   readonly skipped: SkippedMachine[];
@@ -385,7 +385,7 @@ export function collectChannelSwitchTargets(
   machines: ReadonlyArray<UpdateEverythingMachine>,
   release: ChannelSwitchRelease,
   t?: TFunction,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): { readonly targets: ServerUpdateTarget[]; readonly skipped: SkippedMachine[] } {
   const targets: ServerUpdateTarget[] = [];
   const skipped: SkippedMachine[] = [];
@@ -470,6 +470,7 @@ export function collectChannelSwitchTargets(
 export function awaitsTrackSwitch(
   machine: Pick<UpdateEverythingMachine, "serverConfig" | "hostedByThisApp">,
   channel: DesktopUpdateChannel,
+  _m: M,
 ): boolean {
   const config = machine.serverConfig;
   return (
@@ -498,7 +499,9 @@ function trackSwitchMove(
   if (selfUpdate !== "desktop-managed") return { selfUpdate };
   if (config.environment.capabilities.desktopAppChannelSwitch !== true) {
     return {
-      skip: m(sameTrack ? UPDATE_ON_THAT_MACHINE : msg("change the update track on that machine")),
+      skip: mSource(
+        sameTrack ? UPDATE_ON_THAT_MACHINE : msg("change the update track on that machine"),
+      ),
     };
   }
   // Squirrel.Mac renames the bundle for the new track and then cannot relaunch it.
@@ -508,35 +511,100 @@ function trackSwitchMove(
   return { selfUpdate };
 }
 
-export interface UpdateEverythingSteps<Providers, Servers> {
-  readonly downloadLocal?: () => Promise<boolean>;
-  readonly updateProviders: () => Promise<Providers>;
+export interface UpdateEverythingSteps<
+  Providers,
+  Server extends { readonly environmentId: EnvironmentId },
+  ServerResult,
+> {
+  readonly prepareLocal: () => Promise<string | null>;
+  readonly providerMachineIds: ReadonlyArray<EnvironmentId>;
+  readonly updateProviders: (
+    onMachineFinished: (environmentId: EnvironmentId) => void,
+  ) => Promise<Providers>;
   readonly stageServers?: () => ReadonlyMap<EnvironmentId, Promise<unknown>>;
-  readonly updateServers: (
-    staged: ReadonlyMap<EnvironmentId, Promise<unknown>>,
-  ) => Promise<Servers>;
+  readonly servers: ReadonlyArray<Server>;
+  readonly updateServer: (server: Server) => Promise<ServerResult>;
+  readonly waitForServerHandoff?: (
+    server: Server,
+    finished: Promise<ServerResult>,
+  ) => Promise<void>;
 }
 
-/** Finish provider installs before server restarts; servers stage meanwhile and each server's
- * update waits only on its own stage. Install this app last when localReady; failed downloads skip
- * only that install. */
-export async function runUpdateEverything<Providers, Servers>(
-  steps: UpdateEverythingSteps<Providers, Servers>,
+/** Each server starts as soon as its own machine's providers (and any staged download) finish.
+ * Keep the prepared desktop version through server handoff so a later poll cannot substitute
+ * another build during the countdown. */
+export async function runUpdateEverything<
+  Providers,
+  Server extends { readonly environmentId: EnvironmentId },
+  ServerResult,
+>(
+  steps: UpdateEverythingSteps<Providers, Server, ServerResult>,
 ): Promise<{
-  readonly localReady: boolean;
+  readonly localVersion: string | null;
   readonly providers: Providers;
-  readonly servers: Servers;
+  readonly servers: ReadonlyArray<Promise<ServerResult>>;
 }> {
   const staged = new Map(
     Array.from(steps.stageServers?.() ?? [], ([id, stage]) => [id, stage.catch(() => undefined)]),
   );
-  const [localReady, remote] = await Promise.all([
-    steps.downloadLocal?.() ?? Promise.resolve(true),
-    steps
-      .updateProviders()
-      .then(async (providers) => ({ providers, servers: await steps.updateServers(staged) })),
+  const providerGates = new Map(
+    steps.providerMachineIds.map((id) => [id, Promise.withResolvers<boolean>()] as const),
+  );
+  const serverRuns = steps.servers.map((server) => {
+    const gate = providerGates.get(server.environmentId);
+    const started = (async (): Promise<{ readonly finished: Promise<ServerResult> } | null> => {
+      if (gate !== undefined && !(await gate.promise)) return null;
+      await staged.get(server.environmentId);
+      return { finished: Promise.resolve().then(() => steps.updateServer(server)) };
+    })();
+    const handoff = started.then(async (run) => {
+      if (run === null) return;
+      if (steps.waitForServerHandoff) {
+        await steps.waitForServerHandoff(server, run.finished);
+      } else {
+        await run.finished;
+      }
+    });
+    return { started, handoff };
+  });
+  const providersPromise = Promise.resolve()
+    .then(() =>
+      steps.updateProviders((environmentId) => {
+        providerGates.get(environmentId)?.resolve(true);
+      }),
+    )
+    .then(
+      (providers) => {
+        for (const gate of providerGates.values()) gate.resolve(true);
+        return providers;
+      },
+      (error: unknown) => {
+        for (const gate of providerGates.values()) gate.resolve(false);
+        throw error;
+      },
+    );
+  const localPromise = Promise.resolve().then(() => steps.prepareLocal());
+  const [localOutcome, providersOutcome, handoffsOutcome] = await Promise.allSettled([
+    localPromise,
+    providersPromise,
+    Promise.all(serverRuns.map(({ handoff }) => handoff)),
   ]);
-  return { localReady, ...remote };
+  if (
+    localOutcome.status === "rejected" ||
+    providersOutcome.status === "rejected" ||
+    handoffsOutcome.status === "rejected"
+  ) {
+    await Promise.allSettled(serverRuns.map(({ started }) => started.then((run) => run?.finished)));
+    if (localOutcome.status === "rejected") throw localOutcome.reason;
+    if (providersOutcome.status === "rejected") throw providersOutcome.reason;
+    if (handoffsOutcome.status === "rejected") throw handoffsOutcome.reason;
+  }
+  const startedServers = await Promise.all(serverRuns.map(({ started }) => started));
+  return {
+    localVersion: localOutcome.value,
+    providers: providersOutcome.value,
+    servers: startedServers.flatMap((run) => (run === null ? [] : [run.finished])),
+  };
 }
 
 export type UpdateRunMachineStatus =
@@ -563,19 +631,44 @@ export interface UpdateEverythingRun {
   /** Track switches retry through their planner, which re-checks each database. */
   readonly trackSwitch?: boolean;
   readonly localVersion: string | null;
-  readonly phase: "providers" | "servers" | "countdown" | "installing";
+  readonly phase: "updating" | "countdown" | "installing";
   readonly restartAt: number | null;
   readonly machines: ReadonlyArray<UpdateRunMachine>;
 }
 
+export function machineProviderFailure(
+  outcomes: readonly ProviderUpdateRunOutcome[],
+  resolve: MessageResolver = mSource,
+): string | null {
+  const failed = outcomes.find((outcome) => outcome.status === "failed");
+  if (failed) return failed.line;
+  return outcomes.some((outcome) => outcome.status === "interrupted")
+    ? resolve(msg("Provider update interrupted"))
+    : null;
+}
+
+export function finishMachineProviders(
+  machine: UpdateRunMachine,
+  failure: string | null,
+): UpdateRunMachine {
+  if (machine.server !== null) {
+    return { ...machine, updatesProviders: false, providerFailure: failure };
+  }
+  return {
+    ...machine,
+    updatesProviders: false,
+    result: failure === null ? "done" : "failed",
+    failure,
+  };
+}
+
 export function resolveUpdateRunMachineStatus(
   machine: UpdateRunMachine,
-  phase: UpdateEverythingRun["phase"],
   serverState: ServerUpdateState,
 ): UpdateRunMachineStatus {
   if (machine.result !== null) return machine.result;
   if (machine.handedOffVersion !== null) return "restarting";
-  if (phase === "providers" && machine.updatesProviders) return "providers";
+  if (machine.updatesProviders) return "providers";
   if (machine.server !== null && serverState.status === "running") {
     return serverState.stage === "resuming" ? "restarting" : "downloading";
   }
@@ -590,6 +683,7 @@ export type RestoredRetry = ServerUpdateTarget | "current";
 export function resolveRestoredRetry(
   machine: UpdateRunMachine,
   machines: ReadonlyArray<UpdateEverythingMachine>,
+  m: M = mSource,
 ): RestoredRetry | null {
   const targetVersion = machine.handedOffVersion;
   if (machine.result !== "failed" || machine.server !== null || targetVersion === null) return null;
@@ -603,7 +697,9 @@ export function resolveRestoredRetry(
   ) {
     return "current";
   }
-  return collectServerUpdateTargets([current], targetVersion).targets[0] ?? null;
+  return (
+    collectServerUpdateTargets([current], targetVersion, false, undefined, m).targets[0] ?? null
+  );
 }
 
 export function isServerUpdateHandedOff(state: ServerUpdateState): boolean {
@@ -611,7 +707,7 @@ export function isServerUpdateHandedOff(state: ServerUpdateState): boolean {
 }
 
 export function closeFinishedUpdateRun(run: UpdateEverythingRun): UpdateEverythingRun | null {
-  return run.phase === "servers" &&
+  return run.phase === "updating" &&
     run.localVersion === null &&
     run.machines.every((machine) => machine.result === "done")
     ? null
@@ -620,7 +716,7 @@ export function closeFinishedUpdateRun(run: UpdateEverythingRun): UpdateEverythi
 
 const UPDATE_SLOW_AFTER_MS = 3 * 60 * 1000;
 
-export function formatUpdateElapsed(ms: number, resolve: MessageResolver = m): string {
+export function formatUpdateElapsed(ms: number, resolve: MessageResolver = mSource): string {
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return resolve(msg("<1m"));
   if (minutes < 60) return resolve(msg`${{ minutes }}m`);
@@ -737,15 +833,18 @@ export interface UpdateEverythingResult {
   readonly restarting: ReadonlyArray<string>;
 }
 
-export function collectUpdateEverythingResult(input: {
-  readonly localVersion: string | null;
-  readonly localFailures: ReadonlyArray<string>;
-  readonly servers: ReadonlyArray<{
-    readonly label: string;
-    readonly outcome: ServerUpdateOutcome;
-  }>;
-  readonly providers: ReadonlyArray<ProviderUpdateRunOutcome>;
-}): UpdateEverythingResult {
+export function collectUpdateEverythingResult(
+  input: {
+    readonly localVersion: string | null;
+    readonly localFailures: ReadonlyArray<string>;
+    readonly servers: ReadonlyArray<{
+      readonly label: string;
+      readonly outcome: ServerUpdateOutcome;
+    }>;
+    readonly providers: ReadonlyArray<ProviderUpdateRunOutcome>;
+  },
+  _m: M,
+): UpdateEverythingResult {
   return {
     localVersion: input.localVersion,
     updatedServers: input.servers.filter(({ outcome }) => outcome.status === "updated").length,
@@ -764,6 +863,7 @@ export function collectUpdateEverythingResult(input: {
 export function getUpdateEverythingToastView(
   result: UpdateEverythingResult,
   appVersion: string,
+  _m: MessageResolver,
 ): {
   readonly type: "success" | "error";
   readonly title: string;
@@ -867,7 +967,7 @@ export function describeUpdateEverything(
   };
   if (plan.localVersion) {
     if (plan.localMachines.length === 0) {
-      update(null, m(msg("This app")), { app: "this-app" });
+      update(null, mSource(msg("This app")), { app: "this-app" });
     }
     for (const machine of plan.localMachines) {
       update(machine.environmentId, machine.label, { app: "this-app" });

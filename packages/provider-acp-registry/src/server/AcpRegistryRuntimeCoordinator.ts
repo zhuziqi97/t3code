@@ -15,11 +15,32 @@ import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import type { AcpRegistryAvailableCommands } from "./probe.ts";
+import type { AcpRegistryAvailableCommands, AcpRegistryLiveConfiguration } from "./probe.ts";
 
 interface AvailableCommandsUpdate {
   readonly instanceId: ProviderInstanceId;
   readonly commands: AcpRegistryAvailableCommands;
+}
+
+interface LiveConfigurationUpdate {
+  readonly instanceId: ProviderInstanceId;
+  readonly configuration: AcpRegistryLiveConfiguration;
+  readonly revision: number;
+}
+
+interface LiveConfigurationEntry {
+  readonly configuration: AcpRegistryLiveConfiguration;
+  readonly revision: number;
+}
+
+interface LiveConfigurationState {
+  readonly nextRevision: number;
+  readonly entries: ReadonlyMap<ProviderInstanceId, LiveConfigurationEntry>;
+}
+
+export interface AcpRegistryLiveConfigurationSnapshot {
+  readonly configuration: Option.Option<AcpRegistryLiveConfiguration>;
+  readonly revision: number;
 }
 
 interface UrlAuthActionUpdate {
@@ -61,6 +82,29 @@ export class AcpRegistryRuntimeCoordinator extends Context.Service<
       instanceId: ProviderInstanceId,
       onUpdate: (commands: AcpRegistryAvailableCommands) => Effect.Effect<void>,
     ) => Effect.Effect<void>;
+    readonly clearLiveConfiguration: (instanceId: ProviderInstanceId) => Effect.Effect<void>;
+    readonly clearLiveConfigurationIfRevision: (
+      instanceId: ProviderInstanceId,
+      revision: number,
+    ) => Effect.Effect<boolean>;
+    readonly publishLiveConfiguration: (
+      instanceId: ProviderInstanceId,
+      configuration: AcpRegistryLiveConfiguration,
+    ) => Effect.Effect<void>;
+    readonly getLiveConfiguration: (
+      instanceId: ProviderInstanceId,
+    ) => Effect.Effect<Option.Option<AcpRegistryLiveConfiguration>>;
+    readonly getLiveConfigurationWithRevision: (
+      instanceId: ProviderInstanceId,
+    ) => Effect.Effect<AcpRegistryLiveConfigurationSnapshot>;
+    readonly watchLiveConfiguration: (
+      instanceId: ProviderInstanceId,
+      onUpdate: (
+        configuration: AcpRegistryLiveConfiguration,
+        revision: number,
+      ) => Effect.Effect<void>,
+      options?: { readonly afterRevision?: number },
+    ) => Effect.Effect<void>;
     readonly requestUrlAuthentication: (
       instanceId: ProviderInstanceId,
       action: AcpRegistryUrlAuthAction,
@@ -85,6 +129,11 @@ const make = Effect.gen(function* () {
   const availableCommandsByInstance = yield* Ref.make(
     new Map<ProviderInstanceId, AcpRegistryAvailableCommands>(),
   );
+  const liveConfigurationUpdates = yield* PubSub.unbounded<LiveConfigurationUpdate>();
+  const liveConfigurations = yield* Ref.make<LiveConfigurationState>({
+    nextRevision: 0,
+    entries: new Map(),
+  });
   const urlAuthActionUpdates = yield* PubSub.unbounded<UrlAuthActionUpdate>();
   const pendingUrlAuthActions = yield* Ref.make(
     new Map<ProviderInstanceId, PendingUrlAuthAction>(),
@@ -179,6 +228,85 @@ const make = Effect.gen(function* () {
           yield* Stream.fromSubscription(subscription).pipe(
             Stream.filter((update) => update.instanceId === instanceId),
             Stream.runForEach((update) => onUpdate(update.commands)),
+          );
+        }),
+      );
+
+  const clearLiveConfiguration: AcpRegistryRuntimeCoordinator["Service"]["clearLiveConfiguration"] =
+    (instanceId) =>
+      Ref.update(liveConfigurations, (current) => {
+        if (!current.entries.has(instanceId)) return current;
+        const entries = new Map(current.entries);
+        entries.delete(instanceId);
+        return { ...current, entries };
+      });
+
+  const clearLiveConfigurationIfRevision: AcpRegistryRuntimeCoordinator["Service"]["clearLiveConfigurationIfRevision"] =
+    Effect.fn("AcpRegistryRuntimeCoordinator.clearLiveConfigurationIfRevision")(
+      function* (instanceId, revision) {
+        return yield* Ref.modify(liveConfigurations, (current) => {
+          const entry = current.entries.get(instanceId);
+          if (entry === undefined) return [true, current] as const;
+          if (entry.revision !== revision) return [false, current] as const;
+          const entries = new Map(current.entries);
+          entries.delete(instanceId);
+          return [true, { ...current, entries }] as const;
+        });
+      },
+    );
+
+  const publishLiveConfiguration: AcpRegistryRuntimeCoordinator["Service"]["publishLiveConfiguration"] =
+    (instanceId, configuration) =>
+      Ref.modify(liveConfigurations, (current) => {
+        const revision = current.nextRevision + 1;
+        const entries = new Map(current.entries);
+        entries.set(instanceId, { configuration, revision });
+        return [revision, { nextRevision: revision, entries }] as const;
+      }).pipe(
+        Effect.flatMap((revision) =>
+          PubSub.publish(liveConfigurationUpdates, {
+            instanceId,
+            configuration,
+            revision,
+          }),
+        ),
+        Effect.asVoid,
+      );
+
+  const getLiveConfigurationWithRevision: AcpRegistryRuntimeCoordinator["Service"]["getLiveConfigurationWithRevision"] =
+    Effect.fn("AcpRegistryRuntimeCoordinator.getLiveConfigurationWithRevision")(
+      function* (instanceId) {
+        const entry = (yield* Ref.get(liveConfigurations)).entries.get(instanceId);
+        return entry === undefined
+          ? { configuration: Option.none(), revision: 0 }
+          : { configuration: Option.some(entry.configuration), revision: entry.revision };
+      },
+    );
+
+  const getLiveConfiguration: AcpRegistryRuntimeCoordinator["Service"]["getLiveConfiguration"] =
+    Effect.fn("AcpRegistryRuntimeCoordinator.getLiveConfiguration")(function* (instanceId) {
+      return (yield* getLiveConfigurationWithRevision(instanceId)).configuration;
+    });
+
+  const watchLiveConfiguration: AcpRegistryRuntimeCoordinator["Service"]["watchLiveConfiguration"] =
+    (instanceId, onUpdate, options) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const subscription = yield* PubSub.subscribe(liveConfigurationUpdates);
+          let lastDelivered = options?.afterRevision ?? 0;
+          const current = yield* getLiveConfigurationWithRevision(instanceId);
+          if (Option.isSome(current.configuration) && current.revision > lastDelivered) {
+            lastDelivered = current.revision;
+            yield* onUpdate(current.configuration.value, current.revision);
+          }
+          yield* Stream.fromSubscription(subscription).pipe(
+            Stream.filter(
+              (update) => update.instanceId === instanceId && update.revision > lastDelivered,
+            ),
+            Stream.runForEach((update) => {
+              lastDelivered = update.revision;
+              return onUpdate(update.configuration, update.revision);
+            }),
           );
         }),
       );
@@ -279,6 +407,12 @@ const make = Effect.gen(function* () {
     publishAvailableCommands,
     getAvailableCommands,
     watchAvailableCommands,
+    clearLiveConfiguration,
+    clearLiveConfigurationIfRevision,
+    publishLiveConfiguration,
+    getLiveConfiguration,
+    getLiveConfigurationWithRevision,
+    watchLiveConfiguration,
     requestUrlAuthentication,
     acceptUrlAuthentication,
     getUrlAuthAction,

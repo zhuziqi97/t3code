@@ -1,6 +1,7 @@
-import { msg, plural, part, onCurrentMessagesChange } from "gt-react";
+import { msg, plural, part, onLocaleChange } from "gt-react";
 
-import { getActiveLocale, m } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
+import { getFormattingLocale } from "../i18n/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerLegacyThreadMigrationAtom } from "../state/server";
 import { toastManager } from "./ui/toast";
@@ -8,13 +9,13 @@ import { toastManager } from "./ui/toast";
 type MigrationToastId = ReturnType<typeof toastManager.add>;
 
 /** A loading toast for as long as the primary server reports a legacy thread migration running. */
-export function startLegacyThreadMigrationToast(): () => void {
+export function startLegacyThreadMigrationToast(m: MessageResolver): () => void {
   let toastId: MigrationToastId | null = null;
 
   const render = () => {
     const migration = appAtomRegistry.get(primaryServerLegacyThreadMigrationAtom);
     if (migration?.status === "running") {
-      const total = migration.totalThreadCount.toLocaleString(getActiveLocale());
+      const total = migration.totalThreadCount.toLocaleString(getFormattingLocale());
       const options = {
         type: "loading" as const,
         title: m(msg("Restoring your threads…")),
@@ -40,7 +41,7 @@ export function startLegacyThreadMigrationToast(): () => void {
   const unsubscribe = appAtomRegistry.subscribe(primaryServerLegacyThreadMigrationAtom, render, {
     immediate: true,
   });
-  const unsubscribeLocale = onCurrentMessagesChange(render);
+  const unsubscribeLocale = onLocaleChange(render);
   return () => {
     unsubscribe();
     unsubscribeLocale();

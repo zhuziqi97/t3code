@@ -1,7 +1,7 @@
 import { i18n, useTranslate } from "../../i18n";
-import { msg } from "gt-react";
+import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   CommandId,
   type ModelSelection,
@@ -56,6 +56,7 @@ export function useSideChat(input: {
   readonly onError: (message: string) => void;
 }) {
   const t = useTranslate();
+  const m = useMessages();
   const pendingRef = useRef(false);
   const forkSideChat = useAtomCommand(threadEnvironment.forkSideChat, { reportFailure: false });
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });

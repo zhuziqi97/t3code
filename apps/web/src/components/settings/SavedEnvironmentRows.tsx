@@ -1,6 +1,8 @@
+import { m } from "../../i18n/messages";
 import { i18n } from "../../i18n";
 import type { TFunction } from "i18next";
 import { useTranslate } from "../../i18n";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
 import {
@@ -32,7 +34,7 @@ import {
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
@@ -139,6 +141,8 @@ export function savedBackendStatus(
 
 function useCopyMcpUrl() {
   const t = useTranslate();
+  const messages = useMessages();
+  const gt = useGT();
   return useCopyToClipboard<{ url: string }>({
     target: {
       target: "MCP URL",
@@ -158,8 +162,8 @@ function useCopyMcpUrl() {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: t("connections.mcpCopyFailed"),
-          description: error.message,
+          title: gt`Could not copy MCP URL`,
+          description: thrownErrorMessage(error, messages),
         }),
       );
     },
@@ -199,8 +203,8 @@ export function SavedBackendListRow({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: t("connections.traceCopyFailed"),
-          description: error.message,
+          title: gt`Could not copy trace ID`,
+          description: thrownErrorMessage(error, messages),
         }),
       );
     },

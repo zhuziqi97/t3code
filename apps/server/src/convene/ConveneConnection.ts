@@ -770,6 +770,7 @@ const make = Effect.gen(function* () {
       if ((yield* SubscriptionRef.get(state)).phase === "online") yield* synchronize();
     }),
     (projectId) => cache.cachedMcpEnabled(projectId),
+    synchronize(),
   );
   yield* Effect.addFinalizer(() => broker.setSynchronizer(null));
   return ConveneConnection.of({

@@ -26,11 +26,6 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  filterSharedServerPatch,
-  splitSharedServerPatch,
-  supportsSharedSettingsSync,
-} from "@t3tools/client-runtime/state/shared-settings";
 import { ensureLocalApi } from "~/localApi";
 import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
 import {
@@ -55,8 +50,7 @@ import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useTheme } from "./useTheme";
-import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { useMessages, msg } from "gt-react";
 import {
   environmentSession,
   environmentSessionStatesAtom,
@@ -64,6 +58,11 @@ import {
   useEnvironmentScope,
 } from "~/state/session";
 import { environmentIdsKey } from "~/state/environmentAtomList";
+import {
+  filterSharedServerPatch,
+  splitSharedServerPatch,
+  supportsSharedSettingsSync,
+} from "@t3tools/client-runtime/state/shared-settings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { i18n } from "~/i18n";
 
@@ -465,6 +464,7 @@ export async function prepareModelPreferencesPatch(
 }
 
 export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentId | null) {
+  const m = useMessages();
   const settings = useAtomValue(
     environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
   );
@@ -488,6 +488,7 @@ export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentI
 
 /** Send the desired state so two clients adding a favorite do not cancel each other. */
 export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId | null) {
+  const m = useMessages();
   const registry = use(RegistryContext);
   const pendingFavorites = useRef(
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
@@ -559,6 +560,13 @@ export function useEnvironmentModelPreferences(environmentId: EnvironmentId | nu
   return resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, legacy);
 }
 
+export function readEnvironmentSettings(environmentId: EnvironmentId): UnifiedSettings {
+  const serverSettings =
+    appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId)) ??
+    DEFAULT_SERVER_SETTINGS;
+  return mergeEnvironmentSettings(serverSettings, getClientSettings());
+}
+
 export function useEnvironmentSettings<T = UnifiedSettings>(
   environmentId: EnvironmentId,
   selector?: (settings: UnifiedSettings) => T,
@@ -611,12 +619,14 @@ function useSharedSettingsSyncTargetIds(includePending = false): ReadonlyArray<E
 }
 
 function useUpdateSettingsTarget(environmentId: EnvironmentId | null) {
+  const m = useMessages();
   useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const persist = useAtomCommand(serverEnvironment.updateSettings, {
     label: "server settings update",
     reportFailure: false,
   });
   const { environments } = useEnvironments();
+  const sharedSettingsSyncTargetIds = useSharedSettingsSyncTargetIds(true);
   const persistServerSettings = async (
     request: Parameters<typeof persist>[0],
     onFailed?: () => void,
@@ -641,7 +651,6 @@ function useUpdateSettingsTarget(environmentId: EnvironmentId | null) {
     }
     return result;
   };
-  const sharedSettingsSyncTargetIds = useSharedSettingsSyncTargetIds(true);
   const updateSettings = (
     patch: UnifiedSettingsPatch,
     options?: { readonly onFailed?: () => void; readonly onSaved?: () => void },
@@ -670,7 +679,7 @@ function useUpdateSettingsTarget(environmentId: EnvironmentId | null) {
       // Dropping the write silently leaves the control looking saved.
       const warnUnsaved = (description = i18n.t("settings.primaryUnavailable")) => {
         options?.onFailed?.();
-        return toastManager.add({
+        toastManager.add({
           type: "warning",
           title: i18n.t("settings.save.notSaved"),
           description,

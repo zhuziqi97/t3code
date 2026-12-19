@@ -1,6 +1,6 @@
 import { trimAsciiWhitespace, type EnvironmentId } from "@t3tools/contracts";
 import type { AsyncResult } from "effect/reactivity";
-import { useMessages } from "gt-react";
+import { part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslate } from "../i18n";
@@ -42,6 +42,7 @@ export function WorktreeBaseBranchPicker({
   id?: string;
 }) {
   const t = useTranslate();
+  const gt = useGT();
   const messages = useMessages();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -111,16 +112,15 @@ export function WorktreeBaseBranchPicker({
   const total = branches.data?.totalCount ?? 0;
   const statusText =
     branches.error ??
-    (branches.isLoadingFirstPage
-      ? t("chat.branch.loadingRefs")
-      : branches.isFetchingNextPage
-        ? t("chat.branch.loadingMoreRefs")
-        : hasNextPage
-          ? t("chat.branch.refCount", {
-              visible: shown,
-              total,
-            })
-          : null);
+    (hasNextPage
+      ? gt`${plural(
+          { total },
+          {
+            one: part`Showing ${{ shown }} of ${{ total }} refs`,
+            other: part`Showing ${{ shown }} of ${{ total }} refs`,
+          },
+        )}`
+      : null);
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) setQuery("");

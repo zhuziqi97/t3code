@@ -2,28 +2,28 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { AsyncResult } from "effect/reactivity";
-import { m } from "./i18n/messages";
 import type { RemoteOpenResolution } from "./remoteOpen";
 
 const state = vi.hoisted(() => ({
-  preference: null as string | null,
+  config: {
+    availableEditors: ["vscode", "file-manager"],
+    shellRevealInFileManager: true,
+    shellRevealInFileManagerKind: "files",
+    environment: { platform: { os: "linux" } },
+  },
   remoteOpen: { state: { mode: "local-exec" }, isResolved: true } as RemoteOpenResolution,
+  preference: null as string | null,
   native: vi.fn(),
   browser: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: () => ({
-    availableEditors: ["vscode", "file-manager"],
-    shellRevealInFileManager: true,
-    shellRevealInFileManagerKind: "files",
-    environment: { platform: { os: "linux" } },
-  }),
+  useAtomValue: () => state.config,
 }));
-vi.mock(import("gt-react"), async (original) => ({
-  ...(await original()),
-  useMessages: () => m,
-}));
+vi.mock("gt-react", async (importOriginal) => {
+  const gt = await importOriginal<typeof import("gt-react")>();
+  return { ...gt, useMessages: () => gt.mSource };
+});
 vi.mock("./state/server", () => ({ serverEnvironment: { configValueAtom: (id: unknown) => id } }));
 vi.mock("./state/shell", () => ({ shellEnvironment: { openInEditor: "openInEditor" } }));
 vi.mock("./state/use-atom-command", () => ({ useAtomCommand: () => state.native }));

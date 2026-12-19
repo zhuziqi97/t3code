@@ -21,19 +21,10 @@ const state = vi.hoisted(() => ({
   setPreference: vi.fn(),
 }));
 
-vi.mock("./browserEditorAction", () => ({
-  useBrowserEditorAction: () => ({
-    unavailableReason: state.browserReason,
-    open: state.openBrowser,
-  }),
-}));
-vi.mock("./remoteOpen", () => ({
-  useRemoteOpenState: () => state.remote,
-  useRemoteOpenResolution: () => ({ state: state.remote, isResolved: state.remoteResolved }),
-  useRemoteCapableEditors: () => ["vscode"],
-  openRemoteEditorUrl: state.openUrl,
-}));
-vi.mock("./i18n", () => ({ i18n: { t: (key: string) => key } }));
+vi.mock("gt-react", async (importOriginal) => {
+  const gt = await importOriginal<typeof import("gt-react")>();
+  return { ...gt, useMessages: () => gt.mSource };
+});
 vi.mock("react", () => ({ useCallback: (callback: unknown) => callback }));
 vi.mock("./state/shell", () => ({ shellEnvironment: { openInEditor: "openInEditor" } }));
 vi.mock("./state/use-atom-command", () => ({ useAtomCommand: () => state.run }));
@@ -41,6 +32,17 @@ vi.mock("./state/session", () => ({
   useEnvironmentScope: (environmentId: string) => state.allowed.has(environmentId),
   readEnvironmentScope: (environmentId: string, scope: string) =>
     scope === AuthOrchestrationOperateScope && state.allowed.has(environmentId),
+}));
+vi.mock("./browserEditorAction", () => ({
+  useBrowserEditorAction: () => ({
+    unavailableReason: state.browserReason,
+    open: state.openBrowser,
+  }),
+}));
+vi.mock("./remoteOpen", () => ({
+  useRemoteOpenResolution: () => ({ state: state.remote, isResolved: state.remoteResolved }),
+  useRemoteCapableEditors: () => ["vscode"],
+  openRemoteEditorUrl: state.openUrl,
 }));
 vi.mock("./hooks/useLocalStorage", () => ({
   getLocalStorageItem: state.getPreference,
@@ -128,7 +130,7 @@ it("opens the default browser with no local shell grant or remote SSH host", asy
   state.remote = { mode: "remote-unavailable" };
   const action = useEditorAction(secondary, [], workspace);
   expect(action.unavailableReason("browser")).toBeNull();
-  expect(action.unavailableReason("vscode")).toBe("chat.editor.remoteUnavailable");
+  expect(action.unavailableReason("vscode")).toBe("No SSH host is available for this environment.");
   expect(await action.open("/work/tree/main.ts:12:4")).toMatchObject({
     _tag: "Success",
     value: "browser",

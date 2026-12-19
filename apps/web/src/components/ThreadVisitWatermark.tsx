@@ -12,6 +12,7 @@ import { getDocumentActivity, subscribeDocumentActivity } from "../lib/documentA
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { useUiStateStore } from "../uiStateStore";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
+import { threadOpens } from "~/state/threadOpens";
 
 // A thread pop-out is viewed through its own window, so each window has its own tracker.
 const threadVisitTrackers = new WeakMap<Window, ReturnType<typeof createThreadVisitTracker>>();
@@ -45,16 +46,8 @@ function threadVisitTrackerFor(view: Window) {
     return activity.visible && activity.focused;
   };
   const tracker = createThreadVisitTracker({
-    threadShellAtom: (ref) =>
-      Atom.make((get) => {
-        get.addFinalizer(
-          subscribeDocumentActivity(
-            () => get.setSelf(isViewed() ? get(wakeAwareVisitShell(threadKey(ref))) : null),
-            view,
-          ),
-        );
-        return isViewed() ? get(wakeAwareVisitShell(threadKey(ref))) : null;
-      }),
+    threadOpens,
+    threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
     sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
     visit: threadEnvironment.visit,
     markLocalVisit: (ref, visitedAt) =>

@@ -1,6 +1,7 @@
 import { i18n } from "../../i18n";
 import type { LegendListRef } from "@legendapp/list/react";
 import type { AssistantCitation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import { type M, useMessages } from "gt-react";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   resolveAssistantCitationRange,
@@ -108,17 +109,20 @@ export interface AssistantCitationTarget extends AssistantCitationRequest {
   onComplete: () => void;
 }
 
-function observeAssistantCitationSource({
-  root,
-  itemKey,
-  request,
-  list,
-}: {
-  root: HTMLElement;
-  itemKey: string;
-  request: AssistantCitationTarget;
-  list: LegendListRef;
-}) {
+function observeAssistantCitationSource(
+  {
+    root,
+    itemKey,
+    request,
+    list,
+  }: {
+    root: HTMLElement;
+    itemKey: string;
+    request: AssistantCitationTarget;
+    list: LegendListRef;
+  },
+  _m: M,
+) {
   const activation = request.activationRef.current;
   if (activation.dismissed) return;
   const scrollNode = list.getScrollableNode();
@@ -367,14 +371,15 @@ export function AssistantCitationSource({
   listRef: RefObject<LegendListRef | null>;
   children: ReactNode;
 }) {
+  const m = useMessages();
   const rootRef = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes this message's DOM for a citation reveal request and scrolls the LegendList to it
   useEffect(() => {
     const root = rootRef.current;
     const list = listRef.current;
     if (!root || !list || !request || request.citation.messageId !== messageId) return;
-    return observeAssistantCitationSource({ root, itemKey, request, list });
-  }, [itemKey, listRef, messageId, request]);
+    return observeAssistantCitationSource({ root, itemKey, request, list }, m);
+  }, [itemKey, listRef, messageId, request, m]);
 
   return (
     <div

@@ -19,7 +19,7 @@ import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import { PrimaryEnvironmentHttpClient } from "~/environments/primary/httpClient";
 import { runPrimaryHttp } from "~/lib/runtime";
@@ -84,7 +84,7 @@ export interface McpApprovalTransport {
   ) => Promise<McpApprovalAnswer<unknown>>;
 }
 
-function runApproval<A>(
+async function runApproval<A>(
   call: (
     client: Context.Service.Shape<typeof PrimaryEnvironmentHttpClient>,
   ) => Effect.Effect<A | { readonly redirectTo: string }, unknown>,
@@ -333,6 +333,7 @@ export function McpConsent({
               onChange={(event) => setPairingCode(event.currentTarget.value)}
               placeholder={t("agentConnect.codePlaceholder")}
               spellCheck={false}
+              data-broadcast-field
               value={pairingCode}
             />
             <p className="text-xs text-muted-foreground">

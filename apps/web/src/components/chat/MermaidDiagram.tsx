@@ -4,7 +4,7 @@ import type { DiagramType, MathResolver } from "pele/lazy";
 import { useGT } from "gt-react";
 import { use, useState } from "react";
 
-import { serializeCodeBlockToMarkdown } from "../../markdown-clipboard";
+import { serializeCodeBlockToMarkdown } from "@t3tools/shared/markdownClipboard";
 import { Button } from "../ui/button";
 
 type Pele = typeof import("pele/lazy");

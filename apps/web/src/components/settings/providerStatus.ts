@@ -1,3 +1,4 @@
+import { m } from "../../i18n/messages";
 import type { TFunction } from "i18next";
 import { i18n } from "../../i18n";
 import type {
@@ -7,7 +8,8 @@ import type {
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
+import { welcomeAgentState } from "../../onboarding/welcomePage.logic";
 
 export const PROVIDER_STATUS_STYLES = {
   checking: { dot: "bg-muted-foreground/50" },
@@ -264,6 +266,15 @@ export function formatProviderAuthLabel(
   return namedKey ? translate("provider.auth.cursorNamedApiKey", { name: namedKey[1] }) : label;
 }
 
+export function providerAuthLabel(
+  auth: Pick<ServerProvider["auth"], "label" | "type">,
+  resolve: MessageResolver = m,
+): string | undefined {
+  return auth.type === "customEndpoint"
+    ? resolve(msg("Custom API endpoint"))
+    : (auth.label ?? auth.type);
+}
+
 // Antigravity's local health check verifies installation, not Google sign-in.
 // API-key and Agent Platform warnings still need attention.
 function isAntigravitySignInUnchecked(provider: ServerProvider): boolean {
@@ -304,14 +315,13 @@ export function getProviderSummary(
       detail: message ?? translate("provider.disabledDescription"),
     };
   }
-  if (provider.status === "cancelled")
-    return { headline: translate("provider.cancelled"), detail: null };
-  if (
-    provider.status === "checking" ||
-    (provider.installed === null && provider.status !== "error")
-  )
-    return { headline: translate("provider.checking"), detail: null };
-  if (provider.installed === false) {
+  if (welcomeAgentState(provider, null) === "checking") {
+    return {
+      headline: m(msg("Checking provider status")),
+      detail: provider.message ?? null,
+    };
+  }
+  if (!provider.installed) {
     return {
       headline: translate("provider.notFound"),
       detail: message ?? translate("provider.noCli"),

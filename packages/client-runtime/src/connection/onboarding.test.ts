@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- legacy onboarding harness exercises the real registry and substitutes transport and persistence.
 import {
   AuthStandardClientScopes,
   EnvironmentId,
@@ -176,11 +177,13 @@ function layerPairingOnboarding(
       list: Effect.succeed([]),
       listDisabled: Effect.succeed([]),
       listPinned: Effect.succeed([]),
+      listLastConnectedRoutes: Effect.succeed(new Map()),
     }),
     Layer.mock(Persistence.ConnectionRegistrationStore)({
       register: () => Effect.void,
       setEnabled: () => Effect.void,
       setPinned: () => Effect.void,
+      setRoutes: () => Effect.void,
     }),
     Layer.mock(Persistence.EnvironmentCacheStore)({}),
     Layer.mock(ConnectionProfileStore.ConnectionProfileStore)({}),
@@ -619,6 +622,56 @@ describe("connection onboarding", () => {
         "https://remote.example.test/.well-known/t3/environment",
       ]);
     }),
+  );
+
+  it.effect(
+    "merges the first verified private route with a Convene computer and preserves both identities",
+    () =>
+      Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        const environmentId = PAIRED_ENVIRONMENT_ID;
+        const register = (connectionId: string, label: string, url: string, convene = false) =>
+          new BearerConnectionRegistration({
+            target: new BearerConnectionTarget({ connectionId, environmentId, label }),
+            profile: new BearerConnectionProfile({
+              connectionId,
+              environmentId,
+              label,
+              httpBaseUrl: url,
+              wsBaseUrl: url.replace(/^http/u, "ws"),
+              ...(convene ? { authorization: "convene" as const } : {}),
+            }),
+            credential: new BearerConnectionCredential({ token: "fixture-credential" }),
+          });
+        const convene = register(
+          "convene-device:phone:runner",
+          "Office computer",
+          "https://convene.example/clients/runner/_sessions/session/",
+          true,
+        );
+        const privateRoute = register("bearer:private", "archlinux", "http://192.168.1.10:3773/");
+        const onlyVerified = { knownAddressOnly: true, allowConveneMerge: true };
+        yield* registry.register(convene);
+        yield* registry.register(privateRoute, onlyVerified);
+        const readEntry = SubscriptionRef.get(registry.entries).pipe(
+          Effect.map((entries) => entries.get(environmentId)),
+        );
+        const merged = yield* readEntry;
+        expect(merged?.target).toMatchObject({
+          connectionId: privateRoute.target.connectionId,
+          label: convene.target.label,
+        });
+        expect(merged?.alternateRoutes?.map(({ target }) => target)).toEqual([convene.target]);
+
+        yield* registry.followServerLabel(environmentId, "archlinux");
+        expect((yield* readEntry)?.target.label).toBe(convene.target.label);
+        const unrelated = register("bearer:other", "Other computer", "http://192.168.1.19:3773/");
+        expect((yield* registry.register(unrelated, onlyVerified).pipe(Effect.flip))._tag).toBe(
+          "ConnectionBlockedError",
+        );
+        yield* registry.removeRoute(environmentId, convene.target.connectionId);
+        expect((yield* readEntry)?.target).toEqual(privateRoute.target);
+      }).pipe(Effect.provide(layerPairingOnboarding())),
   );
 
   it.effect("updates a bearer address while preserving the name, credential and identity", () =>

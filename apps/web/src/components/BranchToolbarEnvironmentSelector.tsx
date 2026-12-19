@@ -29,6 +29,8 @@ import {
   SelectSeparator,
   SelectValue,
 } from "./ui/select";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { textDirection } from "~/textDirection";
 
 interface BranchToolbarEnvironmentSelectorProps {
   autoEnvironmentLabel?: string | undefined;
@@ -94,7 +96,9 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           className="size-3 shrink-0"
         />
         <ComposerContextLabel>
-          {activeEnvironment?.label ?? t("chat.branch.runOn")}
+          <span dir={activeEnvironment ? textDirection(activeEnvironment.label) : undefined}>
+            {activeEnvironment?.label ?? gt`Run on`}
+          </span>
         </ComposerContextLabel>
       </span>
     );
@@ -106,6 +110,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
     );
   }
 
+  const triggerLabel = autoEnvironmentLabel ?? activeEnvironment?.label;
   return (
     <Select
       modal={false}
@@ -123,35 +128,37 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
       }}
       items={environmentItems}
     >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <ComposerSelectControl
-              size="xs"
-              className="min-w-0 max-w-full"
-              aria-label={t("chat.branch.runOn")}
-              data-composer-shortcut="composer.host"
-              data-composer-context-control
-            />
-          }
-        >
-          {autoEnvironmentLabel ? (
-            <ScaleIcon className="size-3 shrink-0" aria-hidden="true" />
-          ) : (
-            <EnvironmentMachineIcon
-              kind={activeEnvironment?.machine ?? "server"}
-              className="size-3 shrink-0"
-            />
-          )}
-          <ComposerContextLabel>
+      <SharedTooltipTrigger
+        render={
+          <ComposerSelectControl
+            size="xs"
+            className="min-w-0 max-w-full"
+            aria-label={gt`Run on`}
+            data-composer-shortcut="composer.host"
+            data-composer-context-control
+          />
+        }
+        label={
+          <>
+            {autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`}
+            {shortcutLabel ? ` · ${shortcutLabel}` : null}
+          </>
+        }
+      >
+        {autoEnvironmentLabel ? (
+          <ScaleIcon className="size-3 shrink-0" aria-hidden="true" />
+        ) : (
+          <EnvironmentMachineIcon
+            kind={activeEnvironment?.machine ?? "server"}
+            className="size-3 shrink-0"
+          />
+        )}
+        <ComposerContextLabel>
+          <span dir={triggerLabel ? textDirection(triggerLabel) : undefined}>
             <SelectValue />
-          </ComposerContextLabel>
-        </TooltipTrigger>
-        <TooltipPopup>
-          {autoEnvironmentLabel ?? activeEnvironment?.label ?? t("chat.branch.runOn")}
-          {shortcutLabel ? ` · ${shortcutLabel}` : null}
-        </TooltipPopup>
-      </Tooltip>
+          </span>
+        </ComposerContextLabel>
+      </SharedTooltipTrigger>
       <SelectPopup
         alignItemWithTrigger={false}
         onKeyDown={(event) =>
@@ -198,7 +205,9 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
                 >
                   <span className="flex w-full min-w-0 items-center gap-1.5">
                     <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{env.label}</span>
+                    <span className="min-w-0 flex-1 truncate" dir={textDirection(env.label)}>
+                      {env.label}
+                    </span>
                     <ProjectPinButton
                       name={env.label}
                       pinned={env.pinned === true}

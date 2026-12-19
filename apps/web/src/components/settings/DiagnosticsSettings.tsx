@@ -4,7 +4,7 @@ import { formatDiagnosticsMessage } from "./diagnosticsMessages";
 
 import { i18n, useTranslate } from "../../i18n";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m as resolveMessage } from "~/i18n/messages";
+
 import { ProcessSignalActions } from "./ProcessSignalActions";
 import { resolveUsageAccess } from "@t3tools/client-runtime/state/usage-access";
 import { environmentSession } from "../../state/session";
@@ -816,7 +816,7 @@ function DiagnosticsSettingsBody() {
       setIsOpeningLogsDirectory(false);
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
-        const message = thrownErrorMessage(error, resolveMessage);
+        const message = thrownErrorMessage(error, m);
         setOpenLogsDirectoryError(message ? { message } : { key: "diagnostics.logs.open-failed" });
       }
     })();
@@ -867,7 +867,7 @@ function DiagnosticsSettingsBody() {
           title: gt`Could not confirm signal`,
           description:
             error instanceof Error
-              ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+              ? (thrownErrorMessage(error, m) ?? error.message)
               : gt`Failed to send ${{ signal }}.`,
         });
         return;
@@ -894,10 +894,10 @@ function DiagnosticsSettingsBody() {
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: resolveMessage(msg`Could not send ${{ signal }}`),
+          title: m(msg`Could not send ${{ signal }}`),
           description:
             error instanceof Error
-              ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+              ? (thrownErrorMessage(error, m) ?? error.message)
               : gt`Failed to send ${{ signal }}.`,
         });
       }

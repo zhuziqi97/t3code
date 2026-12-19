@@ -1,9 +1,10 @@
+import { m as resolveNow } from "../../i18n/messages";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { authScopePresentation } from "./authScopePresentation";
 import { i18n, useTranslate } from "../../i18n";
 import { formatConnectionErrorMessage } from "@t3tools/client-runtime/connection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m as resolveMessage } from "~/i18n/messages";
+
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { AUTH_SCOPE_OPTIONS as PAIRING_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
 import { CheckIcon, PlugIcon, PlusIcon, QrCodeIcon } from "lucide-react";
@@ -30,6 +31,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 
+import { useBroadcastModeEnabled } from "../../hooks/useBroadcastMode";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -175,6 +177,12 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
   const expiresAtMs = new Date(pairingLink.expiresAt).getTime();
   const [isRevealDialogOpen, setIsRevealDialogOpen] = useState(false);
   const [isQrPanelOpen, setIsQrPanelOpen] = useState(defaultShareOpen);
+  // The new link's row can mount before it is marked as the one just created.
+  const [prevDefaultShareOpen, setPrevDefaultShareOpen] = useState(defaultShareOpen);
+  if (defaultShareOpen !== prevDefaultShareOpen) {
+    setPrevDefaultShareOpen(defaultShareOpen);
+    if (defaultShareOpen) setIsQrPanelOpen(true);
+  }
   const [qrEndpointId, setQrEndpointId] = useState<string | null>(null);
   const qrPanelId = useId();
 
@@ -251,10 +259,12 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
             ? kind === "hosted-link"
               ? t("connections.hostedCopyFailed")
               : kind === "link"
-                ? t("connections.urlCopyFailed")
-                : t("connections.codeCopyFailed")
-            : t("connections.clipboardUnavailable"),
-          description: canCopyToClipboard ? error.message : t("connections.showFullValue"),
+                ? gt`Could not copy pairing URL`
+                : gt`Could not copy pairing code`
+            : gt`Clipboard copy unavailable`,
+          description: canCopyToClipboard
+            ? (thrownErrorMessage(error, resolveNow) ?? error.message)
+            : gt`Showing the full value instead.`,
         }),
       );
     },
@@ -296,7 +306,9 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
               tooltipText={gt`Link created at ${{ time: formatAccessTimestamp(pairingLink.createdAt, timestampFormat) }}`}
               dotClassName="bg-warning"
             />
-            <h3 className="text-sm font-medium text-foreground">{primaryLabel}</h3>
+            <h3 data-broadcast-private className="text-sm font-medium text-foreground">
+              {primaryLabel}
+            </h3>
           </div>
           <p className="text-xs text-muted-foreground">
             <Tooltip>
@@ -365,6 +377,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
               </DialogHeader>
               <DialogPanel>
                 <Textarea
+                  data-broadcast-field
                   readOnly
                   value={revealValue}
                   rows={isRevealValueUrl ? 4 : 3}
@@ -456,7 +469,10 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
             <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5">
               <SharedTooltipTrigger
                 render={
-                  <code className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
+                  <code
+                    data-broadcast-private
+                    className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground"
+                  >
                     {qrPairingUrl}
                   </code>
                 }
@@ -510,6 +526,13 @@ const DEVICE_TYPE_LABELS: Record<
   bot: msg({ context: "kind of device a signed-in client runs on" })`Bot`,
 };
 
+function ConnectedDurationTooltip({ lastConnectedAt }: { lastConnectedAt: string }) {
+  const gt = useGT();
+  const m = useMessages();
+  const nowMs = useNowSecond();
+  return gt`Connected for ${{ duration: formatElapsedDurationLabel(lastConnectedAt, nowMs, m) }}`;
+}
+
 type ConnectedClientListRowProps = {
   clientSession: ServerClientSessionRecord;
   revokingClientSessionId: string | null;
@@ -526,14 +549,11 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
   const t = useTranslate();
   const gt = useGT();
   const m = useMessages();
-  const nowMs = useNowSecond();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const isLive = clientSession.current || clientSession.connected;
   const lastConnectedAt = clientSession.lastConnectedAt;
-  const statusTooltip = isLive
-    ? lastConnectedAt
-      ? gt`Connected for ${{ duration: formatElapsedDurationLabel(lastConnectedAt, nowMs, m) }}`
-      : gt`Connected`
+  const statusLabel = isLive
+    ? gt`Connected`
     : lastConnectedAt
       ? gt`Last connected at ${{ time: formatAccessTimestamp(lastConnectedAt, timestampFormat) }}`
       : gt`Not connected yet.`;
@@ -552,12 +572,16 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div data-broadcast-private className="min-w-0 flex-1 space-y-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <ConnectionStatusDot
-              tooltipText={statusTooltip}
+              tooltipText={statusLabel}
+              tooltipContent={
+                isLive && lastConnectedAt ? (
+                  <ConnectedDurationTooltip lastConnectedAt={lastConnectedAt} />
+                ) : null
+              }
               dotClassName={isLive ? "bg-success" : "bg-muted-foreground/30"}
-              pingClassName={isLive ? "bg-success/60 duration-2000" : null}
             />
             <h3 className="text-sm font-medium text-foreground">{primaryLabel}</h3>
             {clientSession.current ? (
@@ -667,7 +691,7 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
       const error = squashAtomCommandFailure(result);
       const message =
         error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, resolveNow) ?? error.message)
           : gt`Failed to create pairing URL.`;
       toastManager.add(
         stackedThreadToast({
@@ -737,9 +761,11 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
                 {t("connections.clientLabel")}
               </span>
               <Input
+                data-broadcast-field
                 value={pairingLabel}
                 onChange={(event) => setPairingLabel(event.target.value)}
                 placeholder={t("connections.clientExample")}
+                dir="auto"
                 disabled={isCreatingPairingLink}
                 autoFocus
                 onKeyDown={(event) => {
@@ -891,6 +917,8 @@ export const PairingClientsList = memo(function PairingClientsList({
   canRevoke,
 }: PairingClientsListProps) {
   const t = useTranslate();
+  const broadcasting = useBroadcastModeEnabled();
+  const canRevokeRow = canRevoke && !broadcasting;
   return (
     <>
       {pairingLinks.map((pairingLink) => (
@@ -905,7 +933,7 @@ export const PairingClientsList = memo(function PairingClientsList({
           defaultEndpointKey={defaultEndpointKey}
           revokingPairingLinkId={revokingPairingLinkId}
           onRevoke={onRevokePairingLink}
-          canRevoke={canRevoke}
+          canRevoke={canRevokeRow}
         />
       ))}
 
@@ -915,7 +943,7 @@ export const PairingClientsList = memo(function PairingClientsList({
           clientSession={clientSession}
           revokingClientSessionId={revokingClientSessionId}
           onRevokeSession={onRevokeClientSession}
-          canRevoke={canRevoke}
+          canRevoke={canRevokeRow}
         />
       ))}
 

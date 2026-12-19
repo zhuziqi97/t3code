@@ -149,6 +149,7 @@ export function AddUsageLimitSourceDialog({
               <Label htmlFor="usage-source-label">{t("usageSettings.label")}</Label>
               <Input
                 id="usage-source-label"
+                dir="auto"
                 placeholder={t("usageSettings.defaultLabel")}
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}

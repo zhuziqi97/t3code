@@ -1,5 +1,5 @@
 import { useGT, useMessages } from "gt-react-native";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { SearchBarCommands } from "react-native-screens";
 
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
@@ -7,7 +7,7 @@ import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardComma
 import { getConnectionAwareBrandHeaderOptions } from "./brand-header-options";
 import { createWorkspaceListHeaderItems } from "./workspace-list-header-items";
 import { useConveneSessionMenu } from "./useConveneSessionMenu";
-import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
+import { useRememberThreadSearch } from "../../home/useThreadSearchHistory";
 import {
   workspaceListFilterIcon,
   type WorkspaceListHeaderProps,
@@ -27,17 +27,14 @@ function SidebarColumnHeader(
   const { search, sidebar } = props;
   const more = useConveneSessionMenu();
   const searchBarRef = useRef<SearchBarCommands>(null);
-  const searchHistory = useThreadSearchHistory(
-    (query) => {
-      searchBarRef.current?.setText(query);
-      search.onChangeText(query);
-      searchBarRef.current?.focus();
-    },
-    () => {
-      searchBarRef.current?.setText("");
-      search.onChangeText("");
-    },
-  );
+  const lastNativeQueryRef = useRef(search.value);
+  const rememberSearch = useRememberThreadSearch();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes externally selected recent searches into the native UISearchBar
+  useEffect(() => {
+    if (search.value === lastNativeQueryRef.current) return;
+    lastNativeQueryRef.current = search.value;
+    searchBarRef.current?.setText(search.value);
+  }, [search.value]);
   useHardwareKeyboardCommand("focusSearch", () => {
     const focus = () => searchBarRef.current?.focus();
     if (!sidebar.visible) {
@@ -54,18 +51,7 @@ function SidebarColumnHeader(
       accessibilityLabel: gt`Filter threads`,
       icon: workspaceListFilterIcon(props.filter.customized),
       title: gt`Thread list options`,
-      items: [
-        ...props.filter.items,
-        ...(searchHistory.menu
-          ? [
-              {
-                id: "search-history",
-                title: searchHistory.menu.title,
-                items: searchHistory.menu.items,
-              },
-            ]
-          : []),
-      ],
+      items: props.filter.items,
     },
     more,
     onOpenSettings: props.onOpenSettings,
@@ -91,12 +77,21 @@ function SidebarColumnHeader(
           obscureBackground: false,
           placeholder: search.placeholder,
           placement: "stacked",
-          onCancelButtonPress: () => {
-            searchHistory.remember(search.value);
-            search.onChangeText("");
+          onFocus: () => search.onActiveChange?.(true),
+          onBlur: () => {
+            if (lastNativeQueryRef.current.trim().length === 0) search.onActiveChange?.(false);
           },
-          onChangeText: (event) => search.onChangeText(event.nativeEvent.text),
-          onSearchButtonPress: () => searchHistory.remember(search.value),
+          onCancelButtonPress: () => {
+            rememberSearch(search.value);
+            lastNativeQueryRef.current = "";
+            search.onChangeText("");
+            search.onActiveChange?.(false);
+          },
+          onChangeText: (event) => {
+            lastNativeQueryRef.current = event.nativeEvent.text;
+            search.onChangeText(event.nativeEvent.text);
+          },
+          onSearchButtonPress: () => rememberSearch(search.value),
         },
         unstable_headerRightItems: () => items,
       }}

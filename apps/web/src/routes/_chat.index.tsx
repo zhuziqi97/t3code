@@ -2,6 +2,7 @@ import { useGT } from "gt-react";
 import { useTranslate } from "../i18n";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
+import { deadlineAfter } from "@t3tools/client-runtime/clock";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -17,9 +18,20 @@ import { HostedEmptyState } from "../components/HostedEmptyState";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
-import { readProject, useAllEnvironmentShellsBootstrapped, useProjects } from "../state/entities";
-import { useEnvironments } from "../state/environments";
+import {
+  readProject,
+  useAllEnvironmentShellsBootstrapped,
+  useProjects,
+} from "../state/entities";
+import {
+  useEnvironments,
+  usePrimaryEnvironment,
+} from "../state/environments";
+import { expectsPrimaryEnvironment, useEnvironmentShellHasSnapshot } from "../state/shell";
+
+const PRIMARY_STARTUP_TIMEOUT_MS = 5_000;
 
 function ChatIndexRouteView() {
   const { authGateState } = Route.useRouteContext();
@@ -37,6 +49,8 @@ function IndexDraftLanding() {
   const t = useTranslate();
   const projects = useProjects();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const primary = usePrimaryEnvironment();
+  const primaryHasSnapshot = useEnvironmentShellHasSnapshot(primary?.environmentId ?? null);
   const handleNewThread = useNewThreadHandler();
   const { target } = useSidebarNewThread();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
@@ -48,9 +62,22 @@ function IndexDraftLanding() {
   const startedAttemptRef = useRef<number | null>(null);
   const [startState, setStartState] = useState({ failed: false, retryRequest: 0 });
 
+  // A linked machine's cache can beat primary discovery. Bound the wait in case
+  // discovery fails before the primary even has a connection state.
+  const [deadline] = useState(() => deadlineAfter(PRIMARY_STARTUP_TIMEOUT_MS));
+  const phase = primary?.connection.phase ?? "available";
+  const starting = phase === "available" || phase === "connecting";
+  const waitingForPrimary =
+    !bootstrapped &&
+    !primaryHasSnapshot &&
+    (starting || phase === "connected") &&
+    expectsPrimaryEnvironment();
+  const timedOut = useDeadlinePassed(waitingForPrimary ? deadline : null);
+  const ready = bootstrapped || (waitingForPrimary && timedOut);
+
   const attempt = startState.retryRequest;
   const targetProject = (() => {
-    if (!bootstrapped) return null;
+    if (!ready) return null;
     const explicit = projects.find((project) => project.id === window.__T3_INITIAL_PROJECT_ID__);
     if (explicit) return explicit;
     if (target.kind !== "project") return null;
@@ -87,7 +114,7 @@ function IndexDraftLanding() {
       });
   }, [handleNewThread, targetProject, attempt]);
 
-  if (!bootstrapped) {
+  if (!ready) {
     return null;
   }
   if (targetProject !== null) {

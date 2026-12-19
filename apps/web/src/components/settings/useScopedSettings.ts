@@ -1,4 +1,4 @@
-import { i18n } from "../../i18n";
+import { i18n, useTranslate } from "../../i18n";
 import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import { useEnvironmentsWithScope } from "../../state/session";
 import {
@@ -8,6 +8,7 @@ import {
 import { readEnvironmentScope } from "../../state/session";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
+
 import {
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
@@ -17,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 
 import { persistClientSettingsPatch, useMergedSettings } from "../../hooks/useSettings";
+
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
@@ -147,29 +149,32 @@ function useRunScopedPlan() {
 }
 
 export function useUpdateScopedSettings() {
+  const t = useTranslate();
   const { scope, environments, deviceOnly } = useSettingsScope();
   const run = useRunScopedPlan();
   /** `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. */
   return (patch: ScopedSettingsPatch, options?: { readonly onFailed?: () => void }) =>
     run(
       environments,
-      (current) => planScopedSettingsPatch(scope, current, patch, { deviceOnly }),
+      (current) => planScopedSettingsPatch(scope, current, patch, { deviceOnly }, t),
       options?.onFailed,
     );
 }
 
 export function useClearScopedSettings() {
+  const t = useTranslate();
   const context = useOptionalSettingsScope();
   const run = useRunScopedPlan();
   return (keys: readonly ProjectScopedServerSettingKey[], field?: SettingField) => {
     if (context === null) return;
     run(context.environments, (current) =>
-      planScopedSettingsClear(context.scope, current, keys, field),
+      planScopedSettingsClear(context.scope, current, keys, field, t),
     );
   };
 }
 
 export function useClearProjectOverrides() {
+  const t = useTranslate();
   const context = useOptionalSettingsScope();
   const run = useRunScopedPlan();
   return (
@@ -179,7 +184,7 @@ export function useClearProjectOverrides() {
   ) => {
     if (context === null) return;
     run(context.environments, (current) =>
-      planProjectOverridesClear(current, entries, keys, field),
+      planProjectOverridesClear(current, entries, keys, field, t),
     );
   };
 }

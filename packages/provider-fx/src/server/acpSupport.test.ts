@@ -8,9 +8,10 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import * as Layer from "effect/Layer";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 
-import { ProviderAdapterV2RuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
 
 import {
+  applyFxEffortDefault,
   applyFxModelSelection,
   fxPermissionDisposition,
   fxSessionModeForPolicy,
@@ -60,7 +61,7 @@ describe("fx permission prompts", () => {
   it("sends every Auto prompt to the user", () => {
     assert.equal(
       fxPermissionDisposition(
-        ProviderAdapterV2RuntimePolicy.make({
+        ProviderAdapterRuntimePolicy.make({
           runtimeMode: "auto",
           interactionMode: "default",
           cwd: "/work",
@@ -78,13 +79,13 @@ describe("fx permission prompts", () => {
       cwd: "/work",
     } as const;
     assert.equal(
-      fxPermissionDisposition(ProviderAdapterV2RuntimePolicy.make(fullAccess), editRequest),
+      fxPermissionDisposition(ProviderAdapterRuntimePolicy.make(fullAccess), editRequest),
       "allow",
     );
     // Runs fx's `ask`, so the policy decides what fx asks about.
     assert.equal(
       fxPermissionDisposition(
-        ProviderAdapterV2RuntimePolicy.make({ ...fullAccess, approvalPolicy: "on-request" }),
+        ProviderAdapterRuntimePolicy.make({ ...fullAccess, approvalPolicy: "on-request" }),
         editRequest,
       ),
       "ask",
@@ -94,7 +95,7 @@ describe("fx permission prompts", () => {
       { sandboxPolicy: { type: "readOnly" } },
     ] as const) {
       assert.equal(
-        fxSessionModeForPolicy(ProviderAdapterV2RuntimePolicy.make({ ...fullAccess, ...confined })),
+        fxSessionModeForPolicy(ProviderAdapterRuntimePolicy.make({ ...fullAccess, ...confined })),
         "ask",
       );
     }
@@ -296,5 +297,52 @@ describe("fx cancellation failures", () => {
         cancelled,
       );
     },
+  );
+});
+
+describe("applyFxEffortDefault", () => {
+  it.effect.each([
+    {
+      label: "writes medium when advertised",
+      advertised: ["auto", "low", "medium", "high"],
+      expected: ["medium"],
+    },
+    {
+      label: "falls back to auto when medium is not advertised",
+      advertised: ["auto", "low", "high", "max"],
+      expected: ["auto"],
+    },
+    {
+      label: "skips writing when effort is already stored",
+      advertised: ["auto", "low", "medium", "high"],
+      storedEffort: "high",
+      expected: [],
+    },
+  ] as const)("$label", ({ advertised, storedEffort, expected }) =>
+    Effect.gen(function* () {
+      const written: Array<string> = [];
+      const runtime = {
+        getConfigOptions: Effect.succeed<ReadonlyArray<EffectAcpSchema.SessionConfigOption>>([
+          {
+            id: "effort",
+            name: "Reasoning Effort",
+            type: "select",
+            currentValue: "low",
+            options: advertised.map((value) => ({ value, name: value })),
+          },
+        ]),
+        setConfigOption: (_id: string, value: string | boolean) =>
+          Effect.sync(() => {
+            written.push(String(value));
+            return { configOptions: [] };
+          }),
+      };
+      yield* applyFxEffortDefault(runtime, {
+        instanceId: ProviderInstanceId.make("fx"),
+        model: "gateway:openai/gpt-5.5",
+        ...(storedEffort === undefined ? {} : { options: [{ id: "effort", value: storedEffort }] }),
+      });
+      assert.deepEqual(written, [...expected]);
+    }),
   );
 });

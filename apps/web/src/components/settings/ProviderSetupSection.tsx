@@ -2,7 +2,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { TFunction } from "i18next";
 import { i18n, useTranslate } from "../../i18n";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -28,6 +28,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { textDirection } from "~/textDirection";
 
 interface ProviderSetupSectionProps {
   readonly environmentId: EnvironmentId;
@@ -71,7 +72,10 @@ export function ProviderSetupSection(props: ProviderSetupSectionProps) {
         description={t("provider.setup.environmentDescription")}
         control={
           <div className="flex min-w-0 flex-col gap-2 sm:items-end">
-            <span className="text-muted-foreground [overflow-wrap:anywhere]">
+            <span
+              className="text-muted-foreground [overflow-wrap:anywhere]"
+              dir={textDirection(props.environmentLabel)}
+            >
               {props.environmentLabel}
             </span>
             {!props.enabled && !props.readOnly ? (
@@ -129,6 +133,7 @@ function ProviderSetupActions({
   readonly managedRuntime: boolean;
 }) {
   const t = useTranslate();
+  const m = useMessages();
   const gt = useGT();
   const target = { environmentId, input: { instanceId } };
   const authQuery = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());

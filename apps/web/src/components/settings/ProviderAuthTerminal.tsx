@@ -1,7 +1,8 @@
 import { i18n, useTranslate } from "../../i18n";
 import type { ProviderAuthResponse } from "@t3tools/contracts";
 import { useEffect, useRef, useState } from "react";
-import { GhosttyTerminalSurface } from "../../terminal/ghostty/surface";
+import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
+import { webGhosttyHost } from "../../terminal/ghostty/host";
 import { ensureLocalApi } from "../../localApi";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { terminalThemeFromApp } from "../ThreadTerminalDrawer";
@@ -38,6 +39,7 @@ export default function ProviderAuthTerminal({
     let disposed = false;
     let created: GhosttyTerminalSurface | null = null;
     void GhosttyTerminalSurface.create(element, {
+      host: webGhosttyHost,
       theme: terminalThemeFromApp(element),
       accessibleLabels: {
         input: i18n.t("terminal.inputLabel"),

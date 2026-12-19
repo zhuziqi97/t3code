@@ -2,6 +2,7 @@ import { lazy, Suspense, useSyncExternalStore } from "react";
 import { i18n } from "../../i18n";
 
 import { useTheme } from "../../hooks/useTheme";
+
 import {
   getThemeDefinition,
   subscribeToCustomThemes,

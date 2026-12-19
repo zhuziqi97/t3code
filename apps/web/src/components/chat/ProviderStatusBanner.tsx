@@ -1,5 +1,3 @@
-import type { TFunction } from "i18next";
-import { i18n, useTranslate } from "../../i18n";
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
@@ -9,14 +7,14 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { memo, useRef, useState, useSyncExternalStore } from "react";
 import { InfoIcon, XIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
+import type { MessageResolver } from "../../i18n/messages";
 import { welcomeGuidesInstance } from "../../onboarding/welcomePage.logic";
 import { formatProviderDriverKindLabel } from "../../providerModels";
-import { formatProviderStatusMessage } from "../settings/providerStatus";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
@@ -120,8 +118,11 @@ export function welcomeSetupFor(status: ServerProvider): "install" | "signIn" | 
     : null;
 }
 
-/** Broken-version guidance takes precedence over startup failures it can cause. */
-export function getProviderStatusMessage(status: ServerProvider, t: TFunction = i18n.t): string {
+/** Components pass `useMessages()` so the message follows a language switch. */
+export function getProviderStatusMessage(
+  status: ServerProvider,
+  resolve: MessageResolver = mSource,
+): string {
   if (
     status.auth.status !== "unauthenticated" &&
     status.compatibilityAdvisory?.status === "broken" &&
@@ -129,24 +130,26 @@ export function getProviderStatusMessage(status: ServerProvider, t: TFunction = 
   ) {
     return status.compatibilityAdvisory.message;
   }
-  if (status.message) return formatProviderStatusMessage(status.message, t);
+  if (status.message) return status.message;
   const providerName = status.displayName?.trim() || formatProviderDriverKindLabel(status.driver);
   if (!status.installed && hasProviderSetup(status)) {
-    return t("chat.provider.install", { provider: formatProviderDriverKindLabel(status.driver) });
+    return resolve(
+      msg`Open provider setup to install ${{ provider: formatProviderDriverKindLabel(status.driver) }} on this environment.`,
+    );
   }
   if (status.auth.status === "unauthenticated") {
     if (hasProviderSetup(status)) {
       return status.driver === "antigravity"
-        ? t("chat.provider.googleSignIn")
-        : t("chat.provider.signIn");
+        ? resolve(msg("Open provider setup to sign in with Google."))
+        : resolve(msg("Open provider setup to sign in."));
     }
-    return t("chat.provider.cliSignIn");
+    return resolve(msg("Sign in via the CLI to authenticate again."));
   }
   return status.status === "ready"
-    ? t("chat.provider.noModels")
+    ? resolve(msg("No models are available for this provider."))
     : status.status === "error"
-      ? t("chat.provider.unavailable", { provider: providerName })
-      : t("chat.provider.limited", { provider: providerName });
+      ? resolve(msg`${{ provider: providerName }} provider is unavailable.`)
+      : resolve(msg`${{ provider: providerName }} provider has limited availability.`);
 }
 
 export const ProviderStatusBanner = memo(function ProviderStatusBanner({
@@ -160,8 +163,8 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
   onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
   status: ServerProvider | null;
 }) {
-  const t = useTranslate();
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const { environments } = useEnvironments();
   const canRefresh = useAtomValue(serverEnvironment.refreshProviders.permissionAtom(environmentId));
@@ -252,18 +255,13 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
   const isUnauthenticated = status.status === "error" && status.auth.status === "unauthenticated";
   const incompatible = getIncompatibleVersion(status);
   const title = isUnauthenticated
-    ? t("chat.provider.unauthenticated", { provider: providerName })
+    ? gt`${{ provider: providerName }} is unauthenticated`
     : incompatible
-      ? t("chat.provider.versionStatus", {
-          provider: providerName,
-          version: status.version ?? "",
-          status:
-            incompatible.status === "broken"
-              ? t("chat.provider.broken")
-              : t("chat.provider.unsupported"),
-        })
-      : t("chat.provider.status", { provider: providerName });
-  const message = incompatible?.message ?? getProviderStatusMessage(status, t);
+      ? incompatible.status === "broken"
+        ? gt`${{ provider: providerName }} ${{ version: status.version ?? "" }} is known to be broken`
+        : gt`${{ provider: providerName }} ${{ version: status.version ?? "" }} is unsupported`
+      : gt`${{ provider: providerName }} provider status`;
+  const message = incompatible?.message ?? getProviderStatusMessage(status, messages);
   const isWarning =
     incompatible?.status !== "broken" && (status.status === "warning" || incompatible !== null);
 
@@ -289,7 +287,7 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
             <div className="flex flex-wrap items-center justify-end gap-3">
               {onOpenProviderSetup && hasProviderSetup(status) ? (
                 <InlineButton onClick={() => onOpenProviderSetup(status.instanceId)}>
-                  {t("chat.provider.openSetup")}
+                  <T>Open provider setup</T>
                 </InlineButton>
               ) : null}
               <Button
@@ -307,10 +305,15 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
         </AlertDescription>
         <AlertAction>
           <Button
-            aria-label={t("chat.provider.dismiss", {
-              provider: providerName,
-              status: t(`chat.provider.state.${status.status}`),
-            })}
+            aria-label={
+              status.status === "error"
+                ? gt`Dismiss ${{ provider: providerName }} provider error`
+                : status.status === "warning"
+                  ? gt`Dismiss ${{ provider: providerName }} provider warning`
+                  : status.status === "ready"
+                    ? gt`Dismiss ${{ provider: providerName }} provider ready`
+                    : gt`Dismiss ${{ provider: providerName }} provider disabled`
+            }
             onClick={onDismiss}
             size="icon-xs"
             variant="ghost-muted"

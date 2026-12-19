@@ -1,3 +1,4 @@
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { i18n, useTranslate } from "../i18n";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
@@ -10,10 +11,9 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { type M, msg, useMessages } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
-import { m } from "~/i18n/messages";
 import { waitForProject } from "~/state/entities";
 import { projectEnvironment } from "~/state/projects";
 import { sourceControlEnvironment } from "~/state/sourceControl";
@@ -21,14 +21,13 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { openConveneProjectConfiguration } from "~/components/convene/ConveneProjectDialog";
 import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessToast";
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message.trim().length > 0
-    ? error.message
-    : i18n.t("common.error");
+function errorMessage(error: unknown, m: M): string {
+  return thrownErrorMessage(error, m) ?? i18n.t("common.error");
 }
 
 export function useNewProject() {
   const t = useTranslate();
+  const m = useMessages();
   const createNew = useAtomCommand(projectEnvironment.createNew, { reportFailure: false });
   const publishRepository = useAtomCommand(sourceControlEnvironment.publishRepository, {
     reportFailure: false,
@@ -56,7 +55,7 @@ export function useNewProject() {
             type: "error",
             title: m(msg`Could not create the ${{ label }} repository`),
             description: m(
-              msg`${{ error: errorMessage(squashAtomCommandFailure(result)) }} Use Publish Repository in the Git menu to try again.`,
+              msg`${{ error: errorMessage(squashAtomCommandFailure(result), m) }} Use Publish Repository in the Git menu to try again.`,
             ),
           }),
         );
@@ -91,7 +90,7 @@ export function useNewProject() {
           stackedThreadToast({
             type: "error",
             title: t("project.new.failed"),
-            description: errorMessage(squashAtomCommandFailure(result)),
+            description: errorMessage(squashAtomCommandFailure(result), m),
           }),
         );
       }
@@ -134,7 +133,7 @@ export function useNewProject() {
           type: "error",
           title: m(msg("Failed to open project")),
           description: m(
-            msg`${{ error: errorMessage(error) }} It will appear in the sidebar once this client catches up.`,
+            msg`${{ error: errorMessage(error, m) }} It will appear in the sidebar once this client catches up.`,
           ),
         }),
       );
@@ -146,7 +145,7 @@ export function useNewProject() {
         stackedThreadToast({
           type: "error",
           title: t("project.openFailed"),
-          description: errorMessage(error),
+          description: errorMessage(error, m),
         }),
       );
     });

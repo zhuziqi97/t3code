@@ -9,7 +9,10 @@ import type { ServerProvider } from "@t3tools/contracts";
 import { CircleCheckIcon, DownloadIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type CSSProperties } from "react";
 
-import { primaryServerProvidersAtom } from "../../state/server";
+import {
+  primaryServerProvidersAtom,
+  primaryServerProvidersIgnoringCheckedAtAtom,
+} from "../../state/server";
 import {
   getProviderUpdateSidebarPillView,
   type ProviderUpdateSidebarPillView,
@@ -53,13 +56,18 @@ export function SidebarProviderUpdatePill() {
   const t = useTranslate();
   const resolve = useMessages();
   const navigate = useNavigate();
-  const providers = useAtomValue(primaryServerProvidersAtom);
   const [dismissedKeys, setDismissedKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [renderedView, setRenderedView] = useState<LocalizedPillView | null>(null);
   const [pendingView, setPendingView] = useState<LocalizedPillView | null>(null);
   const [exitingKey, setExitingKey] = useState<string | null>(null);
   const [dismissAfterExitKeys, setDismissAfterExitKeys] = useState<ReadonlyArray<string>>([]);
   const [visibleAfterIso, setVisibleAfterIso] = useState<string | undefined>();
+  // Read live check times once to seed the visibility cutoff, then ignore check-time-only pushes.
+  const providers = useAtomValue(
+    visibleAfterIso === undefined
+      ? primaryServerProvidersAtom
+      : primaryServerProvidersIgnoringCheckedAtAtom,
+  );
   const effectiveVisibleAfterIso = visibleAfterIso ?? latestProviderCheckedAt(providers);
   const resolveText = (resolve: MessageResolver) =>
     getProviderUpdateSidebarPillView(

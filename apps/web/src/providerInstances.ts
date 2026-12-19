@@ -1,7 +1,7 @@
 import { pipe } from "effect/Function";
 import {
   defaultInstanceIdForDriver,
-  resolveProjectProviderInstanceEnabled,
+  resolveReportedProviderEnabled,
   type ModelSelection,
   type ProjectId,
   type ProviderDriverKind,
@@ -14,12 +14,13 @@ import {
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
+  resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { canStartProviderSession } from "@t3tools/shared/providerReadiness";
 import { resolveNativeDefaultModelSelection } from "@t3tools/shared/model";
 
-export { normalizeProviderAccentColor, shouldShowInstanceBadge };
+export { normalizeProviderAccentColor, resolveProviderInstanceInitials, shouldShowInstanceBadge };
 
 /** Placeholder for untargetable drafts. Never persist or dispatch it; disable send until replaced. */
 export const NO_PROVIDER_MODEL_SELECTION: ModelSelection = {
@@ -158,7 +159,7 @@ export function applyProviderInstanceSettings(
   projectId: ProjectId | null,
 ): ReadonlyArray<ProviderInstanceEntry> {
   return entries.map((entry) => {
-    const enabled = resolveProjectProviderInstanceEnabled(settings, projectId, entry.instanceId);
+    const enabled = resolveReportedProviderEnabled(settings, projectId, entry.snapshot);
     return applyProviderInstanceBranding(
       enabled === entry.enabled ? entry : { ...entry, enabled },
       settings,

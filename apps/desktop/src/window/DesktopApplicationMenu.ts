@@ -101,7 +101,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const electronDialog = yield* ElectronDialog.ElectronDialog;
   const result = yield* updates.check("menu");
-  const updateState = result.state;
+  let updateState = result.state;
   const t = getTranslate();
 
   if (updateState.convene) {
@@ -122,11 +122,44 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
     return;
   }
 
+  while (updateState.status === "downloaded") {
+    const version = updateState.downloadedVersion ?? updateState.availableVersion;
+    const { response } = yield* electronDialog.showMessageBox({
+      type: "info",
+      title: m(msg("Update ready")),
+      message:
+        version === null
+          ? m(msg("A new version of C3 Code is ready to install."))
+          : m(msg`C3 Code ${{ version }} is ready to install.`),
+      detail: m(msg("C3 Code will restart to install it. Any running tasks will be interrupted.")),
+      buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response !== 0) return;
+    if (version === null) return yield* updates.install.pipe(Effect.asVoid);
+    const result = yield* updates.installPrepared(version);
+    if (result.accepted || result.state.downloadedVersion === version) return;
+    updateState = result.state;
+  }
+
   if (updateState.status === "up-to-date") {
     yield* electronDialog.showMessageBox({
       type: "info",
       title: t("update.menu.upToDate.title"),
       message: t("update.menu.upToDate.message", { version: updateState.currentVersion }),
+      buttons: [t("common.ok")],
+    });
+  } else if (updateState.status === "manual" && updateState.availableVersion) {
+    yield* electronDialog.showMessageBox({
+      type: "info",
+      title: m(msg("Manual update required")),
+      message: m(msg`C3 Code ${{ version: updateState.availableVersion }} is available.`),
+      detail: m(
+        msg(
+          "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
+        ),
+      ),
       buttons: [t("common.ok")],
     });
   } else if (updateState.status === "available") {
@@ -147,17 +180,6 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
       message: `${describeUpdate(updateState.availableVersion)} is already downloading.`,
       buttons: ["OK"],
     });
-  } else if (updateState.status === "downloaded") {
-    const { response } = yield* electronDialog.showMessageBox({
-      type: "info",
-      title: "Update ready",
-      message: `${describeUpdate(updateState.downloadedVersion ?? updateState.availableVersion)} is ready to install.`,
-      detail: "C3 Code will restart to install it. Any running tasks will be interrupted.",
-      buttons: ["Restart", "Later"],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    if (response === 0) yield* updates.install;
   } else if (updateState.status === "error") {
     yield* electronDialog.showMessageBox({
       type: "warning",
@@ -462,10 +484,20 @@ export const make = Effect.gen(function* () {
         role: "windowMenu",
         label: t("menu.window"),
         submenu: [
-          { role: "minimize", label: t("menu.minimize") },
-          { role: "zoom", label: t("menu.windowZoom") },
+          // The minimize role registers Ctrl+M off macOS, taking it from user keybindings.
+          environment.platform === "darwin"
+            ? { role: "minimize", label: t("menu.minimize") }
+            : {
+                label: t("menu.minimize"),
+                click: (_item, window) => window?.minimize(),
+              },
+          // Electron's zoom role does nothing off macOS.
           ...(environment.platform === "darwin"
             ? [
+                {
+                  role: "zoom" as const,
+                  label: m(msg({ context: "Window menu item, resizes the window" })`Zoom`),
+                },
                 { type: "separator" as const },
                 { role: "front" as const, label: t("menu.bringAllToFront") },
               ]

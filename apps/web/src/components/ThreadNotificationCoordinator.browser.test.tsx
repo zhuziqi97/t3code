@@ -1,3 +1,4 @@
+import { getMessages } from "gt-react";
 import type { OrchestrationV2ShellSnapshot } from "@t3tools/contracts";
 import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/connections";
 import { AtomRegistry } from "effect/reactivity";
@@ -273,6 +274,8 @@ function setup() {
         } as unknown as AnyRouter),
       );
     }
+    // The coordinator resolves localized notification text before presenting the alert.
+    await getMessages();
   };
   return {
     render: renderCoordinator,

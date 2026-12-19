@@ -7,7 +7,7 @@ import { initializeGT, setLocale } from "gt-i18n";
  * so nothing reformats them (a PID of 12345 would print "12,345"). This module also sets up
  * GT so English renders before a language is applied.
  */
-export { m } from "gt-i18n";
+export { m, onLocaleChange } from "gt-i18n";
 
 const DEFAULT_LOCALE = "en";
 

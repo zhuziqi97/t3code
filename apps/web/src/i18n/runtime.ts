@@ -1,8 +1,8 @@
 import type { SupportedLanguage } from "@t3tools/client-runtime/i18n";
-import { getTranslationsSnapshot } from "gt-react";
+import { setLocale } from "gt-react";
 
 import { DEFAULT_LOCALE } from "./locales";
-import { setActiveLocale } from "./messages";
+import { loadActiveMessages, setActiveLocale } from "./messages";
 
 export interface I18nSnapshot {
   readonly locale: string;
@@ -42,7 +42,7 @@ export function requestLocale(locale: SupportedLanguage): Promise<void> {
 export function whenLocaleReady(): Promise<void> {
   const locale = requestedLocale.catalogLocale;
   const activate = () => activateLocale(locale);
-  return getTranslationsSnapshot(locale).then(activate, activate);
+  return setLocale(locale).then(loadActiveMessages).then(activate, activate);
 }
 
 export function subscribeI18n(listener: () => void): () => void {

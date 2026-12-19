@@ -59,7 +59,10 @@ const RELEASE_COMMIT = "7027b1f";
 
 /** The service over a stub git that answers each command with `answer`. */
 const makeTriage = (
-  answer: (command: string) => Effect.Effect<string, GitCommandError> = (command) =>
+  answer: (
+    command: string,
+    input: GitVcsDriver.ExecuteGitInput,
+  ) => Effect.Effect<string, GitCommandError> = (command) =>
     Effect.succeed(
       command === "ls-remote"
         ? `${RELEASE_COMMIT}\trefs/tags/v${packageJson.version}\n`
@@ -80,7 +83,7 @@ const makeTriage = (
           const command = input.args[0] ?? "";
           commands.push(command);
           requests.push(input.args);
-          return answer(command).pipe(
+          return answer(command, input).pipe(
             Effect.map((stdout) => ({
               exitCode: ChildProcessSpawner.ExitCode(0),
               stdout,

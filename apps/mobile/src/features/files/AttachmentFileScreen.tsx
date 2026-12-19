@@ -11,8 +11,9 @@ import { useRef, useState } from "react";
 import { View } from "react-native";
 
 import { AppBar, type AppBarMenu } from "../../components/ui/AppBar";
-import { m } from "../../i18n/messages";
+
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
+import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useAttachmentDocument } from "../../lib/attachmentDocument";
 import { nativeViewerErrorMessage } from "../../lib/attachmentDownload";
 import { isFileBackedComposerAttachment } from "../../lib/composerImages";
@@ -88,7 +89,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
   };
   const { uri, resource } = document;
   // A file only the native viewer can show opens it as soon as the file resolves.
-  if (nativeViewer === "pending" && uri) {
+  if (nativeKind && (nativeViewer === "pending" || nativeViewer === null) && uri) {
     setNativeViewer("open");
     setNativeOpen(true);
   }
@@ -101,14 +102,14 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
     return uri ? { ...base, uri } : null;
   })();
   const handleNativeOpenError = (error: unknown) => {
-    pendingNativeError.current = nativeViewerErrorMessage(error);
+    pendingNativeError.current = nativeViewerErrorMessage(error, messages);
   };
   const handleNativeClose = () => {
     setNativeOpen(false);
     const message = pendingNativeError.current;
     pendingNativeError.current = null;
     if (nativeViewer === null) {
-      if (message) Dialog.alert(m(msg("Could not open document")), message);
+      if (message) Dialog.alert(messages(msg("Could not open document")), message);
       return;
     }
     if (message) {
@@ -273,7 +274,11 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
     <View className="flex-1 bg-sheet">
       <AppBar
         actions={download ? [download.action] : undefined}
-        title={download?.title ?? params.name}
+        title={
+          voiceMessageDuration({ ...params, sizeBytes }) === null
+            ? (download?.title ?? params.name)
+            : gt`Audio`
+        }
         subtitle={subtitle}
         onBack={handleBack}
         menus={[fileMenu]}

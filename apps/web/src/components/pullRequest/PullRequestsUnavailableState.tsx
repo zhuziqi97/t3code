@@ -1,5 +1,7 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 import { useTranslate } from "../../i18n";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { ExternalLinkIcon } from "lucide-react";
 
@@ -14,11 +16,13 @@ export function PullRequestsUnavailableState({
   onRetry,
   refreshing = false,
   host,
+  settingsEnvironmentId,
 }: {
   title?: string;
   error: string;
   onRetry?: () => void;
   refreshing?: boolean;
+  settingsEnvironmentId?: EnvironmentId;
   host?: {
     readonly url: string;
     readonly openLabel: string;
@@ -26,6 +30,7 @@ export function PullRequestsUnavailableState({
   };
 }) {
   const t = useTranslate();
+  const gt = useGT();
   const openLink = useOpenLink(host?.threadRef);
   return (
     <Empty className="scrollbar-gutter-both min-h-0 justify-center-safe overflow-y-auto [&>*]:shrink-0">
@@ -36,8 +41,19 @@ export function PullRequestsUnavailableState({
         <EmptyTitle>{title ?? t("pullRequest.list.loadFailed")}</EmptyTitle>
         <EmptyDescription>{error}</EmptyDescription>
       </EmptyHeader>
-      {onRetry || host ? (
+      {onRetry || host || settingsEnvironmentId ? (
         <div className="flex flex-wrap justify-center gap-2">
+          {settingsEnvironmentId ? (
+            <Button
+              size="sm"
+              variant="outline"
+              render={
+                <Link to="/settings/source-control" search={{ machine: settingsEnvironmentId }} />
+              }
+            >
+              {gt`Open settings`}
+            </Button>
+          ) : null}
           {onRetry ? (
             <Button
               size="sm"

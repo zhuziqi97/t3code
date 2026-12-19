@@ -10,6 +10,8 @@ function skipLeadingCodexContext(text: string): number {
     "external_codex_apps_open_page",
     "in-app-browser-context",
     "system-reminder",
+    "image",
+    "user_action",
   ];
   let offset = 0;
   const skipWhitespace = () => {
@@ -83,12 +85,13 @@ export function deriveImportedThreadTitle(
   text: string,
   source: "codex" | "claudeAgent" | "pi",
 ): string | null {
+  if (source === "codex" && /^\s*<user_shell_command>/.test(text)) return null;
   const request =
     source === "codex"
       ? text.slice(skipLeadingCodexContext(text))
       : source === "claudeAgent"
         ? text.replace(
-            /^(?:\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>|<project id="chan_[^"\s]+" type="project">(?:[\s\S]*?<\/project>|$)))+/,
+            /^(?:\s*(?:<(system-reminder|ide_opened_file|ide_selection)>[\s\S]*?<\/\1>|<project id="chan_[^"\s]+" type="project">(?:[\s\S]*?<\/project>|$)))+/,
             "",
           )
         : text;

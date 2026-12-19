@@ -15,9 +15,8 @@ import {
   type ProjectId,
 } from "@t3tools/contracts";
 import { useEffect, useRef } from "react";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
-import { m } from "../i18n/messages";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useRemoveClonedProject } from "../hooks/useRemoveClonedProject";
 import { useEnvironments } from "../state/environments";
@@ -62,11 +61,12 @@ async function runCloneAction(
 ) {
   const result = await action();
   if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+    const m = await getMessages();
     const error = squashAtomCommandFailure(result);
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title,
+        title: m(title),
         description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
       }),
     );
@@ -170,7 +170,7 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
           actionProps: {
             children: t("common.cancel"),
             onClick: () => {
-              void runCloneAction(t("project.clone.cancelFailed"), () =>
+              void runCloneAction(msg("Failed to cancel clone"), () =>
                 cancelClone({ environmentId, input: { projectId: clone.projectId } }),
               );
             },
@@ -213,7 +213,7 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
           children: t("common.retry"),
           onClick: () => {
             unsilenceProjectCloneToasts(ref);
-            void runCloneAction(t("project.clone.retryFailed"), () =>
+            void runCloneAction(msg("Failed to retry clone"), () =>
               retryClone({ environmentId, input: { projectId: clone.projectId } }),
             );
           },

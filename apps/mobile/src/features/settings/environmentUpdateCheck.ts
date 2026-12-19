@@ -1,4 +1,8 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import {
+  MarkedText,
+  messageFromError,
+  translatableMessage,
+} from "@t3tools/client-runtime/errors";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { CONVENE_CLI_INSTALL_GUIDANCE, cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
@@ -8,7 +12,6 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
 
-import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 
@@ -21,16 +24,16 @@ export class EnvironmentUpdateCheckError extends Schema.TaggedError<EnvironmentU
   "EnvironmentUpdateCheckError",
   {
     message: Schema.String,
+    i18nMessage: Schema.optionalKey(MarkedText),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
 
 const asError = (cause: unknown) =>
   new EnvironmentUpdateCheckError({
-    message:
-      cause instanceof Error
-        ? (errorDisplayMessage(cause, m) ?? cause.message)
-        : m(msg("Could not check for updates.")),
+    ...(cause instanceof Error
+      ? messageFromError(cause)
+      : translatableMessage(msg("Could not check for updates."))),
     cause,
   });
 
@@ -58,7 +61,17 @@ export const environmentReleaseCheckAtom = Atom.family((environmentId: Environme
         } satisfies EnvironmentReleaseCheck;
       },
       catch: asError,
-    }),
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: "20 seconds",
+        orElse: () =>
+          Effect.fail(
+            new EnvironmentUpdateCheckError({
+              ...translatableMessage(msg("Checking for updates timed out. Try again.")),
+            }),
+          ),
+      }),
+    ),
   ).pipe(Atom.withLabel(`mobile:environment-release-check:${environmentId}`)),
 );
 

@@ -1,8 +1,8 @@
 import * as Dialog from "../../components/ui/Dialog";
-import type { LinkedPrompt } from "@t3tools/shared/promptLinks";
-import { msg } from "gt-react-native";
+import { buildNewThreadLink, type LinkedPrompt } from "@t3tools/shared/promptLinks";
+import { getMessages, msg, type M } from "gt-react-native";
 
-import { m } from "../../i18n/messages";
+import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 
 import {
   getComposerDraftSnapshot,
@@ -10,9 +10,9 @@ import {
   setComposerDraftText,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
-import { linkedThreadDraftAction } from "./prompt-link-model";
+import { linkedThreadDraftAction, promptLinkNotice } from "./prompt-link-model";
 
-export function showPromptLinkNotice(notice: string): void {
+export function showPromptLinkNotice(m: M, notice: string): void {
   Dialog.alert(m(msg("Prompt from a link")), notice);
 }
 
@@ -24,8 +24,8 @@ function replaceDraftWithPrompt(draftKey: string, text: string): void {
 export async function applyLinkedPromptToThreadDraft(
   draftKey: string,
   prompt: LinkedPrompt,
-  notice: string,
 ): Promise<void> {
+  const m = await getMessages();
   try {
     await waitForComposerDraftsLoaded();
   } catch {
@@ -35,11 +35,12 @@ export async function applyLinkedPromptToThreadDraft(
     );
     return;
   }
+  const notice = promptLinkNotice({ hiddenCharacters: prompt.hiddenCharacters }, m);
   const draft = getComposerDraftSnapshot(draftKey);
   const action = linkedThreadDraftAction(draft.text, prompt.text, draft.attachments.length > 0);
   if (action !== "ask") {
     if (action === "fill") replaceDraftWithPrompt(draftKey, prompt.text);
-    showPromptLinkNotice(notice);
+    showPromptLinkNotice(m, notice);
     return;
   }
   Dialog.alert(m(msg("Linked prompt ready. Replace draft?")), notice, [
@@ -49,4 +50,11 @@ export async function applyLinkedPromptToThreadDraft(
       onPress: () => replaceDraftWithPrompt(draftKey, prompt.text),
     },
   ]);
+}
+
+export async function copyPromptLink(prompt: string): Promise<void> {
+  const m = await getMessages();
+  if (!(await tryCopyTextWithHaptic(buildNewThreadLink({ prompt }), { target: "prompt link" }))) {
+    Dialog.alert(m(msg("Could not copy")), m(msg("Try again.")));
+  }
 }

@@ -1,23 +1,25 @@
-import type { ComposerHandleRef } from "../../composerHandleContext";
-import { ComposerHandleContext } from "../../composerHandleContext";
-import { Popover } from "../ui/popover";
-import { PopoverTrigger } from "../ui/popover";
-import { PopoverPopup } from "../ui/popover";
+import { changeLanguage } from "../../i18n";
+import { Popover, PopoverTrigger, PopoverPopup } from "../ui/popover";
 import { ComposerPickerFooter } from "./ComposerModelEffort";
-import { markOpenToPermissions } from "./composerEventScope";
-import { ComposerFooterModeControls } from "./ComposerFooterControls";
 import { useMessages } from "gt-react";
-import type { RuntimeMode } from "@t3tools/contracts";
-import { type ReactNode, useRef, useState } from "react";
+import { ComposerHandleContext, type ComposerHandleRef } from "../../composerHandleContext";
+import { type RuntimeMode } from "@t3tools/contracts";
+import { useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
-import { changeLanguage } from "../../i18n";
+import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { ComposerContextPermissions } from "../ComposerContextPermissions";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
-import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
-import { ComposerPermissionsSection } from "./ComposerFooterControls";
+import { PortalContainerContext } from "../ui/portal-container";
+import {
+  focusRequestedPermission,
+  markOpenToPermissions,
+  useComposerMenuProps,
+} from "./composerEventScope";
+import { ComposerFooterModeControls, ComposerPermissionsSection } from "./ComposerFooterControls";
 import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
 
 function useRuntimeModeOptions() {
@@ -235,4 +237,46 @@ it("opens permissions directly from the context strip and applies a supported mo
     .toHaveAttribute("aria-checked", "true");
   await userEvent.keyboard("{Escape}");
   await expect.element(trigger).toHaveFocus();
+});
+
+it("focuses the checked permission and navigates with Left and Right arrows in a thread pop-out", async () => {
+  const popoutWindow = window.open("about:blank", "", "popup,width=480,height=320");
+  if (popoutWindow === null) throw new Error("expected pop-out window to open");
+  using _popout = { [Symbol.dispose]: () => popoutWindow.close() };
+  await using _screen = await render(
+    createPortal(
+      <OwnerWindowContext value={popoutWindow}>
+        <PortalContainerContext value={popoutWindow.document.body}>
+          <OverflowMenu />
+        </PortalContainerContext>
+      </OwnerWindowContext>,
+      popoutWindow.document.body,
+    ),
+    { router: false },
+  );
+
+  const trigger = popoutWindow.document.querySelector<HTMLButtonElement>("button");
+  if (trigger === null) throw new Error("expected pop-out menu trigger");
+  markOpenToPermissions(trigger);
+  await act(async () => {
+    trigger.click();
+  });
+
+  await vi.waitFor(() => {
+    expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("Full access");
+  });
+
+  const press = (key: string) =>
+    act(async () => {
+      const PopoutKeyboardEvent = (popoutWindow as typeof window).KeyboardEvent;
+      popoutWindow.document.activeElement?.dispatchEvent(
+        new PopoutKeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+
+  await press("ArrowLeft");
+  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("Auto");
+
+  await press("ArrowRight");
+  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("Full access");
 });

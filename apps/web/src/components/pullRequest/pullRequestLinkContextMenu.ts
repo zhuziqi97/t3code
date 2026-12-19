@@ -5,11 +5,11 @@ import {
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/client-runtime/source-control-clients";
 
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { i18n } from "~/i18n";
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 
 import { toastManager } from "../ui/toast";
@@ -66,7 +66,7 @@ export async function showPullRequestLinkContextMenu({
     toastManager.add({
       type: "error",
       title: i18n.t("pullRequest.link.couldNotCopy"),
-      description: thrownErrorMessage(error, m),
+      description: thrownErrorMessage(error, await getMessages()),
     });
   }
 }
@@ -80,7 +80,7 @@ async function openPullRequestExternal(url: string): Promise<void> {
     toastManager.add({
       type: "error",
       title: i18n.t("pullRequest.link.couldNotOpen"),
-      description: thrownErrorMessage(error, m),
+      description: thrownErrorMessage(error, await getMessages()),
     });
   }
 }

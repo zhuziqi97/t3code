@@ -1,4 +1,6 @@
-import { msg } from "gt-react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { msg, useGT, useMessages } from "gt-react";
+
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { InlineButton } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -13,6 +15,8 @@ import { useTranslate } from "../../i18n";
 
 export function AboutVersionTitle() {
   const t = useTranslate();
+  const gt = useGT();
+  const messages = useMessages();
   const { copyToClipboard } = useCopyToClipboard<void>({
     target: {
       target: "version",
@@ -23,8 +27,8 @@ export function AboutVersionTitle() {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: t("about.copyVersionFailed"),
-          description: error.message,
+          title: gt`Could not copy version`,
+          description: thrownErrorMessage(error, messages),
         }),
       );
     },

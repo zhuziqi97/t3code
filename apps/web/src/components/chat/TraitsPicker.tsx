@@ -25,7 +25,7 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
-import { T } from "gt-react";
+import { T, type M } from "gt-react";
 import { memo } from "react";
 import { GaugeIcon } from "lucide-react";
 import {
@@ -86,17 +86,20 @@ export { getTraitsSectionVisibility } from "./TraitsPicker.logic";
  * `withImplicitFastModeDefault`) so the persisted selection matches what the
  * picker would write.
  */
-export function getReasoningTraitStep(input: {
-  provider: ProviderDriverKind;
-  instanceId: ProviderInstanceId;
-  model: string;
-  models: ReadonlyArray<ServerProviderModel>;
-  modelOptions: ProviderOptions | undefined;
-  reportedModelSelection: ModelSelection | null | undefined;
-  prompt: string;
-  includePlanAgent?: boolean | undefined;
-  direction: 1 | -1;
-}) {
+export function getReasoningTraitStep(
+  input: {
+    provider: ProviderDriverKind;
+    instanceId: ProviderInstanceId;
+    model: string;
+    models: ReadonlyArray<ServerProviderModel>;
+    modelOptions: ProviderOptions | undefined;
+    reportedModelSelection: ModelSelection | null | undefined;
+    prompt: string;
+    includePlanAgent?: boolean | undefined;
+    direction: 1 | -1;
+  },
+  _m?: M,
+) {
   const selected = getSelectedTraits(
     input.provider,
     input.models,
@@ -253,7 +256,10 @@ export function useTraitsSelection({
   };
 }
 
-const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelectionInput) {
+const TraitsMenuContent = memo(function TraitsMenuContentImpl({
+  closeOnClick,
+  ...props
+}: TraitsSelectionInput & { closeOnClick?: boolean }) {
   const t = useTranslate();
   const traits = useTraitsSelection(props);
   const {
@@ -315,7 +321,7 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelec
                   key={option.id}
                   value={option.id}
                   hideIndicator
-                  closeOnClick
+                  {...(closeOnClick === undefined ? {} : { closeOnClick })}
                   disabled={ultrathinkInBodyText && descriptor.id === primarySelectDescriptor?.id}
                 >
                   <span className="flex w-full min-w-0 flex-col">
@@ -349,7 +355,12 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelec
               onValueChange={(value) => traits.changeBoolean(descriptor.id, value === "on")}
             >
               {(["on", "off"] as const).map((value) => (
-                <MenuRadioItem key={value} value={value} hideIndicator closeOnClick>
+                <MenuRadioItem
+                  key={value}
+                  value={value}
+                  hideIndicator
+                  {...(closeOnClick === undefined ? {} : { closeOnClick })}
+                >
                   <span className="flex w-full min-w-0 items-center justify-between gap-3">
                     <span>
                       {value === "on" ? (

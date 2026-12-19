@@ -1,5 +1,7 @@
+import { useGT, useMessages } from "gt-react";
 import { useTranslate } from "../../i18n";
 import { useComposerMenuState } from "../chat/useComposerMenuState";
+
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { useEnvironmentsWithScope } from "../../state/session";
@@ -31,7 +33,7 @@ import {
   type SidebarProjectSnapshot,
 } from "../../sidebarProjectGrouping";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { useThreadShells, waitForProjectRemoval } from "../../state/entities";
+import { readThreadShells, waitForProjectRemoval } from "../../state/entities";
 import { refreshProjectFaviconUrl } from "../../state/assets";
 import { projectEnvironment } from "../../state/projects";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -64,6 +66,9 @@ import {
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 import { openConveneProjectConfiguration } from "../convene/ConveneProjectDialog";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { environmentShell } from "../../state/shell";
+import { shellSnapshotSequence } from "@t3tools/client-runtime/state/shell";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { TooltipPath } from "../ui/tooltip";
@@ -114,7 +119,7 @@ function CheckoutGroupingSelect({ member }: { member: SidebarProjectGroupMember 
             stackedThreadToast({
               type: "error",
               title: t("project.grouping.saveFailed"),
-              description: error instanceof Error ? error.message : t("common.error"),
+              description: error instanceof Error ? error.message : t("common.unexpectedError"),
             }),
           );
         });
@@ -271,6 +276,8 @@ function ProjectDetail({
   hasOtherMembers: boolean;
 }) {
   const t = useTranslate();
+  const resolveMessage = useMessages();
+  const gt = useGT();
   const navigate = useNavigate({ from: "/settings" });
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments } = useEnvironments();
@@ -285,7 +292,6 @@ function ProjectDetail({
     group.memberProjects.find(
       (member) => environmentById.get(member.environmentId)?.serverConfig != null,
     ) ?? group.memberProjects[0]!;
-  const threads = useThreadShells();
   const deleteProject = useOrchestrationCommand(projectEnvironment.delete, {
     reportFailure: false,
   });
@@ -357,59 +363,32 @@ function ProjectDetail({
     group.memberProjects.some((member) => member.title !== SCRATCH_PROJECT_TITLE);
 
   const removeMembers = async (members: ReadonlyArray<SidebarProjectGroupMember>) => {
-    if (checkProjectAccess(members, t("project.settings.removeFailed"))) return;
+    if (checkProjectAccess(members, gt`Failed to remove project`, resolveMessage)) return;
     const api = readLocalApi();
     if (!api) return;
 
-    const { projectThreads, isWholeGroup } = planProjectRemoval({
-      members,
-      groupMemberCount: group.memberProjects.length,
-      hasOtherMembers,
-      displayName: group.displayName,
-      threads,
-      unloadedThreadCount: readUnloadedThreadCount(members, threads),
-    });
-    const singleMember = members.length === 1 ? members[0] : null;
-    const targetKind = singleMember ? "entry" : "group";
-    const targetLabel = singleMember?.title ?? group.displayName;
+    const threads = readThreadShells();
+    const { projectThreads, isWholeGroup, confirmationMessage, confirmedThreads } =
+      planProjectRemoval(
+        {
+          members,
+          groupMemberCount: group.memberProjects.length,
+          hasOtherMembers,
+          displayName: group.displayName,
+          threads,
+          unloadedThreadCount: readUnloadedThreadCount(members, threads),
+          snapshotSequence: (environmentId) =>
+            shellSnapshotSequence(
+              appAtomRegistry.get(environmentShell.stateValueAtom(environmentId)),
+            ),
+        },
+        resolveMessage,
+      );
     const confirmed = await settlePromise(() =>
-      api.dialogs.confirm(
-        [
-          projectThreads.length > 0
-            ? t("project.remove.questionThreads", {
-                kind: t(`project.remove.kind.${targetKind}`),
-                name: targetLabel,
-                count: projectThreads.length,
-              })
-            : t("project.remove.question", {
-                kind: t(`project.remove.kind.${targetKind}`),
-                name: targetLabel,
-              }),
-          ...(singleMember
-            ? [
-                t("project.remove.path", { path: singleMember.workspaceRoot }),
-                ...(singleMember.environmentLabel
-                  ? [
-                      t("project.remove.environment", {
-                        environment: singleMember.environmentLabel,
-                      }),
-                    ]
-                  : []),
-              ]
-            : [t("project.remove.groupEntries", { count: members.length })]),
-          ...(projectThreads.length > 0
-            ? [t("project.remove.clearThreads")]
-            : [t("project.remove.clearArchived")]),
-          isWholeGroup && !hasOtherMembers
-            ? t("project.remove.keepFiles")
-            : t("project.remove.otherEntries"),
-          t("common.cannotUndo"),
-        ].join("\n"),
-        { variant: "destructive" },
-      ),
+      api.dialogs.confirm(confirmationMessage, { variant: "destructive" }),
     );
     if (confirmed._tag === "Failure" || !confirmed.value) return;
-    if (checkProjectAccess(members, t("project.settings.removeFailed"))) return;
+    if (checkProjectAccess(members, gt`Failed to remove project`, resolveMessage)) return;
 
     const draftStore = useComposerDraftStore.getState();
     const remainingMember = allMembers.find(
@@ -420,7 +399,7 @@ function ProjectDetail({
         ),
     );
     for (const member of members) {
-      if (checkProjectAccess([member], t("project.settings.removeFailed"))) return;
+      if (checkProjectAccess([member], gt`Failed to remove project`, resolveMessage)) return;
       const memberThreads = projectThreads.filter(
         (thread) => thread.environmentId === member.environmentId && thread.projectId === member.id,
       );
@@ -430,12 +409,17 @@ function ProjectDetail({
           input: {
             projectId: member.id,
             force: true,
+            ...confirmedThreads(member),
           },
         }),
         () => undefined,
       );
       if (result._tag === "Failure") {
-        reportProjectFailure(t("project.remove.namedFailed", { name: member.title }), result);
+        reportProjectFailure(
+          gt`Failed to remove "${{ title: member.title }}"`,
+          result,
+          resolveMessage,
+        );
         return;
       }
       const projectRef = scopeProjectRef(member.environmentId, member.id);
@@ -631,6 +615,7 @@ function ProjectDetail({
                 size="sm"
                 className="w-full sm:w-64"
                 aria-label={t("project.name")}
+                dir="auto"
                 disabled={!canEditGroup}
                 defaultValue={group.displayName}
                 onChange={() => {

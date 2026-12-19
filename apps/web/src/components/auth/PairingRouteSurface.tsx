@@ -2,7 +2,8 @@ import { Alert, AlertDescription } from "../ui/alert";
 import type { AuthSessionState } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { formatConnectionErrorMessage } from "@t3tools/client-runtime/connection";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { type M, msg, T, useGT, useMessages, Var } from "gt-react";
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { connectPairing } from "../../connection/onboarding";
@@ -58,7 +59,7 @@ export function PairingRouteSurface({
 
     const submitError = await submitServerAuthCredential(nextCredential).then(
       () => null,
-      (error) => ({ message: errorMessageFromUnknown(error) }),
+      (error) => ({ message: errorMessageFromUnknown(error, messages) }),
     );
 
     setIsSubmitting(false);
@@ -115,6 +116,7 @@ export function PairingRouteSurface({
             onChange={(event) => setCredential(event.currentTarget.value)}
             placeholder={gt`Paste a one-time token or pairing secret`}
             spellCheck={false}
+            data-broadcast-field
             value={credential}
           />
         </div>
@@ -152,6 +154,7 @@ export function PairingRouteSurface({
 }
 
 export function HostedPairingRouteSurface() {
+  const m = useMessages();
   const connectPairingEnvironment = useAtomCommand(connectPairing, {
     reportFailure: false,
   });
@@ -217,7 +220,7 @@ export function HostedPairingRouteSurface() {
     setCanRetry(true);
     setMessage({
       kind: "failed",
-      error: errorMessageFromUnknown(squashAtomCommandFailure(result)),
+      error: errorMessageFromUnknown(squashAtomCommandFailure(result), m),
     });
   };
 
@@ -318,10 +321,9 @@ export function HostedPairingRouteSurface() {
   );
 }
 
-function errorMessageFromUnknown(error: unknown): string | null {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
+function errorMessageFromUnknown(error: unknown, m: M): string | null {
+  const detail = errorDisplayMessage(error, m);
+  if (detail !== null) return detail;
 
   if (typeof error === "string" && error.trim().length > 0) {
     return error;

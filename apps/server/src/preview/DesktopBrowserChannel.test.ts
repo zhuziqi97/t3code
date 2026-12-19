@@ -1,43 +1,17 @@
 // oxlint-disable effecttsgo/node-builtin-import -- controlled duplex streams stand in for the desktop's inherited descriptors
 import * as NodeStream from "node:stream";
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import { it } from "@effect/vitest";
+import * as NodeSocket from "@effect/platform-node/NodeSocket";
+import * as NodeStreamEffect from "@effect/platform-node/NodeStream";
+import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import { expect, vi } from "vite-plus/test";
+import * as Layer from "effect/Layer";
 
-import * as ServerConfig from "../config.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 
-const descriptors = vi.hoisted(() => new Map<number, import("node:stream").Duplex>());
-vi.mock("node:net", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:net")>();
-  return {
-    ...actual,
-    Socket: function (options?: import("node:net").SocketConstructorOpts) {
-      return descriptors.get(options?.fd ?? -1) ?? new actual.Socket(options);
-    },
-  };
-});
-
 const key = { threadId: "thread", tabId: "tab" };
-const layer = DesktopBrowserChannel.layer.pipe(
-  Layer.updateService(ServerConfig.ServerConfig, (config) => ({
-    ...config,
-    desktopBrowserFd: 33,
-    desktopBrowserControlFd: 34,
-  })),
-  Layer.provide(
-    ServerConfig.layerTest(process.cwd(), { prefix: "t3-desktop-channel-" }).pipe(
-      Layer.provide(NodeServices.layer),
-    ),
-  ),
-);
-
 const setup = Effect.gen(function* () {
-  descriptors.clear();
   const writes = yield* Queue.unbounded<{ line: string; flush: () => void }>();
   const pending = new Set<() => void>();
   const sent: string[] = [];
@@ -60,9 +34,30 @@ const setup = Effect.gen(function* () {
       }
     },
   });
-  descriptors.set(33, input);
-  descriptors.set(34, output);
+  const layer = Layer.effect(
+    DesktopBrowserChannel.DesktopBrowserChannel,
+    Effect.gen(function* () {
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          input.destroy();
+          output.destroy();
+        }),
+      );
+      const control = yield* NodeSocket.fromDuplex(Effect.succeed(output));
+      yield* control.reader;
+      const writer = yield* control.writer;
+      return yield* DesktopBrowserChannel.makeFromInput(
+        NodeStreamEffect.fromReadable<Uint8Array, Error>({
+          evaluate: () => input,
+          closeOnDone: true,
+          onError: (cause) => new Error(String(cause)),
+        }),
+        (line) => (output.destroyed || output.writableEnded ? Effect.void : writer.write(line)),
+      );
+    }),
+  );
   return {
+    layer,
     input,
     output,
     sent,
@@ -96,7 +91,11 @@ it.effect("holds overlapping activity leases until the last release is written",
       yield* releaseLast;
       expect(yield* Queue.size(fixture.writes)).toBe(0);
       fixture.finish();
-    }).pipe(Effect.ensuring(Effect.sync(fixture.finish)), Effect.provide(layer), Effect.scoped);
+    }).pipe(
+      Effect.ensuring(Effect.sync(fixture.finish)),
+      Effect.provide(fixture.layer),
+      Effect.scoped,
+    );
   }),
 );
 
@@ -111,7 +110,11 @@ it.effect("releases held activity before the channel closes and tolerates a late
       first.flush();
       release = yield* Fiber.join(acquiring);
       fixture.finish();
-    }).pipe(Effect.ensuring(Effect.sync(fixture.finish)), Effect.provide(layer), Effect.scoped);
+    }).pipe(
+      Effect.ensuring(Effect.sync(fixture.finish)),
+      Effect.provide(fixture.layer),
+      Effect.scoped,
+    );
     expect(fixture.output.destroyed).toBe(true);
     expect(fixture.sent.map((line) => JSON.parse(line))).toEqual([
       { type: "activity", ...key, active: true },
@@ -130,7 +133,7 @@ it.effect("closes an endpoint scope after its channel writer has ended", () =>
       fixture.input.write(`${JSON.stringify({ type: "attached", ...key })}\n`);
       expect(yield* channel.awaitAttached(key, "5 seconds")).toBe(true);
       yield* channel.endpoint(key);
-    }).pipe(Effect.provide(layer), Effect.scoped);
+    }).pipe(Effect.provide(fixture.layer), Effect.scoped);
     expect(fixture.output.destroyed).toBe(true);
   }),
 );
@@ -164,7 +167,7 @@ it.effect("protects unknown desktop visibility until an explicit hidden report a
       yield* send({ type: "attached", threadId: key.threadId, tabId: "sentinel-3" });
       yield* channel.awaitAttached({ threadId: key.threadId, tabId: "sentinel-3" }, "5 seconds");
       expect(channel.isShown(key)).toBe(true);
-    }).pipe(Effect.provide(layer), Effect.scoped);
+    }).pipe(Effect.provide(fixture.layer), Effect.scoped);
   }),
 );
 
@@ -193,6 +196,6 @@ it.live("closes a tab's relay connection when the desktop detaches the tab", () 
       // Playwright waits on this socket for CDP replies; it must learn the tab is gone.
       yield* send({ type: "detached", ...key });
       yield* Effect.promise(() => closed).pipe(Effect.timeout("2 seconds"));
-    }).pipe(Effect.scoped, Effect.provide(layer));
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   }),
 );
