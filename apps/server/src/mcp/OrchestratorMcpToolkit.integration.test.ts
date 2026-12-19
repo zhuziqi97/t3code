@@ -85,6 +85,7 @@ const decodeThreadSendResult = Schema.decodeUnknownEffect(OrchestratorMcpThreadS
 const codexSelection = {
   instanceId: codexInstanceId,
   model: codexModel,
+  options: [{ id: "reasoningEffort", value: "xhigh" }],
 } satisfies ModelSelection;
 
 const delegatedTaskStatusTranscriptFile = new URL(
