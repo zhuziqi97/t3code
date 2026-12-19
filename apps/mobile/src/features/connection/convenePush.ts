@@ -161,6 +161,17 @@ export async function readBackgroundPushSelection(account: SavedConveneAccount) 
   };
 }
 
+async function refreshBackgroundInbox(account: SavedConveneAccount, revision: number) {
+  const refreshed = account.platformData ? await refreshConveneInboxSummary(true) : null;
+  if (
+    (!account.platformData || refreshed) &&
+    revision === selectionRevision &&
+    (await currentConveneAccount())?.identity === account.identity
+  ) {
+    backgroundPush?.markGapRefreshRequested();
+  }
+}
+
 async function syncBackground(
   account: SavedConveneAccount,
   channel: string,
@@ -177,15 +188,8 @@ async function syncBackground(
       await backgroundPush.stop();
       return null;
     }
-    if (local.gapRefreshPending) {
-      const refreshed = account.platformData ? await refreshConveneInboxSummary(true) : null;
-      if (
-        (!account.platformData || refreshed) &&
-        revision === selectionRevision &&
-        (await currentConveneAccount())?.identity === account.identity
-      ) {
-        backgroundPush.markGapRefreshRequested();
-      }
+    if (local.gapRefreshPending && local.state !== "stopped") {
+      await refreshBackgroundInbox(account, revision);
     }
     if (local.state === "revoked") {
       await refreshConvene();
@@ -253,8 +257,8 @@ async function syncBackground(
     channel,
     selection.generation === grant.binding_generation,
   );
-  if (selection.generation === grant.binding_generation && account.platformData) {
-    void refreshConveneInboxSummary(true);
+  if (selection.generation === grant.binding_generation) {
+    await refreshBackgroundInbox(account, revision);
   }
   return "centrifugo";
 }

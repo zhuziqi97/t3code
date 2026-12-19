@@ -108,22 +108,17 @@ function PushStatusRows({
     registrationPending.current = true;
     setRegistering(true);
     setChannelError(false);
-    try {
-      const result = await syncConvenePush(
-        account,
-        gt`Convene notifications`,
-        choice === "stop" ? "unregister" : "register",
-        undefined,
-        choice === "stop" ? undefined : choice,
-      );
-      if (!result && choice !== "stop") setChannelError(true);
-    } catch {
-      setChannelError(true);
-    } finally {
-      registrationPending.current = false;
-      setRegistering(false);
-      reload();
-    }
+    const result = await syncConvenePush(
+      account,
+      gt`Convene notifications`,
+      choice === "stop" ? "unregister" : "register",
+      undefined,
+      choice === "stop" ? undefined : choice,
+    ).catch(() => undefined);
+    setChannelError(result === undefined || (result === null && choice !== "stop"));
+    registrationPending.current = false;
+    setRegistering(false);
+    reload();
   }
 
   const unknown = gt`Unknown`;
