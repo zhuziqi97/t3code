@@ -205,7 +205,7 @@ describe("server browser element refs", () => {
       tag: "PreviewAutomationExecutionError",
     });
     expect(await page.frameLocator("iframe").getByRole("textbox").inputValue()).toBe(
-      "inside iframe📖",
+      "inside iframe appended📖",
     );
     expect(await page.getByRole("textbox", { name: "parent" }).inputValue()).toBe("");
   });
@@ -758,29 +758,49 @@ describe("server browser evaluate", () => {
 
 describe("server browser type", () => {
   // As on a desktop tab whose Playwright utility world never answers.
-  const stalledPage = (focusAnswer: () => Promise<unknown>, typed: string[]) =>
-    ({
-      locator: () => ({ last: () => ({ count: () => new Promise<number>(() => {}) }) }),
-      mainFrame: () => ({
-        evaluate: focusAnswer,
-        evaluateHandle: async () => ({ asElement: () => null, dispose: async () => {} }),
+  const stalledPage = (focusAnswer: () => Promise<void>, typed: string[]) => {
+    const element = {
+      asElement: (): object | null => ({}),
+      evaluateHandle: async () => ({
+        evaluate: vi
+          .fn(async () => true)
+          .mockImplementationOnce(() => new Promise<boolean>(() => {}))
+          .mockResolvedValueOnce(true)
+          .mockResolvedValueOnce(false),
+        [Symbol.asyncDispose]: async () => {},
       }),
+      [Symbol.asyncDispose]: async () => {},
+      dispose: async () => {},
+    };
+    const frame = {
+      evaluateHandle: vi
+        .fn(async () => {
+          await focusAnswer();
+          return element;
+        })
+        .mockImplementationOnce(async () => ({ ...element, asElement: () => null })),
+    };
+    return {
+      locator: () => ({ last: () => ({ count: () => new Promise<number>(() => {}) }) }),
+      mainFrame: () => frame,
+      frames: () => [frame],
       keyboard: { type: async (text: string) => void typed.push(text) },
-    }) as unknown as Page;
+    } as unknown as Page;
+  };
 
   it("types into the focused field when Playwright's utility world never answers", async () => {
     vi.useFakeTimers();
     try {
       const typed: string[] = [];
       let outcome: unknown = "pending";
-      const page = stalledPage(async () => true, typed);
+      const page = stalledPage(async () => {}, typed);
       void ServerBrowserPage.type(page, { text: "hello", timeoutMs: 300 }).then(
         () => (outcome = "typed"),
         (error: unknown) => (outcome = error),
       );
       await vi.advanceTimersByTimeAsync(300);
       expect(outcome).toBe("typed");
-      expect(typed).toEqual(["hello"]);
+      expect(typed.join("")).toBe("hello");
     } finally {
       vi.useRealTimers();
     }
@@ -806,7 +826,7 @@ describe("server browser type", () => {
       // A target whose element is found but whose page then stops answering.
       const fill = vi.fn(async () => {});
       const hung = {
-        locator: () => ({ evaluate: () => new Promise(() => {}), fill }),
+        locator: () => ({ evaluateHandle: () => new Promise(() => {}), fill }),
         keyboard: { type: async (text: string) => void typed.push(text) },
       } as unknown as Page;
       void ServerBrowserPage.type(hung, {

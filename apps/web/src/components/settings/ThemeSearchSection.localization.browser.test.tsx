@@ -114,6 +114,7 @@ it("keeps the query and pending search across language changes and submits nativ
   expect(state.search).toHaveBeenLastCalledWith("Raw Query", {
     signal: expect.any(AbortSignal),
     sortBy: "rating",
+    resolve: expect.any(Function),
   });
   expect(state.install).not.toHaveBeenCalled();
 });
@@ -138,7 +139,7 @@ it("keeps an install running once across language changes and saves the original
   await act(async () => resolveInstall(imported));
   expect(state.installed).toHaveBeenCalledExactlyOnceWith(imported, { updated: false });
   expect(getCustomThemes()).toEqual(imported);
-  expect(state.install).toHaveBeenCalledExactlyOnceWith(extension, signal);
+  expect(state.install).toHaveBeenCalledExactlyOnceWith(extension, signal, expect.any(Function));
   expect(state.search).toHaveBeenCalledTimes(1);
 });
 

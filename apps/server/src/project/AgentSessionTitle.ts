@@ -1,3 +1,5 @@
+import { isAbsolutePath } from "@t3tools/shared/path";
+
 const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Find the first code-unit offset after context envelopes injected into a Codex message. */
@@ -68,6 +70,30 @@ function skipLeadingCodexContext(text: string): number {
   return offset;
 }
 
+const PI_SKILL_BLOCK =
+  /^<skill name="([^"]+)" location="[^"]+">\n[\s\S]*?\n<\/skill>(?:\n\n([\s\S]+))?$/;
+
+// Pi expands `@file` arguments ahead of the request: text as `<file name="/abs">\n…\n</file>\n`,
+// images with an empty body or `[Image …]` hints. Contents are unescaped, so a text file
+// ends at its first line that is exactly `</file>`.
+const PI_FILE_BLOCK = /<file name="([^"\n]+)">(?:\n[\s\S]*?\n|\[Image[^<]*)?<\/file>(?:\n|$)/y;
+
+function piFilesEnd(text: string): number {
+  let end = 0;
+  while (true) {
+    PI_FILE_BLOCK.lastIndex = end;
+    const path = PI_FILE_BLOCK.exec(text)?.[1];
+    if (!path || !isAbsolutePath(path)) return end;
+    end = PI_FILE_BLOCK.lastIndex;
+  }
+}
+
+function piRequestText(text: string): string {
+  const request = text.slice(piFilesEnd(text));
+  const skill = PI_SKILL_BLOCK.exec(request);
+  return skill ? skill[2]?.trim() || `/skill:${skill[1]}` : request;
+}
+
 export function truncateImportedThreadTitle(text: string): string {
   const lineEnd = text.indexOf("\n");
   const line = lineEnd === -1 ? text : text.slice(0, lineEnd);
@@ -94,7 +120,7 @@ export function deriveImportedThreadTitle(
             /^(?:\s*(?:<(system-reminder|ide_opened_file|ide_selection)>[\s\S]*?<\/\1>|<project id="chan_[^"\s]+" type="project">(?:[\s\S]*?<\/project>|$)))+/,
             "",
           )
-        : text;
+        : piRequestText(text);
   const visibleText = request
     .replace(/^\s*<wake(?:\s[^>]*)?>([\s\S]*?)(?:<\/wake>|$)/, "$1")
     .trimStart();

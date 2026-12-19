@@ -105,7 +105,7 @@ it("retranslates a visible parser failure without re-importing or discarding the
   await click("Add theme");
   expect(document.body.textContent).toContain('"RawRole" is not a supported theme color role.');
   await switchLanguage();
-  expect(document.body.textContent).toContain('"RawRole" 不是受支持的主题颜色字段。');
+  expect(document.body.textContent).toContain("“RawRole”不是受支持的主题颜色角色。");
   expect(editor().value).toBe(json);
   expect(imported).not.toHaveBeenCalled();
   expect(getCustomThemes()).toEqual([]);
@@ -196,7 +196,7 @@ it("keeps successful batch imports and retranslates individual failures while re
   );
   await switchLanguage();
   expect(document.body.textContent).toContain(
-    'Raw Invalid.json："RawRole" 不是受支持的主题颜色字段。',
+    "Raw Invalid.json：“RawRole”不是受支持的主题颜色角色。",
   );
   expect(document.body.textContent).toContain("Raw Large.json：文件过大");
   expect(getCustomThemes().map((theme) => theme.id)).toEqual([input.id]);

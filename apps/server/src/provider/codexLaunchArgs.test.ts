@@ -16,9 +16,9 @@ const decodeCodexSettings = Schema.decodeUnknownSync(CodexSettings);
 describe("codexAppServerArgs", () => {
   it.each([
     {
-      name: "leaves the native unload delay unchanged by default",
+      name: "sets the C3 unload delay by default",
       launchArgs: undefined,
-      expected: [],
+      expected: ["-c", "thread_unload_delay_secs=0"],
     },
     {
       name: "preserves escaped TOML quotes in config values",
@@ -28,13 +28,13 @@ describe("codexAppServerArgs", () => {
     {
       name: "keeps an explicit unload delay",
       launchArgs: "-c thread_unload_delay_secs=1800",
-      expected: ["-c", "thread_unload_delay_secs=1800"],
+      expected: ["-c", "thread_unload_delay_secs=0", "-c", "thread_unload_delay_secs=1800"],
     },
     {
       name: "preserves an escaped trailing space in the environment override",
       launchArgs: "--strict-config",
       environment: { T3CODE_CODEX_LAUNCH_ARGS: "--cloud-skills-snapshot skills.json\\ " },
-      expected: ["--cloud-skills-snapshot", "skills.json "],
+      expected: ["-c", "thread_unload_delay_secs=0", "--cloud-skills-snapshot", "skills.json "],
     },
     {
       name: "uses configured arguments when the environment override is blank",
@@ -45,7 +45,12 @@ describe("codexAppServerArgs", () => {
     {
       name: "preserves an escaped trailing space in saved launch arguments",
       launchArgs: "--cloud-skills-snapshot /tmp/skills.json\\ ",
-      expected: ["--cloud-skills-snapshot", "/tmp/skills.json "],
+      expected: [
+        "-c",
+        "thread_unload_delay_secs=0",
+        "--cloud-skills-snapshot",
+        "/tmp/skills.json ",
+      ],
     },
     {
       name: "drops unescaped Unicode padding around saved launch arguments",

@@ -2176,10 +2176,10 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
             : filePath;
         const simulatedFileSystem = FileSystem.FileSystem.of({
           ...fileSystem,
-          readDirectory: (directory, options) =>
+          readDirectoryEntries: (directory) =>
             directory === oldDirectory
-              ? Effect.succeed(simulatedOldTranscripts)
-              : fileSystem.readDirectory(directory, options),
+              ? Effect.succeed(simulatedOldTranscripts.map((name) => ({ name, type: "File" })))
+              : fileSystem.readDirectoryEntries(directory),
           stat: (filePath) => fileSystem.stat(resolveTranscript(filePath)),
           open: (filePath, options) => fileSystem.open(resolveTranscript(filePath), options),
         });
