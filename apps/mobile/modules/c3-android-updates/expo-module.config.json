@@ -1,0 +1,4 @@
+{
+  "platforms": ["android"],
+  "android": { "modules": ["expo.modules.c3androidupdates.C3AndroidUpdatesModule"] }
+}

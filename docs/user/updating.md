@@ -107,3 +107,23 @@ Turn on **Automatically update provider CLIs** in **Settings → Providers → A
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the T3 home directory.
 - **macOS Alpha → Beta**: Open `/Applications/T3 Code (Beta).app` manually and re-pin it to the Dock.
 - **Desktop won't start?** If the recovery window reports an incompatible migration history, use the build that last wrote to the database or install a compatible update. Select **Update** if available or **Copy details** for a bug report.
+
+## C3 Code for Android
+
+Scan the C3 Code download QR code or open the Convene download center on your
+phone. Choose the official Android APK and open it after downloading. Android
+may ask you to allow installation from the app that opened the file. Review the
+system prompt and confirm the installation.
+
+In C3 Code, sign in with Convene and approve access in your browser. Return to
+the app, open **Your computers**, and select a computer already connected to
+your Convene account. If you decline a permission, you can return and grant it
+when you need the feature. To disconnect your Convene account from the phone,
+choose **Sign out** in its account settings.
+
+To check for later releases, open **Settings → About → Check for Android
+updates**. Review the version, download size, and release notes. You can defer
+the update, cancel the download, or retry a failed download. Once C3 Code
+verifies the APK, tap **Install update** and confirm the replacement in Android.
+If Android opens its installation permission settings, return to C3 Code and tap
+**Install update** again after granting permission.

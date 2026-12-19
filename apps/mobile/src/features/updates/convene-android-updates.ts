@@ -1,73 +1,77 @@
 import * as Schema from "effect/Schema";
 
 export const CONVENE_ANDROID_APPLICATION_ID = "tech.ziqi.c3code.mobile";
-const PREVIEW_DIRECTORY = "android/preview";
-type PreviewFetch = (
+const officialDirectory = "android/official";
+type ReleaseFetch = (
   url: string,
   init: RequestInit,
-) => Promise<Pick<Response, "status" | "ok" | "headers" | "json">>;
+) => Promise<Pick<Response, "status" | "url" | "redirected" | "json">>;
 
 const decodeRelease = Schema.decodeUnknownSync(
   Schema.Struct({
-    application_id: Schema.String,
-    channel: Schema.String,
-    version_name: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u)),
+    application_id: Schema.Literal(CONVENE_ANDROID_APPLICATION_ID),
+    channel: Schema.Literal("official"),
+    version_name: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._+-]*$/u)),
     build_number: Schema.Int.check(Schema.isGreaterThan(0)),
     release_notes: Schema.String,
+    size: Schema.Int.check(Schema.isGreaterThan(0)),
+    sha256: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
     version_key: Schema.String,
   }),
 );
 
-async function requestPreviewFile(fetch: PreviewFetch, url: string, method: "GET" | "HEAD") {
+export async function checkConveneAndroidUpdate(
+  fetch: ReleaseFetch,
+  base: string,
+  installedBuild: number,
+) {
+  const platform = new URL(base);
+  if (
+    platform.protocol !== "https:" ||
+    platform.username ||
+    platform.password ||
+    platform.search ||
+    platform.hash
+  ) {
+    throw new Error("The Android release source must be a public HTTPS base URL.");
+  }
+
+  const downloadRoot = `${platform.href.replace(/\/+$/u, "")}/downloads/file`;
+  const manifestUrl = `${downloadRoot}/${officialDirectory}/release.json`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12_000);
   try {
-    const response = await fetch(url, {
-      method,
+    const response = await fetch(manifestUrl, {
       credentials: "omit",
       redirect: "error",
       headers: { "Cache-Control": "no-cache" },
       signal: controller.signal,
     });
-    return {
-      status: response.status,
-      contentType: response.headers.get("Content-Type")?.split(";", 1)[0]?.trim().toLowerCase(),
-      body: method === "GET" && response.ok ? await response.json() : undefined,
-    };
+    if (response.redirected || (response.url && response.url !== manifestUrl)) {
+      throw new Error("The Android release source redirected.");
+    }
+    if (response.status === 404) return { kind: "unavailable" } as const;
+    if (response.status !== 200) throw new Error(`Android release HTTP ${response.status}`);
+
+    try {
+      const release = decodeRelease(await response.json());
+      const { version_name: version, build_number: build } = release;
+      const key = `${officialDirectory}/versions/${version}/${build}/C3-Code-Android-${version}-${build}.apk`;
+      if (release.version_key !== key) return { kind: "invalid" } as const;
+      if (build <= installedBuild) return { kind: "current" } as const;
+      // The publisher URL-encodes each path segment, including '+' in a version name.
+      const path = key.split("/").map(encodeURIComponent).join("/");
+      return { kind: "available", release, url: `${downloadRoot}/${path}` } as const;
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      return { kind: "invalid" } as const;
+    }
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function checkConveneAndroidUpdate(
-  fetch: PreviewFetch,
-  base: string,
-  installedBuild: number,
-) {
-  const downloadRoot = `${base}/downloads/file`;
-  const { status, body } = await requestPreviewFile(
-    fetch,
-    `${downloadRoot}/${PREVIEW_DIRECTORY}/release.json`,
-    "GET",
-  );
-  if (status === 404) return { kind: "unavailable" } as const;
-  if (status !== 200) throw new Error(`Checking the C3 Android release failed (${status}).`);
-  const release = decodeRelease(body);
-  if (release.application_id !== CONVENE_ANDROID_APPLICATION_ID || release.channel !== "preview") {
-    return { kind: "unavailable" } as const;
-  }
-  if (release.build_number <= installedBuild) return { kind: "current" } as const;
-  const versionKey = `${PREVIEW_DIRECTORY}/C3-Code-Android-${release.version_name}-${release.build_number}.apk`;
-  if (release.version_key !== versionKey) return { kind: "bad-link" } as const;
-
-  return { kind: "available", release, url: `${downloadRoot}/${versionKey}` } as const;
-}
-
-export async function conveneAndroidDownloadAvailable(fetch: PreviewFetch, url: string) {
-  const { status, contentType } = await requestPreviewFile(fetch, url, "HEAD");
-  return (
-    status === 200 &&
-    (contentType === "application/vnd.android.package-archive" ||
-      contentType === "application/octet-stream")
-  );
-}
+export type ConveneAndroidRelease = Extract<
+  Awaited<ReturnType<typeof checkConveneAndroidUpdate>>,
+  { kind: "available" }
+>;
