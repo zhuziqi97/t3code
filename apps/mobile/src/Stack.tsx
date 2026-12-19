@@ -143,7 +143,7 @@ import {
   ScheduledTaskThreadPickerRouteScreen,
 } from "./features/settings/ScheduledTaskPickerScreens";
 import { SettingsKeyboardRouteScreen } from "./features/settings/SettingsKeyboardRouteScreen";
-import { isConveneMobileBuild } from "./lib/mobileBranding";
+import { isConveneInternalBuild, isConveneMobileBuild } from "./lib/mobileBranding";
 import { SettingsLegalRouteScreen } from "./features/settings/SettingsLegalRouteScreen";
 import {
   SettingsVoiceAdvancedRouteScreen,
@@ -329,7 +329,7 @@ const SETTINGS_SCREENS = {
   }),
   SettingsNotifications: createNativeStackScreen({
     screen: SettingsNotificationsRouteScreen,
-    linking: "settings/notifications",
+    linking: isConveneMobileBuild && !isConveneInternalBuild ? null : "settings/notifications",
     options: settingsPage(),
   }),
   SettingsThreads: createNativeStackScreen({
