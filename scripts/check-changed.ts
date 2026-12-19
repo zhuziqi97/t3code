@@ -302,6 +302,10 @@ export const comparisonBase = Effect.fn("checkChanged.comparisonBase")(function*
 });
 
 // CI's lint and knip also read Astro components' frontmatter.
+// Vite+ already excludes the read-only reference checkout from formatting and tests.
+export const localCheckFiles = (files: ReadonlyArray<string>) =>
+  files.filter((file) => !file.startsWith(".repos/"));
+
 const CODE = /\.(?:[cm]?[jt]sx?|astro)$/;
 const TEST = /\.(?:test|spec|story)\.[cm]?[jt]sx?$/;
 // CI runs the .github/scripts tests with `node --test`; vitest passes a failing node:test file.
@@ -489,7 +493,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     readonly time: string;
   }> = [];
   if (input.format) {
-    const initialPresent = yield* Effect.filter(files, (file) => fs.exists(inRoot(file)));
+    const initialPresent = yield* Effect.filter(localCheckFiles(files), (file) =>
+      fs.exists(inRoot(file)),
+    );
     if (initialPresent.length > 0) {
       const formatted = yield* runSteps(
         [command("format", ["fmt", "--no-error-on-unmatched-pattern", ...initialPresent])],
@@ -508,7 +514,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     }
   }
 
-  const present = yield* Effect.filter(files, (file) => fs.exists(inRoot(file)));
+  const present = yield* Effect.filter(localCheckFiles(files), (file) => fs.exists(inRoot(file)));
   const code = present.filter((file) => CODE.test(file));
   const packages = readWorkspace();
   const { affected, outputs } = decide(files, packages, false);

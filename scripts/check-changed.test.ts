@@ -13,6 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   changedInputCategories,
   compactStepOutput,
+  localCheckFiles,
   runSteps,
   type InputCategoryDigests,
   type Step,
@@ -20,6 +21,17 @@ import {
 import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
 
 describe("check:changed", () => {
+  it("uses the Vite+ reference checkout exclusion only for local file arguments", () => {
+    const files = [
+      ".repos/effect/packages/example.test.ts",
+      "apps/server/src/orchestration-v2/Orchestrator.ts",
+      "docs/internals/09_connection-runtime.md",
+      "pnpm-lock.yaml",
+    ];
+    expect(localCheckFiles(files)).toEqual(files.slice(1));
+    expect(files).toHaveLength(4);
+  });
+
   it.effect(
     "keeps weighted steps within the budget, in order, and serial steps one at a time",
     () =>
