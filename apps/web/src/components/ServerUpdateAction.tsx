@@ -26,7 +26,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { CircleArrowUpIcon } from "lucide-react";
 import { type ComponentProps, useRef, useState } from "react";
-import { type M, mSource, msg, T, useGT, useMessages } from "gt-react";
+import { getMessages, type M, mSource, msg, T, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -157,13 +157,14 @@ export function useServerUpdate() {
       },
     });
     pendingUpdateEnvironmentIds.delete(environmentId);
+    const completionMessages = await getMessages();
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return { status: "skipped" };
-      const message = updateFailureMessage(squashAtomCommandFailure(result), m);
+      const message = updateFailureMessage(squashAtomCommandFailure(result), completionMessages);
       if (!quiet) {
         toastManager.add({
           type: "error",
-          title: m(msg`${{ serverLabel }} update failed`),
+          title: completionMessages(msg`${{ serverLabel }} update failed`),
           description: message,
         });
       }
@@ -172,11 +173,15 @@ export function useServerUpdate() {
     if (!quiet) {
       toastManager.add({
         type: "success",
-        title: m(msg`${{ serverLabel }} updated`),
+        title: completionMessages(msg`${{ serverLabel }} updated`),
         description:
           selfUpdate === "desktop-managed"
-            ? m(msg`Desktop app relaunched on ${{ version: result.value.targetVersion }}.`)
-            : m(msg`Reconnected on t3@${{ version: result.value.targetVersion }}.`),
+            ? completionMessages(
+                msg`Desktop app relaunched on ${{ version: result.value.targetVersion }}.`,
+              )
+            : completionMessages(
+                msg`Reconnected on t3@${{ version: result.value.targetVersion }}.`,
+              ),
       });
     }
     return { status: "updated" };
@@ -443,7 +448,6 @@ export function OutdatedServerUpdateAction({
   readonly switchedOn: boolean;
   readonly label?: string;
 }) {
-  const m = useMessages();
   const gt = useGT();
   const update = useAtomCommand(updateOutdatedServer, { reportFailure: false });
   const handleUpdate = async () => {
@@ -455,20 +459,25 @@ export function OutdatedServerUpdateAction({
       ...(fromVersion === undefined ? {} : { fromVersion }),
     });
     pendingUpdateEnvironmentIds.delete(environmentId);
+    const messages = await getMessages();
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return;
       toastManager.add({
         type: "error",
-        title: m(msg`${{ serverLabel }} update failed`),
-        description: updateFailureMessage(squashAtomCommandFailure(result), m),
+        title: messages(msg`${{ serverLabel }} update failed`),
+        description: updateFailureMessage(squashAtomCommandFailure(result), messages),
       });
       return;
     }
     toastManager.add({
       type: "success",
-      title: m(msg`${{ serverLabel }} updated`),
+      title: messages(msg`${{ serverLabel }} updated`),
       ...(switchedOn
-        ? { description: m(msg`Reconnected on t3@${{ version: result.value.targetVersion }}.`) }
+        ? {
+            description: messages(
+              msg`Reconnected on t3@${{ version: result.value.targetVersion }}.`,
+            ),
+          }
         : {}),
     });
   };
