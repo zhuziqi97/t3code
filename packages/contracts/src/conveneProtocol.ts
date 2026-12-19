@@ -1,1 +1,1 @@
-export const CONVENE_SUPPORTED_PROTOCOLS = [{ MAJOR: 1, MAX_MINOR: 3 }] as const;
+export const CONVENE_SUPPORTED_PROTOCOLS = [{ MAJOR: 1, MAX_MINOR: 4 }] as const;

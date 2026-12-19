@@ -1,5 +1,10 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
-import { CONVENE_SESSION_LEASE_CAPABILITY, ConveneIntegrationError } from "@t3tools/contracts";
+import {
+  CONVENE_LONG_SESSION_LEASE_CAPABILITY,
+  CONVENE_NO_HEARTBEAT_CAPABILITY,
+  CONVENE_SESSION_LEASE_CAPABILITY,
+  ConveneIntegrationError,
+} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -122,6 +127,10 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
     endpoint.pathname = endpoint.pathname.replace(/\/runner\/control$/u, "/data");
     dataUrl = endpoint.href;
   }
+  const capabilities = [
+    CONVENE_NO_HEARTBEAT_CAPABILITY,
+    ...(dataUrl ? [CONVENE_SESSION_LEASE_CAPABILITY, CONVENE_LONG_SESSION_LEASE_CAPABILITY] : []),
+  ];
   const send = (frame: object) => writer.write(encodeJson(frame));
   yield* requireSource;
   yield* send({
@@ -129,7 +138,7 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
     VERSION: 1,
     RUNNER_ID: pairing.connection.runnerId,
     INSTANCE_ID: pairing.instanceId,
-    ...(dataUrl ? { CAPABILITIES: [CONVENE_SESSION_LEASE_CAPABILITY] } : {}),
+    CAPABILITIES: capabilities,
     ...credential,
   });
   const [first, ...initialFrames] = yield* pull.pipe(Effect.timeout("10 seconds"));
@@ -142,13 +151,14 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   }
   yield* requireSource;
   const ready = decoded.value;
-  const leaseCapable =
-    dataUrl !== undefined &&
-    (ready.CAPABILITIES?.includes(CONVENE_SESSION_LEASE_CAPABILITY) ?? false);
+  const negotiated = (capability: (typeof capabilities)[number]) =>
+    capabilities.includes(capability) && (ready.CAPABILITIES?.includes(capability) ?? false);
+  const leaseCapable = negotiated(CONVENE_SESSION_LEASE_CAPABILITY);
+  const noHeartbeat = negotiated(CONVENE_NO_HEARTBEAT_CAPABILITY);
   recordResume(ready.RESUME_TOKEN, leaseCapable);
 
-  const heartbeat = yield* ConveneControlHeartbeat.make();
-  yield* heartbeat.start;
+  const heartbeat = noHeartbeat ? undefined : yield* ConveneControlHeartbeat.make();
+  if (heartbeat) yield* heartbeat.start;
   const handleLease =
     leaseCapable && dataUrl !== undefined
       ? yield* Layer.build(ConveneWeb.layer).pipe(
@@ -156,6 +166,7 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
             leases.connect({
               connectionId: ready.CONNECTION_ID,
               dataUrl,
+              longLease: negotiated(CONVENE_LONG_SESSION_LEASE_CAPABILITY),
               send,
               open: (frame, receivedAt) =>
                 ConveneDataChannel.open(pairing.connection.baseUrl, frame, send, receivedAt).pipe(
@@ -180,6 +191,7 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
         if (Option.isNone(decoded)) continue;
         const pong = decodePong(decoded.value);
         if (
+          heartbeat &&
           Option.isSome(pong) &&
           pong.value.CONNECTION_ID === ready.CONNECTION_ID &&
           pending.has(pong.value.ID)
@@ -191,6 +203,7 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
       frames = yield* pull;
     }
   });
+  if (!heartbeat) return yield* read;
   yield* Effect.raceAllFirst([
     read,
     ping.pipe(Effect.repeat(Schedule.spaced("15 seconds"))),

@@ -580,14 +580,16 @@ const start = Effect.fn("ConveneConnection.start")(function* (
               }
               const afterSequence = yield* events.latestApplicationSequence;
               yield* report();
-              monitorHeartbeat =
-                ack.SELECTED_PROTOCOL.MINOR >= 2 &&
-                ack.HEARTBEAT_INTERVAL_SECONDS === CONTROL_HEARTBEAT_SECONDS;
-              if (monitorHeartbeat) yield* heartbeat.start;
-              yield* sendMessage("HEARTBEAT", {}).pipe(
-                Effect.repeat(Schedule.spaced(`${ack.HEARTBEAT_INTERVAL_SECONDS} seconds`)),
-                Effect.forkScoped,
-              );
+              if (ack.SELECTED_PROTOCOL.MINOR < 4) {
+                monitorHeartbeat =
+                  ack.SELECTED_PROTOCOL.MINOR >= 2 &&
+                  ack.HEARTBEAT_INTERVAL_SECONDS === CONTROL_HEARTBEAT_SECONDS;
+                if (monitorHeartbeat) yield* heartbeat.start;
+                yield* sendMessage("HEARTBEAT", {}).pipe(
+                  Effect.repeat(Schedule.spaced(`${ack.HEARTBEAT_INTERVAL_SECONDS} seconds`)),
+                  Effect.forkScoped,
+                );
+              }
               // External Git worktree edits and directory loss/recovery have no
               // project event. Keep local discovery without uploading an unchanged catalog.
               yield* report().pipe(

@@ -417,6 +417,7 @@ const controlCases = [
   [2, false],
   [2, true],
   [3, false],
+  [4, false],
 ] as const;
 
 it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heartbeatTimeout]) =>
@@ -517,7 +518,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
               if (message.TYPE === "HELLO") {
                 helloCount++;
                 hello = message.PAYLOAD as Record<string, unknown>;
-                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 3 }]);
+                assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 4 }]);
                 yield* send({
                   TYPE: "OPEN_DATA_CHANNEL",
                   REQUEST_ID: "before-ack",
@@ -937,14 +938,14 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       assert.equal(hello.CLIENT_VERSION, packageJson.version);
       const firstInstance = yield* decodeBuildId(hello.INSTANCE_ID);
       assert.match(firstInstance, /^[\da-f-]{36}$/);
-      if (minor === 3)
+      if (minor >= 3)
         assert.deepEqual(yield* Queue.take(handoffs), {
           connection_id: "10000000-0000-4000-8000-000000000001",
           instance_id: firstInstance,
         });
       const buildId = yield* decodeBuildId(hello.RUNNER_BUILD_ID);
       assert.match(buildId, /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.include((yield* Queue.clear(dataResults))[0], {
         REQUEST_ID: "before-ack",
         OUTCOME: "failed",
@@ -1018,7 +1019,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       });
       yield* Queue.take(applied);
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       const rejected = yield* Queue.clear(dataResults);
       assert.equal(rejected.length, invalid.length);
       assert.equal(tokenReads, readsBeforeInvalid);
@@ -1071,7 +1072,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         reverse = !reverse;
         updatedAt = IsoDateTime.make("2026-10-23T00:00:00.000Z");
         yield* TestClock.adjust("15 seconds");
-        yield* Queue.take(heartbeats);
+        if (minor < 4) yield* Queue.take(heartbeats);
         yield* Queue.offer(control, {
           TYPE: "TARGETS_REPORT_ACK",
           PAYLOAD: { REPORT_ID: `same-config:${index}`, CONFIGURATIONS: [configuration] },
@@ -1135,7 +1136,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       // No project event exists for external worktree changes or directory recovery.
       externalKey = "external-worktree";
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.ok(
         (yield* decodeReportedTargets(yield* Queue.take(reports))).TARGETS.some(
           (target) => target.NATIVE_WORKSPACE_KEY === externalKey,
@@ -1143,11 +1144,11 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       );
       externalKey = null;
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.equal((yield* decodeReportedTargets(yield* Queue.take(reports))).TARGETS.length, 2);
       available = false;
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       assert.equal(
         (yield* decodeReportedTargets(yield* Queue.take(reports))).TARGETS.find(
           (target) => target.NATIVE_WORKSPACE_KEY === "root",
@@ -1156,7 +1157,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       );
       available = true;
       yield* TestClock.adjust("15 seconds");
-      yield* Queue.take(heartbeats);
+      if (minor < 4) yield* Queue.take(heartbeats);
       yield* Queue.take(reports);
       includeBrokenProject = true;
       yield* connection.synchronize;
@@ -1178,6 +1179,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
       assert.isFalse(isolated.TARGETS.some((t) => t.NATIVE_PROJECT_ID === brokenProjectId));
       assert.equal((yield* connection.status).phase, "online");
       assert.equal(helloCount, 1);
+      if (minor === 4) assert.equal(yield* Queue.size(heartbeats), 0);
       scanFailure = false;
       yield* connection.synchronize;
       const recovered = yield* decodeReportedTargets(yield* Queue.take(reports));
@@ -1211,7 +1213,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         acknowledgeHeartbeats = false;
         for (let index = 0; index < 2; index++) {
           yield* TestClock.adjust("15 seconds");
-          yield* Queue.take(heartbeats);
+          if (minor < 4) yield* Queue.take(heartbeats);
         }
         yield* TestClock.adjust("4 seconds");
         assert.equal((yield* connection.status).phase, "online");
@@ -1221,7 +1223,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         acknowledgeHeartbeats = true;
       }
       if (!heartbeatTimeout)
-        yield* Queue.offer(control, new Socket.CloseEvent(minor === 3 ? 4009 : 1012));
+        yield* Queue.offer(control, new Socket.CloseEvent(minor >= 3 ? 4009 : 1012));
       yield* connection.changes.pipe(
         Stream.filter((s) => s.phase === "offline"),
         Stream.take(1),
@@ -1246,7 +1248,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
           body: { kind: "task_completed", event_id: "offline-finish", thread_id: threadId },
         });
       }
-      if (minor === 3) {
+      if (minor >= 3) {
         yield* TestClock.adjust("15 seconds");
         assert.equal(helloCount, 1);
         yield* PubSub.publish(platformChanges, "manual");
@@ -1260,7 +1262,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
         Stream.runDrain,
       );
       assert.equal(helloCount, 2);
-      if (minor === 3) assert.notEqual(hello.INSTANCE_ID, firstInstance);
+      if (minor >= 3) assert.notEqual(hello.INSTANCE_ID, firstInstance);
       else assert.equal(hello.INSTANCE_ID, firstInstance);
       assert.equal(reportCount, beforeReconnect + 1);
       if (minor < 3) {

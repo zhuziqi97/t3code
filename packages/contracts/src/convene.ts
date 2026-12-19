@@ -183,6 +183,8 @@ export const ConveneDataResult = Schema.Struct({
   }),
 });
 export const CONVENE_SESSION_LEASE_CAPABILITY = "SESSION_LEASE_V1";
+export const CONVENE_NO_HEARTBEAT_CAPABILITY = "NO_HEARTBEAT_V1";
+export const CONVENE_LONG_SESSION_LEASE_CAPABILITY = "LONG_SESSION_LEASE_V1";
 
 const leaseUuid = Schema.String.check(Schema.isUUID());
 const leaseFields = {

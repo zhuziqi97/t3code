@@ -25,11 +25,12 @@ const fixture = Effect.gen(function* () {
   const sent = yield* Queue.unbounded<object>();
   const wallTime = yield* Clock.currentTimeMillis;
   const owner = yield* Effect.scope;
-  const connection = Effect.fnUntraced(function* (connectionId: string) {
+  const connection = Effect.fnUntraced(function* (connectionId: string, longLease = false) {
     const scope = yield* Scope.fork(owner);
     const handle = yield* leases
       .connect({
         connectionId,
+        longLease,
         dataUrl,
         send: (frame) => Queue.offer(sent, frame).pipe(Effect.asVoid),
         open: ({ REQUEST_ID }) =>
@@ -178,6 +179,40 @@ it.effect(
       assert.equal(yield* Queue.take(started), "new-stream");
       yield* TestClock.adjust("864 seconds");
       assert.equal(yield* Queue.take(stopped), "new-stream");
+      assert.isFalse(yield* leases.hasLiveLease);
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "keeps a negotiated long lease across the old cap without extending its deadline on resume",
+  () =>
+    Effect.gen(function* () {
+      const { connection, upsert, started, stopped, sent, leases } = yield* fixture;
+      const first = yield* connection(firstConnection, true);
+      const grant = upsert(firstLease, firstSession, 950);
+      const short = upsert(secondLease, secondSession, 35);
+      yield* first.handle(grant);
+      yield* first.handle(short);
+      assert.deepInclude(yield* Queue.take(sent), { TYPE: "LEASE_ACK", REVISION: 1 });
+      assert.deepInclude(yield* Queue.take(sent), { TYPE: "LEASE_ACK", LEASE_ID: secondLease });
+      yield* first.handle(open("short", secondLease, secondSession));
+      assert.equal(yield* Queue.take(started), "short");
+      yield* TestClock.adjust("35 seconds");
+      assert.equal(yield* Queue.take(stopped), "short");
+      yield* TestClock.adjust("875 seconds");
+      assert.isTrue(yield* leases.hasLiveLease);
+
+      yield* first.close;
+      const next = yield* connection(nextConnection, true);
+      yield* next.handle({ ...grant, CONNECTION_ID: nextConnection });
+      assert.deepInclude(yield* Queue.take(sent), { TYPE: "LEASE_ACK", REVISION: 1 });
+      yield* next.handle({
+        ...open("resumed", firstLease, firstSession),
+        CONNECTION_ID: nextConnection,
+      });
+      assert.equal(yield* Queue.take(started), "resumed");
+      yield* TestClock.adjust("40 seconds");
+      assert.equal(yield* Queue.take(stopped), "resumed");
       assert.isFalse(yield* leases.hasLiveLease);
     }).pipe(Effect.scoped),
 );
