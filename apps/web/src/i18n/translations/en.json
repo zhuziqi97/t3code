@@ -21485,5 +21485,11 @@
   "d57291348c41039b": "C3 Code reads these from each agent, system-wide. Pick which agents to allow.",
   "efe4650220af07bc": "Asks Grok Build for your account's usage, using the API key you gave C3 Code.",
   "9ceb9018c26d1b5a": "Refresh the list in My computers to reconnect.",
-  "b89da91f18ec85b2": ["Could not connect to ", ["host"], " through Convene"]
+  "b89da91f18ec85b2": ["Could not connect to ", ["host"], " through Convene"],
+  "19827bc6309f0c7e": "An HTTPS Convene entry is required for the download QR code.",
+  "b6b384d18f383917": "Mobile app download",
+  "336da797aa8577dd": "Authorize the app after installation.",
+  "bd37c4f83a2f34cc": "Download the mobile app, then authorize it separately.",
+  "c1f760a93ab9c2d1": "Download mobile app",
+  "1eb2a7a94a1911a2": "Mobile app download"
 }

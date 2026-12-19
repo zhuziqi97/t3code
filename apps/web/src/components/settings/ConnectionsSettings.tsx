@@ -1,3 +1,5 @@
+import { ConveneMobileDownloadButton } from "./MobileAppSettingsRow";
+import { conveneDownloadsPage } from "../convene/conveneDownloads";
 import { useTranslate } from "../../i18n";
 import { i18n } from "../../i18n";
 import { formatConnectionErrorMessage } from "@t3tools/client-runtime/connection";
@@ -303,6 +305,7 @@ function ConnectionsSettingsContent({
   // Desktop network, Tailscale, and WSL controls change the backend this app spawned.
   const isPrimaryAccess =
     accessEnvironmentId !== null && accessEnvironmentId === primaryEnvironmentId;
+  const mobileDownloadsUrl = conveneDownloadsPage(useDesktopUpdateState()?.convene?.baseUrl);
   const accessSessionState = useEnvironmentSessionState(accessEnvironmentId);
   const currentSessionScopes = accessSessionState.data?.authenticated
     ? (accessSessionState.data.permissions ?? accessSessionState.data.scopes ?? null)
@@ -1527,6 +1530,11 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 ) : undefined
               }
             >
+              {isPrimaryAccess && mobileDownloadsUrl ? (
+                <div className="px-4 py-2">
+                  <ConveneMobileDownloadButton url={mobileDownloadsUrl} />
+                </div>
+              ) : null}
               <ScrollArea
                 scrollFade
                 chainVerticalScroll
