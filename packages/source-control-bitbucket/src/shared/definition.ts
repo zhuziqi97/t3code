@@ -122,6 +122,7 @@ export const definition = defineSourceControl({
   kind: KIND,
   label: "Bitbucket",
   pickerLabel: "Bitbucket",
+  searchKeywords: ["Atlassian"],
   icon,
   changeRequest: {
     shortLabel: "PR",

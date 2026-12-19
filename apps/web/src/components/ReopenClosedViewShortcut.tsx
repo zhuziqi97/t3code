@@ -13,7 +13,7 @@ import {
 import { linkOptions, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
-import { useMessages, msg } from "gt-react";
+import { getMessages, useMessages, msg } from "gt-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -361,11 +361,12 @@ export function ReopenClosedViewShortcut() {
     reopenNavigation.current = request;
     pending.current = pending.current
       .then(() => reopenNext(request))
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
+        const messages = await getMessages();
         toastManager.add({
           type: "error",
-          title: m(msg("Could not reopen view")),
-          description: thrownErrorMessage(error, m) ?? String(error),
+          title: messages(msg("Could not reopen view")),
+          description: thrownErrorMessage(error, messages) ?? String(error),
         });
       });
   });

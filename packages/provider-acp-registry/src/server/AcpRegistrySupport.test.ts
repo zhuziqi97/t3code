@@ -871,21 +871,19 @@ describe("AcpRegistrySupport", () => {
         version: string,
         installableVersion = version,
       ) =>
-        Effect.suspend(() => {
+        Effect.gen(function* () {
           current = { ...makeAgent({ npx: { package: `@example/acp@${version}` } }), version };
-          return catalog.refreshIndex({ maxAgeMs: 0 });
-        }).pipe(
-          Effect.andThen(
-            catalog.resolve(settings(), "/workspace", {
-              ...toolchain.environment,
-              FAKE_NPM_MANIFEST: encodeUnknownJson({
-                name: "@example/acp",
-                version: installableVersion,
-                bin: { "example-agent": "dist/cli.js" },
-              }),
-            }),
-          ),
-        );
+          toolchain.environment.FAKE_NPM_MANIFEST = encodeUnknownJson({
+            name: "@example/acp",
+            version: installableVersion,
+            bin: { "example-agent": "dist/cli.js" },
+          });
+          yield* catalog.refreshIndex({ maxAgeMs: 0 });
+          if (installableVersion === version) {
+            yield* catalog.prepare({ agentId: current.id, distribution: "npx" });
+          }
+          return yield* catalog.resolve(settings(), "/workspace", toolchain.environment);
+        });
 
       const running = yield* makeCatalog(Effect.succeed(false));
       const session = yield* Scope.make();
