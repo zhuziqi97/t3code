@@ -869,12 +869,19 @@ function UserTimelineRow({
     if (!selection || selection.isCollapsed) return;
     const copiedMarkdown: string[] = [];
     for (let index = 0; index < selection.rangeCount; index += 1) {
+      const range = selection.getRangeAt(index);
+      const ancestor = range.commonAncestorContainer;
+      const start = ancestor instanceof Element ? ancestor : ancestor.parentElement;
+      const selector = "[data-markdown-copy]:not([data-markdown-mermaid])";
+      const selectedChip = start?.closest(selector);
+      if (selectedChip && event.currentTarget.contains(selectedChip)) {
+        copiedMarkdown.push(selectedChip.getAttribute("data-markdown-copy") ?? "");
+        continue;
+      }
       const container = document.createElement("div");
-      container.appendChild(selection.getRangeAt(index).cloneContents());
+      container.appendChild(range.cloneContents());
       // Diagram source is copied text, not authority to export context records.
-      for (const element of container.querySelectorAll(
-        "[data-markdown-copy]:not([data-markdown-mermaid])",
-      )) {
+      for (const element of container.querySelectorAll(selector)) {
         copiedMarkdown.push(element.getAttribute("data-markdown-copy") ?? "");
       }
     }

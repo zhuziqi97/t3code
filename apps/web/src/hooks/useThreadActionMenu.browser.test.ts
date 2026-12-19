@@ -72,7 +72,7 @@ vi.mock("../state/entities", async (original) => ({
     latestRun: null,
     lineage: { relationshipToParent: null },
   }),
-  useProjects: () => [{ id: "project", environmentId: "secondary" }],
+  readProjects: () => [{ id: "project", environmentId: "secondary" }],
 }));
 vi.mock("../state/environments", async (original) => ({
   ...(await original<typeof import("../state/environments")>()),

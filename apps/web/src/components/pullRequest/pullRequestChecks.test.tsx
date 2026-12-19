@@ -2,6 +2,11 @@ import type { EnvironmentId, ProjectId, PullRequestCheck } from "@t3tools/contra
 import { Children, isValidElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+vi.mock("gt-react", async (original) => {
+  const module = await original<typeof import("gt-react")>();
+  return { ...module, useMessages: () => module.mSource };
+});
+
 vi.mock("../../i18n", async (original) => {
   const module = await original<typeof import("../../i18n")>();
   return { ...module, useTranslate: () => module.i18n.t };

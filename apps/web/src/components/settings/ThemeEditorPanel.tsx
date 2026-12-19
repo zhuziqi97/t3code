@@ -9,7 +9,13 @@ import {
   ChevronRightIcon,
   ChevronUpIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   applyThemeColorPreview,
   THEME_COLOR_ROLES,
@@ -648,6 +654,20 @@ export function ThemeEditorPanel({
     };
   }, [isInspecting, open, selectedHighlightRolesKey, selectedRole]);
 
+  const hoveredInspection = useRef<ThemeElementInspection | null>(null);
+  const onInspectSelection = useEffectEvent((role: ThemeColorRole) => selectThemeRole(role, true));
+  const onCancelInspection = useEffectEvent(clearInspectorSelection);
+  const paintInspectorHover = useEffectEvent((inspection: ThemeElementInspection) => {
+    showThemeInspectorHover(inspection, themeEditorRoleLabel(inspection.role, messages));
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- updates the document-level inspector overlay when messages change
+  useEffect(() => {
+    const inspection = hoveredInspection.current;
+    if (inspection) {
+      showThemeInspectorHover(inspection, themeEditorRoleLabel(inspection.role, messages));
+    }
+  }, [messages]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- document pointer, click and key listeners that drive the inspect-mode hover overlay
   useEffect(() => {
     if (!open || !isInspecting) {
@@ -657,7 +677,6 @@ export function ThemeEditorPanel({
 
     let shouldDisarmAfterClick = false;
     let hoverTarget: Element | null = null;
-    let hoverInspection: ThemeElementInspection | null = null;
     let hoverTimer: number | null = null;
     let hoverFrame: number | null = null;
     const clearHoverTimer = () => {
@@ -668,12 +687,12 @@ export function ThemeEditorPanel({
     const clearHover = () => {
       clearHoverTimer();
       hoverTarget = null;
-      hoverInspection = null;
+      hoveredInspection.current = null;
       clearThemeInspectorHover();
     };
     const showInspection = (inspection: ThemeElementInspection) => {
-      hoverInspection = inspection;
-      showThemeInspectorHover(inspection, themeEditorRoleLabel(inspection.role, messages));
+      hoveredInspection.current = inspection;
+      paintInspectorHover(inspection);
     };
     const handlePointerOver = (event: PointerEvent) => {
       const target = event.target;
@@ -684,7 +703,7 @@ export function ThemeEditorPanel({
 
       clearHoverTimer();
       hoverTarget = target;
-      hoverInspection = null;
+      hoveredInspection.current = null;
       const utilityInspection = inspectThemeRoleFromUtilitiesAtElement(target);
       if (utilityInspection) {
         showInspection(utilityInspection);
@@ -709,15 +728,15 @@ export function ThemeEditorPanel({
       event.stopPropagation();
       clearHoverTimer();
       const inspection =
-        hoverTarget === target && hoverInspection
-          ? hoverInspection
+        hoverTarget === target && hoveredInspection.current
+          ? hoveredInspection.current
           : inspectThemeRoleAtElement(target);
       if (!inspection) return;
       clearHover();
       // preventDefault keeps focus put; blur so a focused color field commits its draft before
       // selectThemeRole can switch modes and unmount it.
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      selectThemeRole(inspection.role, true);
+      onInspectSelection(inspection.role);
       shouldDisarmAfterClick = true;
     };
     const blockInspectedClick = (event: MouseEvent) => {
@@ -734,17 +753,14 @@ export function ThemeEditorPanel({
       event.preventDefault();
       event.stopImmediatePropagation();
       clearHover();
-      clearInspectorSelection();
+      onCancelInspection();
     };
     const refreshHover = () => {
-      if (!hoverInspection || hoverFrame !== null) return;
+      if (!hoveredInspection.current || hoverFrame !== null) return;
       hoverFrame = requestAnimationFrame(() => {
         hoverFrame = null;
-        if (hoverInspection) {
-          showThemeInspectorHover(
-            hoverInspection,
-            themeEditorRoleLabel(hoverInspection.role, messages),
-          );
+        if (hoveredInspection.current) {
+          paintInspectorHover(hoveredInspection.current);
         }
       });
     };
@@ -756,10 +772,6 @@ export function ThemeEditorPanel({
     document.addEventListener("click", blockInspectedClick, true);
     document.addEventListener("keydown", cancelInspection, true);
     window.addEventListener("resize", refreshHover);
-    const refreshLocale = () => {
-      if (hoverInspection) showInspection(hoverInspection);
-    };
-    i18n.on("languageChanged", refreshLocale);
     window.addEventListener("scroll", clearHoverOnScroll, true);
     return () => {
       document.removeEventListener("pointerover", handlePointerOver, true);
@@ -768,13 +780,13 @@ export function ThemeEditorPanel({
       document.removeEventListener("click", blockInspectedClick, true);
       document.removeEventListener("keydown", cancelInspection, true);
       window.removeEventListener("resize", refreshHover);
-      i18n.off("languageChanged", refreshLocale);
       window.removeEventListener("scroll", clearHoverOnScroll, true);
       clearHoverTimer();
       if (hoverFrame !== null) cancelAnimationFrame(hoverFrame);
+      hoveredInspection.current = null;
       clearThemeInspectorHover();
     };
-  }, [clearInspectorSelection, isInspecting, open, selectThemeRole, messages]);
+  }, [isInspecting, open]);
 
   const handleAdvancedChange = (checked: boolean) => {
     setIsAdvanced(checked);

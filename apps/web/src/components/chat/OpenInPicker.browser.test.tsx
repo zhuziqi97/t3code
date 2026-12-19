@@ -127,7 +127,7 @@ async function setup() {
       const node = (
         <OpenInPicker
           environmentId={selected}
-          keybindings={[]}
+          keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
           availableEditors={availableEditors}
           openInCwd={fileManagerAction === "unavailable" ? null : openInCwd}
           openInCwdIsFile={fileManagerAction === "reveal"}
