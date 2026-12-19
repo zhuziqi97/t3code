@@ -19,6 +19,7 @@ import * as Network from "expo-network";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { useSyncExternalStore } from "react";
+import { backgroundPush } from "./conveneBackgroundPushNative";
 import { AppState, Linking, Platform } from "react-native";
 
 import { environmentCatalog } from "../../connection/catalog";
@@ -286,6 +287,7 @@ async function retire(account: SavedConveneAccount, issue: AccountView["issue"],
     revoking: revoke ? [...(saved.revoking ?? []), account] : (saved.revoking ?? []),
   });
   setAccount(null, issue);
+  await backgroundPush?.stop();
   retiredRoutes.add(conveneDeviceRoutePrefix(account.identity.device_id));
 }
 

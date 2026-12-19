@@ -12,6 +12,7 @@ import type { SavedConveneAccount } from "./conveneAccountStorage";
 import { createConveneAccess, refreshRunnerConnections, connectionFailure } from "./conveneAccess";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
 import { convenePushTarget, createConvenePushBinding } from "./convenePushBinding";
+import { bindCentrifugo, clearCentrifugo } from "./conveneCentrifugoApi";
 import { readConvenePushStatus } from "./convenePushStatus";
 
 const account: SavedConveneAccount = {
@@ -882,4 +883,42 @@ it("consumes only the exact push after successful location and updates the badge
   );
   expect(unread.size).toBe(2);
   expect(store.badge()).toBeUndefined();
+});
+
+it("uses distinct Centrifugo binding operations and generation-scoped deletion", async () => {
+  const device = "00000000-0000-4000-8000-000000000001";
+  const generation = "00000000-0000-4000-8000-000000000002";
+  const installation = "00000000-0000-4000-8000-000000000003";
+  const response = {
+    device_id: device,
+    binding_generation: generation,
+    url: "wss://push.example/connection/websocket",
+    credential: "receive-only",
+    expires_at: "2026-12-13T00:15:00.000Z",
+  };
+  const fetch = vi.fn((_url: string, init: RequestInit) =>
+    Promise.resolve(init.method === "DELETE" ? ok({ message: "Cleared" }) : ok(response)),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const token = credential.access_token;
+  for (const operation of [
+    {},
+    { expected_generation: generation },
+    { replace_generation: generation },
+  ]) {
+    const request = { installation_id: installation, ...operation };
+    await expect(bindCentrifugo(account.base, token, request)).resolves.toEqual(response);
+    expect(fetch).toHaveBeenLastCalledWith(
+      account.base + pushPath + "/centrifugo/binding",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(request) }),
+    );
+  }
+  await clearCentrifugo(account.base, token, generation);
+  expect(fetch).toHaveBeenLastCalledWith(
+    account.base + pushPath + "/centrifugo/binding?generation=" + generation,
+    expect.objectContaining({
+      method: "DELETE",
+      headers: expect.objectContaining({ Authorization: "Bearer original-access" }),
+    }),
+  );
 });

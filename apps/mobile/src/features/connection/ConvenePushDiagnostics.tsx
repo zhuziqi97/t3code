@@ -8,7 +8,8 @@ import { ConveneSettingsRow } from "../settings/components/ConveneSettingsRow";
 import { withConvenePlatformAccess } from "./conveneAccount";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 import { isConveneHttpError } from "./conveneAccess";
-import { convenePushAvailable, syncConvenePush } from "./convenePush";
+import { readBackgroundPushSelection, convenePushAvailable, syncConvenePush } from "./convenePush";
+import { backgroundPush } from "./conveneBackgroundPushNative";
 import { readConvenePushStatus, type ConvenePushStatus } from "./convenePushStatus";
 
 export function ConvenePushDiagnostics({
@@ -48,8 +49,22 @@ function PushStatusRows({
   const [registrationFailed, setRegistrationFailed] = useState(false);
   const registrationPending = useRef(false);
   const request = useRef(0);
+  const [background, setBackground] =
+    useState<Awaited<ReturnType<typeof readBackgroundPushSelection>>>(null);
+  const [nativeStatus, setNativeStatus] =
+    useState<Awaited<ReturnType<NonNullable<typeof backgroundPush>["status"]>>>();
+  const [channelError, setChannelError] = useState(false);
   const reload = useCallback(() => {
     const id = ++request.current;
+    void Promise.all([readBackgroundPushSelection(account), backgroundPush?.status()]).then(
+      ([selection, local]) => {
+        if (id === request.current) {
+          setBackground(selection);
+          setNativeStatus(local);
+        }
+      },
+      () => {},
+    );
     void withConvenePlatformAccess(account, readConvenePushStatus).then(
       (status) => {
         if (id === request.current) setResult(status);
@@ -88,6 +103,29 @@ function PushStatusRows({
     reload();
   }
 
+  async function changeChannel(choice: "centrifugo" | "timpush" | "rotate" | "stop") {
+    if (registrationPending.current) return;
+    registrationPending.current = true;
+    setRegistering(true);
+    setChannelError(false);
+    try {
+      const result = await syncConvenePush(
+        account,
+        gt`Convene notifications`,
+        choice === "stop" ? "unregister" : "register",
+        undefined,
+        choice === "stop" ? undefined : choice,
+      );
+      if (!result && choice !== "stop") setChannelError(true);
+    } catch {
+      setChannelError(true);
+    } finally {
+      registrationPending.current = false;
+      setRegistering(false);
+      reload();
+    }
+  }
+
   const unknown = gt`Unknown`;
   const displayTime = (value: string | null) =>
     value !== null && Number.isFinite(Date.parse(value))
@@ -95,7 +133,14 @@ function PushStatusRows({
       : unknown;
   const status = typeof result === "object" ? result : undefined;
   const providerLabel =
-    status?.provider === "timpush" ? "TIMPush" : status?.provider === "apns" ? "APNs" : unknown;
+    status?.provider === "timpush"
+      ? "TIMPush"
+      : status?.provider === "apns"
+        ? "APNs"
+        : status?.provider === "centrifugo"
+          ? "Centrifugo"
+          : unknown;
+  const selectedProvider = background?.selected ? "Centrifugo" : "TIMPush";
   const delivery = status?.last_delivery;
   const deliveryLabel =
     delivery?.status === "accepted"
@@ -183,6 +228,78 @@ function PushStatusRows({
           onPress={() => void retryRegistration()}
           divider
         />
+      )}
+      {background && (
+        <>
+          <ConveneSettingsRow
+            label={gt`Android notification channel`}
+            detail={selectedProvider}
+            description={
+              background.vendorPreferred ? gt`TIMPush is recommended on Huawei phones.` : undefined
+            }
+            divider
+          />
+          <ConveneSettingsRow
+            label={background.selected ? gt`Restart built-in push` : gt`Enable built-in push`}
+            disabled={registering}
+            onPress={() => void changeChannel("centrifugo")}
+            description={
+              channelError ? gt`Could not change the push channel. Try again.` : undefined
+            }
+            divider
+          />
+          {background.selected && (
+            <>
+              <ConveneSettingsRow
+                label={gt`Background connection`}
+                detail={
+                  nativeStatus?.state === "connected"
+                    ? gt`Connected`
+                    : nativeStatus?.state === "connecting"
+                      ? gt`Reconnecting`
+                      : nativeStatus?.state === "revoked" || nativeStatus?.state === "changed"
+                        ? gt`Binding ended`
+                        : gt`Stopped`
+                }
+                description={
+                  nativeStatus?.gap
+                    ? gt`Some notifications may have been missed. Check your conversations and inbox.`
+                    : undefined
+                }
+                divider
+              />
+              <ConveneSettingsRow
+                label={gt`Android battery settings`}
+                detail={
+                  nativeStatus?.batteryUnrestricted ? gt`Unrestricted` : gt`Managed by Android`
+                }
+                description={gt`Built-in push shows a persistent notification. You can allow background activity and, where available, auto-start in system settings. Reopen the app after a force stop or restart to resume.`}
+                onPress={() =>
+                  void backgroundPush?.openBatterySettings().catch(() => Linking.openSettings())
+                }
+                divider
+              />
+              <ConveneSettingsRow
+                label={gt`Switch to TIMPush`}
+                disabled={registering}
+                onPress={() => void changeChannel("timpush")}
+                divider
+              />
+              <ConveneSettingsRow
+                label={gt`Stop built-in push`}
+                disabled={registering}
+                onPress={() => void changeChannel("stop")}
+                divider
+              />
+              <ConveneSettingsRow
+                label={gt`Replace built-in push binding`}
+                disabled={registering}
+                onPress={() => void changeChannel("rotate")}
+                divider
+              />
+            </>
+          )}
+        </>
       )}
       {result !== "unsupported" && (
         <ConveneSettingsRow
