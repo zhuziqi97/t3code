@@ -34,7 +34,6 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
@@ -578,7 +577,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("scopes Claude's one-probe fallback to the logged-in organization", () =>
+  it.live("scopes Claude's one-probe fallback to the logged-in organization", () =>
     Effect.gen(function* () {
       if (yield* HostProcess.isWindows) return;
 
@@ -674,7 +673,6 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
       expect(first.usageLimits?.unavailable).toBeUndefined();
       expect(yield* readProbeCount).toBe(1);
 
-      yield* TestClock.adjust("1 second");
       yield* fs.writeFileString(
         accountConfigPath,
         JSON.stringify({ oauthAccount: { organizationUuid: "org-b" } }),
@@ -715,7 +713,6 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
       const recoveredProbeCount = yield* readProbeCount;
       expect(recoveredProbeCount).toBeGreaterThan(failedProbeCount);
 
-      yield* TestClock.adjust("1 second");
       yield* claude!.invalidateCaches ?? Effect.void;
       yield* setProbeState({
         fail: true,

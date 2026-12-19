@@ -510,6 +510,8 @@ const startProbe = Effect.fn("startProbe")(function* (
                   yield* reply(id, {
                     rateLimits: { primary: null, secondary: null, credits: null, planType: "pro" },
                   });
+                } else if (method === "configRequirements/read") {
+                  yield* reply(id, { requirements: null });
                 } else if (method === "config/read") {
                   if (access?.config === null) {
                     yield* Queue.offer(
@@ -696,7 +698,7 @@ it.layer(NodeServices.layer)("Codex probe budget", (it) => {
       Effect.gen(function* () {
         const probe = yield* startProbe(["skills/list", "account/rateLimits/read"], true);
         yield* probe.requested("account/read");
-        yield* TestClock.adjust("20 seconds");
+        yield* TestClock.adjust("19 seconds");
         yield* probe.authenticate;
         yield* probe.requested("skills/list");
         yield* probe.requested("account/rateLimits/read");

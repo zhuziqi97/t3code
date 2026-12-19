@@ -119,7 +119,8 @@ vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    environmentProvidersIgnoringCheckedAtAtom: (() => state.providers) as never,
+    environmentProvidersIgnoringCheckedAtAtom: ((id: EnvironmentId) =>
+      state.remoteProviders.get(id) ?? state.providers) as never,
     serverEnvironment: {
       ...actual.serverEnvironment,
       providersValueAtom: ((id: EnvironmentId) =>
@@ -517,7 +518,7 @@ it("finishes setup without landing when the imported project never reaches the c
 });
 
 it("leaves the Settings import with Back or Escape without importing or finishing setup", async () => {
-  using _now = setup();
+  using _now = setup({ importOptedIn: true });
   const onCancel = vi.fn();
   await using _screen = await render(
     <RegistryContext.Provider value={appAtomRegistry}>
