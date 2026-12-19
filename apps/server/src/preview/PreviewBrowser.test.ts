@@ -129,7 +129,7 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
           requests.push(request.url);
           const response = HttpClientResponse.fromWeb(request, new Response(null));
           return Object.defineProperty(response, "stream", {
-            value: Stream.make(archive.subarray(0, 40), archive.subarray(40)),
+            value: options.body ?? Stream.make(archive.subarray(0, 40), archive.subarray(40)),
           });
         }),
       ),

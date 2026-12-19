@@ -1244,7 +1244,9 @@ it.effect("builds device cases from product-backed worlds and synthetic prior tu
       // would have opened the app, so its world starts that session. OWN seeds another owner.
       assert.deepEqual(
         [...(sample.devices?.sessions(sample.shell).values() ?? [])],
-        ["FAIL-AFTER-hub", "OWN-01", "OWN-02", "OWN-03", "OWN-04"].includes(testCase.id)
+        ["FAIL-AFTER-hub", "OWN-01", "OWN-02", "OWN-03", "OWN-04", "TAP-01", "TAP-02"].includes(
+          testCase.id,
+        )
           ? [{ app: true }]
           : testCase.id === "SSH-UI-EXPLICIT"
             ? [undefined]

@@ -92,9 +92,13 @@ const serveTunnel = (options?: {
         AuthOrchestrationReadScope,
         AuthTerminalOperateScope,
       ],
+      subject?: string,
     ) =>
       Effect.gen(function* () {
-        const session = yield* auth.issueSession({ scopes });
+        const session = yield* auth.issueSession({
+          scopes,
+          ...(subject === undefined ? {} : { subject }),
+        });
         const { ticket } = yield* auth.issueWebSocketTicket(session, { use: "media" });
         return { sessionId: session.sessionId, ticket: Redacted.value(ticket) };
       });
@@ -186,6 +190,7 @@ it.effect.each([
       ticket === "reader"
         ? [AuthOrchestrationReadScope]
         : [AuthOrchestrationReadScope, AuthTerminalOperateScope],
+      ticket === "convene-web" ? EnvironmentAuth.CONVENE_WEB_SESSION_SUBJECT : undefined,
     );
     const port = { listed: listed.port, self: tunnel.port }[target];
     const client = yield* openTunnel(

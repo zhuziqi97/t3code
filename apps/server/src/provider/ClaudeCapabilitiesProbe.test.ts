@@ -139,7 +139,7 @@ it.effect("keeps the machine's slash commands while a workspace probe fails", ()
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("keeps slash commands whose argument hint Claude Code sends as an array", () =>
+it.live("keeps slash commands whose argument hint Claude Code sends as an array", () =>
   Effect.gen(function* () {
     // Claude Code 2.1.80 sends a plugin's unquoted `argument-hint: [setup|restore|status]` this way.
     const fileSystem = yield* FileSystem.FileSystem;
@@ -174,7 +174,7 @@ it.effect("keeps slash commands whose argument hint Claude Code sends as an arra
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("passes only launch --settings API auth to the probe, in a private file", () =>
+it.live("passes only launch --settings API auth to the probe, in a private file", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -218,7 +218,7 @@ it.effect("passes only launch --settings API auth to the probe, in a private fil
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("keeps the launch --settings endpoint when Claude Code cannot report its settings", () =>
+it.live("keeps the launch --settings endpoint when Claude Code cannot report its settings", () =>
   Effect.gen(function* () {
     const workspace = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
     const launchArgs = `--settings '${JSON.stringify({ env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:1" } })}'`;
