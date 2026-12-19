@@ -241,22 +241,31 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             }),
           ])
         : value.then((text) => focusedClipboard().writeText(text));
-    void Promise.all([write, value]).catch((error) => {
-      reportMarkdownActionFailure(
-        { operation: "copy-file-path", target: targetPath, copyTarget: title },
-        error,
-      );
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: failureTitle,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : gt`An error occurred.`,
-        }),
-      );
-    });
+    void Promise.all([write, value]).then(
+      ([, text]) => {
+        toastManager.add({
+          type: "success",
+          title: t(title === "Relative path" ? "files.relativeCopied" : "files.fullCopied"),
+          description: text,
+        });
+      },
+      (error) => {
+        reportMarkdownActionFailure(
+          { operation: "copy-file-path", target: targetPath, copyTarget: title },
+          error,
+        );
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: failureTitle,
+            description:
+              error instanceof Error
+                ? (thrownErrorMessage(error, m) ?? error.message)
+                : gt`An error occurred.`,
+          }),
+        );
+      },
+    );
   };
 
   const showFileContextMenu = async (

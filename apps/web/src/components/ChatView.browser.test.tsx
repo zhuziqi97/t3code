@@ -930,7 +930,7 @@ it("copies the Markdown selected in a thread pop-out", async () => {
   expect(clipboardData.getData("text/plain")).toBe(answer);
 });
 
-it("accepts a suggested prompt when clicking the Tab hint", async () => {
+it("does not subscribe to upstream prompt suggestions on desktop", async () => {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
@@ -939,14 +939,15 @@ it("accepts a suggested prompt when clicking the Tab hint", async () => {
   using _environment = installFakeEnvironment([thread], {
     settings: { promptSuggestionsEnabled: true },
   });
-  using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, () =>
+  const suggestion = vi.fn(() =>
     Stream.make({ runId: thread.runs[0]!.id, text: "Run the checks" }).pipe(
       Stream.concat(Stream.never),
     ),
   );
+  using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, suggestion);
   await page.viewport(1280, 800);
   __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
+    ...ENGLISH_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -957,13 +958,14 @@ it("accepts a suggested prompt when clicking the Tab hint", async () => {
     // AppRoot brings its own router.
     router: false,
   });
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
-  const editor = page.getByTestId("composer-editor");
-  await expect.element(editor).toHaveFocus();
-  await expect.element(editor).toHaveTextContent("Run the checks");
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Use suggested prompt" }))
+    .not.toBeInTheDocument();
+  expect(suggestion).not.toHaveBeenCalled();
 });
 
-it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone composers", async () => {
+it("does not subscribe to upstream suggestions on touch-only iPad and phone composers", async () => {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await using _viewport = {
     [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
