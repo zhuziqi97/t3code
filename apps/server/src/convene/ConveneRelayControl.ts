@@ -169,7 +169,10 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
               longLease: negotiated(CONVENE_LONG_SESSION_LEASE_CAPABILITY),
               send,
               open: (frame, receivedAt) =>
-                ConveneDataChannel.open(pairing.connection.baseUrl, frame, send, receivedAt).pipe(
+                ConveneDataChannel.open(pairing.connection.baseUrl, frame, send, {
+                  receivedAt,
+                  noHeartbeat,
+                }).pipe(
                   Effect.provide(web),
                   Effect.catch(() => Effect.logWarning("Convene relay data connection failed.")),
                 ),

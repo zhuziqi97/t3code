@@ -540,12 +540,10 @@ const start = Effect.fn("ConveneConnection.start")(function* (
                 if (fiber) yield* Fiber.interrupt(fiber).pipe(Effect.forkScoped);
               } else {
                 const receivedAt = yield* Clock.currentTimeNanos;
-                const fiber = yield* ConveneDataChannel.open(
-                  paired.baseUrl,
-                  control,
-                  send,
+                const fiber = yield* ConveneDataChannel.open(paired.baseUrl, control, send, {
                   receivedAt,
-                ).pipe(
+                  noHeartbeat: ack.SELECTED_PROTOCOL.MINOR >= 4,
+                }).pipe(
                   Effect.provide(webContext),
                   Effect.scoped,
                   Effect.tapError((error) =>

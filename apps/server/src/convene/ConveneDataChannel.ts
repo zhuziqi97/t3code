@@ -34,9 +34,9 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
   baseUrl: string,
   control: typeof ConveneDataControl.Type,
   report?: (result: typeof ConveneDataResult.Type) => Effect.Effect<void, Socket.SocketError>,
-  receivedAt?: bigint,
+  options?: { readonly receivedAt: bigint; readonly noHeartbeat: boolean },
 ) {
-  const started = receivedAt ?? (yield* Clock.currentTimeNanos);
+  const started = options?.receivedAt ?? (yield* Clock.currentTimeNanos);
   let stage: typeof ConveneDataResult.Type.STAGE = "token";
   let socketFailure: Socket.SocketError | undefined;
   const timings: {
@@ -119,7 +119,7 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
       const request = yield* decodeWsOpen(first);
       const web = yield* ConveneWeb.ConveneWeb;
       stage = "upstream";
-      const upstream = yield* web.websocket(request.PATH, request.PROTOCOL);
+      const upstream = yield* web.websocket(request.PATH, request.PROTOCOL, options?.noHeartbeat);
       const upstreamWriter = yield* upstream.writer;
       const upstreamReader = yield* upstream.reader;
       yield* mark("response_headers");
