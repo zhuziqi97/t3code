@@ -1,12 +1,15 @@
+import { RegistryContext } from "@effect/atom-react";
+import type { Atom } from "effect/reactivity";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
+import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import { getProjectOrderKey } from "@t3tools/client-runtime/state/project-grouping";
 
 const state = vi.hoisted(() => ({
   projects: [] as Project[],
-  order: [] as string[],
   sort: "updated_at",
 }));
 vi.mock(import("../state/entities"), async (original) => ({
@@ -15,15 +18,21 @@ vi.mock(import("../state/entities"), async (original) => ({
   useQuietThreadShells: () => [],
   useDelegatedUnderParent: () => new Set<string>(),
 }));
+vi.mock(import("../state/projects"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const actual = await original();
+  return {
+    ...actual,
+    environmentProjects: {
+      ...actual.environmentProjects,
+      projectsAtom: Atom.make<ReadonlyArray<Project>>([]),
+    },
+  };
+});
 vi.mock(import("../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironmentIdentities: (() => [{ environmentId: "local", label: "Local" }]) as never,
   usePrimaryEnvironmentId: (() => "local") as never,
-}));
-vi.mock(import("../uiStateStore"), async (original) => ({
-  ...(await original()),
-  useUiStateStore: ((select: (store: unknown) => unknown) =>
-    select({ projectOrder: state.order })) as never,
 }));
 vi.mock(import("./useSettings"), async (original) => ({
   ...(await original()),
@@ -36,6 +45,17 @@ vi.mock(import("./useSettings"), async (original) => ({
 }));
 
 import { useSidebarProjectGroups } from "./useSidebarProjectGroups";
+import { environmentProjects } from "../state/projects";
+
+const projectsAtom = environmentProjects.projectsAtom as Atom.Writable<ReadonlyArray<Project>>;
+
+function ProjectOrderFixture() {
+  return (
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <ProjectOrder />
+    </RegistryContext.Provider>
+  );
+}
 
 function ProjectOrder() {
   const groups = useSidebarProjectGroups();
@@ -65,41 +85,45 @@ function setup() {
     project("a", "2026-10-20T00:00:00.000Z"),
     project("b", "2026-10-21T00:00:00.000Z"),
   ];
-  state.order = state.projects.map(getProjectOrderKey);
+  appAtomRegistry.set(projectsAtom, state.projects);
+  useUiStateStore.setState({ projectOrder: state.projects.map(getProjectOrderKey) });
   state.sort = "updated_at";
 }
 
 it("keeps saved manual project order despite an old activity-sort setting and reconnect ordering", async () => {
   setup();
-  await using screen = await render(<ProjectOrder />);
+  await using screen = await render(<ProjectOrderFixture />);
   const order = () => [...screen.container.querySelectorAll("li")].map((item) => item.textContent);
   expect(order()).toEqual(["a", "b"]);
   state.projects = state.projects
     .map((entry) => ({ ...entry, updatedAt: "2026-10-22T10:00:00.000Z" }))
     .toReversed();
-  await screen.rerender(<ProjectOrder />);
+  await screen.rerender(<ProjectOrderFixture />);
   expect(order()).toEqual(["a", "b"]);
-  state.order = [...state.order].toReversed();
-  await screen.rerender(<ProjectOrder />);
+  await act(() =>
+    useUiStateStore.setState((current) => ({ projectOrder: current.projectOrder.toReversed() })),
+  );
+  await screen.rerender(<ProjectOrderFixture />);
   expect(order()).toEqual(["b", "a"]);
   state.sort = "created_at";
-  await screen.rerender(<ProjectOrder />);
+  await screen.rerender(<ProjectOrderFixture />);
   expect(order()).toEqual(["b", "a"]);
 });
 
 it("honors creation and activity sorting for projects without a saved manual order", async () => {
   setup();
-  state.order = [];
+  useUiStateStore.setState({ projectOrder: [] });
   state.sort = "created_at";
-  await using screen = await render(<ProjectOrder />);
+  await using screen = await render(<ProjectOrderFixture />);
   const order = () => [...screen.container.querySelectorAll("li")].map((item) => item.textContent);
   expect(order()).toEqual(["b", "a"]);
   state.projects = state.projects
     .toReversed()
     .map((entry) => ({ ...entry, updatedAt: "2026-10-22T12:00:00.000Z" }));
-  await screen.rerender(<ProjectOrder />);
+  await screen.rerender(<ProjectOrderFixture />);
   expect(order()).toEqual(["b", "a"]);
   state.sort = "updated_at";
-  await screen.rerender(<ProjectOrder />);
+  appAtomRegistry.set(projectsAtom, state.projects);
+  await screen.rerender(<ProjectOrderFixture />);
   expect(order()).toEqual(["a", "b"]);
 });

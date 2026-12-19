@@ -35,8 +35,6 @@ vi.mock("../../hooks/useSettings", async () => {
 vi.mock("../chat/ProviderInstanceIcon", () => ({ ProviderInstanceIcon: () => null }));
 vi.mock("../settings/RedactedSensitiveText", () => ({ RedactedSensitiveText: () => null }));
 
-import { changeLanguage } from "../../../test/changeLanguage";
-
 import "~/index.css";
 
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
@@ -148,25 +146,20 @@ it.each([
   "keeps pending feedback outside the closed popup until $label",
   async ({ result, text, language }) => {
     setup();
-    await using locale = new AsyncDisposableStack();
-    locale.defer(async () => {
-      await changeLanguage("en");
-    });
-    await changeLanguage(language as "en" | "zh");
     const useReset = language === "zh" ? "使用重置" : "Use reset";
     const useCredit = language === "zh" ? "使用额度" : "Use credit";
     const usingCredit = language === "zh" ? "正在使用重置额度…" : "Using reset credit…";
     const using = language === "zh" ? "正在使用…" : "Using…";
     await page.viewport(1440, 900);
-    await using _screen = await render(initial());
+    await using _screen = await render(initial(), { locale: language });
     let answer!: (result: unknown) => void;
     consume.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    await click(language === "zh" ? "Alpha：" : "Alpha:");
+    await userEvent.click(page.getByRole("button", { name: /^Alpha[:：]/ }));
     await click(useReset);
     expect(consume).not.toHaveBeenCalled();
     await click(language === "zh" ? "取消" : "Cancel");
     expect(consume).not.toHaveBeenCalled();
-    await click(language === "zh" ? "Alpha：" : "Alpha:");
+    await userEvent.click(page.getByRole("button", { name: /^Alpha[:：]/ }));
     await click(useReset);
     await userEvent.click(
       page.getByRole("alertdialog").getByRole("button", { name: useCredit, exact: true }),
@@ -190,7 +183,7 @@ it.each([
     await expect.element(status).toBeVisible();
     expect(status?.closest('[data-slot="popover-popup"], [role="alertdialog"]')).toBeNull();
     expect(status?.textContent).toBe(`Alpha ${usingCredit}`);
-    await click(language === "zh" ? "Alpha：" : "Alpha:");
+    await userEvent.click(page.getByRole("button", { name: /^Alpha[:：]/ }));
     const usingButton = Array.from(document.querySelectorAll("button")).find(
       (node) => node.textContent === using,
     );

@@ -312,6 +312,7 @@ describe("ScheduledTasksSettings", () => {
     await fillTitleAndPrompt();
     await page.getByRole("button", { name: "High", exact: true }).click();
     await page.getByRole("menuitemradio", { name: /^Low/ }).click();
+    await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("button", { name: "Low", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Save task" }).click();
     await vi.waitFor(() =>
