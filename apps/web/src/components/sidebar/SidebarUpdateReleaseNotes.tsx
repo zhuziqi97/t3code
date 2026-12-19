@@ -91,7 +91,7 @@ export function SidebarUpdateReleaseNotes({
           const releaseUrl = getDesktopUpdateReleaseUrl(releaseNote.version, state);
           const omittedItemCount = Math.max(0, releaseNote.totalItems - releaseNote.items.length);
           const linkLabel = state.convene
-            ? t("update.card.releaseNotes")
+            ? gt`Installation help`
             : (releaseNote.stats ??
               (omittedItemCount === 0
                 ? gt`View release on GitHub`
@@ -126,7 +126,7 @@ export function SidebarUpdateReleaseNotes({
                 </h3>
               )}
               {releaseNote.intro ? (
-                <p className="break-words text-xs leading-5 text-popover-foreground">
+                <p className="whitespace-pre-wrap break-words text-xs leading-5 text-popover-foreground">
                   {releaseNote.intro}
                 </p>
               ) : releaseNote.items.length > 0 ? (

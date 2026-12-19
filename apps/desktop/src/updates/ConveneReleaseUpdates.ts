@@ -112,10 +112,10 @@ export const make = Effect.gen(function* () {
           Effect.mapError(() => "manifest" as const),
         ),
       ),
-      Effect.flatMap((release) =>
+      Effect.flatMap((manifest) =>
         Effect.try({
-          try: () =>
-            resolveConveneRelease(release, {
+          try: () => {
+            const release = resolveConveneRelease(manifest, {
               version: environment.appVersion,
               buildId,
               baseUrl: source,
@@ -123,7 +123,16 @@ export const make = Effect.gen(function* () {
               runtimeInfo: environment.runtimeInfo,
               packageType,
               appImage: Option.isSome(config.appImagePath),
-            }),
+            });
+            const notes =
+              typeof manifest.release_notes === "string" ? manifest.release_notes.trim() : "";
+            return {
+              release,
+              releaseNotes: notes
+                ? [{ version: manifest.version, intro: notes, items: [], totalItems: 0 }]
+                : [],
+            };
+          },
           catch: () => "version" as const,
         }),
       ),
@@ -150,7 +159,7 @@ export const make = Effect.gen(function* () {
         checkedAt: timestamp,
       });
     } else {
-      const release = result.value;
+      const { release, releaseNotes } = result.value;
       const available = release.relation === "newer" || release.relation === "different-build";
       yield* setState({
         ...previous,
@@ -160,6 +169,7 @@ export const make = Effect.gen(function* () {
             ? "idle"
             : "up-to-date",
         availableVersion: available ? release.releaseVersion : null,
+        releaseNotes,
         checkedAt: timestamp,
         message: releaseMessage(release),
         errorContext: null,

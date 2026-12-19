@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 export const ConveneRelease = Schema.Struct({
   version: Schema.NonEmptyString,
   build_id: Schema.NonEmptyString,
+  release_notes: Schema.optionalKey(Schema.Unknown),
   packages: Schema.Array(
     Schema.Struct({
       platform: Schema.String,

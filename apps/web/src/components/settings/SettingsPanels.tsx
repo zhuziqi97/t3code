@@ -1,3 +1,4 @@
+import { conveneDownloadsPage } from "../convene/conveneDownloads";
 import {
   LANGUAGE_LABELS,
   SUPPORTED_LANGUAGES,
@@ -242,6 +243,22 @@ function AboutVersionSection() {
         ),
     ).length;
 
+  const checkDesktopUpdate = (includeProviders: boolean) => {
+    const bridge = window.desktopBridge;
+    if (typeof bridge?.checkForUpdate !== "function") return;
+    if (includeProviders) void checkProviderUpdates();
+    void bridge
+      .checkForUpdate()
+      .then((result) => showDesktopUpdateCheckError(result, updatesDenial))
+      .catch((error: unknown) => {
+        showDesktopUpdateErrorToast(
+          "about.updateCheck.error",
+          error instanceof Error ? error.message : null,
+          "about.updateCheck.failed",
+        );
+      });
+  };
+
   const handleButtonClick = async () => {
     const bridge = window.desktopBridge;
     if (!bridge) return;
@@ -279,26 +296,16 @@ function AboutVersionSection() {
       return;
     }
 
-    if (typeof bridge.checkForUpdate !== "function") return;
-    void checkProviderUpdates();
-    void bridge
-      .checkForUpdate()
-      .then((result) => showDesktopUpdateCheckError(result, updatesDenial))
-      .catch((error: unknown) => {
-        showDesktopUpdateErrorToast(
-          "about.updateCheck.error",
-          error instanceof Error ? error.message : null,
-          "about.updateCheck.failed",
-        );
-      });
+    checkDesktopUpdate(true);
   };
 
   const action = updateState ? resolveDesktopUpdateButtonAction(updateState) : "none";
   const buttonTooltip = updateState ? getDesktopUpdateButtonTooltip(updateState, t) : null;
   const buttonDisabled =
     action === "none"
-      ? !canCheckForUpdate(updateState)
-      : isDesktopUpdateButtonDisabled(updateState);
+      ? !canCheckForUpdate(updateState) || Boolean(updateState?.convene && updatesDenial)
+      : isDesktopUpdateButtonDisabled(updateState) ||
+        Boolean(updateState?.convene && updatesDenial);
 
   const actionLabel: Record<string, string> = {
     "open-download": t("update.platform.download"),
@@ -308,12 +315,18 @@ function AboutVersionSection() {
   const statusLabel: Record<string, string> = {
     checking: t("about.checking"),
     downloading: t("about.downloading"),
-    ...(appOffTrack ? {} : { "up-to-date": t("about.upToDate") }),
+    ...(appOffTrack || updateState?.convene ? {} : { "up-to-date": t("about.upToDate") }),
   };
   const buttonLabel =
     actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt`Check for Updates`;
   const disabledReason = getDesktopUpdateDisabledReason(updateState, t, updatesDenial, messages);
-  const platformDownloadsUrl = updateState?.convene?.downloadsUrl;
+  const platform = updateState?.convene;
+  const platformDownloadsUrl = conveneDownloadsPage(platform?.baseUrl) ?? platform?.downloadsUrl;
+  const platformHelpUrl = platform?.helpUrl;
+  const platformReleaseNotes = updateState?.releaseNotes.find(
+    ({ version }) => version === platform?.releaseVersion,
+  )?.intro;
+  const matchingPackage = platform?.downloadUrl?.split("/").at(-1);
   const description =
     updateState?.status === "manual" && updateState.availableVersion && !updatesDenial ? (
       <>
@@ -375,6 +388,14 @@ function AboutVersionSection() {
                   })}
                 </p>
               ) : null}
+              {matchingPackage ? (
+                <p>{gt`Matching package: ${{ filename: matchingPackage }}`}</p>
+              ) : null}
+              {(updateState.status !== "idle" || updateState.message) &&
+              buttonTooltip &&
+              updateState.convene.baseUrl ? (
+                <p role="status">{buttonTooltip}</p>
+              ) : null}
               {updateState.checkedAt ? (
                 <p>
                   {t("update.platform.checkedAt", {
@@ -385,17 +406,36 @@ function AboutVersionSection() {
             </div>
           }
           control={
-            platformDownloadsUrl ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void window.desktopBridge?.openExternal(platformDownloadsUrl);
-                }}
-              >
-                {t("update.platform.downloads")}
-              </Button>
-            ) : null
+            <div className="flex flex-wrap justify-end gap-2">
+              {action === "open-download" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canCheckForUpdate(updateState) || Boolean(updatesDenial)}
+                  onClick={() => checkDesktopUpdate(false)}
+                >
+                  {t("about.updateCheck")}
+                </Button>
+              ) : null}
+              {platformDownloadsUrl ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void window.desktopBridge?.openExternal(platformDownloadsUrl)}
+                >
+                  {t("update.platform.downloads")}
+                </Button>
+              ) : null}
+              {platformHelpUrl ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void window.desktopBridge?.openExternal(platformHelpUrl)}
+                >
+                  {gt`Installation help`}
+                </Button>
+              ) : null}
+            </div>
           }
         />
       ) : hasDesktopBridge ? (
@@ -500,6 +540,14 @@ function AboutVersionSection() {
                 </SelectItem>
               </SelectPopup>
             </Select>
+          }
+        />
+      ) : null}
+      {platformReleaseNotes ? (
+        <SettingsRow
+          title={gt`Release notes`}
+          description={
+            <span className="whitespace-pre-wrap wrap-anywhere">{platformReleaseNotes}</span>
           }
         />
       ) : null}

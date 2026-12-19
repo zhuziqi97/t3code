@@ -93,7 +93,12 @@ const harness = (
               ? new Response(null, { status: 503 })
               : Response.json(
                   options.release ??
-                    release(request.url.includes("/a/") ? "0.1.0-convene.20" : "0.1.0-convene.10"),
+                    (request.url.includes("/a/")
+                      ? {
+                          ...release("0.1.0-convene.10", "platform-a"),
+                          release_notes: "Platform A notes",
+                        }
+                      : release("0.1.0-convene.10")),
                 ),
           );
         }),
@@ -168,7 +173,10 @@ it.effect(
           Effect.forkChild,
         );
         yield* SubscriptionRef.set(h.source, "https://platform.example/a");
-        yield* Fiber.join(initial);
+        assert.equal(
+          Option.getOrThrow(yield* Fiber.join(initial)).releaseNotes[0]?.intro,
+          "Platform A notes",
+        );
         yield* Ref.set(h.blockOld, true);
         const oldCheck = yield* h.updates.check("manual").pipe(Effect.forkChild);
         yield* Deferred.await(h.requested);
@@ -182,9 +190,12 @@ it.effect(
         yield* SubscriptionRef.set(h.source, "https://platform.example/b");
         const current = Option.getOrThrow(yield* Fiber.join(ready));
         assert.equal(current.availableVersion, "0.1.0-convene.10");
+        assert.deepEqual(current.releaseNotes, []);
         yield* Deferred.succeed(h.releaseA, undefined);
         assert.isFalse((yield* Fiber.join(oldCheck)).checked);
-        assert.equal((yield* h.updates.getState).availableVersion, "0.1.0-convene.10");
+        const afterLateCheck = yield* h.updates.getState;
+        assert.equal(afterLateCheck.convene?.releaseBuildId, "0.1.0-convene.10");
+        assert.deepEqual(afterLateCheck.releaseNotes, []);
         assert.isTrue((yield* h.updates.download).completed);
         assert.deepEqual(h.opened, [
           "https://platform.example/b/downloads/file/versions/0.1.0-convene.10/0.1.0-convene.10/linux-x64/client.deb",
@@ -286,6 +297,72 @@ it.effect("keeps the available release usable across a same-platform check failu
       const recovered = yield* h.updates.check("manual");
       assert.equal(recovered.state.status, "available");
       assert.deepEqual(recovered.state.convene, available.convene);
+    }),
+  ),
+);
+
+it.effect("replaces notes with the checked build and clears them for legacy or invalid notes", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const version = "0.1.0-convene.10";
+      const original = {
+        ...release(version, "first"),
+        release_notes: "First build notes",
+      };
+      const revision = {
+        ...release(version, "revision"),
+        release_notes: "Revision notes",
+      };
+      const rollback = {
+        ...release("0.1.0-convene.1", "rollback"),
+        release_notes: "Rollback notes",
+      };
+      const response = yield* Ref.make<typeof ConveneRelease.Type>(original);
+      const h = yield* harness({
+        http: HttpClient.make((request) =>
+          Ref.get(response).pipe(
+            Effect.map((manifest) => HttpClientResponse.fromWeb(request, Response.json(manifest))),
+          ),
+        ),
+      });
+      yield* h.updates.configure;
+      const { changes } = yield* h.updates.subscribe;
+      const ready = yield* changes.pipe(
+        Stream.filter((state) => state.status === "available"),
+        Stream.runHead,
+        Effect.forkChild,
+      );
+      yield* SubscriptionRef.set(h.source, "https://platform.example/b");
+      assert.equal(
+        Option.getOrThrow(yield* Fiber.join(ready)).releaseNotes[0]?.intro,
+        original.release_notes,
+      );
+
+      for (const withoutNotes of [
+        release(version, "legacy"),
+        { ...release(version, "blank"), release_notes: " \n\t " },
+        { ...release(version, "invalid"), release_notes: ["not a string"] },
+      ]) {
+        yield* Ref.set(response, revision);
+        const replaced = (yield* h.updates.check("manual")).state;
+        assert.equal(replaced.convene?.releaseBuildId, revision.build_id);
+        assert.equal(replaced.releaseNotes[0]?.intro, revision.release_notes);
+
+        yield* Ref.set(response, withoutNotes);
+        const cleared = (yield* h.updates.check("manual")).state;
+        assert.equal(cleared.status, "available");
+        assert.equal(cleared.convene?.releaseBuildId, withoutNotes.build_id);
+        assert.deepEqual(cleared.releaseNotes, []);
+      }
+
+      yield* Ref.set(response, revision);
+      yield* h.updates.check("manual");
+      yield* Ref.set(response, rollback);
+      const rolledBack = (yield* h.updates.check("manual")).state;
+      assert.equal(rolledBack.convene?.relation, "older");
+      assert.deepEqual(rolledBack.releaseNotes, [
+        { version: rollback.version, intro: rollback.release_notes, items: [], totalItems: 0 },
+      ]);
     }),
   ),
 );
@@ -428,7 +505,11 @@ it.live(
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const manifest = release("0.1.0-convene.10", "http-build");
+        const notes = "修正连接状态\n\n详情显示 <pending> 和 **literal**。";
+        const manifest = {
+          ...release("0.1.0-convene.10", "http-build"),
+          release_notes: `\n${notes}\n`,
+        };
         const route = HttpRouter.add(
           "GET",
           "/tenant/downloads/release.json",
@@ -451,11 +532,14 @@ it.live(
         );
         const baseUrl = `${HttpServer.formatAddress(server.address)}/tenant`;
         yield* SubscriptionRef.set(h.source, baseUrl);
-        assert.equal(
-          Option.getOrThrow(yield* Fiber.join(ready)).convene?.releaseBuildId,
-          "http-build",
-        );
-        assert.isTrue((yield* h.updates.check("web-ui")).checked);
+        const automatic = Option.getOrThrow(yield* Fiber.join(ready));
+        assert.equal(automatic.convene?.releaseBuildId, "http-build");
+        assert.deepEqual(automatic.releaseNotes, [
+          { version: manifest.version, intro: notes, items: [], totalItems: 0 },
+        ]);
+        const manual = yield* h.updates.check("web-ui");
+        assert.isTrue(manual.checked);
+        assert.deepEqual(manual.state.releaseNotes, automatic.releaseNotes);
         assert.isTrue((yield* h.updates.download).completed);
         assert.deepEqual(h.opened, [
           `${baseUrl}/downloads/file/versions/0.1.0-convene.10/http-build/linux-x64/client.deb`,

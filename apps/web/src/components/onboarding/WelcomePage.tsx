@@ -66,6 +66,8 @@ import {
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { APP_BASE_NAME, MOBILE_APP_URL } from "../../branding";
 import { isElectron } from "../../env";
+import { useDesktopUpdateState } from "../../state/desktopUpdate";
+import { conveneDownloadsPage } from "../convene/conveneDownloads";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
@@ -1243,6 +1245,9 @@ function ProjectsSection({
 
 function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
+  const t = useTranslate();
+  const baseUrl = useDesktopUpdateState()?.convene?.baseUrl;
+  const downloadUrl = isElectron ? conveneDownloadsPage(baseUrl) : MOBILE_APP_URL;
   const [open, setOpen] = useState(false);
   return (
     <WelcomeSection title={gt`Phone`}>
@@ -1264,23 +1269,33 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
             <ol className="min-w-0 flex-1 space-y-5">
               <PhoneStep step={1}>
                 <p className="text-sm text-foreground">
-                  <T>Scan with your phone to get the app.</T>
+                  {downloadUrl ? (
+                    <T>Scan with your phone to get the app.</T>
+                  ) : baseUrl ? (
+                    gt`An HTTPS Convene entry is required for the download QR code.`
+                  ) : (
+                    t("update.platform.connectFirst")
+                  )}
                 </p>
               </PhoneStep>
               <PhoneStep step={2}>
+                {isElectron ? <T>Authorize the app after installation.</T> : null}
                 <PhoneConnectLink environmentId={environmentId} />
               </PhoneStep>
             </ol>
-            {/* One code for both stores: the link opens the store that matches the phone. */}
-            <div className="shrink-0 rounded-lg bg-white p-1.5">
-              <QRCodeSvg
-                value={MOBILE_APP_URL}
-                size={124}
-                level="M"
-                marginSize={2}
-                title={gt`T3 Code app for iPhone and Android`}
-              />
-            </div>
+            {downloadUrl ? (
+              <div className="shrink-0 rounded-lg bg-white p-1.5">
+                <QRCodeSvg
+                  value={downloadUrl}
+                  size={124}
+                  level="M"
+                  marginSize={2}
+                  title={
+                    isElectron ? gt`Mobile app download` : gt`T3 Code app for iPhone and Android`
+                  }
+                />
+              </div>
+            ) : null}
           </div>
         </CollapsiblePanel>
       </Collapsible>
