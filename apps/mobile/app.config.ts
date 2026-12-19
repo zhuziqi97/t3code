@@ -334,6 +334,7 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+    ...(isConveneBuild ? { permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"] } : {}),
     intentFilters: isConveneBuild
       ? []
       : [
