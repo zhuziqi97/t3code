@@ -5366,6 +5366,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onCitationDraftSave={saveCitationDraftToPromptStable}
                     citationVoiceDraft={citationVoiceDraft}
                     onPaste={onComposerPasteStable}
+                    predictionText={
+                      prediction.view.status === "suggestion" ? prediction.view.text : undefined
+                    }
+                    predictionMenuActive={
+                      composerMenuOpen || composerSuggestionsVisible || isStashMenuOpen
+                    }
+                    onAcceptPrediction={acceptPrediction}
                     onPredictionKeyDown={onPredictionKeyDown}
                     placeholder={
                       isComposerApprovalState
