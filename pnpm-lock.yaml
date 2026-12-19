@@ -338,6 +338,8 @@ catalogs:
       version: 11.0.5
 
 overrides:
+  '@tiptap/react@3.31.3>@tiptap/extension-bubble-menu': 3.31.3
+  '@tiptap/react@3.31.3>@tiptap/extension-floating-menu': 3.31.3
   react-native-image-viewing: 0.2.2
   '@react-native/normalize-colors': 0.88.1
   '@exodus/bytes': 1.15.1
