@@ -48,6 +48,16 @@ interface UpdateEverythingDialogProps {
   /** `version` is where servers move to; this app has no update in this run. */
   readonly serversOnly?: boolean;
   readonly providerCount: number;
+  readonly manualClient?:
+    | {
+        readonly environmentId: EnvironmentId | null;
+        readonly currentVersion: string;
+        readonly version: string;
+        readonly revision: boolean;
+        readonly downloadDisabled: boolean;
+        readonly onDownload: () => void;
+      }
+    | undefined;
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
@@ -100,6 +110,7 @@ function UpdateEverythingDialogContent({
   version,
   serversOnly = false,
   providerCount,
+  manualClient,
   rows,
   restarts,
   onConfirm,
@@ -134,7 +145,22 @@ function UpdateEverythingDialogContent({
   const updating = rows.filter((row) => row.app !== null || row.providers.length > 0);
   const skipped = rows.filter((row) => row.skipped !== null);
   const hasNothingToUpdate = title === undefined && updating.length === 0;
-  const hasBody = notes.length > 0 || updating.length > 0 || skipped.length > 0;
+  const manualRow =
+    manualClient && rows.find((row) => row.environmentId === manualClient.environmentId);
+  const shownRows =
+    manualClient && !updating.some((row) => row.environmentId === manualClient.environmentId)
+      ? [
+          ...updating,
+          manualRow ?? {
+            environmentId: manualClient.environmentId,
+            label: gt`This machine`,
+            app: null,
+            providers: [],
+            skipped: null,
+          },
+        ]
+      : updating;
+  const hasBody = notes.length > 0 || shownRows.length > 0 || skipped.length > 0;
 
   return (
     <>
@@ -142,11 +168,13 @@ function UpdateEverythingDialogContent({
         <AlertDialogTitle>
           {title ??
             (updating.length === 0
-              ? checking
-                ? gt`Checking for updates…`
-                : skipped.length > 0
-                  ? gt`Nothing to update`
-                  : gt`Up to date`
+              ? manualClient
+                ? gt`Client update available`
+                : checking
+                  ? gt`Checking for updates…`
+                  : skipped.length > 0
+                    ? gt`Nothing to update`
+                    : gt`Up to date`
               : gt`${plural(
                   { count: updating.length },
                   {
@@ -155,7 +183,7 @@ function UpdateEverythingDialogContent({
                   },
                 )}`)}
         </AlertDialogTitle>
-        {!hasNothingToUpdate ? (
+        {!hasNothingToUpdate || (manualClient && checking) ? (
           <AlertDialogDescription>
             {version === null ? null : serversOnly ? (
               // Servers move to this app's version, which is not always the newest release.
@@ -195,7 +223,7 @@ function UpdateEverythingDialogContent({
               </p>
             ))}
             {/* Machine names truncate first. Provider lists wrap between names, never inside one. */}
-            {updating.length > 0 ? (
+            {shownRows.length > 0 ? (
               <div
                 role="table"
                 className="grid grid-cols-[minmax(4rem,max-content)_max-content_minmax(min-content,1fr)_max-content] gap-x-4 text-sm"
@@ -213,7 +241,7 @@ function UpdateEverythingDialogContent({
                   </span>
                   <span role="columnheader" />
                 </div>
-                {updating.map((row) => (
+                {shownRows.map((row) => (
                   <div
                     key={row.environmentId ?? "this-app"}
                     role="row"
@@ -225,6 +253,28 @@ function UpdateEverythingDialogContent({
                     </span>
                     <span role="cell">
                       {row.app !== null ? m(APP_LABELS[row.app]) : null}
+                      {manualClient && row.environmentId === manualClient.environmentId ? (
+                        <div className="flex flex-col items-start gap-1">
+                          <span dir="ltr">
+                            {manualClient.currentVersion} → {manualClient.version}
+                          </span>
+                          <span className="text-muted-foreground text-xs">
+                            {manualClient.revision ? (
+                              <T>Different build · Manual install</T>
+                            ) : (
+                              <T>Manual install</T>
+                            )}
+                          </span>
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            disabled={manualClient.downloadDisabled}
+                            onClick={manualClient.onDownload}
+                          >
+                            <T>Go to download</T>
+                          </Button>
+                        </div>
+                      ) : null}
                       {row.app === null && row.skipped !== null ? (
                         <span className="text-muted-foreground">
                           <T>Skipped</T>
@@ -321,14 +371,16 @@ function UpdateEverythingDialogContent({
           </p>
         ) : null}
         <AlertDialogClose ref={cancelRef} render={<Button variant="outline" disabled={busy} />}>
-          <T>Cancel</T>
+          {manualClient && hasNothingToUpdate ? <T>Close</T> : <T>Cancel</T>}
         </AlertDialogClose>
-        <Button
-          disabled={disabledReason !== null || busy || hasNothingToUpdate}
-          onClick={onConfirm}
-        >
-          {confirmLabel ?? gt({ context: "verb, confirms the update" })`Update`}
-        </Button>
+        {manualClient && hasNothingToUpdate ? null : (
+          <Button
+            disabled={disabledReason !== null || busy || hasNothingToUpdate}
+            onClick={onConfirm}
+          >
+            {confirmLabel ?? gt({ context: "verb, confirms the update" })`Update`}
+          </Button>
+        )}
       </AlertDialogFooter>
     </>
   );

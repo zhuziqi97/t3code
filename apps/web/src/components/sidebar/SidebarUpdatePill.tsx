@@ -16,6 +16,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
+import { usePrimaryEnvironmentId } from "../../state/environments";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
@@ -294,57 +295,28 @@ function ManualUpdateNotice({
 
 export function SidebarUpdatePill() {
   const state = useDesktopUpdateState();
-  return (
-    <>
-      <SidebarUpdateControl state={state?.convene ? null : state} />
-      {state?.convene ? <ConveneUpdateDownload state={state} /> : null}
-    </>
-  );
+  return <SidebarUpdateControl state={state} />;
 }
 
-function ConveneUpdateDownload({ state }: { state: DesktopUpdateState }) {
-  const t = useTranslate();
-  const [pending, setPending] = useState(false);
-  const bridge = window.desktopBridge;
-  if (!bridge || resolveDesktopUpdateButtonAction(state) !== "open-download") return null;
-  const label = t(
-    state.convene?.relation === "different-build"
-      ? "update.client.revision"
-      : "update.client.available",
-    { version: state.availableVersion },
-  );
-  return (
-    <SidebarMenuItem className="ms-auto shrink-0" data-sidebar-update="">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={label}
-              disabled={pending}
-              onClick={() => {
-                setPending(true);
-                void openDesktopUpdateDownload(bridge).finally(() => setPending(false));
-              }}
-            />
-          }
-        >
-          <ArrowUpCircleIcon className="size-4" />
-        </TooltipTrigger>
-        <TooltipPopup>{label}</TooltipPopup>
-      </Tooltip>
-    </SidebarMenuItem>
-  );
-}
-
-function SidebarUpdateControl({ state }: { state: DesktopUpdateState | null }) {
+function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateState | null }) {
+  const conveneState = desktopState?.convene ? desktopState : null;
+  const state = conveneState ? null : desktopState;
   const gt = useGT();
   const t = useTranslate();
   const messages = useMessages();
   // The desktop updates this machine, whose policy the primary environment reports.
   const updatesDenial = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [isActionPending, setIsActionPending] = useState(false);
+  const [isManualDownloadPending, setIsManualDownloadPending] = useState(false);
+  const manualRelease = conveneState?.convene;
+  const manualUpdate =
+    !updatesDenial &&
+    conveneState?.availableVersion != null &&
+    (manualRelease?.relation === "newer" || manualRelease?.relation === "different-build") &&
+    (manualRelease.downloadUrl !== null || manualRelease.downloadsUrl !== null)
+      ? { state: conveneState, version: conveneState.availableVersion, release: manualRelease }
+      : null;
   const [providerCheck, setProviderCheck] = useState<"button" | "dialog" | null>(null);
   const isCheckingProviders = providerCheck === "button";
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
@@ -388,6 +360,7 @@ function SidebarUpdateControl({ state }: { state: DesktopUpdateState | null }) {
   // A local update alone still confirms through the dialog when it would leave servers behind.
   const confirmsEverything =
     runsEverything ||
+    manualUpdate !== null ||
     (localUpdateVersion !== null &&
       !isDownloading &&
       everything.rows.some((row) => row.skipped !== null));
@@ -400,7 +373,7 @@ function SidebarUpdateControl({ state }: { state: DesktopUpdateState | null }) {
   });
   const { iconStatus, showUpdateDetails, showUpdateIconState } = resolveSidebarUpdatePresentation({
     action,
-    showsEverything: runsEverything,
+    showsEverything: runsEverything || manualUpdate !== null,
     run,
     isDownloading,
     showCheckIcon,
@@ -411,16 +384,23 @@ function SidebarUpdateControl({ state }: { state: DesktopUpdateState | null }) {
       : null;
   const tooltip = runsEverything
     ? everything.summary
-    : showUpdateDetails
-      ? state
-        ? getDesktopUpdateButtonTooltip(state, t)
-        : gt`Update available`
-      : showCheckIcon
-        ? gt`Checking for updates…`
-        : (idleTooltip?.title ?? gt`Check for updates`);
+    : manualUpdate
+      ? t(
+          manualUpdate.release.relation === "different-build"
+            ? "update.client.revision"
+            : "update.client.available",
+          { version: manualUpdate.version },
+        )
+      : showUpdateDetails
+        ? state
+          ? getDesktopUpdateButtonTooltip(state, t)
+          : gt`Update available`
+        : showCheckIcon
+          ? gt`Checking for updates…`
+          : (idleTooltip?.title ?? gt`Check for updates`);
   const disabled = showCheckIcon
     ? true
-    : runsEverything
+    : runsEverything || manualUpdate !== null
       ? false
       : showUpdateDetails
         ? isDesktopUpdateButtonDisabled(state)
@@ -551,6 +531,28 @@ function SidebarUpdateControl({ state }: { state: DesktopUpdateState | null }) {
           : []
       }
       restarts={everything.restarts}
+      manualClient={
+        manualUpdate
+          ? {
+              environmentId: primaryEnvironmentId,
+              currentVersion: manualUpdate.state.currentVersion,
+              version: manualUpdate.version,
+              revision: manualUpdate.release.relation === "different-build",
+              downloadDisabled:
+                isManualDownloadPending ||
+                !window.desktopBridge ||
+                resolveDesktopUpdateButtonAction(manualUpdate.state) !== "open-download",
+              onDownload: () => {
+                const bridge = window.desktopBridge;
+                if (!bridge || isManualDownloadPending) return;
+                setIsManualDownloadPending(true);
+                void openDesktopUpdateDownload(bridge).finally(() =>
+                  setIsManualDownloadPending(false),
+                );
+              },
+            }
+          : undefined
+      }
       checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}
     />

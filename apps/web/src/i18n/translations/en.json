@@ -19260,6 +19260,7 @@
     }
   ],
   "bd552766bcbbe3b3": "Desktop app",
+  "5d59360e14338184": "Client update available",
   "d34613bf880c6c24": "Nothing to update",
   "9f1635a2f4fa4dad": [
     [
@@ -19339,6 +19340,9 @@
     }
   ],
   "3d9a2f6b9c114039": "Providers",
+  "640b067481b26648": "Different build · Manual install",
+  "e4865168066b0be3": "Manual install",
+  "c28c6bf8d2a807c7": "Go to download",
   "f4baf8deafbb227d": "Skipped",
   "f938bb483eb3d189": "restarts last",
   "4a537961b4c9ed6d": "not connected",

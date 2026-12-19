@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
     version: 0,
+    run: vi.fn(async () => {}),
     isElectron: true,
     update: null as DesktopUpdateState | null,
     hasUpdates: false,
@@ -53,6 +54,7 @@ vi.mock("./useUpdateEverything", async () => {
         rows: mocks.rows,
         machines: [],
         restarts: [],
+        run: mocks.run,
       };
     },
   };
@@ -95,6 +97,7 @@ function setup(
     rows?: ReadonlyArray<UpdateEverythingRow>;
   } = {},
 ) {
+  mocks.run.mockClear();
   mocks.isElectron = isElectron;
   mocks.update = update;
   mocks.hasUpdates = hasUpdates;
@@ -202,5 +205,102 @@ describe("SidebarUpdatePill update everything", () => {
 
     await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
     expect(checkForUpdate).not.toHaveBeenCalled();
+  });
+});
+
+function conveneUpdate(relation: "newer" | "different-build" = "newer"): DesktopUpdateState {
+  const version = relation === "newer" ? "1.1.0" : "1.0.0";
+  return {
+    ...nightlyUpdate([]),
+    currentVersion: "1.0.0",
+    availableVersion: version,
+    convene: {
+      baseUrl: "https://platform.example",
+      currentBuildId: "old",
+      releaseBuildId: "new",
+      releaseVersion: version,
+      relation,
+      downloadUrl: null,
+      downloadsUrl: "https://platform.example/downloads/latest",
+      helpUrl: null,
+    },
+  };
+}
+
+describe("Convene manual client updates", () => {
+  it("keeps a same-version build available after closing and remounting the sidebar", async () => {
+    const update = conveneUpdate("different-build");
+    const downloadUpdate = vi.fn(async () => ({ accepted: true, completed: true, state: update }));
+    using _bridge = stubGlobal("desktopBridge", { downloadUpdate });
+    setup(update);
+    await using screen = await render(<SidebarUpdatePill />);
+    const open = () => userEvent.click(screen.getByRole("button", { name: /1\.0\.0/ }));
+    await open();
+    const dialog = page.getByRole("alertdialog");
+    await expect.element(dialog.getByText("1.0.0 → 1.0.0")).toBeVisible();
+    await expect.element(dialog.getByText("Different build · Manual install")).toBeVisible();
+    await expect
+      .element(dialog.getByRole("button", { name: "Update", exact: true }))
+      .not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await screen.rerender(null);
+    await screen.rerender(<SidebarUpdatePill />);
+    await open();
+    await userEvent.click(dialog.getByRole("button", { name: "Go to download" }));
+    expect(downloadUpdate).toHaveBeenCalledOnce();
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it("keeps a provider-only batch available without a manual client offer", async () => {
+    const downloadUpdate = vi.fn();
+    using _bridge = stubGlobal("desktopBridge", { downloadUpdate });
+    setup(
+      { ...conveneUpdate(), status: "up-to-date", availableVersion: null },
+      {
+        hasUpdates: true,
+        rows: [
+          { environmentId: null, label: "Arch", app: null, providers: ["Claude"], skipped: null },
+        ],
+      },
+    );
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+    const dialog = page.getByRole("alertdialog");
+    await expect.element(dialog.getByText("Claude")).toBeVisible();
+    await expect
+      .element(dialog.getByRole("button", { name: "Go to download" }))
+      .not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Update", exact: true }));
+    expect(mocks.run).toHaveBeenCalledExactlyOnceWith({});
+    expect(downloadUpdate).not.toHaveBeenCalled();
+  });
+
+  it("shows the known release through a failed check and updates only the provider in the batch", async () => {
+    const update = conveneUpdate();
+    const downloadUpdate = vi.fn();
+    const installUpdate = vi.fn();
+    using _bridge = stubGlobal("desktopBridge", { downloadUpdate, installUpdate });
+    setup(
+      { ...update, status: "error", errorContext: "check" },
+      {
+        hasUpdates: true,
+        rows: [
+          { environmentId: null, label: "Arch", app: null, providers: ["Claude"], skipped: null },
+        ],
+      },
+    );
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+    const row = page.getByRole("row").filter({ hasText: "Claude" });
+    await expect.element(row.getByText("1.0.0 → 1.1.0")).toBeVisible();
+    await expect.element(row.getByRole("button", { name: "Go to download" })).toBeEnabled();
+    await publish({ ...update, status: "checking" });
+    await expect.element(row.getByRole("button", { name: "Go to download" })).toBeDisabled();
+    await publish(update);
+    await expect.element(row.getByRole("button", { name: "Go to download" })).toBeEnabled();
+    await userEvent.click(page.getByRole("button", { name: "Update", exact: true }));
+    expect(mocks.run).toHaveBeenCalledExactlyOnceWith({});
+    expect(downloadUpdate).not.toHaveBeenCalled();
+    expect(installUpdate).not.toHaveBeenCalled();
   });
 });
