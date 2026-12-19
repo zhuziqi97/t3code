@@ -48,7 +48,7 @@ import {
   makePendingCodexProvider,
   type CodexAppServerProviderSnapshot,
 } from "./CodexProvider.ts";
-import { BUNDLED_CLAUDE_MODEL_CATALOG } from "./ClaudeModelCatalog.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { checkClaudeProviderStatus, probeClaudeWorkspaceSnapshot } from "./ClaudeProvider.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
@@ -87,6 +87,16 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import * as ProviderHostPathWatcher from "./ProviderHostPathWatcher.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { providerHostEnvironment } from "../policy/managedProviders.ts";
+import { makeScriptedProviderAdapter } from "../../testkit/McpToolkitSupport.ts";
+
+const registryTestAdapter = makeScriptedProviderAdapter({
+  instanceId: ProviderInstanceId.make("codex"),
+  driver: ProviderDriverKind.make("codex"),
+  model: "fixture",
+  cwd: "/workspace",
+  capabilities: CodexProviderCapabilities,
+  turns: [],
+});
 
 const decodeServerProvider = Schema.decodeSync(ServerProvider);
 const encodeServerProvider = Schema.encodeSync(ServerProvider);
@@ -218,7 +228,7 @@ const makeWorkspaceRescanHarness = Effect.gen(function* () {
           yield* Queue.offer(scans, { cwd, result });
           return yield* Deferred.await(result);
         }),
-      orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+      orchestrationAdapter: registryTestAdapter,
       textGeneration: {} as ProviderInstance["textGeneration"],
     };
     return { instance, rescans, reports };
@@ -546,7 +556,7 @@ const buildRegistryOverSnapshot = Effect.fn("buildRegistryOverSnapshot")(functio
       streamChanges: Stream.empty,
       applyUsageLimits: () => Effect.void,
     },
-    orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+    orchestrationAdapter: registryTestAdapter,
     textGeneration: {} as ProviderInstance["textGeneration"],
   } satisfies ProviderInstance;
   const layerInstanceRegistry = Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
@@ -655,6 +665,7 @@ it.layer(
             name: "GPT Live Codex",
             isCustom: false,
             capabilities: codexModelCapabilities,
+            isDefault: false,
           },
         ]);
         assert.deepStrictEqual(status.skills, [
@@ -1552,7 +1563,7 @@ it.layer(
                   streamChanges: Stream.empty,
                   applyUsageLimits: () => Effect.void,
                 },
-                orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+                orchestrationAdapter: registryTestAdapter,
                 textGeneration: {} as ProviderInstance["textGeneration"],
               } satisfies ProviderInstance;
             }),
@@ -1720,7 +1731,7 @@ it.layer(
               streamChanges: Stream.empty,
               applyUsageLimits: () => Effect.void,
             },
-            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            orchestrationAdapter: registryTestAdapter,
             textGeneration: {} as ProviderInstance["textGeneration"],
           } satisfies ProviderInstance;
           const layerInstanceRegistry = Layer.succeed(
@@ -1755,10 +1766,10 @@ it.layer(
                   auth,
                   version,
                 });
-                // Boot reads the probe state from the cache, not the pending snapshot, and never persists the pending one.
+                // Boot uses the cached inventory without presenting cached health as a live probe.
                 assert.deepStrictEqual(
                   probeFields((yield* registry.getProviders)[0]!),
-                  probeFields(cachedProvider),
+                  probeFields(pendingProvider),
                 );
                 assert.deepStrictEqual(
                   probeFields((yield* readProviderStatusCache(filePath))!),
@@ -1829,7 +1840,7 @@ it.layer(
               streamChanges: Stream.empty,
               applyUsageLimits: () => Effect.void,
             },
-            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            orchestrationAdapter: registryTestAdapter,
             textGeneration: {} as ProviderInstance["textGeneration"],
           } satisfies ProviderInstance;
           const layerInstanceRegistry = Layer.succeed(
@@ -1858,7 +1869,7 @@ it.layer(
               assert.strictEqual((yield* registry.getProviders)[0]?.status, failedProvider.status);
               assert.strictEqual(
                 (yield* readProviderStatusCache(filePath))?.status,
-                failedProvider.status,
+                hasCache ? cachedProvider.status : failedProvider.status,
               );
             }).pipe(
               Effect.provide(
@@ -2127,7 +2138,7 @@ it.layer(
                     : Effect.void,
                 ),
               ),
-              orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+              orchestrationAdapter: registryTestAdapter,
               textGeneration: {} as ProviderInstance["textGeneration"],
             } satisfies ProviderInstance;
             const takeMaintenanceReads = Ref.getAndSet(maintenanceReads, []);
@@ -2331,7 +2342,7 @@ it.layer(
                 Effect.andThen(Deferred.await(releaseScan)),
                 Effect.as(provider),
               ),
-            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            orchestrationAdapter: registryTestAdapter,
             textGeneration: {} as ProviderInstance["textGeneration"],
           };
           const layerInstanceRegistry = Layer.succeed(
@@ -2447,7 +2458,7 @@ it.layer(
                 streamChanges: Stream.empty,
                 applyUsageLimits: () => Effect.void,
               },
-              orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+              orchestrationAdapter: registryTestAdapter,
               textGeneration: {} as ProviderInstance["textGeneration"],
             };
           };
@@ -2610,7 +2621,7 @@ it.layer(
                 skills: [{ name: "finalize", path: `${directory}/finalize`, enabled: true }],
               }),
             ),
-          orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+          orchestrationAdapter: registryTestAdapter,
           textGeneration: {} as ProviderInstance["textGeneration"],
         };
         const layerInstanceRegistry = Layer.succeed(
@@ -2735,7 +2746,7 @@ it.layer(
               streamChanges: Stream.empty,
               applyUsageLimits: () => Effect.void,
             },
-            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            orchestrationAdapter: registryTestAdapter,
             textGeneration: {} as ProviderInstance["textGeneration"],
           },
         ] satisfies ReadonlyArray<ProviderInstance>;
@@ -2877,7 +2888,7 @@ it.layer(
             streamChanges: Stream.fromPubSub(changes),
             applyUsageLimits: () => Effect.void,
           },
-          orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+          orchestrationAdapter: registryTestAdapter,
           textGeneration: {} as ProviderInstance["textGeneration"],
         } satisfies ProviderInstance;
         const instanceRegistryLayer = Layer.succeed(
@@ -3015,7 +3026,7 @@ it.layer(
               streamChanges: Stream.fromPubSub(changes),
               applyUsageLimits: () => Effect.void,
             },
-            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            orchestrationAdapter: registryTestAdapter,
             textGeneration: {} as ProviderInstance["textGeneration"],
           } satisfies ProviderInstance;
           const layerInstanceRegistry = Layer.succeed(
@@ -3122,7 +3133,7 @@ it.layer(
             streamChanges: Stream.empty,
             applyUsageLimits: () => Effect.void,
           },
-          orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+          orchestrationAdapter: registryTestAdapter,
           textGeneration: {} as ProviderInstance["textGeneration"],
         } satisfies ProviderInstance;
         const layerInstanceRegistry = Layer.succeed(
@@ -3159,13 +3170,13 @@ it.layer(
           const registry = yield* ProviderRegistry.ProviderRegistry;
 
           assert.deepStrictEqual(yield* registry.getProviders, [
-            withBundledCompatibility(cachedProvider),
+            withBundledCompatibility({ ...cachedProvider, supportsMcpTools: true }),
           ]);
           assert.deepStrictEqual(yield* registry.refresh(codexDriver), [
-            withBundledCompatibility(cachedProvider),
+            withBundledCompatibility({ ...cachedProvider, supportsMcpTools: true }),
           ]);
           assert.deepStrictEqual(yield* registry.refreshInstance(codexInstanceId), [
-            withBundledCompatibility(cachedProvider),
+            withBundledCompatibility({ ...cachedProvider, supportsMcpTools: true }),
           ]);
         }).pipe(Effect.provide(runtimeServices));
       }),
@@ -3313,7 +3324,9 @@ it.layer(
 
           const pendingRebuild = yield* Stream.toPull(
             codexSnapshots.pipe(
-              Stream.filter((provider) => provider.status === "warning" && !provider.installed),
+              Stream.filter(
+                (provider) => provider.status === "checking" && provider.installed === null,
+              ),
             ),
           );
           yield* serverSettings.updateSettings({
@@ -3420,7 +3433,7 @@ it.layer(
             streamChanges: changes,
             applyUsageLimits: () => Effect.void,
           },
-          orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+          orchestrationAdapter: registryTestAdapter,
           textGeneration: {} as ProviderInstance["textGeneration"],
         });
         const first = makeInstance(firstSnapshot, firstChanges);
@@ -3509,28 +3522,28 @@ it.layer(
             ],
           }),
         );
-        const catalogSlugs = new Set(BUNDLED_CLAUDE_MODEL_CATALOG.models.map((m) => m.model.slug));
-        const added = status.models.filter((model) => !catalogSlugs.has(model.slug));
-
+        const gateway = status.models.filter((model) => model.slug.startsWith("gateway/"));
         assert.deepStrictEqual(
-          added.map((model) => [model.slug, model.name, model.isCustom]),
+          gateway.map((model) => [model.slug, model.name, model.isCustom]),
           [
+            ["gateway/kimi-3[1m]", "Kimi (mine)", false],
             ["gateway/glm-5[1m]", "GLM 5", false],
+            ["gateway/glm-5", "GLM 5 again", false],
             ["gateway/claude-relay", "Claude Relay", false],
-            ["gateway/kimi-3[1m]", "Kimi (mine)", true],
           ],
         );
         assert.strictEqual(status.modelsIncomplete, undefined);
-        assert.deepStrictEqual(added[0]?.capabilities?.optionDescriptors, []);
-        assert.deepStrictEqual(added[1]?.capabilities?.optionDescriptors, [
+        const glm = gateway.find((model) => model.slug === "gateway/glm-5[1m]");
+        const relay = gateway.find((model) => model.slug === "gateway/claude-relay");
+        assert.deepStrictEqual(glm?.capabilities?.optionDescriptors, []);
+        assert.deepStrictEqual(relay?.capabilities?.optionDescriptors, [
           {
             id: "effort",
-            label: "Reasoning",
+            label: "Effort",
             type: "select",
             options: [
-              { id: "default", label: "Default", isDefault: true },
-              { id: "low", label: "Low" },
-              { id: "high", label: "High" },
+              { id: "low", label: "low" },
+              { id: "high", label: "high" },
             ],
           },
         ]);

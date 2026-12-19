@@ -1,6 +1,7 @@
 import { m } from "../../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useTranslate } from "../../i18n";
+import { i18n } from "../../i18n";
 import { formatDiagnosticsMessage } from "./diagnosticsMessages";
 import { ProcessSignalActions } from "./ProcessSignalActions";
 import { AuthEnvironmentMaintainScope } from "@t3tools/contracts";
@@ -39,7 +40,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { getMessages, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 
 import {
@@ -1022,14 +1023,18 @@ function ResourceTelemetryDiagnosticsBody({
           );
         }
       })
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
+        const completionMessages = await getMessages();
         toastManager.add({
           type: "error",
-          title: m(msg("Could not restart resource monitor")),
+          title: completionMessages(msg("Could not restart resource monitor")),
           description:
             error instanceof Error
-              ? (thrownErrorMessage(error, messages) ?? error.message)
-              : gt`The resource monitor retry failed.`,
+              ? formatDiagnosticsMessage(
+                  thrownErrorMessage(error, completionMessages) ?? error.message,
+                  i18n.t,
+                )
+              : completionMessages(msg("The resource monitor retry failed.")),
         });
       })
       .finally(() => {

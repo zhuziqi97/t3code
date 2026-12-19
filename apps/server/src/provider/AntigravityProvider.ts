@@ -515,11 +515,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
               },
             },
       );
+      // The completed health check publishes account identity and usage together.
       yield* reportProviderProgress({
         installed: core.draft.installed,
         version: core.draft.version,
         status: core.draft.status,
-        auth: core.draft.auth,
       });
     }
     const email = yield* readAccountEmail;

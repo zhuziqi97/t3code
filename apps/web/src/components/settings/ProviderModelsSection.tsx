@@ -527,7 +527,7 @@ export function ProviderModelsSection({
 
       {driverKind !== "antigravity" && error ? (
         <p id={errorId} role="alert" className="mt-2 text-xs text-destructive">
-          {error}
+          {t(error)}
         </p>
       ) : null}
     </div>

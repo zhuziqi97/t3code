@@ -158,7 +158,7 @@ vi.mock("./settingsLayout", async (original) => ({
   useRelativeTimeTick: () => {},
 }));
 
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { DiagnosticsSettingsPanel } from "./DiagnosticsSettings";
 
 const now = DateTime.makeUnsafe("2026-10-10T00:00:00Z");

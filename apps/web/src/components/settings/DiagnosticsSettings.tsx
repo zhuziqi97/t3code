@@ -25,7 +25,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { useRef, useState, type ReactNode } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { getMessages, msg, T, useGT, useMessages, Var } from "gt-react";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type {
   ServerProcessDiagnosticsEntry,
@@ -892,13 +892,14 @@ function DiagnosticsSettingsBody() {
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
+        const messages = await getMessages();
         toastManager.add({
           type: "error",
-          title: m(msg`Could not send ${{ signal }}`),
+          title: messages(msg`Could not send ${{ signal }}`),
           description:
             error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : gt`Failed to send ${{ signal }}.`,
+              ? (thrownErrorMessage(error, messages) ?? error.message)
+              : messages(msg`Failed to send ${{ signal }}.`),
         });
       }
       return;

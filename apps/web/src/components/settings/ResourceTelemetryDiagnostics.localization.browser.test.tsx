@@ -94,7 +94,7 @@ vi.mock("./settingsLayout", async (original) => ({
   useRelativeTimeTick: () => {},
 }));
 
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { ResourceTelemetryDiagnostics } from "./ResourceTelemetryDiagnostics";
 const environmentId = EnvironmentId.make("raw-telemetry-host");
 const now = DateTime.makeUnsafe("2026-10-10T00:00:00Z");
