@@ -35,7 +35,9 @@ import {
 } from "../desktopUpdate.logic";
 import {
   openDesktopUpdateDownload,
+  showDesktopUpdateCheckError,
   showDesktopUpdateDownloadedToast,
+  showDesktopUpdateErrorToast,
 } from "../desktopUpdate.toast";
 import { providerUpdateCheckFailedAtom, useCheckProviderUpdates } from "../ProviderUpdatesAction";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
@@ -163,7 +165,7 @@ export async function downloadLocalUpdate(
   bridge: DesktopBridge,
   {
     notifyDownloaded,
-    reportError = toastUpdateError,
+    reportError,
   }: { readonly notifyDownloaded: boolean; readonly reportError?: ReportLocalUpdateError },
 ): Promise<string | null> {
   try {
@@ -172,12 +174,15 @@ export async function downloadLocalUpdate(
       showDesktopUpdateDownloadedToast(bridge, result.state, await getMessages());
     }
     const actionError = getDesktopUpdateActionError(result);
-    if (actionError)
-      reportError((await getMessages())(msg("Could not download update")), actionError);
+    if (actionError) {
+      if (reportError)
+        reportError((await getMessages())(msg("Could not download update")), actionError);
+      else showDesktopUpdateErrorToast("about.updateDownload.error", actionError);
+    }
     return result.completed ? getDesktopUpdateDownloadedVersion(result.state) : null;
   } catch (error) {
     const m = await getMessages();
-    reportError(
+    (reportError ?? toastUpdateError)(
       m(msg("Could not start update download")),
       thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
     );
@@ -188,7 +193,7 @@ export async function downloadLocalUpdate(
 export async function installLocalUpdate(
   bridge: DesktopBridge,
   expectedVersion: string,
-  reportError: ReportLocalUpdateError = toastUpdateError,
+  reportError?: ReportLocalUpdateError,
 ): Promise<boolean> {
   try {
     const result = await installDesktopUpdate(bridge, expectedVersion);
@@ -196,16 +201,24 @@ export async function installLocalUpdate(
     const m = await getMessages();
     const actionError = getDesktopUpdateActionError(result, expectedVersion, m);
     if (actionError) {
-      reportError(m(msg("Could not install update")), actionError);
+      if (reportError) reportError(m(msg("Could not install update")), actionError);
+      else showDesktopUpdateErrorToast("about.updateInstall.error", actionError);
       return false;
     }
     return result.accepted;
   } catch (error) {
     const m = await getMessages();
-    reportError(
-      m(msg("Could not install update")),
-      thrownErrorMessage(error, m) ?? m(msg("Install failed.")),
-    );
+    if (reportError) {
+      reportError(
+        m(msg("Could not install update")),
+        thrownErrorMessage(error, m) ?? m(msg("Install failed.")),
+      );
+    } else {
+      showDesktopUpdateErrorToast(
+        "about.updateInstall.error",
+        error instanceof Error ? error.message : null,
+      );
+    }
     return false;
   }
 }
@@ -466,26 +479,12 @@ function SidebarUpdateControl({ state }: { state: DesktopUpdateState | null }) {
     }
     const appCheck = bridge
       .checkForUpdate()
-      .then((result) => {
-        if (result.checked) return;
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Could not check for updates`,
-            description:
-              updatesDenial ??
-              result.state.message ??
-              gt`Automatic updates are not available in this build.`,
-          }),
-        );
-      })
+      .then((result) => showDesktopUpdateCheckError(result, updatesDenial))
       .catch((error) => {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Could not check for updates`,
-            description: thrownErrorMessage(error, messages) ?? gt`Update check failed.`,
-          }),
+        showDesktopUpdateErrorToast(
+          "about.updateCheck.error",
+          error instanceof Error ? error.message : null,
+          "about.updateCheck.failed",
         );
       });
     setProviderCheck("button");

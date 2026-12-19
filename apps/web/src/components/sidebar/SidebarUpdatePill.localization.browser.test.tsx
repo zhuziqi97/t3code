@@ -224,7 +224,7 @@ it("retranslates checking and progress states while keeping them disabled and fo
   expect(button().getAttribute("aria-label")).toBe("正在下载更新 (42%)");
   await act(async () => button().click());
   expect(testState.download).not.toHaveBeenCalled();
-  await update(baseState);
+  await update({ ...baseState, status: "error", errorContext: "check", canRetry: true });
   testState.check.mockResolvedValue({
     checked: false,
     state: {
@@ -250,7 +250,7 @@ it("shows a Convene update check failure even when the attempt ran", async () =>
   await using _lifecycle = await setupLifecycle();
 
   const failure = "Could not check the Convene release. Please try again.";
-  await update(baseState);
+  await update({ ...baseState, status: "error", errorContext: "check", canRetry: true });
   await act(async () => {
     await changeLanguage("en");
   });
@@ -279,7 +279,7 @@ it("retranslates the architecture warning and its action guidance without changi
   await act(async () => {
     await changeLanguage("zh");
   });
-  expect(container.textContent).toContain("Apple Silicon 设备正在使用 Intel 版本");
+  expect(container.textContent).toContain("Apple Silicon 上的 Intel 版本");
   expect(container.textContent).toContain("下载可用更新即可切换为原生 Apple Silicon 版本。");
   expect(testState.current).toBe(native);
   expect(testState.download).not.toHaveBeenCalled();
@@ -318,6 +318,7 @@ async function setupLifecycle() {
       getLocalEnvironmentBootstraps: () => [],
       downloadUpdate: testState.download,
       installUpdate: testState.install,
+      onUpdateState: () => () => {},
       checkForUpdate: testState.check,
     },
   });
