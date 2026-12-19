@@ -3,7 +3,7 @@ import { act, render as renderTestUi, type Screen } from "../../test/render";
 
 import { expect, it, vi } from "vite-plus/test";
 import { requestConfirmDialog, resetConfirmDialogForTests } from "../confirmDialog";
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { ConfirmDialogHost } from "./ConfirmDialogHost";
 
 let root: Screen;
@@ -76,7 +76,7 @@ async function setupLifecycle() {
   await changeLanguage("zh");
   container = document.createElement("div");
   document.body.append(container);
-  root = renderStack.use(await renderTestUi(null, { container: container, router: false }));
+  root = renderStack.use(await renderTestUi(null, { container, router: false, locale: "zh" }));
   await act(async () => root.rerender(<ConfirmDialogHost />));
 
   renderStack = stack.move();

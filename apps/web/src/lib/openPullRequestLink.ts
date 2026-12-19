@@ -5,7 +5,7 @@ import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contrac
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type MouseEvent } from "react";
-import { useMessages, msg } from "gt-react";
+import { getMessages, msg, useMessages } from "gt-react";
 
 import {
   resolveChangeRequestLinkTarget,
@@ -315,7 +315,6 @@ export function startDeferredChangeRequestLinkOpen(panel?: ScopedThreadRef): () 
 }
 
 export function useOpenPrLink(threadRef?: ScopedThreadRef) {
-  const m = useMessages();
   const openChangeRequest = useOpenChangeRequestLink(threadRef);
   const openLink = useOpenLink(threadRef);
   return (event: MouseEvent<HTMLElement>, prUrl: string, targetThreadRef?: ScopedThreadRef) => {
@@ -330,8 +329,9 @@ export function useOpenPrLink(threadRef?: ScopedThreadRef) {
     event.preventDefault();
     if (!openInBrowser && openChangeRequest(event, prUrl, targetThreadRef)) return true;
 
-    void openLink(prUrl, { event, threadRef: targetThreadRef }).catch((error: unknown) => {
+    void openLink(prUrl, { event, threadRef: targetThreadRef }).catch(async (error: unknown) => {
       console.error(error);
+      const m = await getMessages();
       toastManager.add(
         stackedThreadToast({
           type: "error",

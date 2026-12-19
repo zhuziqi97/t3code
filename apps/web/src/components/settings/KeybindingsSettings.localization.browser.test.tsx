@@ -49,6 +49,7 @@ vi.mock("./SettingsScopeContext", async (original) => {
   return {
     ...(await original<typeof import("./SettingsScopeContext")>()),
     useSettingsScope: () => ({
+      scope: { kind: "environment", environmentId: environment.environmentId },
       environment,
       connectedEnvironments: [environment, { environmentId: "second" }],
     }),

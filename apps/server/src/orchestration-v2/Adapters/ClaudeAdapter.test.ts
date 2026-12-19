@@ -10745,11 +10745,14 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
               ]);
               assert.equal((yield* h.awaitTerminal(1)).status, "completed");
               assert.deepEqual(stopHookEffects(h.harness.events()), []);
+              const providerThreads = h.harness
+                .eventsOf("provider_thread.updated")
+                .map((event) => event.providerThread)
+                .filter((thread) => thread.goal != null);
               assert.deepEqual(
-                h.harness
-                  .eventsOf("provider_thread.updated")
-                  .flatMap((e) => (e.providerThread.goal != null ? [e.providerThread.goal] : [])),
+                providerThreads.map((thread) => thread.goal),
                 [
+                  { objective: condition, status: "active", checks: 0 },
                   { objective: condition, status: "active", checks: 0 },
                   {
                     objective: condition,
@@ -10759,6 +10762,10 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
                   },
                   { objective: condition, status: "complete", checks: 1 },
                 ],
+              );
+              assert.notEqual(
+                providerThreads[1]?.nativeMetadata?.modelSelection?.model,
+                providerThreads[0]?.nativeMetadata?.modelSelection?.model,
               );
             }),
           );

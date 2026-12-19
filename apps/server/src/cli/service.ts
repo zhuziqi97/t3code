@@ -509,7 +509,7 @@ const serviceProtectCommand = Command.make("protect", {
 );
 
 export const serviceCommand = Command.make("service").pipe(
-  Command.withDescription("Manage the T3 Code background service."),
+  Command.withDescription("Manage the C3 Code background service."),
   Command.withSubcommands([
     serviceInstallCommand,
     serviceRestartCommand,

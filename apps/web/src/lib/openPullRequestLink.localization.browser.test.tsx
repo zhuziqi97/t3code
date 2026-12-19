@@ -22,7 +22,7 @@ vi.mock("../state/environments", async (original) => ({
   usePrimaryEnvironmentId: () => "env-qa",
 }));
 
-import { changeLanguage } from "../i18n";
+import { changeLanguage } from "../../test/changeLanguage";
 import { toastManager } from "../components/ui/toast";
 import { useOpenPrLink } from "./openPullRequestLink";
 

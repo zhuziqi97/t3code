@@ -25,7 +25,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { getMessages, msg, T, useGT, useMessages } from "gt-react";
 import {
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
@@ -1616,12 +1616,13 @@ export function KeybindingsSettingsPanel() {
       }
       if (!isAtomCommandInterrupted(failed)) {
         const error = squashAtomCommandFailure(failed);
+        const messages = await getMessages();
         toastManager.add({
-          title: m(msg("Unable to save keybinding")),
+          title: messages(msg("Unable to save keybinding")),
           description:
             error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : m(msg("The keybinding was not saved.")),
+              ? (thrownErrorMessage(error, messages) ?? error.message)
+              : messages(msg("The keybinding was not saved.")),
           type: "error",
         });
       }
@@ -1650,12 +1651,13 @@ export function KeybindingsSettingsPanel() {
       const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
       if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
+        const messages = await getMessages();
         toastManager.add({
-          title: m(msg("Unable to remove keybinding")),
+          title: messages(msg("Unable to remove keybinding")),
           description:
             error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : m(msg("The keybinding was not removed.")),
+              ? (thrownErrorMessage(error, messages) ?? error.message)
+              : messages(msg("The keybinding was not removed.")),
           type: "error",
         });
       }

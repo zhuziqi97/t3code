@@ -5,7 +5,15 @@ import { type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 
-const RELEASES_URL = `https://github.com/${import.meta.env.T3CODE_DESKTOP_UPDATE_REPOSITORY || "pingdotgg/t3code"}/releases`;
+const RELEASES_URL = "https://github.com/acme/c3-test/releases";
+vi.mock("./desktopUpdate.logic", async (original) => {
+  const logic = await original<typeof import("./desktopUpdate.logic")>();
+  return {
+    ...logic,
+    getDesktopUpdateReleaseUrl: (version: string | null, state?: DesktopUpdateState) =>
+      logic.getDesktopUpdateReleaseUrl(version, state, "acme/c3-test"),
+  };
+});
 
 const testState = vi.hoisted(() => ({ addToast: vi.fn() }));
 vi.mock("./ui/toast", async (original) => ({

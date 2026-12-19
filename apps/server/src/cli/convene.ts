@@ -77,6 +77,6 @@ const disconnect = Command.make("disconnect", {
   ),
 );
 export const conveneCommand = Command.make("convene").pipe(
-  Command.withDescription("Connect this T3 environment to Convene."),
+  Command.withDescription("Connect this C3 Code environment to Convene."),
   Command.withSubcommands([pair, exchange, disconnect]),
 );

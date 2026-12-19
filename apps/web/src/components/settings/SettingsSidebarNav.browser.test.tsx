@@ -11,7 +11,7 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { SidebarProvider } from "../ui/sidebar";
 import { SettingsSidebarNav } from "./SettingsSidebarNav";
 import { SETTINGS_SEARCH_ITEMS } from "./settingsSearch";
@@ -69,7 +69,10 @@ it.each(["en", "zh"] as const)(
     });
     await router.load();
     // This route tree exercises the real settings scope middleware.
-    await using screen = await render(<RouterProvider router={router} />, { router: false });
+    await using screen = await render(<RouterProvider router={router} />, {
+      router: false,
+      locale: language,
+    });
     const connections = screen.getByRole("group", {
       name: language === "en" ? "Connections" : "连接",
       exact: true,
