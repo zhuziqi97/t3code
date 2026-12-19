@@ -332,11 +332,10 @@ export const makeRestoreMissingWorktree = Effect.fn("makeRestoreMissingWorktree"
     const cwd = project.workspaceRoot;
     let checkoutPath = worktreePath;
     if (!(yield* isManagedWorktreePath(checkoutPath))) {
-      const status = yield* gitWorkflow
-        .localStatus({ cwd })
-        .pipe(Effect.orElseSucceed(() => undefined));
-      const repositoryRoot = status?.workingTree.rootPath;
-      if (repositoryRoot === undefined) return;
+      const repositoryRoot = yield* gitWorkflow
+        .repositoryRoot(cwd)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (repositoryRoot === null) return;
       const projectRelativePath = path.relative(repositoryRoot, cwd);
       const candidate = path.resolve(worktreePath, path.relative(cwd, repositoryRoot));
       if (

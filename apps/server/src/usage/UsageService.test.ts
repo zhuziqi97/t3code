@@ -1453,7 +1453,7 @@ describe("UsageService", () => {
         );
         if (index === 2) {
           assert.deepStrictEqual(cursor.state.credentials, []);
-          assert.isUndefined(cursorSource(summary));
+          assert.strictEqual(cursorSource(summary)?.status, "missing");
           continue;
         }
         assert.deepStrictEqual(cursor.state.credentials, [
