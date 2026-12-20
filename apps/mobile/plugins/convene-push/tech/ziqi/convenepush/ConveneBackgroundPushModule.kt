@@ -48,9 +48,18 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
 
   @ReactMethod
   fun start(
-    base: String, refreshToken: String, installation: String, device: String, generation: String,
-    url: String, credential: String, expiresAt: String, channelLabel: String, serviceLabel: String,
-    resume: Boolean, promise: Promise,
+    base: String,
+    refreshToken: String,
+    installation: String,
+    device: String,
+    generation: String,
+    url: String,
+    credential: String,
+    expiresAt: String,
+    channelLabel: String,
+    serviceLabel: String,
+    resume: Boolean,
+    promise: Promise
   ) {
     val activity = context.currentActivity
     val expiry = parsePushTime(expiresAt)
@@ -66,7 +75,10 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
       ConvenePushService.pending.set(session)
       ConvenePushService.starting(resume)
       try {
-        ContextCompat.startForegroundService(context, Intent(context, ConvenePushService::class.java))
+        ContextCompat.startForegroundService(
+          context,
+          Intent(context, ConvenePushService::class.java)
+        )
         promise.resolve(null)
       } catch (error: RuntimeException) {
         ConvenePushService.stop(context)
@@ -88,16 +100,26 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
     val manager = context.getSystemService(NotificationManager::class.java)
     val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       manager.getNotificationChannel("convene")
-    } else null
-    promise.resolve(Arguments.createMap().apply {
-      putString("state", ConvenePushService.state)
-      putBoolean("gap", ConvenePushService.gap)
-      putBoolean("gapRefreshPending", ConvenePushService.gapRefreshPending)
-      putBoolean("notificationsAllowed", manager.areNotificationsEnabled() &&
-        channel?.importance != NotificationManager.IMPORTANCE_NONE)
-      putBoolean("batteryUnrestricted", context.getSystemService(PowerManager::class.java)
-        .isIgnoringBatteryOptimizations(context.packageName))
-    })
+    } else {
+      null
+    }
+    promise.resolve(
+      Arguments.createMap().apply {
+        putString("state", ConvenePushService.state)
+        putBoolean("gap", ConvenePushService.gap)
+        putBoolean("gapRefreshPending", ConvenePushService.gapRefreshPending)
+        putBoolean(
+          "notificationsAllowed",
+          manager.areNotificationsEnabled() &&
+            channel?.importance != NotificationManager.IMPORTANCE_NONE
+        )
+        putBoolean(
+          "batteryUnrestricted",
+          context.getSystemService(PowerManager::class.java)
+            .isIgnoringBatteryOptimizations(context.packageName)
+        )
+      }
+    )
   }
 
   @ReactMethod
@@ -108,8 +130,10 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
   @ReactMethod
   fun openBatterySettings(promise: Promise) {
     try {
-      context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      context.startActivity(
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
       promise.resolve(null)
     } catch (error: RuntimeException) {
       promise.reject("PUSH_BATTERY_SETTINGS", error)

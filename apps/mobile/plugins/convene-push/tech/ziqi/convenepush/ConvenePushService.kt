@@ -38,7 +38,7 @@ internal data class ConvenePushSession(
   val credential: String,
   val expiresAt: Long,
   val channelLabel: String,
-  val serviceLabel: String,
+  val serviceLabel: String
 )
 
 class ConvenePushService : Service() {
@@ -55,8 +55,10 @@ class ConvenePushService : Service() {
     private val main = Handler(Looper.getMainLooper())
     internal val pending = AtomicReference<ConvenePushSession?>()
     internal val pendingClick = AtomicReference<String?>()
+
     @Volatile internal var state = "stopped"
       private set
+
     @Volatile internal var gap = false
       private set
 
@@ -134,7 +136,9 @@ class ConvenePushService : Service() {
         try {
           val refreshed = renew(session)
           credential = refreshed.getString("credential")
-          expiry = parsePushTime(refreshed.getString("expires_at")) ?: throw IOException("Invalid push expiry")
+          expiry =
+            parsePushTime(refreshed.getString("expires_at"))
+              ?: throw IOException("Invalid push expiry")
           renewAfterDenial.set(false)
         } catch (error: org.json.JSONException) {
           throw IOException("Invalid push renewal response", error)
@@ -149,67 +153,76 @@ class ConvenePushService : Service() {
         }
       }
       if (pending.get() !== session) throw IOException("Push stopped")
-      chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $credential").build())
+      chain.proceed(
+        chain.request().newBuilder().header("Authorization", "Bearer $credential").build()
+      )
     }.build()
     val options = Options().apply { okHttpClient = transport }
     fun current() = pending.get() === session
-    client = Client(session.url, options, object : EventListener() {
-      override fun onConnecting(client: Client, event: ConnectingEvent) {
-        if (current()) state = "connecting"
-      }
+    client = Client(
+      session.url,
+      options,
+      object : EventListener() {
+        override fun onConnecting(client: Client, event: ConnectingEvent) {
+          if (current()) state = "connecting"
+        }
 
-      override fun onDisconnected(client: Client, event: DisconnectedEvent) {
-        if (!current()) return
-        if (event.code == 3500) {
-          if (denied) {
-            main.post {
-              if (pending.compareAndSet(session, null)) {
-                state = "changed"
-                stopSelf()
+        override fun onDisconnected(client: Client, event: DisconnectedEvent) {
+          if (!current()) return
+          if (event.code == 3500) {
+            if (denied) {
+              main.post {
+                if (pending.compareAndSet(session, null)) {
+                  state = "changed"
+                  stopSelf()
+                }
               }
+              return
             }
-            return
+            denied = true
+            renewAfterDenial.set(true)
+            client.connect()
+            state = "connecting"
+          } else {
+            state = "stopped"
           }
-          denied = true
-          renewAfterDenial.set(true)
-          client.connect()
-          state = "connecting"
-        } else {
-          state = "stopped"
+        }
+
+        override fun onSubscribed(client: Client, event: ServerSubscribedEvent) {
+          if (!current() || event.channel != channel) return
+          denied = false
+          if (event.wasRecovering() && !event.recovered) markGap()
+          state = "connected"
+        }
+
+        override fun onUnsubscribed(client: Client, event: ServerUnsubscribedEvent) {
+          if (current() && event.channel == channel) {
+            state = "connecting"
+            markGap()
+          }
+        }
+
+        override fun onPublication(client: Client, event: ServerPublicationEvent) {
+          if (event.channel != channel || !current()) return
+          val payload = publications.accept(event.data, System.currentTimeMillis()) ?: return
+          main.post {
+            if (current()) show(payload)
+          }
         }
       }
-
-      override fun onSubscribed(client: Client, event: ServerSubscribedEvent) {
-        if (!current() || event.channel != channel) return
-        denied = false
-        if (event.wasRecovering() && !event.recovered) markGap()
-        state = "connected"
-      }
-
-      override fun onUnsubscribed(client: Client, event: ServerUnsubscribedEvent) {
-        if (current() && event.channel == channel) {
-          state = "connecting"
-          markGap()
-        }
-      }
-
-      override fun onPublication(client: Client, event: ServerPublicationEvent) {
-        if (event.channel != channel || !current()) return
-        val payload = publications.accept(event.data, System.currentTimeMillis()) ?: return
-        main.post {
-          if (current()) show(payload)
-        }
-      }
-    }).also(Client::connect)
+    ).also(Client::connect)
   }
 
   private class BindingEnded(val state: String) : IOException()
 
   private fun renew(session: ConvenePushSession): JSONObject {
     val root = "${session.base}/api/v1/mobile"
-    val access = post(root + "/refresh", JSONObject()
-      .put("device_id", session.device)
-      .put("refresh_token", session.refreshToken))
+    val access = post(
+      root + "/refresh",
+      JSONObject()
+        .put("device_id", session.device)
+        .put("refresh_token", session.refreshToken)
+    )
     if (access.optString("device_id") != session.device) throw BindingEnded("revoked")
     val grant = post(
       root + "/push/centrifugo/binding",
@@ -219,7 +232,9 @@ class ConvenePushService : Service() {
     )
     if (grant.optString("binding_generation") != session.generation ||
       grant.optString("device_id") != session.device || grant.optString("url") != session.url
-    ) throw BindingEnded("changed")
+    ) {
+      throw BindingEnded("changed")
+    }
     return grant
   }
 
@@ -252,15 +267,20 @@ class ConvenePushService : Service() {
     tap.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
     tap.putExtra("convene.publication", payload.toString())
     val pendingIntent = PendingIntent.getActivity(this, 0, tap, PendingIntent.FLAG_IMMUTABLE)
-    val timeout = (parsePushTime(payload.getString("expires_at")) ?: return) - System.currentTimeMillis()
+    val timeout =
+      (parsePushTime(payload.getString("expires_at")) ?: return) - System.currentTimeMillis()
     if (timeout <= 0 || !manager.areNotificationsEnabled()) return
-    manager.notify("$WORK_TAG:$event", 0, Notification.Builder(this, WORK_CHANNEL)
-      .setSmallIcon(notificationIcon())
-      .setContentTitle(payload.getString("title"))
-      .setAutoCancel(true)
-      .setTimeoutAfter(timeout)
-      .setContentIntent(pendingIntent)
-      .build())
+    manager.notify(
+      "$WORK_TAG:$event",
+      0,
+      Notification.Builder(this, WORK_CHANNEL)
+        .setSmallIcon(notificationIcon())
+        .setContentTitle(payload.getString("title"))
+        .setAutoCancel(true)
+        .setTimeoutAfter(timeout)
+        .setContentIntent(pendingIntent)
+        .build()
+    )
   }
 
   override fun onDestroy() {

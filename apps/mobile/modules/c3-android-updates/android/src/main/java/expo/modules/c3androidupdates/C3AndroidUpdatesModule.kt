@@ -23,6 +23,7 @@ class UpdateFileProvider : FileProvider()
 
 class C3AndroidUpdatesModule : Module() {
   private val activeDownload = AtomicReference<AtomicBoolean?>(null)
+
   @Volatile private var verifiedApk: File? = null
 
   override fun definition() = ModuleDefinition {
@@ -33,7 +34,13 @@ class C3AndroidUpdatesModule : Module() {
       activeDownload.get()?.set(true)
     }
 
-    AsyncFunction("download").Coroutine { url: String, version: String, build: Int, size: Double, sha256: String ->
+    AsyncFunction("download").Coroutine {
+        url: String,
+        version: String,
+        build: Int,
+        size: Double,
+        sha256: String
+      ->
       withContext(Dispatchers.IO) {
         download(url, version, build, size.toLong(), sha256)
       }
@@ -45,7 +52,10 @@ class C3AndroidUpdatesModule : Module() {
         val apk = checkNotNull(verifiedApk?.takeIf { it.isFile })
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
           activity.startActivity(
-            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
+            Intent(
+              Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+              Uri.parse("package:${activity.packageName}")
+            )
           )
           "permission"
         } else {
@@ -61,7 +71,13 @@ class C3AndroidUpdatesModule : Module() {
     }
   }
 
-  private fun download(url: String, version: String, build: Int, size: Long, sha256: String): String {
+  private fun download(
+    url: String,
+    version: String,
+    build: Int,
+    size: Long,
+    sha256: String
+  ): String {
     val context = requireNotNull(appContext.reactContext)
     check(context.packageName == "tech.ziqi.c3code.mobile")
     val cancelled = AtomicBoolean()
@@ -78,8 +94,10 @@ class C3AndroidUpdatesModule : Module() {
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
         connection.setRequestProperty("Cache-Control", "no-cache")
-        if (connection.responseCode != 200 || connection.contentType?.substringBefore(';')?.trim()?.lowercase()
-            !in setOf(APK_MIME, "application/octet-stream")) {
+        if (connection.responseCode != 200 ||
+          connection.contentType?.substringBefore(';')?.trim()?.lowercase()
+          !in setOf(APK_MIME, "application/octet-stream")
+        ) {
           return "unavailable"
         }
         val digest = MessageDigest.getInstance("SHA-256")
@@ -119,7 +137,9 @@ class C3AndroidUpdatesModule : Module() {
         candidate.buildNumber() != build.toLong() ||
         candidate.buildNumber() <= installed.buildNumber() ||
         !sameSigners(installed, candidate)
-      ) return "invalid"
+      ) {
+        return "invalid"
+      }
 
       if (cancelled.get()) return "cancelled"
       keepApk = true
@@ -157,7 +177,8 @@ class C3AndroidUpdatesModule : Module() {
     } else {
       candidate.signatures
     }
-    return !installedSigners.isNullOrEmpty() && installedSigners.toSet() == candidateSigners?.toSet()
+    return !installedSigners.isNullOrEmpty() &&
+      installedSigners.toSet() == candidateSigners?.toSet()
   }
 
   private companion object {
