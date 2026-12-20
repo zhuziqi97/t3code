@@ -26,10 +26,11 @@ vi.mock("../../hooks/useSettings", async (original) => ({
 }));
 vi.mock("../../state/server", async (original) => {
   const { Atom } = await import("effect/reactivity");
+  const writable = Atom.make(true);
   return {
     ...(await original<typeof import("../../state/server")>()),
     serverEnvironment: {
-      updateSettings: {},
+      updateSettings: { permissionAtom: () => writable },
       configValueAtom: () => Atom.make({ secretReferences: false }),
     },
   };

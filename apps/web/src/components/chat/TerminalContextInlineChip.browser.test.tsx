@@ -22,6 +22,7 @@ it.each([
       text="terminal output"
       detailsMode="popover"
     />,
+    { locale: "zh" },
   );
 
   await expect.element(screen.getByText(label, { exact: true })).toBeVisible();

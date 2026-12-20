@@ -160,7 +160,7 @@ vi.mock("./settingsLayout", async (original) => ({
   SettingsPageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 
-import { changeLanguage } from "../../i18n";
+import { changeLanguage } from "../../../test/changeLanguage";
 import { BrowserSettingsPanel, DevicesSettingsPanel } from "./IntegrationsSettings";
 function IntegrationsSettingsPanel() {
   return (

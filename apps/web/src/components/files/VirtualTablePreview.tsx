@@ -2,7 +2,7 @@
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { observeResize } from "~/lib/observeResize";
-import { PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
+import { LARGE_TEXT_MAX_ROWS, PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { selectRenderedContentOnSelectAll } from "./fileSurfaceChrome";
 import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
@@ -32,8 +32,9 @@ export default function VirtualTablePreview(props: {
   const [left, setLeft] = useState(0);
   const [size, setSize] = useState({ width: 0, height: 600 });
   const { width } = size;
-  // px-2 padding plus ~8px per text-xs digit; 56px holds five digits.
-  const rowHeader = Math.max(56, 16 + 8 * String(props.count).length);
+  // Reserve the full gutter for wrapped source so indexing does not reflow visible lines.
+  const gutterCount = props.source && props.wrap ? LARGE_TEXT_MAX_ROWS : props.count;
+  const rowHeader = Math.max(56, 16 + 8 * String(gutterCount).length);
   const available = width - rowHeader;
   const measureRef = useRef<HTMLTableElement>(null);
   const [measurement, setMeasurement] = useState<{

@@ -1414,14 +1414,14 @@ export function deriveEffectiveComposerModelState(input: {
     candidateBase?.instanceId === fallbackSource
       ? candidateBase
       : undefined;
-  const baseModelCandidate = requestedDraft?.model ?? baseSelection?.model ?? null;
+  const baseModelCandidate = requestedDraft ? requestedDraft.model : baseSelection?.model;
   const preserveThreadModel =
     !requestedDraft &&
     input.selectedInstanceId !== null &&
     input.selectedInstanceId !== undefined &&
     input.threadModelSelection?.instanceId === input.selectedInstanceId;
   const baseModel =
-    (input.selectedInstanceId
+    (input.selectedInstanceId && baseModelCandidate
       ? resolveAppModelSelectionForInstance(
           input.selectedInstanceId,
           input.settings,
@@ -1458,7 +1458,7 @@ export function deriveEffectiveComposerModelState(input: {
       (input.selectedProvider === "antigravity" ? "" : null) ??
       normalizeModelSlug(activeSelection.model, input.selectedProvider) ??
       "")
-    : draft?.modelSelectionExplicit && activeSelection?.model === null
+    : activeSelection?.model === null
       ? ""
       : baseModel;
   // Base options belong to the base model, so a draft pick of another model gets none of them.

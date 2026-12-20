@@ -1,10 +1,10 @@
-import { useTranslate } from "../../i18n";
+import { i18n } from "../../i18n";
 import { formatDeviceMessage } from "../device/deviceMessages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { type M, mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
-import type { MessageResolver } from "../../i18n/messages";
+import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
@@ -165,9 +165,7 @@ export function DeviceSourcesSettings(props: {
   readonly supportsSimlock: boolean;
 }) {
   const gt = useGT();
-  const t = useTranslate();
   const m = useMessages();
-  const resolveNow = m;
   const { scope, environments, connectedEnvironments, environment: primary } = useSettingsScope();
   const projectScope = scope.kind === "project" || scope.kind === "checkout";
   const update = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
@@ -228,7 +226,7 @@ export function DeviceSourcesSettings(props: {
     const failed = patches.flatMap((patch, index) => {
       const outcome = outcomes[index];
       return outcome && outcome._tag === "Failure"
-        ? [`${name(patch.environmentId)}: ${failureMessage(outcome.cause, m)}`]
+        ? [`${name(patch.environmentId)}: ${failureMessage(outcome.cause, resolveNow)}`]
         : [];
     });
     if (failed.length === 0) return true;
@@ -271,7 +269,9 @@ export function DeviceSourcesSettings(props: {
         type: "error",
         title: resolveNow(msg("Device host not saved")),
         description:
-          error instanceof Error ? (thrownErrorMessage(error, m) ?? error.message) : String(error),
+          error instanceof Error
+            ? (thrownErrorMessage(error, resolveNow) ?? error.message)
+            : String(error),
       });
     }
   };
@@ -327,7 +327,7 @@ export function DeviceSourcesSettings(props: {
           environmentId: environment.environmentId,
           patch: { simlockDeviceHosts: updateSimlockDeviceHosts(environment.hosts, host, true) },
         })),
-      gt`Simlock host not removed everywhere`,
+      msg("Simlock host not removed everywhere"),
     );
 
   const [testingHosts, setTestingHosts] = useState<ReadonlySet<string>>(new Set());
@@ -362,7 +362,7 @@ export function DeviceSourcesSettings(props: {
         ? failed
             .map((target) => {
               const result = checked[target.environmentId];
-              return `${target.label}: ${result?.status === "failed" ? formatDeviceMessage(result.error, t) : gt({ context: "connection check result" })`failed`}`;
+              return `${target.label}: ${result?.status === "failed" ? formatDeviceMessage(result.error, i18n.t) : resolveNow(msg({ context: "connection check result" })`failed`)}`;
             })
             .join("\n")
         : resolveNow(msg("Connected or already available locally on each selected environment.")),

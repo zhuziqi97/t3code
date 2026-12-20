@@ -4,6 +4,7 @@ import { holdLinkedNodeInView, holdScrollTop } from "./holdLinkedNodeInView";
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { workflowRunsAboutPullRequest } from "@t3tools/client-runtime/workflows";
+import { m } from "~/i18n/messages";
 import { useAtomCommand } from "~/state/use-atom-command";
 import {
   type EnvironmentId,
@@ -672,7 +673,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   const openCheck = (url: string) => {
     void openLink(url).catch((error: unknown) => {
       console.error(error);
-      toastManager.add({ type: "error", title: resolve(msg("Unable to open check details")) });
+      toastManager.add({ type: "error", title: m(msg("Unable to open check details")) });
     });
   };
 

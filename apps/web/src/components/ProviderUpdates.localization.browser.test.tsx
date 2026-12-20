@@ -62,6 +62,13 @@ vi.mock("../state/environments", async (original) => ({
   useEnvironments: () => ({ environments: state.environments }),
   useEnvironmentProviders: () =>
     new Map(state.environments.map((env) => [env.environmentId, env.serverConfig.providers])),
+  useProviderUpdateCandidates: () =>
+    new Map(
+      state.environments.map((env) => [
+        env.environmentId,
+        reuseProviderUpdateCandidates(null, env.serverConfig.providers),
+      ]),
+    ),
 }));
 vi.mock("../state/session", async (original) => ({
   ...(await original<typeof import("../state/session")>()),
@@ -88,6 +95,7 @@ vi.mock("./ui/toast", async (original) => ({
 }));
 
 import { changeLanguage } from "../i18n";
+import { reuseProviderUpdateCandidates } from "./ProviderUpdateLaunchNotification.logic";
 import { ProviderUpdatesAction } from "./ProviderUpdatesAction";
 import { SidebarProviderUpdatePill } from "./sidebar/SidebarProviderUpdatePill";
 

@@ -964,11 +964,13 @@ describe("large text preview recovery", () => {
       await vi.waitFor(() => expect(visibleRow()).toBeDefined());
       const before = visibleRow().dataset.previewRow;
       const height = visibleRow().offsetHeight;
+      const width = visibleRow().lastElementChild!.getBoundingClientRect().width;
       const offset =
         visibleRow().getBoundingClientRect().top - viewport().getBoundingClientRect().top;
       await screen.rerender(view(1_000_000));
       await vi.waitFor(() => {
         expect(visibleRow().dataset.previewRow).toBe(before);
+        expect(visibleRow().lastElementChild!.getBoundingClientRect().width).toBe(width);
         expect(visibleRow().offsetHeight).toBe(height);
         expect(
           Math.abs(

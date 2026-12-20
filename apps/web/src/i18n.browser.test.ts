@@ -96,7 +96,9 @@ describe("LanguageSync", () => {
     settings.languagePreference = "system";
     settings.hydrated = false;
     const container = document.createElement("div");
-    const root = renderStack.use(await renderTestUi(null, { container: container, router: false }));
+    const root = renderStack.use(
+      await renderTestUi(null, { container, router: false, locale: "zh" }),
+    );
     function Screen() {
       const t = useTranslate();
       return createElement("div", null, createElement(LanguageSync), t("wizard.continue"));
