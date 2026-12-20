@@ -10,7 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { Atom } from "effect/reactivity";
 import { getMessages, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useState } from "react";
@@ -22,6 +22,7 @@ import {
   thirdPartyLicenseEntryKey,
   type ThirdPartyLicenseEntry,
 } from "@t3tools/shared/thirdPartyLicenses";
+import { isElectron } from "../../env";
 import { webAssetBasePath } from "../../webBasePath";
 
 import { Button } from "../ui/button";
@@ -79,6 +80,47 @@ const licenseManifestAtom = Atom.make(
   ),
 ).pipe(Atom.withLabel("settings:open-source-licenses"));
 
+const upstreamLicenseAtom = Atom.make(
+  Effect.suspend(() => HttpClient.get(`${webAssetBasePath()}/upstream-license.txt`)).pipe(
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap((response) => response.text),
+    Effect.timeout("30 seconds"),
+    Effect.provide(FetchHttpClient.layer),
+  ),
+).pipe(Atom.withLabel("settings:upstream-license"));
+
+function LicenseNoticeText({ text }: { text: string }) {
+  return (
+    <div className="px-9 pt-1 pb-4 sm:px-10">
+      <pre className="max-w-[76ch] whitespace-pre-wrap break-words font-mono text-xs/5 text-foreground/80">
+        {text}
+      </pre>
+    </div>
+  );
+}
+
+function UpstreamLicenseText() {
+  const result = useAtomValue(upstreamLicenseAtom);
+  const retry = useAtomRefresh(upstreamLicenseAtom);
+  if (result._tag === "Success") {
+    return <LicenseNoticeText text={result.value} />;
+  }
+  return result._tag === "Failure" && !result.waiting ? (
+    <div className="flex flex-col items-start gap-3 px-9 pt-1 pb-4 sm:px-10">
+      <p role="alert" className="text-sm text-foreground">
+        <T>The license could not load.</T>
+      </p>
+      <Button type="button" size="xs" variant="outline" onClick={retry}>
+        <T>Try again</T>
+      </Button>
+    </div>
+  ) : (
+    <p role="status" className="px-9 pt-1 pb-4 text-sm text-muted-foreground sm:px-10">
+      <T>Loading…</T>
+    </p>
+  );
+}
+
 function LicenseNoticeRow({
   entry,
   open,
@@ -123,13 +165,7 @@ function LicenseNoticeRow({
           ) : null}
         </div>
         <CollapsiblePanel>
-          {open ? (
-            <div className="px-9 pt-1 pb-4 sm:px-10">
-              <pre className="max-w-[76ch] whitespace-pre-wrap break-words font-mono text-xs/5 text-foreground/80">
-                {entry.noticeText}
-              </pre>
-            </div>
-          ) : null}
+          {open ? <LicenseNoticeText text={entry.noticeText} /> : null}
         </CollapsiblePanel>
       </article>
     </Collapsible>
@@ -263,6 +299,7 @@ export function OpenSourceLicensesPanel() {
   const retry = useAtomRefresh(licenseManifestAtom);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [upstreamOpen, setUpstreamOpen] = useState(false);
   const [openEntryKey, setOpenEntryKey] = useState<string | null>(null);
   const manifest = result._tag === "Success" ? result.value : null;
   const entries = manifest?.entries ?? [];
@@ -278,21 +315,34 @@ export function OpenSourceLicensesPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection title={t("about.licenses.application")}>
-        <Button
-          className="m-3"
-          render={
-            <a
-              href={`${webAssetBasePath()}/upstream-license.txt`}
-              rel="noreferrer noopener"
-              target="_blank"
-            />
-          }
-          size="sm"
-          variant="outline"
-        >
-          {t("about.licenses.upstream")}
-          <ExternalLinkIcon />
-        </Button>
+        {isElectron ? (
+          <Collapsible open={upstreamOpen} onOpenChange={setUpstreamOpen}>
+            <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-2.5 px-3 text-left font-medium text-foreground hover:bg-muted/35 sm:min-h-9 sm:px-4">
+              <ChevronRightIcon
+                aria-hidden
+                className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-panel-open:rotate-90"
+              />
+              {t("about.licenses.upstream")}
+            </CollapsibleTrigger>
+            <CollapsiblePanel>{upstreamOpen ? <UpstreamLicenseText /> : null}</CollapsiblePanel>
+          </Collapsible>
+        ) : (
+          <Button
+            className="m-3"
+            render={
+              <a
+                href={`${webAssetBasePath()}/upstream-license.txt`}
+                rel="noreferrer noopener"
+                target="_blank"
+              />
+            }
+            size="sm"
+            variant="outline"
+          >
+            {t("about.licenses.upstream")}
+            <ExternalLinkIcon />
+          </Button>
+        )}
       </SettingsSection>
       <SettingsSection
         title={gt`Third-party notices`}
