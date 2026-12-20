@@ -380,19 +380,17 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
 
   function updatePush(enabled: boolean, choice?: "centrifugo") {
     return operation.run(async () => {
-      try {
-        const registration = await syncConvenePush(
-          account,
-          gt`Convene notifications`,
-          enabled ? "register" : "unregister",
-          undefined,
-          choice,
-        );
-        if (choice && registration === null) throw new Error("Built-in push did not start.");
-      } finally {
+      const registration = await syncConvenePush(
+        account,
+        gt`Convene notifications`,
+        enabled ? "register" : "unregister",
+        undefined,
+        choice,
+      ).finally(async () => {
         setBackground(await readBackgroundPushSelection(account));
         setPermission(await notificationPermission());
-      }
+      });
+      if (choice && registration === null) throw new Error("Built-in push did not start.");
     });
   }
 
