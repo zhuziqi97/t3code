@@ -11,7 +11,13 @@ import { AppState, Linking, Pressable, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import type { ConvenePushPreferenceChange } from "./convenePushBinding";
-import { pushPreferences, convenePushAvailable, syncConvenePush, timPush } from "./convenePush";
+import {
+  pushPreferences,
+  convenePushAvailable,
+  readBackgroundPushSelection,
+  syncConvenePush,
+  timPush,
+} from "./convenePush";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -339,12 +345,14 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
   const operation = useConveneOperation();
   const [permission, setPermission] =
     useState<Awaited<ReturnType<typeof notificationPermission>>>();
+  const [background, setBackground] =
+    useState<Awaited<ReturnType<typeof readBackgroundPushSelection>>>();
   const focused = useIsFocused();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Refresh OS permission when returning from system settings.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read device permission and channel when returning from system settings.
   useEffect(() => {
     if (!focused) return;
     let active = true;
-    const refresh = () =>
+    const refresh = () => {
       void notificationPermission().then(
         (value) => {
           if (active) setPermission(value);
@@ -353,6 +361,13 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
           if (active) setPermission(undefined);
         },
       );
+      void readBackgroundPushSelection(account).then(
+        (selection) => {
+          if (active) setBackground(selection);
+        },
+        () => {},
+      );
+    };
     refresh();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") refresh();
@@ -361,34 +376,52 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
       active = false;
       subscription.remove();
     };
-  }, [focused]);
+  }, [account, focused]);
+
+  function updatePush(enabled: boolean, choice?: "centrifugo") {
+    return operation.run(async () => {
+      try {
+        const registration = await syncConvenePush(
+          account,
+          gt`Convene notifications`,
+          enabled ? "register" : "unregister",
+          undefined,
+          choice,
+        );
+        if (choice && registration === null) throw new Error("Built-in push did not start.");
+      } finally {
+        setBackground(await readBackgroundPushSelection(account));
+        setPermission(await notificationPermission());
+      }
+    });
+  }
+
   const label = gt`Receive notifications`;
+  const syncError = operation.failed ? gt`Could not sync notifications. Try again.` : undefined;
+  const builtInDescription = gt`Built-in push keeps a connection open and shows a persistent notification.`;
   return (
     <ListSection>
-      {convenePushAvailable && (
+      {convenePushAvailable && background?.needsSetup && (
+        <ConveneSettingsRow
+          label={gt`Enable built-in push`}
+          description={[builtInDescription, syncError].filter(Boolean).join("\n")}
+          disabled={operation.working}
+          onPress={() => void updatePush(true, "centrifugo")}
+          directAction
+          divider
+        />
+      )}
+      {convenePushAvailable && background !== undefined && !background?.needsSetup && (
         <ConveneSettingsRow
           label={label}
           divider
-          description={
-            operation.failed
-              ? gt`Could not sync notifications. Try again.`
-              : gt`Manage notifications on this phone`
-          }
+          description={syncError ?? gt`Manage notifications on this phone`}
           accessory={
             <ThemedSwitch
               accessibilityLabel={label}
               disabled={operation.working}
               value={!account.pushDisabled}
-              onValueChange={(enabled) =>
-                void operation.run(async () => {
-                  await syncConvenePush(
-                    account,
-                    gt`Convene notifications`,
-                    enabled ? "register" : "unregister",
-                  );
-                  setPermission(await notificationPermission());
-                })
-              }
+              onValueChange={(enabled) => void updatePush(enabled)}
             />
           }
         />
@@ -410,7 +443,11 @@ function ConveneNotificationSettings({ account }: { account: SavedConveneAccount
         onPress={() => void operation.run(() => Linking.openSettings())}
         divider
       />
-      <ConvenePushDiagnostics account={account} permission={permission} />
+      <ConvenePushDiagnostics
+        account={account}
+        permission={permission}
+        onSelectionChange={setBackground}
+      />
     </ListSection>
   );
 }
@@ -473,7 +510,7 @@ function ConveneAccountContent({ state }: { state: ReturnType<typeof useConveneA
                 disabled={operation.working}
               />
             </ListSection>
-            <ConveneNotificationSettings account={account} />
+            <ConveneNotificationSettings key={platformAccountKey(account)} account={account} />
             <ListSection>
               <ConveneSettingsRow
                 label={gt`Switch Convene account`}

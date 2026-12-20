@@ -11,7 +11,11 @@ import {
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 import { createConveneAccess, refreshRunnerConnections, connectionFailure } from "./conveneAccess";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
-import { convenePushTarget, createConvenePushBinding } from "./convenePushBinding";
+import {
+  convenePushTarget,
+  createConvenePushBinding,
+  describeConvenePushSelection,
+} from "./convenePushBinding";
 import { bindCentrifugo, clearCentrifugo } from "./conveneCentrifugoApi";
 import { readConvenePushStatus } from "./convenePushStatus";
 
@@ -549,6 +553,49 @@ function phone(
     },
   };
 }
+
+it("requires a choice for unconfigured Android phones and scopes explicit choices to the account", () => {
+  const fresh = { installation: "installation" };
+  const owner = "owner-phone";
+  const changed = "other-account-phone";
+  const builtIn = { ...fresh, account: owner, generation: "generation" };
+  const timPush = { ...fresh, vendorAccount: owner };
+  expect(describeConvenePushSelection(fresh, owner, true, false)).toMatchObject({
+    selected: false,
+    needsSetup: true,
+  });
+  expect(describeConvenePushSelection(builtIn, owner, true, false)).toMatchObject({
+    selected: true,
+    needsSetup: false,
+  });
+  expect(describeConvenePushSelection(timPush, owner, true, false)).toMatchObject({
+    selected: false,
+    needsSetup: false,
+  });
+  for (const selection of [builtIn, timPush]) {
+    expect(describeConvenePushSelection(selection, changed, true, false)).toMatchObject({
+      selected: false,
+      needsSetup: true,
+    });
+  }
+  expect(describeConvenePushSelection(fresh, owner, true, true).needsSetup).toBe(false);
+  expect(describeConvenePushSelection(fresh, owner, false, false).needsSetup).toBe(false);
+});
+
+it("keeps failed built-in setup actionable while a pending stop retains its selected channel", () => {
+  const selection = { installation: "installation", account: "owner-phone" };
+  expect(
+    describeConvenePushSelection({ ...selection, pending: "bind" }, "owner-phone", true, false),
+  ).toMatchObject({ selected: true, needsSetup: true });
+  expect(
+    describeConvenePushSelection(
+      { ...selection, pending: "clear", generation: "generation" },
+      "owner-phone",
+      true,
+      false,
+    ),
+  ).toMatchObject({ selected: true, needsSetup: false });
+});
 
 it("reads and replaces only this phone's notification exclusions without changing the binding", async () => {
   const path = pushPath + "/preferences";

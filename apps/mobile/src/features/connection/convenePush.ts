@@ -1,5 +1,10 @@
 import { StackActions } from "@react-navigation/native";
-import { createConvenePushBinding, convenePushTarget } from "./convenePushBinding";
+import {
+  createConvenePushBinding,
+  convenePushTarget,
+  describeConvenePushSelection,
+  type ConvenePushSelection,
+} from "./convenePushBinding";
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import * as Network from "expo-network";
@@ -122,22 +127,15 @@ const binding = createConvenePushBinding({
 export const { pushPreferences } = binding;
 
 const backgroundKey = "c3code.convene.background-push";
-type BackgroundSelection = {
-  installation: string;
-  account?: string;
-  generation?: string;
-  pending?: "bind" | "clear";
-  replacing?: string;
-};
 let androidOperations = Promise.resolve();
 let selectionRevision = 0;
 
-async function readSelection(): Promise<BackgroundSelection> {
+async function readSelection(): Promise<ConvenePushSelection> {
   const saved = await SecureStore.getItemAsync(backgroundKey);
   return saved ? JSON.parse(saved) : { installation: uuidv4() };
 }
 
-function saveSelection(selection: BackgroundSelection) {
+function saveSelection(selection: ConvenePushSelection) {
   return SecureStore.setItemAsync(backgroundKey, JSON.stringify(selection));
 }
 
@@ -150,15 +148,26 @@ function serializePush<T>(run: () => Promise<T>) {
   return next;
 }
 
+async function describeBackgroundSelection(
+  native: NonNullable<typeof backgroundPush>,
+  selection: ConvenePushSelection,
+  accountKey: string,
+) {
+  return describeConvenePushSelection(
+    selection,
+    accountKey,
+    await native.supported(),
+    await native.prefersVendor(),
+  );
+}
+
 export async function readBackgroundPushSelection(account: SavedConveneAccount) {
   if (!backgroundPush) return null;
-  const supported = await backgroundPush.supported();
-  const selection = await readSelection();
-  return {
-    supported,
-    selected: selection.account === platformAccountKey(account),
-    vendorPreferred: await backgroundPush.prefersVendor(),
-  };
+  return describeBackgroundSelection(
+    backgroundPush,
+    await readSelection(),
+    platformAccountKey(account),
+  );
 }
 
 async function refreshBackgroundInbox(account: SavedConveneAccount, revision: number) {
@@ -175,7 +184,7 @@ async function refreshBackgroundInbox(account: SavedConveneAccount, revision: nu
 async function syncBackground(
   account: SavedConveneAccount,
   channel: string,
-  selection: BackgroundSelection,
+  selection: ConvenePushSelection,
   revision: number,
   explicit: boolean,
   rotate: boolean,
@@ -280,7 +289,8 @@ export function syncConvenePush(
     )
       return null;
     const saved = await readSelection();
-    const selected = saved.account === platformAccountKey(account);
+    const accountKey = platformAccountKey(account);
+    const selected = saved.account === accountKey;
     if (selected && (action === "unregister" || choice === "timpush")) {
       await native.stop();
       await saveSelection({ ...saved, pending: "clear" });
@@ -314,7 +324,18 @@ export function syncConvenePush(
         choice === "rotate",
       );
     }
-    return binding.syncConvenePush(account, channel, action, token);
+    if (
+      action !== "unregister" &&
+      choice !== "timpush" &&
+      (await describeBackgroundSelection(native, saved, accountKey)).needsSetup
+    ) {
+      return null;
+    }
+    const registration = await binding.syncConvenePush(account, channel, action, token);
+    if (choice === "timpush" && registration) {
+      await saveSelection({ installation: saved.installation, vendorAccount: accountKey });
+    }
+    return registration;
   });
 }
 

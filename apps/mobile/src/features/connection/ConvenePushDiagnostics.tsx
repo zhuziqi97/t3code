@@ -12,12 +12,17 @@ import { readBackgroundPushSelection, convenePushAvailable, syncConvenePush } fr
 import { backgroundPush } from "./conveneBackgroundPushNative";
 import { readConvenePushStatus, type ConvenePushStatus } from "./convenePushStatus";
 
+type BackgroundSelection = Awaited<ReturnType<typeof readBackgroundPushSelection>>;
+type ChannelChange = "centrifugo" | "timpush" | "rotate" | "stop";
+
 export function ConvenePushDiagnostics({
   account,
   permission,
+  onSelectionChange,
 }: {
   readonly account: SavedConveneAccount;
   readonly permission: "allowed" | "blocked" | "pending" | undefined;
+  readonly onSelectionChange: (selection: BackgroundSelection) => void;
 }) {
   const gt = useGT();
   const focused = useIsFocused();
@@ -30,7 +35,13 @@ export function ConvenePushDiagnostics({
         divider
         onPress={() => setExpanded(!expanded)}
       />
-      {expanded && focused && <PushStatusRows account={account} permission={permission} />}
+      {expanded && focused && (
+        <PushStatusRows
+          account={account}
+          permission={permission}
+          onSelectionChange={onSelectionChange}
+        />
+      )}
     </>
   );
 }
@@ -38,9 +49,11 @@ export function ConvenePushDiagnostics({
 function PushStatusRows({
   account,
   permission,
+  onSelectionChange,
 }: {
   readonly account: SavedConveneAccount;
   readonly permission: "allowed" | "blocked" | "pending" | undefined;
+  readonly onSelectionChange: (selection: BackgroundSelection) => void;
 }) {
   const gt = useGT();
   const locale = useFormattingLocale();
@@ -49,17 +62,17 @@ function PushStatusRows({
   const [registrationFailed, setRegistrationFailed] = useState(false);
   const registrationPending = useRef(false);
   const request = useRef(0);
-  const [background, setBackground] =
-    useState<Awaited<ReturnType<typeof readBackgroundPushSelection>>>(null);
+  const [background, setBackground] = useState<BackgroundSelection>();
   const [nativeStatus, setNativeStatus] =
     useState<Awaited<ReturnType<NonNullable<typeof backgroundPush>["status"]>>>();
-  const [channelError, setChannelError] = useState(false);
+  const [channelError, setChannelError] = useState<ChannelChange>();
   const reload = useCallback(() => {
     const id = ++request.current;
     void Promise.all([readBackgroundPushSelection(account), backgroundPush?.status()]).then(
       ([selection, local]) => {
         if (id === request.current) {
           setBackground(selection);
+          onSelectionChange(selection);
           setNativeStatus(local);
         }
       },
@@ -74,7 +87,7 @@ function PushStatusRows({
           setResult(isConveneHttpError(error) && error.status === 404 ? "unsupported" : "failed");
       },
     );
-  }, [account]);
+  }, [account, onSelectionChange]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fetch this device's status when diagnostics are opened or the app resumes.
   useEffect(() => {
     reload();
@@ -103,11 +116,11 @@ function PushStatusRows({
     reload();
   }
 
-  async function changeChannel(choice: "centrifugo" | "timpush" | "rotate" | "stop") {
+  async function changeChannel(choice: ChannelChange) {
     if (registrationPending.current) return;
     registrationPending.current = true;
     setRegistering(true);
-    setChannelError(false);
+    setChannelError(undefined);
     const result = await syncConvenePush(
       account,
       gt`Convene notifications`,
@@ -115,7 +128,7 @@ function PushStatusRows({
       undefined,
       choice === "stop" ? undefined : choice,
     ).catch(() => undefined);
-    setChannelError(result === undefined || (result === null && choice !== "stop"));
+    if (result === undefined || (result === null && choice !== "stop")) setChannelError(choice);
     registrationPending.current = false;
     setRegistering(false);
     reload();
@@ -135,7 +148,11 @@ function PushStatusRows({
         : status?.provider === "centrifugo"
           ? "Centrifugo"
           : unknown;
-  const selectedProvider = background?.selected ? "Centrifugo" : "TIMPush";
+  const selectedProvider = background?.selected
+    ? "Centrifugo"
+    : background?.needsSetup
+      ? gt`Not configured`
+      : "TIMPush";
   const delivery = status?.last_delivery;
   const deliveryLabel =
     delivery?.status === "accepted"
@@ -149,10 +166,18 @@ function PushStatusRows({
             : null;
   const canRegister =
     convenePushAvailable &&
+    background !== undefined &&
+    !background?.needsSetup &&
+    !background?.selected &&
     !account.pushDisabled &&
     permission === "allowed" &&
     status?.provider_configured !== false &&
     (status?.binding === "unbound" || delivery?.status === "token_invalid");
+  const builtInDescription =
+    !background?.selected || background.needsSetup
+      ? gt`Built-in push keeps a connection open and shows a persistent notification.`
+      : undefined;
+  const channelChangeError = gt`Could not change the push channel. Try again.`;
 
   return (
     <>
@@ -242,10 +267,21 @@ function PushStatusRows({
             disabled={registering}
             onPress={() => void changeChannel("centrifugo")}
             description={
-              channelError ? gt`Could not change the push channel. Try again.` : undefined
+              [builtInDescription, channelError !== "timpush" && channelError && channelChangeError]
+                .filter(Boolean)
+                .join("\n") || undefined
             }
             divider
           />
+          {(background.selected || background.needsSetup) && (
+            <ConveneSettingsRow
+              label={background.selected ? gt`Switch to TIMPush` : gt`Use TIMPush`}
+              disabled={registering}
+              onPress={() => void changeChannel("timpush")}
+              description={channelError === "timpush" ? channelChangeError : undefined}
+              divider
+            />
+          )}
           {background.selected && (
             <>
               <ConveneSettingsRow
@@ -275,12 +311,6 @@ function PushStatusRows({
                 onPress={() =>
                   void backgroundPush?.openBatterySettings().catch(() => Linking.openSettings())
                 }
-                divider
-              />
-              <ConveneSettingsRow
-                label={gt`Switch to TIMPush`}
-                disabled={registering}
-                onPress={() => void changeChannel("timpush")}
                 divider
               />
               <ConveneSettingsRow

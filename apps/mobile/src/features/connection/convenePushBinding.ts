@@ -25,6 +25,32 @@ export type ConvenePushPreferenceChange = { readonly disabled: readonly string[]
   | { readonly lockScreenDetail: LockScreenDetail }
 );
 
+export type ConvenePushSelection = {
+  installation: string;
+  account?: string;
+  vendorAccount?: string;
+  generation?: string;
+  pending?: "bind" | "clear";
+  replacing?: string;
+};
+
+export function describeConvenePushSelection(
+  selection: ConvenePushSelection,
+  accountKey: string,
+  supported: boolean,
+  vendorPreferred: boolean,
+) {
+  const selected = selection.account === accountKey;
+  return {
+    supported,
+    selected,
+    vendorPreferred,
+    needsSetup: selected
+      ? selection.pending === "bind"
+      : supported && !vendorPreferred && selection.vendorAccount !== accountKey,
+  };
+}
+
 export function convenePushTarget(account: SavedConveneAccount | null, payload: unknown) {
   if (
     !isConveneNotification(payload) ||
