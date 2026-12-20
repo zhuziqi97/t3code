@@ -59,11 +59,12 @@ function failureError(
   };
 }
 
+// The desktop catalog imports these source suffixes before GT initializes.
 const connectionErrorSuffixes = [
   [` ${NETWORK_BLOCKING_HINT}`, "connections.error.networkHint"],
-  [` ${mSource(DPOP_CLOCK_HINT)}`, "connections.error.clockHint"],
-  [` ${mSource(DPOP_UNKNOWN_HINT)}`, "connections.error.unknownDpopHint"],
-  [` ${mSource(DPOP_RETRY_HINT)}`, "connections.error.retryDpopHint"],
+  [` ${DPOP_CLOCK_HINT}`, "connections.error.clockHint"],
+  [` ${DPOP_UNKNOWN_HINT}`, "connections.error.unknownDpopHint"],
+  [` ${DPOP_RETRY_HINT}`, "connections.error.retryDpopHint"],
 ] as const;
 
 const fixedMessages: Record<string, string> = {
