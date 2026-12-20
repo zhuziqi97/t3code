@@ -5171,7 +5171,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       {offeredPromptSuggestion}
                     </span>
                   ) : (
-                    t(showProviderUnavailable ? "chat.provider.enable" : "chat.prompt.placeholder")
+                    t("chat.prompt.placeholder")
                   )}
                 </button>
                 {collapsedComposerImagePreviews}
@@ -5389,7 +5389,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
-                              : (offeredPromptSuggestion ?? t("chat.composer.placeholder"))
+                              : (offeredPromptSuggestion ?? t("chat.prompt.placeholder"))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (

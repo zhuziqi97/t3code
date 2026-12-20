@@ -18,7 +18,7 @@ export const LEGACY_CONVENE_DESKTOP_IDENTITY = {
 } as const;
 
 // Release packaging rewrites package versions; this records the fixed upstream input.
-export const CONVENE_UPSTREAM_VERSION = "0.1.16";
+export const CONVENE_UPSTREAM_VERSION = "0.1.17";
 
 /** Default fork release for the checked-out upstream base. Explicit artifact versions override it. */
 export function resolveConveneVersion(upstreamVersion: string): string {
