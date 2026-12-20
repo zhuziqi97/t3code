@@ -2273,9 +2273,9 @@ export const en = {
     "Inspect processes, resource use, and logs on one environment at a time.",
   "about.diagnostics.view": "View diagnostics",
   "about.licenses.application": "Application license",
-  "about.licenses.upstream": "C3 Code MIT license",
+  "about.licenses.upstream": "T3 Code MIT license",
   "about.convene.attribution":
-    "Convene independently maintains C3 Code as an unofficial derivative of C3 Code. It is unaffiliated with and has no endorsement from T3 Tools, Inc.",
+    "Convene independently maintains C3 Code as an unofficial derivative of T3 Code. It is unaffiliated with and has no endorsement from T3 Tools, Inc.",
   "about.licenses.description":
     "Notices for dependencies, assets, and optional tools used by C3 Code.",
   "about.licenses.view": "View licenses",
