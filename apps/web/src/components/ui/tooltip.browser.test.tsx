@@ -158,16 +158,15 @@ it("opens the next menu item's tooltip when the menu moves focus to it", async (
 it("keeps a held side popup in place when its trigger moves as the pointer enters the popup", async () => {
   await using screen = await render(
     <SharedTooltipProvider>
-      <div className="group flex w-64 justify-end p-2">
-        {/* Like a sidebar row whose hover actions push its badge aside, then hide when the row loses hover.
-            The badge moves less than half its width, so the pointer stays on it and off the popup. */}
+      <div className="flex w-64 justify-end p-2">
+        {/* Model the sidebar badge's shift when the pointer enters the popup below. */}
         <SharedTooltipTrigger
           label="Linked pull request"
           side="right"
           align="start"
           sideOffset={0}
           holdPositionOnExit
-          render={<button type="button" className="w-24 group-hover:mr-8" />}
+          render={<button type="button" className="w-24 mr-8" />}
         >
           Badge
         </SharedTooltipTrigger>
