@@ -1,5 +1,5 @@
 import { selectActiveRightPanelSurface } from "../rightPanelStore";
-import { page } from "vite-plus/test/browser";
+import { cdp, page } from "vite-plus/test/browser";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { searchableMessageSegments } from "@t3tools/shared/threadFindText";
 import { countThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
@@ -672,17 +672,34 @@ describe("ChatMarkdown code block language", () => {
 describe("ChatMarkdown favicon privacy", () => {
   it("suppresses private link images while preserving public links across updates", async () => {
     setup();
+    const publicUrl = "https://example.net";
+    const faviconUrl = "https://www.google.com/s2/favicons?domain=example.net&sz=32";
+    const session = cdp();
+    const serveFavicon = ({ requestId }: { requestId: string }) => {
+      void session.send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "image/svg+xml" }],
+        body: btoa('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'),
+      });
+    };
+    session.on("Fetch.requestPaused", serveFavicon);
+    onTestFinished(async () => {
+      session.off("Fetch.requestPaused", serveFavicon);
+      await session.send("Fetch.disable");
+    });
+    await session.send("Fetch.enable", { patterns: [{ urlPattern: faviconUrl }] });
+
     const markdown = (url: string) => <ChatMarkdown cwd="/tmp/project" text={`[Link](${url})`} />;
-    await using screen = await render(markdown("https://example.com"));
+    await using screen = await render(markdown(publicUrl));
     const { container, rerender } = screen;
-    expect([...container.querySelectorAll("img")].map((image) => image.src)).toEqual([
-      "https://www.google.com/s2/favicons?domain=example.com&sz=32",
-    ]);
+    expect([...container.querySelectorAll("img")].map((image) => image.src)).toEqual([faviconUrl]);
+    await vi.waitFor(() => expect(container.querySelector("img")?.naturalWidth).toBe(1));
     for (const url of ["http://192.168.1.10:8080", "http://localhost:3000", "http://home.arpa"]) {
       await rerender(markdown(url));
       expect(container.querySelectorAll("img")).toHaveLength(0);
     }
-    await rerender(markdown("https://example.com"));
+    await rerender(markdown(publicUrl));
     expect(container.querySelectorAll("img")).toHaveLength(1);
     await rerender(markdown("https://github.com/pingdotgg/t3code/pull/1"));
     expect(container.querySelectorAll("img")).toHaveLength(0);
