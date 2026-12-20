@@ -230,7 +230,8 @@ const browserTestProject = {
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      // Browser specs assume English unless they explicitly exercise another language.
+      provider: playwright({ contextOptions: { locale: "en-US" } }),
       instances: [{ browser: "chromium" }],
       screenshotFailures: false,
       commands: {
