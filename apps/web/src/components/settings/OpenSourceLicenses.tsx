@@ -41,9 +41,7 @@ class LicenseManifestLoadError extends Schema.TaggedError<LicenseManifestLoadErr
 const licenseManifestAtom = Atom.make(
   Effect.gen(function* () {
     const m = yield* Effect.promise(() => getMessages());
-    const response = yield* HttpClient.get(
-      `${import.meta.env.BASE_URL.replace(/\/$/, "")}/third-party-licenses.json`,
-    );
+    const response = yield* HttpClient.get(`${webAssetBasePath()}/third-party-licenses.json`);
     if (response.status < 200 || response.status >= 300) {
       return yield* new LicenseManifestLoadError({
         message: m(
