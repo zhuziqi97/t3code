@@ -1,7 +1,6 @@
 import { resolveLanguage } from "@t3tools/client-runtime/i18n";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
-import { initializeI18n } from "./initializeI18n";
 import { requestLocale } from "./runtime";
 
 function applyLanguageSetting(): void {
@@ -11,7 +10,6 @@ function applyLanguageSetting(): void {
 }
 
 export function startI18n(): void {
-  initializeI18n();
   subscribeClientSettings(applyLanguageSetting);
   window.addEventListener("languagechange", applyLanguageSetting);
   applyLanguageSetting();
