@@ -46,6 +46,7 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
     promise.resolve(Build.MANUFACTURER.equals("huawei", ignoreCase = true))
   }
 
+  @Suppress("LongParameterList", "TooGenericExceptionCaught")
   @ReactMethod
   fun start(
     base: String,
@@ -127,6 +128,7 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
     ConvenePushService.markGapRefreshRequested()
   }
 
+  @Suppress("TooGenericExceptionCaught")
   @ReactMethod
   fun openBatterySettings(promise: Promise) {
     try {

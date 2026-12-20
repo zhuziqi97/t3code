@@ -131,14 +131,12 @@ class ConvenePushService : Service() {
     val channel = "work:${session.generation}"
     val publications = ConvenePushPublication(session.device, session.generation)
     val transport = http.newBuilder().callTimeout(0, TimeUnit.SECONDS).addInterceptor { chain ->
-      if (pending.get() !== session) throw IOException("Push stopped")
+      requireActive(session)
       if (renewAfterDenial.get() || expiry <= System.currentTimeMillis() + 5_000) {
         try {
           val refreshed = renew(session)
           credential = refreshed.getString("credential")
-          expiry =
-            parsePushTime(refreshed.getString("expires_at"))
-              ?: throw IOException("Invalid push expiry")
+          expiry = renewedExpiry(refreshed)
           renewAfterDenial.set(false)
         } catch (error: org.json.JSONException) {
           throw IOException("Invalid push renewal response", error)
@@ -152,7 +150,7 @@ class ConvenePushService : Service() {
           throw IOException("Push binding ended")
         }
       }
-      if (pending.get() !== session) throw IOException("Push stopped")
+      requireActive(session)
       chain.proceed(
         chain.request().newBuilder().header("Authorization", "Bearer $credential").build()
       )
@@ -215,6 +213,14 @@ class ConvenePushService : Service() {
 
   private class BindingEnded(val state: String) : IOException()
 
+  private fun requireActive(session: ConvenePushSession) {
+    if (pending.get() !== session) throw IOException("Push stopped")
+  }
+
+  private fun renewedExpiry(refreshed: JSONObject): Long =
+    parsePushTime(refreshed.getString("expires_at"))
+      ?: throw IOException("Invalid push expiry")
+
   private fun renew(session: ConvenePushSession): JSONObject {
     val root = "${session.base}/api/v1/mobile"
     val access = post(
@@ -244,15 +250,20 @@ class ConvenePushService : Service() {
       .apply { if (bearer != null) header("Authorization", "Bearer $bearer") }
       .build()
     http.newCall(request).execute().use { response ->
-      when (response.code) {
-        401, 403 -> throw BindingEnded("revoked")
-        409 -> throw BindingEnded("changed")
-      }
+      val bindingError = bindingFailure(response.code)
+      if (bindingError != null) throw bindingError
       if (!response.isSuccessful) throw IOException("Push renewal failed: HTTP ${response.code}")
       val result = JSONObject(response.body?.string().orEmpty())
       return result.optJSONObject("data") ?: result
     }
   }
+
+  private fun bindingFailure(status: Int): IOException? =
+    when (status) {
+      401, 403 -> BindingEnded("revoked")
+      409 -> BindingEnded("changed")
+      else -> null
+    }
 
   private fun notificationIcon(): Int =
     resources.getIdentifier("notification_icon", "drawable", packageName)
@@ -260,7 +271,8 @@ class ConvenePushService : Service() {
 
   private fun show(payload: JSONObject) {
     val event = payload.getString("event_id")
-    val tap = packageManager.getLaunchIntentForPackage(packageName) ?: return
+    val tap = packageManager.getLaunchIntentForPackage(packageName)
+    if (tap == null) return
     tap.action = Intent.ACTION_VIEW
     tap.data = Uri.parse("t3code-convene://")
     tap.addCategory("convene-event:$event")
@@ -268,8 +280,8 @@ class ConvenePushService : Service() {
     tap.putExtra("convene.publication", payload.toString())
     val pendingIntent = PendingIntent.getActivity(this, 0, tap, PendingIntent.FLAG_IMMUTABLE)
     val timeout =
-      (parsePushTime(payload.getString("expires_at")) ?: return) - System.currentTimeMillis()
-    if (timeout <= 0 || !manager.areNotificationsEnabled()) return
+      parsePushTime(payload.getString("expires_at"))?.minus(System.currentTimeMillis())
+    if (timeout == null || timeout <= 0 || !manager.areNotificationsEnabled()) return
     manager.notify(
       "$WORK_TAG:$event",
       0,
