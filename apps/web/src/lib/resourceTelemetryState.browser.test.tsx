@@ -1,5 +1,3 @@
-import "../i18n/initializeI18n";
-
 import { RegistryContext } from "@effect/atom-react";
 import {
   EnvironmentId,

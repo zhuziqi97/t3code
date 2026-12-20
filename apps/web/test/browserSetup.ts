@@ -1,10 +1,11 @@
+import "../src/i18n/initializeI18n";
+
 import { beforeEach } from "vite-plus/test";
 import { commands } from "vite-plus/test/browser";
 
 import { getTranslationsSnapshot } from "gt-react";
 import { i18n } from "../src/i18n";
 import { requestLocale } from "../src/i18n/runtime";
-import { initializeI18n } from "../src/i18n/initializeI18n";
 
 declare module "vite-plus/test/browser" {
   interface BrowserCommands {
@@ -42,7 +43,6 @@ beforeEach(async () => {
   await commands.resetPointer();
 });
 
-initializeI18n();
 await getTranslationsSnapshot("zh");
 i18n.on("languageChanged", (language) => {
   if (language === "en" || language === "zh") void requestLocale(language);
