@@ -62,6 +62,7 @@ import {
   useThreadListSnoozePresets,
 } from "./useThreadList";
 import { useSidebarRowThreadKey } from "./useSidebarRowThreadKey";
+import { useScrollToRevealedThread, useThreadListReveal } from "./thread-list-reveal";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { requestThreadMessageJump } from "./threadMessageJump";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
@@ -139,7 +140,7 @@ interface ThreadNavigationSidebarProps {
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
   readonly onOpenPendingTask: (pendingTask: PendingNewTask) => void;
   readonly onSearchQueryChange: (query: string) => void;
-  readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
+  readonly onSelectThread: (thread: EnvironmentThreadShell, fromSearch: boolean) => void;
   /** Opens a thread by id, such as one named in a warning whose shell is not loaded. */
   readonly onOpenThread: OpenThread;
   readonly onOpenThreadPullRequests: (
@@ -186,7 +187,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     searching ? searchThreadShellsAtom : steadyNavigationThreadShellsAtom,
     tabActive,
   );
-  const selectedThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
   const environmentLabelsById = useSavedEnvironmentLabels();
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
@@ -280,6 +280,19 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     [projectScopes],
   );
   const selectedProjectScope = resolveHomeProjectFilterScope(projectScopes, projects, options);
+  const reveal = useThreadListReveal({
+    selectedEnvironmentId: options.selectedEnvironmentId,
+    selectedProjectScope,
+    clearEnvironment: () => setSelectedEnvironmentId(null),
+    clearProject: () => setSelectedProjectKey(null),
+    closeSearch: () => {
+      props.onSearchQueryChange("");
+      setSearchActive(false);
+    },
+  });
+  const sidebarRowThreadKey = useSidebarRowThreadKey(props.selectedThreadKey);
+  const revealedThreadKey = useSidebarRowThreadKey(reveal?.threadKey ?? null);
+  const selectedThreadKey = sidebarRowThreadKey ?? revealedThreadKey;
   // This map reaches LegendList's extraData, which re-renders every row whenever it changes
   // identity; the hook keeps it stable.
   const {
@@ -288,6 +301,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
   } = useThreadListSearchMatches({
+    projectScopeTitleByKey: projectTitleByProjectKey,
     threads,
     projects,
     environmentLabelsById,
@@ -342,7 +356,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     projectFolders,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
-    toggleShowAll: toggleProjectFolderShowAll,
+    changeFolderPage,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
     enabled: boringSidebarEnabled,
@@ -492,7 +506,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       requestThreadMessageJump(scopedThreadKey(thread.environmentId, thread.id), messageId);
     }
     rememberSearch(searchQuery);
-    onSelectThread(thread);
+    onSelectThread(thread, searching);
     openSwipeableRef.current?.close();
   };
   const handleOpenThreadPullRequests = (
@@ -538,6 +552,17 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     listedThreadGroups,
   };
   useThreadJumpShortcuts(threadListItems, handleSelectThread, props.onOpenPendingTask);
+  const scrollToRevealedThread = useScrollToRevealedThread({
+    reveal,
+    threadKey: activeNewTask ? null : revealedThreadKey,
+    visible: props.visible && !searching && shelfPreferencesLoaded,
+    items: listItems,
+    listRef,
+  });
+  const handleListLoad = () => {
+    shelfAnchor.sync();
+    scrollToRevealedThread();
+  };
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
     if (previous.type === "list-shelf-spacer" && item.type === "list-shelf-spacer") {
       return true;
@@ -647,7 +672,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                   )
                 : undefined
             }
-            searchQuery={threadSearch.query}
+            searchQuery={props.searchQuery}
             pane="sidebar"
             selected={
               !activeNewTask &&
@@ -711,7 +736,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             ),
           onNewThreadInProject,
           onToggle: toggleProjectFolder,
-          onToggleShowAll: toggleProjectFolderShowAll,
+          onChangePage: changeFolderPage,
           pane: "sidebar",
         });
       case "list-working-shelf":
@@ -763,6 +788,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       onOpenEnvironments={props.onOpenEnvironmentSettings}
       onOpenSettings={props.onOpenSettings}
       search={{
+        reset: reveal,
         value: props.searchQuery,
         onChangeText: props.onSearchQueryChange,
         onActiveChange: setSearchActive,
@@ -857,7 +883,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
               <AnimatedLegendList
                 ref={listRef}
                 onLayout={shelfAnchor.sync}
-                onLoad={shelfAnchor.sync}
+                onLoad={handleListLoad}
                 renderScrollComponent={NativeScrollView}
                 itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
                 data={listItems}
@@ -928,7 +954,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
               <AnimatedLegendList
                 ref={listRef}
                 onLayout={shelfAnchor.sync}
-                onLoad={shelfAnchor.sync}
+                onLoad={handleListLoad}
                 itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
                 data={listItems}
                 drawDistance={500}

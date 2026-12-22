@@ -8,6 +8,10 @@ export const DEFAULT_MOBILE_PROJECT_GROUPING_SETTINGS: ProjectGroupingSettings =
   sidebarProjectGroupingOverrides: {},
 };
 
+export function groupMobileThreadsByProject(preferences: Preferences): boolean {
+  return preferences.boringSidebarEnabled !== false;
+}
+
 export function resolveMobileProjectGroupingSettings(
   preferences: Preferences,
 ): ProjectGroupingSettings {

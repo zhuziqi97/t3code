@@ -45,6 +45,7 @@ import {
 } from "./homeThreadList";
 import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useThreadListActions } from "./useThreadListActions";
+import { useThreadListReveal } from "../threads/thread-list-reveal";
 import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
@@ -111,7 +112,11 @@ export function HomeRouteScreen() {
     selectDetail({ name: "Thread", params });
   };
   const handleSelectThread = (thread: EnvironmentThreadShell) =>
-    selectThreadRoute({ environmentId: String(thread.environmentId), threadId: String(thread.id) });
+    selectThreadRoute({
+      environmentId: String(thread.environmentId),
+      threadId: String(thread.id),
+      ...(searching ? { revealInThreadList: true } : {}),
+    });
   const handleNewThreadOnBranch = (thread: EnvironmentThreadShell) => {
     selectThreadRoute({
       draft: {
@@ -184,8 +189,24 @@ export function HomeRouteScreen() {
       })),
     [projectScopes, threads],
   );
-  const selectedProjectKey =
-    resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
+  const selectedProjectScope = resolveHomeProjectFilterScope(projectScopes, projects, listOptions);
+  const selectedProjectKey = selectedProjectScope?.key ?? null;
+  const reveal = useThreadListReveal({
+    selectedEnvironmentId,
+    selectedProjectScope,
+    clearEnvironment: () => setSelectedEnvironmentId(null),
+    clearProject: () => setSelectedProjectKey(null),
+    closeSearch: () => {
+      if (Platform.OS === "android") {
+        setSearchQuery("");
+        setAndroidSearchActive(false);
+      } else if (workspace) {
+        workspace.cancelSearch("threads");
+      } else {
+        setLocalSearchQuery("");
+      }
+    },
+  });
   const selectionResetKey = `${selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${searchQuery.trim()}`;
   const [lastSelectionResetKey, setLastSelectionResetKey] = useState(selectionResetKey);
   const resetSelection = lastSelectionResetKey !== selectionResetKey;
@@ -214,6 +235,7 @@ export function HomeRouteScreen() {
         accessibilityLabel={gt`${{ appName: mobileProductName }}, Threads`}
         onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
         search={{
+          reset: reveal,
           value: searchQuery,
           onChangeText: setSearchQuery,
           onActiveChange: setAndroidSearchActive,
@@ -282,6 +304,7 @@ export function HomeRouteScreen() {
         projectGroupingMode={listOptions.projectGroupingMode}
         projects={projects}
         projectSortOrder={listOptions.projectSortOrder}
+        reveal={reveal}
         searchActive={searchActive}
         searchQuery={searchQuery}
         selectedEnvironmentId={selectedEnvironmentId}

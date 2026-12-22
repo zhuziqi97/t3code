@@ -30,6 +30,11 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
   const searchInputRef = useRef<TextInputInstance>(null);
   const rememberSearch = useRememberThreadSearch();
   const [searchOpen, setSearchOpen] = useState(() => search.value.length > 0);
+  const [lastReset, setLastReset] = useState(search.reset);
+  if (lastReset !== search.reset) {
+    setLastReset(search.reset);
+    if (search.reset) setSearchOpen(false);
+  }
   const searching = searchOpen || search.value.length > 0;
   const openSearch = () => {
     sidebar?.onRequestVisibility();

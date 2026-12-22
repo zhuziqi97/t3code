@@ -85,10 +85,11 @@ export function WorkspaceThreadSidebar() {
         })
       }
       onOpenPendingTask={openPendingTask}
-      onSelectThread={(thread) =>
+      onSelectThread={(thread, fromSearch) =>
         selectThreadRoute({
           environmentId: String(thread.environmentId),
           threadId: String(thread.id),
+          ...(fromSearch ? { revealInThreadList: true } : {}),
         })
       }
       onOpenThread={selectThreadRoute}

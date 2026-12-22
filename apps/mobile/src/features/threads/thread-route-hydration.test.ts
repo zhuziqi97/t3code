@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
-import { reopenedThreadOutcome, threadRouteIsHydrating } from "./thread-route-hydration";
+import {
+  reopenedThreadOutcome,
+  threadRouteIsHydrating,
+  threadRouteRevealProject,
+} from "./thread-route-hydration";
 
 const settled = {
   isLoadingConnections: false,
@@ -12,6 +17,19 @@ const settled = {
   detailStatus: "live" as const,
   detailHasError: false,
 };
+
+it("reveals only a live thread and waits through cached or unauthorized results", () => {
+  const project = { environmentId: EnvironmentId.make("computer"), projectId: ProjectId.make("p") };
+  const thread = { ...project, archivedAt: null, deletedAt: null };
+  const status = { ...settled, thread, removedByShell: false };
+  expect(threadRouteRevealProject(status)).toEqual(project);
+  expect(threadRouteRevealProject({ ...status, thread: null })).toBeNull();
+  expect(threadRouteRevealProject({ ...status, detailStatus: "cached" })).toBeNull();
+  expect(threadRouteRevealProject({ ...status, detailStatus: "synchronizing" })).toBeNull();
+  expect(threadRouteRevealProject({ ...status, detailHasError: true })).toBeNull();
+  expect(threadRouteRevealProject({ ...status, removedByShell: true })).toBeNull();
+  expect(threadRouteRevealProject({ ...status, detailStatus: "deleted" })).toBeNull();
+});
 
 describe("threadRouteIsHydrating", () => {
   it("waits for shell and thread detail hydration", () => {

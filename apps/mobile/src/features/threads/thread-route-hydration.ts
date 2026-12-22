@@ -1,6 +1,7 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
+import type { ScopedProjectRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 
 export function threadRouteIsHydrating(input: {
@@ -52,6 +53,30 @@ export function threadRouteOpensDraft(input: {
   readonly threadWasShown: boolean;
 }): boolean {
   return input.detailStatus === "deleted" && input.threadWasShown;
+}
+
+export function threadRouteRevealProject(input: {
+  readonly thread:
+    | (ScopedProjectRef & {
+        readonly archivedAt: string | null;
+        readonly deletedAt: string | null;
+      })
+    | null;
+  readonly detailStatus: EnvironmentThreadStatus;
+  readonly detailHasError: boolean;
+  readonly removedByShell: boolean;
+}): ScopedProjectRef | null {
+  const { thread, detailStatus, detailHasError, removedByShell } = input;
+  if (
+    detailStatus !== "live" ||
+    detailHasError ||
+    removedByShell ||
+    thread?.archivedAt !== null ||
+    thread.deletedAt !== null
+  ) {
+    return null;
+  }
+  return { environmentId: thread.environmentId, projectId: thread.projectId };
 }
 
 /** Until its environment connects, a thread that hasn't arrived may still exist. */

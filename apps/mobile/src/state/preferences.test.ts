@@ -26,6 +26,7 @@ vi.mock("../lib/runtime", async () => {
 });
 
 import { createMobilePreferencesState } from "./preferences";
+import { groupMobileThreadsByProject } from "./project-grouping.logic";
 import { useAtomCommand } from "./use-atom-command";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 
@@ -53,6 +54,13 @@ function makePreferencesState(
 }
 
 describe("mobile preferences state", () => {
+  it("defaults thread layout to projects and honors previously saved layout choices", () => {
+    expect(groupMobileThreadsByProject({})).toBe(true);
+    expect(groupMobileThreadsByProject({ boringSidebarEnabled: true })).toBe(true);
+    expect(groupMobileThreadsByProject({ boringSidebarEnabled: false })).toBe(false);
+    expect(groupMobileThreadsByProject({ projectGroupingMode: "separate" })).toBe(true);
+  });
+
   it.effect("keeps both favorites when the React command sends updates before a render", () =>
     Effect.gen(function* () {
       let persisted: MobilePreferences.Preferences = { modelFavorites: [] };

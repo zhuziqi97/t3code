@@ -3,6 +3,7 @@ import { useConveneIdeAction } from "./useConveneIdeAction";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
+import { recordThreadListReveal } from "./thread-list-reveal";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 import { buildProjectThreadStartTurnInput } from "../../lib/projectThreadStartTurn";
@@ -146,6 +147,7 @@ import type { InspectorContent } from "../layout/inspector-panes";
 import {
   reopenedThreadOutcome,
   threadDetailErrorIsCurrent,
+  threadRouteRevealProject,
   threadRouteConnectionWait,
   threadRouteIsHydrating,
   threadRouteOpensDraft,
@@ -237,6 +239,7 @@ type ThreadRouteScreenRouteProps = StaticScreenProps<{
   readonly draft?: NewTaskDraftRouteParams;
   readonly inspector?: ThreadInspectorTarget;
   readonly prompt?: string | string[];
+  readonly revealInThreadList?: boolean;
 }>;
 
 interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
@@ -543,6 +546,57 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     environmentId,
     threadIdRaw === null ? null : ThreadId.make(threadIdRaw),
   );
+  const detailHasError = threadDetailErrorIsCurrent({
+    connectionState: routeConnectionState,
+    error: detailError,
+    errorBeforeConnected,
+  });
+  const revealProject = params.revealInThreadList
+    ? threadRouteRevealProject({
+        thread: routeThreadShown ? selectedThread : null,
+        detailStatus,
+        detailHasError,
+        removedByShell,
+      })
+    : null;
+  const revealProjectId = revealProject?.projectId ?? null;
+  const revealParams = props.route.params;
+  const lastReveal = useRef<typeof revealParams>(undefined);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- return navigation needs the exact confirmed thread after this route pops
+  useEffect(() => {
+    if (!focused || routeName !== "Thread" || props.inspectorPresentation) return;
+    if (revealProjectId === null || environmentId === null || routeThreadKey === null) {
+      if (
+        revealParams !== lastReveal.current ||
+        detailHasError ||
+        detailStatus === "deleted" ||
+        removedByShell
+      ) {
+        lastReveal.current = undefined;
+        recordThreadListReveal(null);
+      }
+      return;
+    }
+    if (lastReveal.current === revealParams) return;
+    lastReveal.current = revealParams;
+    recordThreadListReveal({
+      environmentId,
+      projectId: revealProjectId,
+      threadKey: routeThreadKey,
+    });
+  }, [
+    detailHasError,
+    detailStatus,
+    environmentId,
+    focused,
+    lastReveal,
+    props.inspectorPresentation,
+    removedByShell,
+    revealParams,
+    revealProjectId,
+    routeName,
+    routeThreadKey,
+  ]);
   const [shownThreadKey, setShownThreadKey] = useState<string | null>(null);
   // The screen is reused across threads, so a thread shown on an earlier visit doesn't count.
   const nextShownThreadKey =
@@ -595,11 +649,6 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     return withInspectorHeader(<OpeningThreadLoadingScreen />);
   }
 
-  const detailHasError = threadDetailErrorIsCurrent({
-    connectionState: routeConnectionState,
-    error: detailError,
-    errorBeforeConnected,
-  });
   const reopened = reopenedUnproven
     ? reopenedThreadOutcome({
         // A subagent opened beside the chat lives in this route's params, not on a route above.
@@ -665,6 +714,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   if (
     routeName === "Thread" &&
     !props.inspectorPresentation &&
+    !params.revealInThreadList &&
     threadRouteOpensDraft({
       detailStatus,
       threadWasShown: shownThreadKey === routeThreadKey,

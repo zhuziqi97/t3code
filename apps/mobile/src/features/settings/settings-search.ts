@@ -131,6 +131,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`english`,
     msg({ context: "settings search keyword" })`project grouping`,
     msg({ context: "settings search keyword" })`group projects`,
+    msg({ context: "settings search keyword" })`group by project`,
+    msg({ context: "settings search keyword" })`project folders`,
     msg({ context: "settings search keyword" })`organization`,
     msg({ context: "settings search keyword" })`sidebar`,
     msg({ context: "settings search keyword" })`working section`,
@@ -210,9 +212,6 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsLabs: [
     msg({ context: "settings search keyword" })`beta`,
-    msg({ context: "settings search keyword" })`boring sidebar`,
-    msg({ context: "settings search keyword" })`group by project`,
-    msg({ context: "settings search keyword" })`project folders`,
     msg({ context: "settings search keyword" })`fast worktree checkout`,
     msg({ context: "settings search keyword" })`clone cache`,
     msg({ context: "settings search keyword" })`background compaction`,

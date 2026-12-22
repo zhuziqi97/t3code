@@ -28,6 +28,7 @@ const NO_MATCHES: ReadonlyMap<string, EnvironmentThreadSearchMatch> = new Map();
 export function useThreadListSearchMatches(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly projects: ReadonlyArray<EnvironmentProject>;
+  readonly projectScopeTitleByKey: ReadonlyMap<string, string>;
   readonly environmentLabelsById: ReadonlyMap<EnvironmentId, string>;
   readonly environmentIds: ReadonlyArray<EnvironmentId>;
   readonly projectRefs: ReadonlyArray<{
@@ -45,12 +46,18 @@ export function useThreadListSearchMatches(input: {
       new Map(
         input.projects
           .filter((project) => !project.isScratch)
-          .map(
-            (project) =>
-              [scopedProjectKey(project.environmentId, project.id), project.title] as const,
-          ),
+          .map((project) => {
+            const key = scopedProjectKey(project.environmentId, project.id);
+            const scopeTitle = input.projectScopeTitleByKey.get(key);
+            return [
+              key,
+              scopeTitle && scopeTitle !== project.title
+                ? `${project.title} ${scopeTitle}`
+                : project.title,
+            ] as const;
+          }),
       ),
-    [input.projects],
+    [input.projects, input.projectScopeTitleByKey],
   );
   const environmentLabels =
     environmentLabelById === undefined

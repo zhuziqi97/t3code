@@ -374,6 +374,66 @@ describe("getThreadListOrderedSection", () => {
 });
 
 describe("buildThreadListItems", () => {
+  it("pages projects independently and reveals the scoped selection without changing their pages", () => {
+    const other = EnvironmentId.make("environment-2");
+    const projectId = ProjectId.make("project");
+    const refs = [environmentId, other].map((environmentId) => ({ environmentId, projectId }));
+    const threads = refs.flatMap((ref) =>
+      Array.from({ length: 14 }, (_, index) =>
+        makeThread({
+          ...ref,
+          id: ThreadId.make(`thread-${index}`),
+          title: `Thread ${index}`,
+          latestSentMessageAt: new Date(Date.UTC(2026, 5, 1, 0, 0, 14 - index)).toISOString(),
+        }),
+      ),
+    );
+    const layout = (
+      pagesByKey: ReadonlyMap<string, number>,
+      collapsedKeys: ReadonlySet<string> = new Set(),
+      selectedThreadKey: string | null = null,
+      searchQuery = "",
+    ) =>
+      buildThreadListItems({
+        threads,
+        environmentId: null,
+        searchQuery,
+        now: NOW,
+        projectFolders: {
+          groups: refs.map((ref) => ({ key: ref.environmentId, memberProjectRefs: [ref] })),
+          pagesByKey,
+          collapsedKeys,
+        },
+        selectedThreadKey,
+      });
+    const assertFolderSizes = (result: ReturnType<typeof layout>, counts: number[]) =>
+      expect(result.projectFolders?.map((folder) => folder.rowCount)).toEqual(counts);
+    assertFolderSizes(layout(new Map()), [6, 6]);
+    const pages = new Map([[environmentId, 2]]);
+    const paged = layout(pages);
+    assertFolderSizes(paged, [12, 6]);
+    expect(paged.projectFolders?.[0]).toMatchObject({ hiddenCount: 2, canShowLess: true });
+    const collapsed = new Set([other]);
+    const search = layout(pages, collapsed, null, "Thread 13");
+    expect(search.items.map(({ thread }) => [thread.environmentId, thread.id])).toEqual([
+      [environmentId, "thread-13"],
+      [other, "thread-13"],
+    ]);
+    assertFolderSizes(layout(pages, new Set(), `${other}:thread-13`), [12, 7]);
+    expect(layout(pages, new Set(), `${other}:thread-8`).projectFolders?.[1]?.nextPageCount).toBe(
+      5,
+    );
+    const revealed = layout(pages, collapsed, `${other}:thread-13`);
+    assertFolderSizes(revealed, [12, 1]);
+    expect(revealed.items.at(-1)?.thread).toMatchObject({
+      environmentId: other,
+      id: "thread-13",
+    });
+    expect(revealed.projectFolders?.[1]).toMatchObject({ collapsed: true, hiddenCount: 13 });
+    assertFolderSizes(layout(pages, collapsed), [12, 0]);
+    assertFolderSizes(layout(new Map(), collapsed), [6, 0]);
+  });
+
   it("hides snoozed threads and counts them — visibility parity with web", () => {
     const layout = buildThreadListItems({
       threads: [

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SettingsScreen } from "./components/SettingsScreen";
 import {
+  groupMobileThreadsByProject,
   mobileProjectGroupingModePatch,
   resolveMobileProjectGroupingSettings,
 } from "../../state/project-grouping";
@@ -14,6 +15,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { LanguageSettingsSection } from "./SettingsLanguageRouteScreen";
 import { NewThreadSettingsSection, WorkingSectionSettings } from "./ThreadSettingsSections";
 
@@ -60,6 +62,19 @@ export function SettingsProjectGroupingRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <LanguageSettingsSection />
+        <SettingsSection title={gt`Thread layout`}>
+          <SettingsSwitchRow
+            icon="folder"
+            label={gt`Group threads by project`}
+            subtitle={gt`Turn off to list threads by time.`}
+            value={
+              AsyncResult.isSuccess(preferencesResult) &&
+              groupMobileThreadsByProject(preferencesResult.value)
+            }
+            disabled={!preferencesReady}
+            onValueChange={(value) => void savePreferences({ boringSidebarEnabled: value })}
+          />
+        </SettingsSection>
         <SettingsSection title={gt`Project grouping`}>
           {GROUPING_OPTIONS.map((option, index) => (
             <SettingsChoiceRow

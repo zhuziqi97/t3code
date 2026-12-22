@@ -1,9 +1,4 @@
-import {
-  StackActions,
-  useIsFocused,
-  useNavigation,
-  type StaticScreenProps,
-} from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Pressable, View } from "react-native";
@@ -46,6 +41,7 @@ import {
   type SavedConveneAccount,
   type ConveneContinuation,
 } from "./conveneAccountStorage";
+import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 
 type OpenComputerParams = {
   readonly accountKey?: string;
@@ -66,6 +62,7 @@ export function ConveneHandoffRouteScreen({
 function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams | undefined }) {
   const gt = useGT();
   const navigation = useNavigation();
+  const selectDetail = useSelectWorkspaceDetail();
   const focused = useIsFocused();
   const state = useConveneAccount();
   const targetPlatform = convenePlatformUrl(target?.platform, __DEV__);
@@ -89,13 +86,15 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
   useEffect(() => {
     if (!focused || resumed.current || !targetRelay || !target?.threadId) return;
     resumed.current = true;
-    navigation.dispatch(
-      StackActions.replace("Thread", {
+    selectDetail({
+      name: "Thread",
+      params: {
         environmentId: targetRelay.environmentId,
         threadId: target.threadId,
-      }),
-    );
-  }, [focused, navigation, target?.threadId, targetRelay]);
+        revealInThreadList: true,
+      },
+    });
+  }, [focused, selectDetail, target?.threadId, targetRelay]);
 
   const operation = useConveneOperation();
   const openEnvironments = () => openSettings(navigation, "SettingsEnvironments");

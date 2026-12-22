@@ -35,6 +35,10 @@ function SidebarColumnHeader(
     lastNativeQueryRef.current = search.value;
     searchBarRef.current?.setText(search.value);
   }, [search.value]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native search field after navigation to a thread
+  useEffect(() => {
+    if (search.reset) searchBarRef.current?.cancelSearch();
+  }, [search.reset]);
   useHardwareKeyboardCommand("focusSearch", () => {
     const focus = () => searchBarRef.current?.focus();
     if (!sidebar.visible) {

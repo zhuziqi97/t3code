@@ -494,15 +494,17 @@ export type ProjectFolderDot = "attention" | "failed" | "unread" | "working";
 
 const PROJECT_FOLDER_PREVIEW_COUNT = 6;
 
-export interface ThreadListProjectFolders {
+export type ThreadListProjectFolders = {
   readonly groups: ReadonlyArray<{
     readonly key: string;
     readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
     readonly keepEmpty?: boolean;
   }>;
   readonly collapsedKeys: ReadonlySet<string>;
-  readonly showAllKeys: ReadonlySet<string>;
-}
+} & (
+  | { readonly showAllKeys: ReadonlySet<string>; readonly pagesByKey?: never }
+  | { readonly pagesByKey: ReadonlyMap<string, number>; readonly showAllKeys?: never }
+);
 
 export interface ThreadListProjectFolder {
   readonly key: string;
@@ -510,6 +512,7 @@ export interface ThreadListProjectFolder {
   readonly startIndex: number;
   readonly rowCount: number;
   readonly hiddenCount: number;
+  readonly nextPageCount?: number;
   readonly dot: ProjectFolderDot | null;
   readonly canShowLess: boolean;
 }
@@ -548,7 +551,7 @@ export function buildProjectFolderSections(input: {
   readonly folders: ThreadListProjectFolder[];
   readonly visibleThreads: EnvironmentThreadShell[];
 } {
-  const { groups, collapsedKeys, showAllKeys } = input.projectFolders;
+  const { groups, collapsedKeys, showAllKeys, pagesByKey } = input.projectFolders;
   const groupIndexByProject = new Map<string, number>();
   groups.forEach((group, index) => {
     for (const ref of group.memberProjectRefs) {
@@ -567,8 +570,9 @@ export function buildProjectFolderSections(input: {
     const threads = buckets[index]!;
     if (threads.length === 0 && !group.keepEmpty) continue;
     const collapsed = collapsedKeys.has(group.key);
-    const showAll = !collapsed && showAllKeys.has(group.key);
-    const previewCount = collapsed ? 0 : PROJECT_FOLDER_PREVIEW_COUNT;
+    const showAll = !collapsed && showAllKeys?.has(group.key) === true;
+    const pages = pagesByKey?.get(group.key) ?? 1;
+    const previewCount = collapsed ? 0 : pages * PROJECT_FOLDER_PREVIEW_COUNT;
     const tail = threads.slice(previewCount);
     const isSelected = (thread: EnvironmentThreadShell) =>
       `${thread.environmentId}:${thread.id}` === input.selectedThreadKey;
@@ -584,8 +588,16 @@ export function buildProjectFolderSections(input: {
       startIndex: input.startIndex + visibleThreads.length,
       rowCount: shown.length,
       hiddenCount: hiddenThreads.length,
+      ...(pagesByKey === undefined
+        ? {}
+        : {
+            nextPageCount: tail.slice(0, PROJECT_FOLDER_PREVIEW_COUNT).filter((t) => !isSelected(t))
+              .length,
+          }),
       dot: resolveProjectFolderDot(hiddenThreads),
-      canShowLess: showAll && hidden.length > 0,
+      canShowLess:
+        (showAll && hidden.length > 0) ||
+        (!collapsed && pages > 1 && threads.length > PROJECT_FOLDER_PREVIEW_COUNT),
     });
     visibleThreads.push(...shown);
   }
@@ -809,6 +821,7 @@ export interface ThreadListProjectFolderMoreListItem {
   readonly key: string;
   readonly folderKey: string;
   readonly hiddenCount: number;
+  readonly canShowLess: boolean;
 }
 
 export type ThreadListRowItem<P extends ThreadListPendingTask = ThreadListPendingTask> =
@@ -845,7 +858,8 @@ export function spliceProjectFolderListItems<Item>(
         type: "list-project-folder-more",
         key: `list-project-folder-more:${folder.key}`,
         folderKey: folder.key,
-        hiddenCount: folder.collapsed ? 0 : folder.hiddenCount,
+        hiddenCount: folder.collapsed ? 0 : (folder.nextPageCount ?? folder.hiddenCount),
+        canShowLess: folder.canShowLess,
       });
     }
   }
@@ -871,7 +885,8 @@ export function projectFolderListItemsAreEqual(
   return (
     prev.type === "list-project-folder-more" &&
     prev.folderKey === item.folderKey &&
-    prev.hiddenCount === item.hiddenCount
+    prev.hiddenCount === item.hiddenCount &&
+    prev.canShowLess === item.canShowLess
   );
 }
 

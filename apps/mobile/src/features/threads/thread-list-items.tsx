@@ -881,7 +881,7 @@ const ThreadListProjectFolderMoreRow = memo(function ThreadListProjectFolderMore
   readonly folderKey: string;
   readonly hiddenCount: number;
   readonly pane?: "screen" | "sidebar";
-  readonly onPress: (folderKey: string) => void;
+  readonly onPress: (folderKey: string, more: boolean) => void;
 }) {
   const gt = useGT();
   const sidebarPane = props.pane === "sidebar";
@@ -894,7 +894,7 @@ const ThreadListProjectFolderMoreRow = memo(function ThreadListProjectFolderMore
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
-      onPress={() => props.onPress(props.folderKey)}
+      onPress={() => props.onPress(props.folderKey, count > 0)}
       className={cn(
         "min-h-9 flex-row items-center gap-2",
         sidebarPane ? "pl-[38px] pr-3" : "pl-[45px] pr-5",
@@ -928,17 +928,29 @@ export function renderThreadListProjectFolderRow(input: {
   readonly resolveNewThreadProject: (scope: HomeProjectScope) => EnvironmentProject | undefined;
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
   readonly onToggle: (folderKey: string) => void;
-  readonly onToggleShowAll: (folderKey: string) => void;
+  readonly onChangePage: (folderKey: string, more: boolean) => void;
   readonly pane: "screen" | "sidebar";
 }) {
   if (input.item.type === "list-project-folder-more") {
     return (
-      <ThreadListProjectFolderMoreRow
-        folderKey={input.item.folderKey}
-        hiddenCount={input.item.hiddenCount}
-        onPress={input.onToggleShowAll}
-        pane={input.pane}
-      />
+      <View className="flex-row flex-wrap">
+        {input.item.hiddenCount > 0 ? (
+          <ThreadListProjectFolderMoreRow
+            folderKey={input.item.folderKey}
+            hiddenCount={input.item.hiddenCount}
+            onPress={input.onChangePage}
+            pane={input.pane}
+          />
+        ) : null}
+        {input.item.canShowLess ? (
+          <ThreadListProjectFolderMoreRow
+            folderKey={input.item.folderKey}
+            hiddenCount={0}
+            onPress={input.onChangePage}
+            pane={input.pane}
+          />
+        ) : null}
+      </View>
     );
   }
   const scope = input.scopeByKey.get(input.item.folderKey);
@@ -1469,10 +1481,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     },
     m,
   );
-  const rowAccessibilityLabel =
-    hostPressure === null
-      ? baseAccessibilityLabel
-      : `${baseAccessibilityLabel}, ${hostPressure.title}`;
+  const searchEnvironmentLabel = props.searchQuery?.trim() ? props.environmentLabel : null;
+  const rowAccessibilityLabel = [
+    baseAccessibilityLabel,
+    searchEnvironmentLabel,
+    hostPressure?.title,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
@@ -2149,7 +2165,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       !props.preview && !selectionMode && prBadgeLabel
         ? { label: prBadgeLabel, onPress: handleOpenPullRequests }
         : null,
-    environmentLabel: props.environmentLabel,
+    environmentLabel: searchEnvironmentLabel === null ? props.environmentLabel : null,
     environmentMachine: props.environmentMachine,
     agents: providerInstance
       ? {
@@ -2283,6 +2299,23 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     </View>
   ) : null;
 
+  const searchDetails = (
+    <>
+      {searchEnvironmentLabel ? (
+        <Text className={cn("text-xs", rowItemContent.tone.text)} numberOfLines={1}>
+          {searchEnvironmentLabel}
+        </Text>
+      ) : null}
+      {props.searchMatch ? (
+        <ThreadSearchMatchExcerpt
+          sidebar={sidebarPane}
+          match={props.searchMatch}
+          query={props.searchQuery ?? ""}
+          selected={selected}
+        />
+      ) : null}
+    </>
+  );
   const cardContent = (
     <ThreadRowLines
       content={rowItemContent}
@@ -2317,16 +2350,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         ) : undefined
       }
       status={statusNode}
-      belowTitle={
-        props.searchMatch ? (
-          <ThreadSearchMatchExcerpt
-            sidebar={sidebarPane}
-            match={props.searchMatch}
-            query={props.searchQuery ?? ""}
-            selected={selected}
-          />
-        ) : null
-      }
+      belowTitle={searchEnvironmentLabel || props.searchMatch ? searchDetails : null}
     />
   );
 
@@ -2570,14 +2594,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
                 {providerNameLabel}
               </Text>
             ) : null}
-            {props.searchMatch ? (
-              <ThreadSearchMatchExcerpt
-                sidebar={sidebarPane}
-                match={props.searchMatch}
-                query={props.searchQuery ?? ""}
-                selected={selected}
-              />
-            ) : null}
+            {searchDetails}
           </View>
           {pinnedRow ? (
             <SymbolView

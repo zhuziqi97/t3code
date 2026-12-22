@@ -54,6 +54,7 @@ import {
 } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { groupMobileThreadsByProject } from "../../state/project-grouping.logic";
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
@@ -256,9 +257,7 @@ export function CommandPalette(props: {
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const boringSidebarEnabled = useAtomValue(mobilePreferencesAtom, (prefs) =>
-    AsyncResult.isSuccess(prefs) && prefs.value.labsWarningAccepted
-      ? prefs.value.boringSidebarEnabled === true
-      : null,
+    AsyncResult.isSuccess(prefs) ? groupMobileThreadsByProject(prefs.value) : null,
   );
   const environments = useWorkspaceEnvironments();
   const { savedConnectionsById } = useSavedRemoteConnections();
@@ -408,14 +407,14 @@ export function CommandPalette(props: {
       actions.push({
         key: "toggleBoringSidebar",
         kind: "action",
-        title: boringSidebarEnabled ? gt`Turn off boring sidebar` : gt`Turn on boring sidebar`,
-        searchTerms: [
-          "toggle boring sidebar",
-          "group by project",
-          "project folders",
-          gt`Boring sidebar (group by project)`,
-        ],
-        run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
+        title: boringSidebarEnabled ? gt`Show threads by time` : gt`Group threads by project`,
+        searchTerms: ["group by project", "project folders"],
+        run: () =>
+          void savePreferences({
+            transform: (current) => ({
+              boringSidebarEnabled: !groupMobileThreadsByProject(current),
+            }),
+          }),
       });
     }
     if (canTriage) {

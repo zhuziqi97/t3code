@@ -1,7 +1,6 @@
 import {
   buildBoringProjectFolderScopes,
   resolveProjectFolderNewThreadProject,
-  toProjectFolderGroups,
   type HomeProjectScope,
 } from "@t3tools/client-runtime/state/home-project-scopes";
 import type {
@@ -441,7 +440,7 @@ export function useThreadListProjectFolders(input: {
   readonly selectedThreadKey: string | null;
 }) {
   const { enabled, projectScopes, threads, filterScope, collapsedKeys, selectedThreadKey } = input;
-  const [showAllKeys, setShowAllKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [pagesByKey, setPagesByKey] = useState<ReadonlyMap<string, number>>(() => new Map());
   const scopeByKey = useMemo(() => {
     if (!enabled) return EMPTY_PROJECT_SCOPES;
     const scopes = filterScope !== null ? [filterScope] : projectScopes;
@@ -451,11 +450,15 @@ export function useThreadListProjectFolders(input: {
     if (!enabled) return null;
     const scopes = buildBoringProjectFolderScopes({ projectScopes, threads, filterScope });
     return {
-      groups: toProjectFolderGroups(scopes, filterScope !== null),
+      groups: scopes.map((scope) => ({
+        key: scope.key,
+        memberProjectRefs: scope.projectRefs,
+        keepEmpty: filterScope !== null || (!scope.archived && !scope.representative.isScratch),
+      })),
       collapsedKeys,
-      showAllKeys,
+      pagesByKey,
     };
-  }, [enabled, projectScopes, threads, filterScope, collapsedKeys, showAllKeys]);
+  }, [enabled, projectScopes, threads, filterScope, collapsedKeys, pagesByKey]);
   const selectedThread =
     selectedThreadKey === null
       ? undefined
@@ -463,10 +466,11 @@ export function useThreadListProjectFolders(input: {
   const preferredProjectRef = selectedThread
     ? { environmentId: selectedThread.environmentId, projectId: selectedThread.projectId }
     : null;
-  const toggleShowAll = (folderKey: string) =>
-    setShowAllKeys((current) => {
-      const next = new Set(current);
-      if (!next.delete(folderKey)) next.add(folderKey);
+  const changeFolderPage = (folderKey: string, more: boolean) =>
+    setPagesByKey((current) => {
+      const next = new Map(current);
+      if (more) next.set(folderKey, (current.get(folderKey) ?? 1) + 1);
+      else next.delete(folderKey);
       return next;
     });
   return {
@@ -475,7 +479,7 @@ export function useThreadListProjectFolders(input: {
     preferredProjectKey: preferredProjectRef
       ? scopedProjectKey(preferredProjectRef.environmentId, preferredProjectRef.projectId)
       : null,
-    toggleShowAll,
+    changeFolderPage,
     resolveNewThreadProject: (
       scope: HomeProjectScope,
       canOperate: (environmentId: EnvironmentId) => boolean,

@@ -74,6 +74,7 @@ import {
   useThreadListSnoozePresets,
 } from "../threads/useThreadList";
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
+import { useScrollToRevealedThread, type ThreadListReveal } from "../threads/thread-list-reveal";
 import { useThreadListNow } from "../threads/use-thread-list-now";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
@@ -158,6 +159,7 @@ interface HomeScreenProps {
     HomeListFilterMenuEnvironment & Pick<WorkspaceEnvironment, "connectionState">
   >;
   readonly searchActive?: boolean;
+  readonly reveal: ThreadListReveal | null;
   readonly searchQuery: string;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
@@ -279,7 +281,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const activeNewTask = useActiveNewTask();
   const sidebarRowThreadKey = useSidebarRowThreadKey(primaryColumn?.selectedThreadKey ?? null);
-  const selectedThreadKey = activeNewTask ? null : sidebarRowThreadKey;
+  const revealedThreadKey = useSidebarRowThreadKey(props.reveal?.threadKey ?? null);
+  const selectedThreadKey = activeNewTask ? null : (sidebarRowThreadKey ?? revealedThreadKey);
   const fullSwipeWidth = primaryColumn && columnMetrics ? columnMetrics.width - 20 : undefined;
   const queuedThreadKeys = useQueuedThreadKeys();
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
@@ -449,6 +452,7 @@ export function HomeScreen(props: HomeScreenProps) {
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
   } = useThreadListSearchMatches({
+    projectScopeTitleByKey: projectTitleByProjectKey,
     threads: props.threads,
     projects: props.projects,
     environmentLabelsById,
@@ -498,7 +502,7 @@ export function HomeScreen(props: HomeScreenProps) {
     projectFolders,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
-    toggleShowAll: toggleProjectFolderShowAll,
+    changeFolderPage,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
     enabled: boringSidebarEnabled,
@@ -655,6 +659,13 @@ export function HomeScreen(props: HomeScreenProps) {
     scopedProjectGroup?.key ?? null,
     () => listRef.current?.getState(),
   );
+  const scrollToRevealedThread = useScrollToRevealedThread({
+    reveal: props.reveal,
+    threadKey: activeNewTask ? null : revealedThreadKey,
+    visible: props.visible && !hasSearchQuery && shelfPreferencesLoaded,
+    items: homeListItems,
+    listRef,
+  });
   useThreadJumpShortcuts(threadListItems, selectThread, props.onSelectPendingTask);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the list's visible range after commit to enable swipe gestures on those rows
   useEffect(() => {
@@ -735,7 +746,7 @@ export function HomeScreen(props: HomeScreenProps) {
           ),
         onNewThreadInProject,
         onToggle: toggleProjectFolder,
-        onToggleShowAll: toggleProjectFolderShowAll,
+        onChangePage: changeFolderPage,
         pane: sidebarSurface ? "sidebar" : "screen",
       });
     }
@@ -830,7 +841,7 @@ export function HomeScreen(props: HomeScreenProps) {
               )
             : undefined
         }
-        searchQuery={threadSearch.query}
+        searchQuery={props.searchQuery}
         onSelectThread={selectThread}
         onOpenThreadPullRequests={handleOpenThreadPullRequests}
         onDeleteThread={handleDeleteThread}
@@ -1119,6 +1130,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 onLoad={() => {
                   settleLaunchSplashHomeRows();
                   shelfAnchor.sync();
+                  scrollToRevealedThread();
                   activateVisibleRows(homeListItems);
                 }}
                 onTouchStart={(event) => trackListTouches(event, true)}
