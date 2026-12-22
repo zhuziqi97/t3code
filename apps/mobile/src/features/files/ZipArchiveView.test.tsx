@@ -1,5 +1,5 @@
 import { AsyncResult } from "effect/reactivity";
-import { act, type ComponentProps, type ReactNode } from "react";
+import { act, type ComponentProps, type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import type { ServerConfig } from "@t3tools/contracts";
@@ -227,8 +227,8 @@ function setup() {
     container,
     root,
     props,
-    render: async (input = props) => {
-      await act(async () => root.render(<ZipArchiveView {...input} />));
+    render: async (input = props, key = "archive") => {
+      await act(async () => root.render(<ZipArchiveView key={key} {...input} />));
     },
     settle: async (assert: () => void) => {
       await act(async () => vi.runAllTimersAsync());
@@ -357,4 +357,119 @@ it("opens a freshly signed workspace archive without replacing its URL mid-load"
   await screen.render({ ...screen.props, isLocal: false, uri, refresh: server.refresh });
   await screen.settle(() => expect(screen.container.textContent).toContain("first.txt"));
   expect(vi.mocked(fetch).mock.lastCall?.[0]).toBe(uri);
+});
+
+it.each([
+  { button: "Load anyway", sizeBytes: 52 * 1024 * 1024 },
+  { button: "Try again", sizeBytes: 0 },
+])(
+  "$button loads once when refreshing publishes a new URL to the parent",
+  async ({ button, sizeBytes }) => {
+    const screen = setup();
+    const { fetch } = await import("expo/fetch");
+    const request = vi.mocked(fetch, { partial: true });
+    const original = "https://host/api/assets/signed/initial/archive.zip";
+    const fresh = "https://host/api/assets/signed/fresh/archive.zip";
+    request.mockReset().mockImplementation(async (url, options) => {
+      options?.signal?.throwIfAborted();
+      if (url === original) return { ok: false, status: 503, headers: new Headers() };
+      return {
+        ok: true,
+        headers: new Headers(),
+        body: new Response(Uint8Array.from(files.get("file:///first.zip")!)).body,
+      };
+    });
+    const signed = Promise.withResolvers<string>();
+    const authorization = Promise.withResolvers<void>();
+    const refresh = vi.fn(async () => fresh).mockImplementationOnce(() => signed.promise);
+
+    function WorkspacePreview() {
+      const [uri, setUri] = useState<string | null>(original);
+      return (
+        <ZipArchiveView
+          {...screen.props}
+          isLocal={false}
+          uri={uri}
+          sizeBytes={sizeBytes}
+          refresh={async () => {
+            setUri(null);
+            const signedUrl = await refresh();
+            setUri(signedUrl);
+            await authorization.promise;
+            return signedUrl;
+          }}
+        />
+      );
+    }
+
+    await act(async () => screen.root.render(<WorkspacePreview />));
+    const load = screen.container.querySelector<HTMLButtonElement>(`[aria-label="${button}"]`);
+    await act(async () => load!.click());
+    expect(refresh).toHaveBeenCalledOnce();
+    await act(async () => signed.resolve(fresh));
+    expect(refresh).toHaveBeenCalledOnce();
+    await act(async () => authorization.resolve());
+    await screen.settle(() =>
+      expect(screen.container.querySelector('[aria-label="first.txt"]')).not.toBeNull(),
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+    const calls = request.mock.calls.map(([url, options]) => [url, options?.signal?.aborted]);
+    expect(calls).toEqual(
+      button === "Try again"
+        ? [
+            [original, true],
+            [fresh, false],
+          ]
+        : [[fresh, false]],
+    );
+  },
+);
+
+it("aborts a pending refresh on file switch without a late GET for the old file", async () => {
+  const screen = setup();
+  const { fetch } = await import("expo/fetch");
+  const request = vi.mocked(fetch, { partial: true });
+  request.mockReset().mockImplementation(async () => ({
+    ok: true,
+    headers: new Headers(),
+    body: new Response(Uint8Array.from(files.get("file:///first.zip")!)).body,
+  }));
+  const old = "https://host/api/assets/signed/old.zip";
+  const next = "https://host/api/assets/signed/next.zip";
+  const authorization = Promise.withResolvers<string>();
+  const refresh = vi.fn((_signal: AbortSignal) => authorization.promise);
+
+  await screen.render({
+    ...screen.props,
+    uri: old,
+    isLocal: false,
+    sizeBytes: 52 * 1024 * 1024,
+    refresh,
+  });
+  const load = screen.container.querySelector<HTMLButtonElement>('[aria-label="Load anyway"]');
+  await act(async () => load!.click());
+  const signal = refresh.mock.calls[0]?.[0];
+  expect(signal?.aborted).toBe(false);
+
+  await screen.render({ ...screen.props, uri: next, isLocal: false }, "next");
+  expect(signal?.aborted).toBe(true);
+  await act(async () => authorization.resolve(old));
+  await screen.settle(() => expect(screen.container.textContent).toContain("first.txt"));
+  expect(request.mock.calls.map(([url]) => url)).toEqual([next]);
+});
+
+it("aborts a pending preview GET when leaving", async () => {
+  const screen = setup();
+  const { fetch } = await import("expo/fetch");
+  const request = vi.mocked(fetch);
+  const response = Promise.withResolvers<Awaited<ReturnType<typeof fetch>>>();
+  request.mockReset().mockReturnValue(response.promise);
+  const uri = "https://host/api/assets/signed/archive.zip";
+  await screen.render({ ...screen.props, uri, isLocal: false });
+  const signal = request.mock.calls[0]?.[1]?.signal;
+  expect(signal?.aborted).toBe(false);
+
+  await act(async () => screen.root.render(null));
+  expect(signal?.aborted).toBe(true);
+  await act(async () => response.reject(signal?.reason));
 });

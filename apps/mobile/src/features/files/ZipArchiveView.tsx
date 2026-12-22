@@ -220,7 +220,7 @@ function useZipArchive(input: {
   readonly uri: string | null;
   readonly isLocal: boolean;
   readonly sizeBytes: number;
-  readonly refresh: () => Promise<string | null>;
+  readonly refresh: (signal: AbortSignal) => Promise<string | null>;
 }) {
   const [state, setState] = useState<ArchiveState>({
     status: "loading",
@@ -229,28 +229,36 @@ function useZipArchive(input: {
   });
   const [revision, setRevision] = useState(0);
   const [loadAnyway, setLoadAnyway] = useState(false);
+  const [initialUri, setInitialUri] = useState(input.uri);
   const controller = useRef<AbortController | null>(null);
   const { uri, isLocal, sizeBytes } = input;
+  // The view is keyed by file. Signing another URL for it must not restart the read.
+  if (initialUri === null && uri !== null) setInitialUri(uri);
   const limit = isLocal || loadAnyway ? Infinity : ARCHIVE_MAX_BYTES;
-  // The parent mints a new refresh callback on every render; it must not reload the archive.
+  const currentUri = useEffectEvent(() => uri);
   const refresh = useEffectEvent(input.refresh);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load archive bytes and cancel the stream on cleanup.
   useEffect(() => {
-    if (!uri) return;
+    if (!initialUri) return;
     const abort = new AbortController();
     controller.current = abort;
     const startedAt = Date.now();
-    let downloadUrl = uri;
+    let downloadUrl = currentUri() ?? initialUri;
     // oxlint-disable-next-line react/set-state-in-effect -- A new archive load resets its progress.
     setState({ status: "loading", receivedBytes: 0, timeLeft: null });
     void (async () => {
       const m = await getMessages();
+      abort.signal.throwIfAborted();
       if (sizeBytes > limit) throw new ZipFailureError({ failure: { ...TOO_LARGE, sizeBytes } });
       if (isLocal) {
-        const file = new File(uri);
-        return openArchive(await file.arrayBuffer(), abort.signal);
+        const bytes = await new File(downloadUrl).arrayBuffer();
+        abort.signal.throwIfAborted();
+        return openArchive(bytes, abort.signal);
       }
-      if (revision > 0 || loadAnyway) downloadUrl = (await refresh()) ?? uri;
+      if (revision > 0 || loadAnyway) {
+        downloadUrl = (await refresh(abort.signal)) ?? downloadUrl;
+        abort.signal.throwIfAborted();
+      }
       const response = await fetch(downloadUrl, { signal: abort.signal });
       const headerSize = filePreviewResponseSize(response);
       if (response.status === 413 || (headerSize ?? 0) > limit) {
@@ -264,7 +272,8 @@ function useZipArchive(input: {
         });
       }
       if (!response.ok || !response.body) throw new ZipFailureError({ failure: NETWORK });
-      const bytes = await readArchiveBody(response.body, limit, (receivedBytes) =>
+      const bytes = await readArchiveBody(response.body, limit, (receivedBytes) => {
+        if (abort.signal.aborted) return;
         setState({
           status: "loading",
           receivedBytes,
@@ -276,8 +285,8 @@ function useZipArchive(input: {
             },
             m,
           ),
-        }),
-      );
+        });
+      });
       abort.signal.throwIfAborted();
       return openArchive(bytes, abort.signal);
     })()
@@ -296,8 +305,7 @@ function useZipArchive(input: {
         }
       });
     return () => abort.abort();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must reload the archive.
-  }, [uri, isLocal, sizeBytes, revision, limit]);
+  }, [initialUri, isLocal, sizeBytes, revision, limit, loadAnyway]);
   return {
     state,
     unlock: (password: string) => {
@@ -629,7 +637,7 @@ export function ZipArchiveView(props: {
   readonly sizeBytes: number;
   readonly uri: string | null;
   readonly isLocal: boolean;
-  readonly refresh: () => Promise<string | null>;
+  readonly refresh: (signal: AbortSignal) => Promise<string | null>;
   readonly environmentId: EnvironmentId | null;
   readonly draftKey: string | null;
   readonly maxAttachmentBytes: number | undefined;

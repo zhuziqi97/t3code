@@ -20,7 +20,7 @@ import { isFileBackedComposerAttachment } from "../../lib/composerImages";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { removeComposerDraftAttachment, useComposerDraft } from "../../state/use-composer-drafts";
 import { useEnvironmentServerConfig } from "../../state/entities";
-import { useRefreshAssetUrl } from "../../state/assets";
+import { refreshAssetUrl } from "../../state/assets";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { isZipFile, ZipArchiveView } from "./ZipArchiveView";
@@ -239,7 +239,6 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
       : draftKey
         ? gt`Draft attachment`
         : gt`Attachment`;
-  const refresh = useRefreshAssetUrl(environmentId, resource);
   const capabilities = useEnvironmentServerConfig(environmentId)?.environment.capabilities;
 
   if (document.kind === "archive" && isZipFile(params) && !document.error) {
@@ -249,12 +248,21 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
         : null;
     return (
       <ZipArchiveView
+        key={JSON.stringify([
+          environmentId,
+          params.threadId,
+          params.attachmentId,
+          draftKey,
+          localAttachment ? uri : null,
+        ])}
         name={params.name}
         subtitle={subtitle}
         sizeBytes={sizeBytes}
         uri={uri}
         isLocal={localAttachment !== null}
-        refresh={refresh}
+        refresh={(signal) =>
+          environmentId ? refreshAssetUrl(environmentId, resource, signal) : Promise.resolve(null)
+        }
         environmentId={environmentId}
         // Entries go to the thread's chat composer, also from a question-answer draft.
         draftKey={threadDraftKey ?? draftKey}

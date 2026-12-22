@@ -51,7 +51,7 @@ import { useMediaActions } from "../../state/mediaActions";
 import { type MediaActionsSource } from "../../lib/mediaActionsSource";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
-import { useFreshAssetUrl } from "../../state/assets";
+import { refreshAssetUrl, useFreshAssetUrl } from "../../state/assets";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentConnection } from "../../state/presentation";
 import { projectEnvironment } from "../../state/projects";
@@ -710,7 +710,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   } | null>(null);
   const [textSelectionPath, setTextSelectionPath] = useState<string | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
-  const previewKey = JSON.stringify([environmentId, cwd, relativePath, previewRevision]);
+  const previewKey = JSON.stringify([environmentId, threadId, cwd, relativePath, previewRevision]);
   const [fullScreenPreview, setFullScreenPreview] = useState<FilePreviewSource | null>(null);
   const isZip = relativePath !== null && isWorkspaceZip(relativePath);
   const isVideoFile = relativePath !== null && isVideoPreviewFile(relativePath);
@@ -1219,7 +1219,11 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         sizeBytes={metadata.data?.byteLength ?? 0}
         uri={assetPreviewUri}
         isLocal={false}
-        refresh={assetPreview.refresh}
+        refresh={(signal) =>
+          assetPreview.resource
+            ? refreshAssetUrl(environmentId, assetPreview.resource, signal)
+            : Promise.resolve(null)
+        }
         environmentId={environmentId}
         draftKey={null}
         maxAttachmentBytes={undefined}
