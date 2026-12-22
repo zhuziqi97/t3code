@@ -278,6 +278,7 @@ function FileContent(props: {
   const isAudioFile = isAudioPreviewFile(props.relativePath);
   const isEpubFile = filePreviewKind({ name: props.relativePath }) === "epub";
   const needsAssetUrl =
+    isWorkspaceZip(props.relativePath) ||
     isVideoFile ||
     isAudioFile ||
     isEpubFile ||
@@ -1209,31 +1210,23 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
 
   const headerSubtitle = fileHeaderSubtitle(projectName, relativePath);
 
-  if (isZip) {
+  if (isZip && assetPreview._tag !== "Failure") {
     return withInspector(
-      assetPreview._tag === "Failure" ? (
-        <WorkspaceFilePreviewError
-          environmentId={environmentId}
-          reason={assetPreview.reason}
-          onRetry={handleRetryPreview}
-        />
-      ) : (
-        <ZipArchiveView
-          key={previewKey}
-          name={basename(relativePath)}
-          subtitle={headerSubtitle ?? projectName}
-          sizeBytes={metadata.data?.byteLength ?? 0}
-          uri={assetPreviewUri}
-          isLocal={false}
-          refresh={assetPreview.refresh}
-          environmentId={environmentId}
-          draftKey={null}
-          maxAttachmentBytes={undefined}
-          download={download}
-          onSave={mediaActions.share}
-          onRemove={null}
-        />
-      ),
+      <ZipArchiveView
+        key={previewKey}
+        name={basename(relativePath)}
+        subtitle={headerSubtitle ?? projectName}
+        sizeBytes={metadata.data?.byteLength ?? 0}
+        uri={assetPreviewUri}
+        isLocal={false}
+        refresh={assetPreview.refresh}
+        environmentId={environmentId}
+        draftKey={null}
+        maxAttachmentBytes={undefined}
+        download={download}
+        onSave={mediaActions.share}
+        onRemove={null}
+      />,
     );
   }
 
