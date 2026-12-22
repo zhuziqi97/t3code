@@ -295,6 +295,89 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 }
 
 describe("sidebar project row variants", () => {
+  it("pages each project and shelf independently and keeps its limit through collapse", async () => {
+    using stack = new DisposableStack();
+    const settings = getClientSettings();
+    const ui = useUiStateStore.getState();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    stack.defer(() => useUiStateStore.setState(ui));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: true });
+    useUiStateStore.setState({ projectExpandedById: {}, sidebarProjectScopeKeys: [] });
+    const storageKey = "t3code:sidebar:project-shelves";
+    const previous = localStorage.getItem(storageKey);
+    stack.defer(() =>
+      previous === null
+        ? localStorage.removeItem(storageKey)
+        : localStorage.setItem(storageKey, previous),
+    );
+    localStorage.removeItem(storageKey);
+    const projects = [project("alpha"), project("beta")];
+    vi.mocked(useProjects).mockReturnValue(projects);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    const now = "2026-01-01T00:00:00.000Z";
+    vi.mocked(useQuietThreadShells).mockReturnValue(
+      projects.flatMap(({ id }, p) =>
+        Array.from({ length: 14 }, (_, i) => {
+          const n = p * 1000 + i;
+          const running = threadShell(id, n + 100);
+          return [
+            threadShell(id, n),
+            {
+              ...running,
+              runtime: {
+                status: "running" as const,
+                activeRunId: RunId.make("run-" + n),
+                providerInstanceId: running.providerInstanceId,
+                providerName: null,
+                lastError: null,
+                updatedAt: now,
+              },
+            },
+            {
+              ...threadShell(id, n + 200),
+              snoozedAt: now,
+              snoozedUntil: "2099-01-01T00:00:00.000Z",
+            },
+            { ...threadShell(id, n + 300), settledAt: now, settledOverride: "settled" as const },
+          ];
+        }).flat(),
+      ),
+    );
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const row = (id: string) =>
+      screen.container.querySelector<HTMLElement>(`[data-sidebar-row="${id}"]:not([inert] *)`)!;
+    const count = (id: string) =>
+      screen.container.querySelectorAll(
+        `[data-sidebar-parent="${id}"][data-sidebar-row^="local:"]:not([inert] *)`,
+      ).length;
+    const folders = [
+      ...screen.container.querySelectorAll<HTMLElement>("[data-project-folder]"),
+    ].map((el) => el.dataset.sidebarRow!);
+    expect(folders).toHaveLength(2);
+    const [a, b] = folders as [string, string];
+    for (const suffix of ["", ":working", ":snoozed", ":settled"]) {
+      const left = a + suffix;
+      const right = b + suffix;
+      for (const key of [left, right])
+        if (row(key).getAttribute("aria-expanded") === "false") await act(() => row(key).click());
+      const initial = suffix === ":settled" ? 10 : 6;
+      expect([count(left), count(right)]).toEqual([initial, initial]);
+      await act(() => row(left + ":more").click());
+      const next = suffix === ":settled" ? 14 : 12;
+      expect([count(left), count(right)]).toEqual([next, initial]);
+      await act(() => row(left).click());
+      expect([count(left), count(right)]).toEqual([0, initial]);
+      await act(() => row(left).click());
+      expect(count(left)).toBe(next);
+      await act(() => row(left + ":less").click());
+      expect([count(left), count(right)]).toEqual([initial, initial]);
+    }
+  });
+
   it.each([false, true])(
     "uses the existing multiline=%s preference in every section",
     async (multiline) => {
@@ -305,6 +388,13 @@ describe("sidebar project row variants", () => {
       stack.defer(() => useUiStateStore.setState(previousUi));
       __setClientSettingsForTests({
         ...DEFAULT_CLIENT_SETTINGS,
+        ...(multiline
+          ? {
+              legacySidebarEnabled: true,
+              boringSidebarEnabled: false,
+              sidebarProjectGroupingMode: "repository" as const,
+            }
+          : {}),
         boringSidebarMultilineRows: multiline,
         sidebarWorkingShelfEnabled: true,
       });
@@ -382,6 +472,9 @@ describe("sidebar project row variants", () => {
           .mocked(SortableThreadRow)
           .mock.calls.findLast(([props]) => props.thread.id === thread.id);
         expect(call, thread.title).toBeDefined();
+        if (!thread.pinnedAt) {
+          expect(call![0].navigationParent, thread.title).toContain("folder:");
+        }
         expect(call![0].variant, thread.title).toBe(multiline ? "folder-multiline" : "folder");
       }
     },
@@ -906,8 +999,19 @@ describe("sidebar thread click", () => {
   });
 });
 
+function useFlatSidebar() {
+  const previous = getClientSettings();
+  __setClientSettingsForTests({
+    ...previous,
+    boringSidebarEnabled: false,
+    legacySidebarEnabled: false,
+  });
+  return { [Symbol.dispose]: () => __setClientSettingsForTests(previous) };
+}
+
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
+    using _flat = useFlatSidebar();
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
     let loaded = 0;
     let failing = false;
@@ -983,6 +1087,7 @@ describe("sidebar settled pagination", () => {
 
   // regression: #55393 one offline environment's failed page blocked revealing rows other environments already loaded
   it("reveals loaded rows while another environment's page has failed", async () => {
+    using _flat = useFlatSidebar();
     const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
     using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
       ...originalShelf(input),
@@ -1060,7 +1165,9 @@ describe("sidebar settled placement", () => {
       </SidebarProvider>,
     );
     const shelf = () =>
-      screen.container.querySelector<HTMLElement>('[data-sidebar-row="shelf:settled"]');
+      screen.container.querySelector<HTMLElement>(
+        '[data-sidebar-row^="folder:"][data-sidebar-row$=":settled"]',
+      );
     await expect.poll(shelf).not.toBeNull();
     if (shelf()!.getAttribute("aria-expanded") === "false") await act(() => shelf()!.click());
 
@@ -1068,7 +1175,7 @@ describe("sidebar settled placement", () => {
       .poll(
         () =>
           screen.container.querySelectorAll(
-            '[data-sidebar-parent="shelf:settled"][data-sidebar-row]:not([data-sidebar-row="settled:more"])',
+            '[data-sidebar-parent$=":settled"][data-sidebar-row]:not([data-sidebar-row="settled:more"])',
           ).length,
       )
       .toBe(1);
@@ -1601,6 +1708,7 @@ describe("sidebar thread card layout", () => {
 
 describe("sidebar thread outlines", () => {
   it("gives active and snoozed groups outlines even on the compact C3 sidebar", async () => {
+    using _flat = useFlatSidebar();
     using stack = new DisposableStack();
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);

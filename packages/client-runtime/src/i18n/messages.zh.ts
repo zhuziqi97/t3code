@@ -2005,7 +2005,7 @@ export const zh: Partial<Messages> = {
     "将因用量限制而停止的会话暂缓至额度重置。启用自动继续后，会话将在暂缓结束时继续。",
   "general.snooze.label": "暂缓受用量限制的会话",
   "general.working.description":
-    "将运行中和监控中的会话收纳到“进行中”分区。需要你处理时，会话会回到收件箱顶部。实验室中的简洁侧栏不显示“工作中”分组。",
+    "将运行中和监控中的会话收纳到“进行中”分区。需要你处理时，会话会回到收件箱顶部。",
   "general.working.label": "“进行中”分区（测试版）",
   "general.working.reset": "“进行中”分区",
   "general.settleMerge.description":
@@ -8418,7 +8418,7 @@ export const zh: Partial<Messages> = {
   "settings.search.boring-sidebar.title": "简洁侧栏（按项目分组）",
   "settings.search.boring-sidebar-multiline.title": "文件夹内会话显示为双行",
   "settings.boringSidebar.description":
-    "将侧栏会话按项目分组。置顶会话保持在顶部，已暂缓和已完成会话显示在项目文件夹下方。",
+    "置顶会话保留在顶部。展开项目可查看活跃、暂缓和已收尾的会话，以及启用后的“进行中”分区。",
   "settings.boringSidebar.multilineDescription":
     "在简洁侧栏中，第一行显示会话标题，第二行显示你在「外观」中选择的会话信息。",
   "settings.search.mcp-gateway-beta.title": "MCP 网关",

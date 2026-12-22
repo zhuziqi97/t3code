@@ -103,7 +103,7 @@ blue dot works even when system notifications are unavailable or disabled.
 
 ## Pin and reorder threads
 
-Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section below Active, and return to the top of Active when they finish, fail, or need input. Threads in a group (beta) stay with their group in Active or Pinned.
+Enable **Settings → General → Working section** on each device where you want it. Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section below Active, and return to the top of Active when they finish, fail, or need input. Threads in a group (beta) stay with their group in Active or Pinned.
 
 On web and desktop, unpinning, settling, snoozing, and archiving a thread each show
 a notification with **Undo** for five seconds. Undo restores the thread's previous
@@ -180,7 +180,7 @@ there. A thread returns to the top of the active list when it finishes, fails, o
 answer. The Working section lists the thread you last sent work to first. Pinned threads stay in
 the pinned section.
 
-This is on by default. Turn it off with **Settings → General → Working section** on web and desktop,
+Change this with **Settings → General → Working section** on web and desktop,
 or **Settings → General → Working section** on iOS and Android. Each device keeps its own
 choice.
 
@@ -213,7 +213,11 @@ Mobile cannot start a thread in a group, drag threads, add several selected thre
 
 ### Group threads by project (beta)
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works). On web and desktop, drop a thread on another project's folder to open **Move to project…** with that project chosen.
+On web and desktop, project folders are on by default. Pinned threads stay above the folders. Expand a project to browse its active threads, Snoozed, Settled, and optionally Working. Each section has its own **Show more** and **Show less** controls. To use a flat list, turn off **Settings → Labs → Boring sidebar (group by project)** on that device.
+
+In project folders, active threads are sorted automatically. Drag a thread to the composer to reference it, or drop it on another project's folder to open **Move to project…** with that project chosen.
+
+On mobile, enable **Settings → Labs → Boring sidebar (group by project)** to group active threads. Pinned threads stay above the folders, Snoozed and Settled stay below, and Working and active thread reordering are disabled.
 
 On web and desktop, set **Settings → General → Project order** to **Manual**, then drag a project heading onto another heading to move the folder and its threads. Pinned projects stay above unpinned projects.
 

@@ -67,6 +67,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   group: SidebarProjectSnapshot;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
+  unloadedCount: number;
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
   onDropProject: (group: SidebarProjectSnapshot) => void;
@@ -105,7 +106,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         })),
       )
     : null;
-  const hasCount = collapsed && hiddenThreads.length > 0;
+  const hiddenCount = hiddenThreads.length + props.unloadedCount;
+  const hasCount = collapsed && hiddenCount > 0;
   return (
     <li
       data-testid="sidebar-project-folder"
@@ -201,7 +203,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         >
           {hasCount ? (
             <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-              {hiddenThreads.length}
+              {hiddenCount}
             </span>
           ) : null}
         </span>

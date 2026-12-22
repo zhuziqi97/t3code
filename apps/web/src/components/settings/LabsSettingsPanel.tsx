@@ -1,3 +1,4 @@
+import { usesProjectSidebar } from "~/sidebarMode";
 import { useTranslate } from "../../i18n";
 import {
   backgroundCompactionDescription,
@@ -147,7 +148,7 @@ function BoringSidebarRow() {
       description={t("settings.boringSidebar.description")}
       control={
         <Switch
-          checked={settings.boringSidebarEnabled || settings.legacySidebarEnabled}
+          checked={usesProjectSidebar(settings)}
           // Turning it off also clears the opt-in of the removed legacy sidebar.
           onCheckedChange={(checked) =>
             updateSettings({ boringSidebarEnabled: Boolean(checked), legacySidebarEnabled: false })
@@ -156,7 +157,7 @@ function BoringSidebarRow() {
         />
       }
     >
-      {settings.boringSidebarEnabled ? (
+      {usesProjectSidebar(settings) ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
         </div>

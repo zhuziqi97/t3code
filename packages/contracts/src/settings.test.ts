@@ -599,7 +599,9 @@ describe("ClientSettings environment identification", () => {
 });
 
 describe("ClientSettings sidebar", () => {
-  it("defaults to the current sidebar", () => {
+  it("defaults to project folders and preserves explicit opt-out", () => {
+    expect(decodeClientSettings({}).boringSidebarEnabled).toBe(true);
+    expect(decodeClientSettings({ boringSidebarEnabled: false }).boringSidebarEnabled).toBe(false);
     expect(decodeClientSettings({}).legacySidebarEnabled).toBe(false);
     expect(decodeClientSettings({}).sidebarWorkingShelfEnabled).toBe(false);
     for (const enabled of [true, false]) {

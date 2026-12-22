@@ -1,8 +1,12 @@
+import type { OlderSettledScope } from "@t3tools/client-runtime/state/threads";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import type { SidebarThreadSummary } from "../../types";
 import { useTranslate } from "../../i18n";
 import { ProjectStatusIndicator, useProjectThreadStatus } from "./ProjectStatusIndicator";
 
 export function ProjectThreadPageControls(props: {
+  parent?: string;
   hiddenThreads: readonly SidebarThreadSummary[];
   unloadedCount?: number;
   loading?: boolean;
@@ -22,6 +26,8 @@ export function ProjectThreadPageControls(props: {
       {(remaining > 0 || props.loading || props.failed) && (
         <button
           type="button"
+          data-sidebar-parent={props.parent}
+          data-sidebar-row={props.parent && props.parent + ":more"}
           aria-disabled={props.loading}
           onClick={() => {
             if (!props.loading) props.onMore();
@@ -40,10 +46,38 @@ export function ProjectThreadPageControls(props: {
         </button>
       )}
       {props.expanded && (
-        <button type="button" onClick={props.onLess} className={buttonClass}>
+        <button
+          type="button"
+          data-sidebar-parent={props.parent}
+          data-sidebar-row={props.parent && props.parent + ":less"}
+          onClick={props.onLess}
+          className={buttonClass}
+        >
           {t("legacy.showLess")}
         </button>
       )}
     </>
+  );
+}
+
+export function ProjectSettledPageControls({
+  scopes,
+  rows,
+  limit,
+  ...controls
+}: Parameters<typeof ProjectThreadPageControls>[0] & {
+  scopes: readonly OlderSettledScope[];
+  rows: readonly EnvironmentThreadShell[];
+  limit: number;
+}) {
+  const shelf = useOlderSettledShelf({ scopes, expanded: true, visibleCount: limit });
+  const failed = useOlderSettledShelfGrowth(shelf, rows.filter(shelf.isListed));
+  return (
+    <ProjectThreadPageControls
+      {...controls}
+      loading={shelf.loading}
+      failed={failed}
+      onMore={failed ? shelf.retry : controls.onMore}
+    />
   );
 }

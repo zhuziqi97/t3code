@@ -2128,7 +2128,7 @@ export const en = {
     "Snooze usage-limit stops until the reported reset time. Combine with auto-resume to continue when they wake.",
   "general.snooze.label": "Snooze limited threads",
   "general.working.description":
-    "Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you. The boring sidebar in Labs has no Working section.",
+    "Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you.",
   "general.working.label": "Working section (beta)",
   "general.working.reset": "working section",
   "general.settleMerge.description":
@@ -8984,7 +8984,7 @@ export const en = {
   "settings.search.boring-sidebar.title": "Boring sidebar (group by project)",
   "settings.search.boring-sidebar-multiline.title": "Two-line folder rows",
   "settings.boringSidebar.description":
-    "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
+    "Keep pinned threads at the top. Expand each project to browse its active, snoozed, and settled threads and its optional Working section.",
   "settings.boringSidebar.multilineDescription":
     "In the simple sidebar, show a thread title on the first line and the details selected under Appearance on the second.",
   "settings.search.mcp-gateway-beta.title": "MCP gateway",

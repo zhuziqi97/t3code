@@ -1,3 +1,4 @@
+import { usesProjectSidebar } from "~/sidebarMode";
 import { threadHasStarted } from "../lib/chatThreadActions";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useEditorAction } from "../editorPreferences";
@@ -549,7 +550,7 @@ function OpenCommandPaletteDialog(props: {
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const boringSidebarEnabled = useClientSettings((settings) =>
-    settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
+    settings.labsWarningAccepted ? usesProjectSidebar(settings) : null,
   );
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
@@ -2098,7 +2099,11 @@ function OpenCommandPaletteDialog(props: {
         gt`Boring sidebar (group by project)`,
       ],
       icon: <FolderIcon className={ITEM_ICON_CLASS} />,
-      run: () => updateClientSettings({ boringSidebarEnabled: !boringSidebarEnabled }),
+      run: () =>
+        updateClientSettings({
+          boringSidebarEnabled: !boringSidebarEnabled,
+          legacySidebarEnabled: false,
+        }),
     });
   }
 
