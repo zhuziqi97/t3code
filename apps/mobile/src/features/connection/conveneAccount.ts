@@ -39,6 +39,7 @@ import {
 } from "./conveneAccountApi";
 import { createConveneInboxSummary } from "./conveneInboxSummary";
 import {
+  conveneCloudRelayRecovery,
   createConveneCloudObserver,
   createConveneRecovery,
   hasUsableConveneComputer,
@@ -70,6 +71,7 @@ type Relay = {
   transport: "CLOUD" | "PLATFORM";
   expiresAt: number;
   cloudStatus?: ConveneCloudStatus;
+  sessionEnded?: boolean;
 };
 
 type AccountView = {
@@ -575,11 +577,14 @@ async function checkFailedCloudRelays(account: SavedConveneAccount, version: num
         view.relays.get(id)?.sessionId !== relay.sessionId
       )
         return;
-      if (result === "revoked") {
+      const next = conveneCloudRelayRecovery(relay, result);
+      if (next.action === "remove") {
         revokedRunners.add(id);
         publish({ unreachable: new Map(view.unreachable).set(id, 401) });
+        await removeRunnerRelay(account, id, access.credential?.access_token ?? null);
+        return;
       }
-      await removeRunnerRelay(account, id, access.credential?.access_token ?? null);
+      if (next.action === "replace") publish({ relays: new Map(view.relays).set(id, next.relay) });
     }),
   );
 }

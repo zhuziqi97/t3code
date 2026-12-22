@@ -51,7 +51,12 @@ export async function refreshRunnerConnections(
   usable: readonly ConveneRunner[],
   relays: ReadonlyMap<
     string,
-    { expiresAt: number; transport: ConveneRunner["transport"]; connectionId: string | null }
+    {
+      expiresAt: number;
+      transport: ConveneRunner["transport"];
+      connectionId: string | null;
+      readonly sessionEnded?: boolean;
+    }
   >,
   failedRoutes: ReadonlySet<string>,
   connect: (runner: ConveneRunner) => Promise<unknown>,
@@ -59,7 +64,8 @@ export async function refreshRunnerConnections(
 ) {
   const pending = usable.filter((runner) => {
     const prior = relays.get(runner.runner_id);
-    if (prior?.transport === "CLOUD") return prior.expiresAt <= Date.now();
+    if (prior?.transport === "CLOUD")
+      return prior.expiresAt <= Date.now() || prior.sessionEnded === true;
     return (
       !prior ||
       prior.expiresAt <= Date.now() + 60_000 ||

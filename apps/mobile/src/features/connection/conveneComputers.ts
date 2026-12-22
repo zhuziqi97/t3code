@@ -7,6 +7,27 @@ import type { SavedConveneAccount } from "./conveneAccountStorage";
 
 export type ConveneCloudStatus = "online" | "connecting" | "reconnecting" | "alternate";
 
+export type ConveneCloudProbeResult = "ended" | "revoked" | "healthy" | "undecided";
+
+export function conveneCloudRelayRecovery<T extends { readonly cloudStatus?: ConveneCloudStatus }>(
+  relay: T,
+  result: ConveneCloudProbeResult,
+):
+  | { readonly action: "keep" }
+  | { readonly action: "remove" }
+  | {
+      readonly action: "replace";
+      readonly relay: T & { readonly cloudStatus: "reconnecting"; readonly sessionEnded: true };
+    } {
+  if (result === "ended")
+    return {
+      action: "replace",
+      relay: { ...relay, cloudStatus: "reconnecting", sessionEnded: true },
+    };
+  if (result === "revoked") return { action: "remove" };
+  return { action: "keep" };
+}
+
 export function createConveneCloudObserver(routeId: string) {
   let previousFailure: "refused" | "authentication" | "transport" | undefined;
   return (

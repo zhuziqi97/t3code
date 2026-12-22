@@ -5,6 +5,7 @@ import {
   type SavedConveneAccount,
 } from "./conveneAccountStorage";
 import {
+  conveneCloudRelayRecovery,
   createConveneCloudObserver,
   createConveneRecovery,
   conveneComputerRows,
@@ -127,6 +128,33 @@ it("keeps a live CLOUD session through a source change and retries the same rout
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("replaces an ended CLOUD relay in place and removes a revoked route", async () => {
+  const relay = {
+    environmentId,
+    connectionId: runner.connection_id,
+    transport: "CLOUD" as const,
+    expiresAt: Number.MAX_SAFE_INTEGER,
+    cloudStatus: "online" as const,
+  };
+  expect(conveneCloudRelayRecovery(relay, "ended")).toEqual({
+    action: "replace",
+    relay: { ...relay, cloudStatus: "reconnecting", sessionEnded: true },
+  });
+  expect(conveneCloudRelayRecovery(relay, "revoked")).toEqual({ action: "remove" });
+  expect(conveneCloudRelayRecovery(relay, "healthy")).toEqual({ action: "keep" });
+  expect(conveneCloudRelayRecovery(relay, "undecided")).toEqual({ action: "keep" });
+
+  const connect = vi.fn(async () => {});
+  await refreshRunnerConnections(
+    [runner],
+    new Map([[runner.runner_id, { ...relay, sessionEnded: true }]]),
+    new Set(),
+    connect,
+    () => {},
+  );
+  expect(connect).toHaveBeenCalledTimes(1);
 });
 
 it("cleans up expired and disabled CLOUD routes without a directory, and honors actual deletions", () => {
