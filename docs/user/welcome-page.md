@@ -29,7 +29,9 @@ Projects and the phone open once one agent is ready. Click **Start** then, or **
 
 ## Phone
 
-Select **Set up** to scan the QR code for iOS or Android, then sign in to T3 Connect on both devices. If T3 Connect is unavailable or disabled by policy, pair with a code from **Settings → Sharing & access**.
+Choose **Download mobile app** or expand **Phone → Set up**. Scan the download QR code and sign in to Convene to see available apps under **Help → Client**. If the code is missing, check that your computer is connected to Convene over HTTPS.
+
+Authorize the phone after installation. The download code cannot pair a device. For T3 Connect, sign in on both devices. For manual pairing, use a separate code from **Settings → Sharing & access**.
 
 ## Projects and conversation import
 

@@ -1,15 +1,11 @@
-export function conveneDownloadsPage(baseUrl: string | null | undefined): string | null {
-  if (!baseUrl) return null;
-  try {
-    const url = new URL(baseUrl);
-    if (url.protocol !== "https:") return null;
-    url.username = "";
-    url.password = "";
-    url.search = "";
-    url.hash = "";
-    url.pathname = `${url.pathname.replace(/\/+$/, "")}/downloads`;
-    return url.href;
-  } catch {
-    return null;
-  }
+import { conveneDownloadsPage } from "@t3tools/shared/cliRelease";
+import { webBasePath } from "../../webBasePath";
+
+export function mountedConveneBase(origin: string, path: string): string | null {
+  const mount = /^(.*)\/(?:client-web|clients)\/[^/]+$/u.exec(path);
+  return mount ? origin + mount[1] : null;
+}
+
+export function hostedDownloadUrl() {
+  return conveneDownloadsPage(mountedConveneBase(window.location.origin, webBasePath()));
 }

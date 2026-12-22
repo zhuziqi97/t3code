@@ -108,7 +108,9 @@ function describeOffer(
     case "Releases":
       return {
         text: m(
-          msg("Open Help → Desktop client in Convene and download the package for this computer."),
+          msg(
+            "Sign in to Convene and open Help → Client to download the package for this computer.",
+          ),
         ),
         action: hasDownloadsPage
           ? actionLink("releases", m(msg("Open platform downloads")), true)

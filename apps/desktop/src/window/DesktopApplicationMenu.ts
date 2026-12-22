@@ -106,7 +106,8 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
 
   if (updateState.convene) {
     const canDownload =
-      updateState.status === "available" && Boolean(updateState.convene.downloadsUrl);
+      updateState.status === "available" &&
+      Boolean(updateState.convene.downloadUrl ?? updateState.convene.downloadsUrl);
     const response = yield* electronDialog.showMessageBox({
       type: updateState.status === "error" ? "warning" : "info",
       title: t("menu.checkForUpdates"),

@@ -108,6 +108,22 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
+export function conveneDownloadsPage(baseUrl: string | null | undefined): string | null {
+  if (!baseUrl) return null;
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== "https:") return null;
+    url.username = "";
+    url.password = "";
+    url.search = "";
+    url.hash = "";
+    url.pathname = `${url.pathname.replace(/\/+$/, "")}/help/t3code`;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export function desktopDownloadPage(channel: "latest" | "nightly"): string {
   return channel === "nightly"
     ? "https://t3.codes/download?channel=nightly"

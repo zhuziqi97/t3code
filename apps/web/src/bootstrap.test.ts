@@ -289,7 +289,7 @@ describe("app startup failures", () => {
         getClientSettings: async () => ({ languagePreference: "zh" }),
         getUpdateState: async () => ({
           status: "idle",
-          convene: { downloadsUrl: "https://platform.example/prefix/downloads/latest" },
+          convene: { downloadsUrl: "https://platform.example/prefix/help/t3code" },
         }),
         onUpdateState: () => () => {},
       },
@@ -297,10 +297,10 @@ describe("app startup failures", () => {
     });
     await showBootError(new Error("owned failure"));
     const downloads = findElement(bootShell, (node) => node.tagName === "a" && !node.hidden);
-    expect(downloads?.href).toBe("https://platform.example/prefix/downloads/latest");
+    expect(downloads?.href).toBe("https://platform.example/prefix/help/t3code");
     downloads?.dispatchEvent(new Event("click", { cancelable: true }));
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(
-      "https://platform.example/prefix/downloads/latest",
+      "https://platform.example/prefix/help/t3code",
     );
     expect(downloads?.text).toBe("下载并重新安装 C3 Code");
   });

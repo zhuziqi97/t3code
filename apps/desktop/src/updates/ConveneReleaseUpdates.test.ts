@@ -227,7 +227,12 @@ it.effect(
           Effect.forkChild,
         );
         yield* SubscriptionRef.set(h.source, "https://platform.example/broken");
-        assert.equal(Option.getOrThrow(yield* Fiber.join(failed)).errorContext, "check");
+        const failedState = Option.getOrThrow(yield* Fiber.join(failed));
+        assert.equal(failedState.errorContext, "check");
+        assert.equal(
+          failedState.convene?.downloadsUrl,
+          "https://platform.example/broken/help/t3code",
+        );
         assert.isTrue((yield* h.updates.check("manual")).checked);
         assert.equal((yield* h.updates.getState).status, "error");
         const checked = yield* changes.pipe(
@@ -411,7 +416,7 @@ it.effect.each([
         }
         if (published.packages.length === 0) {
           assert.isTrue((yield* h.updates.download).completed);
-          assert.deepEqual(h.opened, ["https://platform.example/b/downloads/latest"]);
+          assert.deepEqual(h.opened, ["https://platform.example/b/help/t3code"]);
         }
       }),
     ),

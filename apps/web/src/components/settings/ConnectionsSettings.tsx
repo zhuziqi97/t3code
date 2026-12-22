@@ -1,5 +1,6 @@
 import { ConveneMobileDownloadButton } from "./MobileAppSettingsRow";
-import { conveneDownloadsPage } from "../convene/conveneDownloads";
+import { useDownloadBase } from "../convene/useDownloadBase";
+import { conveneDownloadsPage } from "@t3tools/shared/cliRelease";
 import { useTranslate } from "../../i18n";
 import { i18n } from "../../i18n";
 import { formatConnectionErrorMessage } from "@t3tools/client-runtime/connection";
@@ -305,7 +306,7 @@ function ConnectionsSettingsContent({
   // Desktop network, Tailscale, and WSL controls change the backend this app spawned.
   const isPrimaryAccess =
     accessEnvironmentId !== null && accessEnvironmentId === primaryEnvironmentId;
-  const mobileDownloadsUrl = conveneDownloadsPage(useDesktopUpdateState()?.convene?.baseUrl);
+  const mobileDownloadsUrl = conveneDownloadsPage(useDownloadBase());
   const accessSessionState = useEnvironmentSessionState(accessEnvironmentId);
   const currentSessionScopes = accessSessionState.data?.authenticated
     ? (accessSessionState.data.permissions ?? accessSessionState.data.scopes ?? null)

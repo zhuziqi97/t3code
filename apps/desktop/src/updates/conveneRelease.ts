@@ -1,3 +1,4 @@
+import { conveneDownloadsPage } from "@t3tools/shared/cliRelease";
 import type { ConveneDesktopUpdate, DesktopRuntimeInfo } from "@t3tools/contracts";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
@@ -74,6 +75,7 @@ export function resolveConveneRelease(
       : release.packages.find(
           (item) => item.platform === platform && item.version_key.endsWith(extension),
         );
+  const helpUrl = conveneDownloadsPage(current.baseUrl);
   return {
     baseUrl: current.baseUrl,
     currentBuildId: current.buildId,
@@ -82,7 +84,7 @@ export function resolveConveneRelease(
     relation,
     // Pin the result to this release, rather than a mutable latest object.
     downloadUrl: item ? conveneUrl(current.baseUrl, `downloads/file/${item.version_key}`) : null,
-    downloadsUrl: conveneUrl(current.baseUrl, "downloads/latest"),
-    helpUrl: conveneUrl(current.baseUrl, "help/t3code"),
+    downloadsUrl: helpUrl,
+    helpUrl,
   };
 }

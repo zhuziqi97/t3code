@@ -12,10 +12,11 @@ architecture and installation type. The link stays on the exact build that was
 checked. Save your work and install it when you are ready; an update reminder
 does not install software or restart the app. On Linux, DEB installations receive
 a DEB link and AppImage installations receive an AppImage link. If no matching
-package is published, open **Platform downloads** for the available packages.
+package is published or the check fails, choose **Client downloads** and sign in
+to Convene to see the available packages.
 
 An older client without update reminders needs one manual download from
-**Convene → Help → Desktop client** before it can check for future releases.
+**Convene → Help → Client** before it can check for future releases.
 
 ## Upgrading from T3 Code for Convene 0.1.15-1
 
@@ -99,7 +100,7 @@ Turn on **Automatically update provider CLIs** in **Settings → Providers → A
 ## Mobile updates
 
 - Update connected environments and providers from **Settings → Environments** on mobile.
-- Update the mobile app via the App Store or Google Play (background over-the-air updates apply on next app switch and preserve drafts/queued messages).
+- For the official Android APK, use [Check for Android updates](#c3-code-for-android).
 
 ## Troubleshooting
 
@@ -110,8 +111,9 @@ Turn on **Automatically update provider CLIs** in **Settings → Providers → A
 
 ## C3 Code for Android
 
-Scan the C3 Code download QR code or open the Convene download center on your
-phone. Choose the official Android APK and open it after downloading. Android
+Scan the C3 Code download QR code and sign in, or open **Help → Client** in
+Convene on your phone. If Android is listed, download the official APK and
+open it. Android
 may ask you to allow installation from the app that opened the file. Review the
 system prompt and confirm the installation.
 

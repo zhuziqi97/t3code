@@ -302,8 +302,8 @@ describe("DesktopApplicationMenu language preference", () => {
           releaseBuildId: "release",
           relation: "newer",
           downloadUrl: "https://primary.example/prefix/downloads/file/versions/build/client.deb",
-          downloadsUrl: "https://primary.example/prefix/downloads/latest",
-          helpUrl: "https://primary.example/prefix/help/t3code",
+          downloadsUrl: null,
+          helpUrl: null,
         },
       };
       yield* Effect.gen(function* () {

@@ -8,7 +8,7 @@ You need at least one installed, authenticated coding agent (provider) before st
 
 ## Command line
 
-Install C3 Code from your platform's **Help → Desktop client** page.
+Sign in to Convene and install C3 Code from **Help → Client**.
 On the host, use **Settings → About → c3-code command → Add to PATH** and open a
 new shell. On a headless host, install a matching Convene CLI build provided by
 your administrator and put `c3-code` on the login shell's `PATH`.
@@ -31,7 +31,7 @@ If `c3-code` reports a server is already running, connect with `c3-code pair` or
 
 ## Desktop app
 
-Open **Help → Desktop client** in Convene and choose the package for your
+Sign in to Convene, open **Help → Client** and choose the package for your
 system. Open the DMG on macOS or run the EXE on Windows. On Debian or Ubuntu,
 install the downloaded DEB with `sudo apt install ./<file>.deb`. To run the
 Linux AppImage, make the downloaded file executable and open it.
@@ -48,9 +48,13 @@ Select a WSL distro in **Settings → Sharing & access** to run agents and proje
 
 ## Mobile app
 
-Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code) (QR codes are also in **Settings → About → Mobile app**). The mobile app connects to a server on another machine via [remote access](./remote-access.md).
+On your phone, sign in to Convene and open **Help → Client**. You can also
+scan the download QR code in **Settings → About → Mobile app** on a computer
+connected to Convene over HTTPS. The code opens the same page. It does not
+authorize your phone.
 
-- Store builds work with both Stable and Nightly servers. Optional Android beta APKs are under [Android beta releases](https://github.com/pingdotgg/t3code/releases?q=android-beta-).
+If Android is listed, follow the [Android installation and sign-in steps](./updating.md#c3-code-for-android).
+
 - If the mobile app crashes on launch, open **Settings → Diagnostics** on the next launch to copy recent startup crash reports.
 
 ## Providers

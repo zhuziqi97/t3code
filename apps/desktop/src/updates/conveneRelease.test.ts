@@ -46,7 +46,7 @@ describe("Convene release selection", () => {
       expect(result.downloadUrl).toBe(
         `https://platform.example/prefix/downloads/file/versions/0.1.0-convene.10/release-build${suffix}`,
       );
-      expect(result.downloadsUrl).toBe("https://platform.example/prefix/downloads/latest");
+      expect(result.downloadsUrl).toBe("https://platform.example/prefix/help/t3code");
     },
   );
 

@@ -1,3 +1,4 @@
+import { conveneDownloadsPage } from "@t3tools/shared/cliRelease";
 import type { ConveneDesktopUpdate, DesktopUpdateState } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
@@ -64,16 +65,19 @@ export const make = Effect.gen(function* () {
       Effect.map((value) => value.trim()),
       Effect.orElseSucceed(() => null),
     );
-  const emptySource = (baseUrl: string | null): ConveneDesktopUpdate => ({
-    baseUrl,
-    currentBuildId: buildId,
-    releaseVersion: null,
-    releaseBuildId: null,
-    relation: null,
-    downloadUrl: null,
-    downloadsUrl: baseUrl ? conveneUrl(baseUrl, "downloads/latest") : null,
-    helpUrl: baseUrl ? conveneUrl(baseUrl, "help/t3code") : null,
-  });
+  const emptySource = (baseUrl: string | null): ConveneDesktopUpdate => {
+    const helpUrl = conveneDownloadsPage(baseUrl);
+    return {
+      baseUrl,
+      currentBuildId: buildId,
+      releaseVersion: null,
+      releaseBuildId: null,
+      relation: null,
+      downloadUrl: null,
+      downloadsUrl: helpUrl,
+      helpUrl,
+    };
+  };
   const initial = (): DesktopUpdateState => ({
     ...createInitialDesktopUpdateState(environment.appVersion, environment.runtimeInfo, "latest"),
     enabled: !config.disableAutoUpdate,

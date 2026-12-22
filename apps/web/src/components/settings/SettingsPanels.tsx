@@ -1,4 +1,3 @@
-import { conveneDownloadsPage } from "../convene/conveneDownloads";
 import {
   LANGUAGE_LABELS,
   SUPPORTED_LANGUAGES,
@@ -321,8 +320,7 @@ function AboutVersionSection() {
     actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt`Check for Updates`;
   const disabledReason = getDesktopUpdateDisabledReason(updateState, t, updatesDenial, messages);
   const platform = updateState?.convene;
-  const platformDownloadsUrl = conveneDownloadsPage(platform?.baseUrl) ?? platform?.downloadsUrl;
-  const platformHelpUrl = platform?.helpUrl;
+  const platformDownloadsUrl = platform?.downloadsUrl;
   const platformReleaseNotes = updateState?.releaseNotes.find(
     ({ version }) => version === platform?.releaseVersion,
   )?.intro;
@@ -424,15 +422,6 @@ function AboutVersionSection() {
                   onClick={() => void window.desktopBridge?.openExternal(platformDownloadsUrl)}
                 >
                   {t("update.platform.downloads")}
-                </Button>
-              ) : null}
-              {platformHelpUrl ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void window.desktopBridge?.openExternal(platformHelpUrl)}
-                >
-                  {gt`Installation help`}
                 </Button>
               ) : null}
             </div>

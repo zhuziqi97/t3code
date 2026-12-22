@@ -672,7 +672,11 @@ export const en = {
   "update.platform.download": "Go to download",
   "update.client.available": "T3 {{version}} available",
   "update.client.revision": "T3 {{version}} · different build",
-  "update.platform.downloads": "Platform downloads",
+  "update.platform.downloads": "Client downloads",
+  "update.platform.mobileConnect":
+    "Connect this environment to Convene to get the download QR code.",
+  "update.platform.mobileHelp":
+    "Scan and sign in to Convene to see available apps. Authorize your phone separately.",
   "update.platform.source": "Convene update source",
   "update.platform.publishedVersion": "Platform version: {{version}}",
   "update.platform.checkedAt": "Last checked: {{date}}",

@@ -64,10 +64,11 @@ import {
 } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
-import { APP_BASE_NAME, MOBILE_APP_URL } from "../../branding";
+import { APP_BASE_NAME } from "../../branding";
 import { isElectron } from "../../env";
-import { useDesktopUpdateState } from "../../state/desktopUpdate";
-import { conveneDownloadsPage } from "../convene/conveneDownloads";
+import { ConveneMobileDownloadButton } from "../settings/MobileAppSettingsRow";
+import { useDownloadBase } from "../convene/useDownloadBase";
+import { conveneDownloadsPage } from "@t3tools/shared/cliRelease";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
@@ -195,9 +196,12 @@ export function WelcomePage({
   // The same access Settings → Sharing & access checks.
   const canReadRelay = useEnvironmentScope(environmentId, AuthRelayReadScope);
   const canWriteRelay = useEnvironmentScope(environmentId, AuthRelayWriteScope);
+  const cloud = hasCloudPublicConfig();
+  const baseUrl = useDownloadBase();
+  const downloadUrl = conveneDownloadsPage(baseUrl);
   const showPhone = welcomeOffersPhone({
     isPrimary,
-    cloud: hasCloudPublicConfig(),
+    cloud,
     canShare: canReadRelay && canWriteRelay,
     policy: useManagedPolicy(environmentId),
   });
@@ -418,10 +422,20 @@ export function WelcomePage({
                 )}
               </div>
             ) : null}
-            {projectsOpen && showPhone ? <PhoneSection environmentId={environmentId} /> : null}
+            {projectsOpen && showPhone ? (
+              <PhoneSection
+                environmentId={environmentId}
+                baseUrl={baseUrl}
+                downloadUrl={downloadUrl}
+              />
+            ) : null}
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               {projectsOpen ? (
-                <span />
+                <span>
+                  {isPrimary && !cloud && downloadUrl ? (
+                    <ConveneMobileDownloadButton url={downloadUrl} />
+                  ) : null}
+                </span>
               ) : (
                 <span className="text-sm text-muted-foreground/60">
                   {gt`Projects · after your first agent is ready`}
@@ -1243,11 +1257,17 @@ function ProjectsSection({
   );
 }
 
-function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId }) {
+function PhoneSection({
+  environmentId,
+  baseUrl,
+  downloadUrl,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly baseUrl: string | null | undefined;
+  readonly downloadUrl: string | null;
+}) {
   const gt = useGT();
   const t = useTranslate();
-  const baseUrl = useDesktopUpdateState()?.convene?.baseUrl;
-  const downloadUrl = isElectron ? conveneDownloadsPage(baseUrl) : MOBILE_APP_URL;
   const [open, setOpen] = useState(false);
   return (
     <WelcomeSection title={gt`Phone`}>
@@ -1269,17 +1289,15 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
             <ol className="min-w-0 flex-1 space-y-5">
               <PhoneStep step={1}>
                 <p className="text-sm text-foreground">
-                  {downloadUrl ? (
-                    <T>Scan with your phone to get the app.</T>
-                  ) : baseUrl ? (
-                    gt`An HTTPS Convene entry is required for the download QR code.`
-                  ) : (
-                    t("update.platform.connectFirst")
-                  )}
+                  {downloadUrl
+                    ? t("update.platform.mobileHelp")
+                    : baseUrl
+                      ? gt`An HTTPS Convene entry is required for the download QR code.`
+                      : t("update.platform.mobileConnect")}
                 </p>
               </PhoneStep>
               <PhoneStep step={2}>
-                {isElectron ? <T>Authorize the app after installation.</T> : null}
+                <T>Authorize the app after installation.</T>
                 <PhoneConnectLink environmentId={environmentId} />
               </PhoneStep>
             </ol>
@@ -1290,9 +1308,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
                   size={124}
                   level="M"
                   marginSize={2}
-                  title={
-                    isElectron ? gt`Mobile app download` : gt`T3 Code app for iPhone and Android`
-                  }
+                  title={gt`Mobile app download`}
                 />
               </div>
             ) : null}
