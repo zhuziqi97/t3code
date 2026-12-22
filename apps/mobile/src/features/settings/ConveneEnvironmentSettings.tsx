@@ -18,6 +18,7 @@ import { ConveneAccountNotice } from "../connection/ConveneHandoffRouteScreen";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
 import {
   refreshConvene,
+  retryConveneRunner,
   setConveneRunnerPreference,
   useConveneAccount,
 } from "../connection/conveneAccount";
@@ -136,7 +137,8 @@ export function ConveneEnvironmentSettings() {
         {state.account && visible.length > 0 && (
           // oxlint-disable-next-line t3code/no-untranslated-copy -- Convene is a product name.
           <ListSection title="Convene">
-            {visible.map(({ runner, localEnvironmentId, pinned, enabled }, index) => {
+            {visible.map((computer, index) => {
+              const { runner, environmentId, localEnvironmentId, pinned, enabled } = computer;
               const runnerId = runner.runner_id;
               const key = JSON.stringify([
                 state.account?.base,
@@ -161,23 +163,15 @@ export function ConveneEnvironmentSettings() {
                             : diagnosis === "reconnecting"
                               ? gt`Reconnecting…`
                               : gt`Connecting…`;
-              const guidance =
-                diagnosis === "network"
-                  ? gt`Check your network connection, then refresh the computer list.`
-                  : diagnosis === "not-connected" ||
-                      diagnosis === "unavailable" ||
-                      typeof diagnosis === "number"
-                    ? gt`Refresh the computer list to try connecting again.`
-                    : undefined;
+              const degraded =
+                diagnosis === "network" ||
+                diagnosis === "unavailable" ||
+                typeof diagnosis === "number";
+              const detailsId = environmentId && entries.has(environmentId) ? environmentId : null;
               const lastSeenAt = runner.last_seen_at ?? state.observedOnlineAt.get(runnerId);
               const lastSeen = lastSeenAt ? formatConveneTimestamp(lastSeenAt, locale) : null;
               const source = localEnvironmentId ? localNetwork : undefined;
-              const tone =
-                diagnosis === "online"
-                  ? "positive"
-                  : guidance && diagnosis !== "not-connected"
-                    ? "warning"
-                    : "muted";
+              const tone = diagnosis === "online" ? "positive" : degraded ? "warning" : "muted";
               return (
                 <Fragment key={key}>
                   <ConveneSettingsRow
@@ -198,13 +192,15 @@ export function ConveneEnvironmentSettings() {
                           : "bg-subtle"
                       }
                     >
-                      {guidance && (
+                      {enabled && diagnosis !== "online" && (
                         <ConveneSettingsRow
-                          label={gt`Refresh computers`}
-                          description={guidance}
+                          label={gt`Reconnect`}
                           divider
                           directAction
-                          onPress={refresh}
+                          onPress={() => {
+                            setFailed(false);
+                            void retryConveneRunner(runnerId)?.catch(() => setFailed(true));
+                          }}
                           disabled={state.refreshing}
                           icon="arrow.clockwise"
                         />
@@ -235,13 +231,13 @@ export function ConveneEnvironmentSettings() {
                         directAction
                         onPress={() => void update(runnerId, { pinned: !pinned })}
                         disabled={updating !== null}
-                        divider={Boolean(runner.client_version || lastSeen || localEnvironmentId)}
+                        divider={Boolean(runner.client_version || lastSeen || detailsId)}
                       />
                       {runner.client_version && (
                         <ConveneSettingsRow
                           label={gt`Version`}
                           detail={runner.client_version}
-                          divider={Boolean(lastSeen || localEnvironmentId)}
+                          divider={Boolean(lastSeen || detailsId)}
                         />
                       )}
                       {lastSeen && (
@@ -250,15 +246,15 @@ export function ConveneEnvironmentSettings() {
                             runner.last_seen_at ? gt`Last seen` : gt`Last seen online on this phone`
                           }
                           description={lastSeen}
-                          divider={Boolean(localEnvironmentId)}
+                          divider={Boolean(detailsId)}
                         />
                       )}
-                      {localEnvironmentId && (
+                      {detailsId && (
                         <ConveneSettingsRow
                           label={gt`Connection details`}
                           onPress={() =>
                             navigation.navigate("SettingsEnvironmentDetail", {
-                              environmentId: localEnvironmentId,
+                              environmentId: detailsId,
                             })
                           }
                         />

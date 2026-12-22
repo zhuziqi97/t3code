@@ -819,27 +819,32 @@ export async function setConveneRunnerPreference(runnerId: string, change: Runne
   requestAccountRefresh();
 }
 
+export function retryConveneRunner(runnerId: string) {
+  if (!view.account || view.account.preferences[runnerId]?.disabled) return;
+  const relay = view.relays.get(runnerId);
+  if (relay?.transport === "CLOUD") {
+    if (relay.cloudStatus === "reconnecting") cloudChecks.get(runnerId)?.request();
+    return Promise.all([
+      runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, relay.environmentId, {
+        reportFailure: false,
+      }),
+      refreshConvene(),
+    ]).then(() => {});
+  }
+  if (relay) failedRoutes.add(runnerId);
+  return refreshConvene();
+}
+
 export function retryConveneComputer(environmentId: EnvironmentId) {
-  for (const [runnerId, relay] of view.relays) {
+  for (const runner of view.runners) {
+    const runnerId = runner.runner_id;
     if (
-      relay.environmentId === environmentId &&
-      view.account &&
-      !view.account.preferences[runnerId]?.disabled
+      (view.relays.get(runnerId)?.environmentId ??
+        view.account?.preferences[runnerId]?.environmentId) === environmentId
     ) {
-      if (relay.transport === "CLOUD") {
-        if (relay.cloudStatus === "reconnecting") cloudChecks.get(runnerId)?.request();
-        return Promise.all([
-          runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, environmentId, {
-            reportFailure: false,
-          }),
-          refreshConvene(),
-        ]).then(() => {});
-      }
-      failedRoutes.add(runnerId);
-      return refreshConvene();
+      return retryConveneRunner(runnerId);
     }
   }
-  return undefined;
 }
 
 export function startConveneAccount() {

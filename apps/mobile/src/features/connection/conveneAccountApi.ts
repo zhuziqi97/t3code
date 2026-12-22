@@ -194,10 +194,10 @@ export function createConveneCloudSessionCheck(base: string, token: string) {
     )
       .catch(() => "undecided" as const)
       .then((result) => {
-        if (pending === request) {
-          if (result === "undecided") retryAt = Date.now() + 5_000;
-          else pending = undefined;
-        }
+        if (pending !== request) return "undecided";
+        if (result === "ended" || result === "revoked") pending = undefined;
+        // An authenticated lease doesn't mean the business socket has recovered.
+        else retryAt = Date.now() + 5_000;
         return result;
       })
       .finally(() => {

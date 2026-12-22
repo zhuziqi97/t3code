@@ -303,10 +303,16 @@ it("keeps a verified local route in the offline computer row after Convene is di
   };
   const local = new Map([[environmentId, { isPinned: true }]]);
   expect(conveneComputerRows(state, local)).toMatchObject([
-    { localEnvironmentId: environmentId, pinned: true, enabled: false },
+    { environmentId, localEnvironmentId: environmentId, pinned: true, enabled: false },
   ]);
+  expect(
+    conveneComputerRows(
+      { ...state, account, relays: new Map([[runner.runner_id, { environmentId }]]) },
+      new Map(),
+    ),
+  ).toMatchObject([{ environmentId, localEnvironmentId: undefined, pinned: false, enabled: true }]);
   expect(conveneComputerRows({ ...state, account }, local)).toMatchObject([
-    { localEnvironmentId: undefined, pinned: false, enabled: true },
+    { environmentId: undefined, localEnvironmentId: undefined, pinned: false, enabled: true },
   ]);
 });
 

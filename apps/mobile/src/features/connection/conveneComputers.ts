@@ -108,6 +108,7 @@ export function conveneComputerRows(
       const direct = environmentId ? directEnvironments.get(environmentId) : undefined;
       return {
         runner,
+        environmentId,
         localEnvironmentId: direct ? environmentId : undefined,
         pinned: direct?.isPinned ?? preference?.pinned ?? false,
         enabled: !preference?.disabled,

@@ -162,20 +162,33 @@ it.each(["503", "timeout", "unstructured"] as const)(
   },
 );
 
-it("does not reschedule a healthy check or revive a cleared request with a late failure", async () => {
+it("rechecks an authenticated lease when the business socket is still disconnected", async () => {
   const probe = createConveneCloudSessionCheck("https://relay.example/session/", "route-bearer");
-  const requests = stubPlatform(() => Response.json({ authenticated: true }));
+  let authenticated = true;
+  const requests = stubPlatform(() =>
+    authenticated
+      ? Response.json({ authenticated: true })
+      : Response.json({ code: "REMOTE_SESSION_NOT_FOUND" }, { status: 401 }),
+  );
   probe.request();
   await expect(probe.onRefresh()).resolves.toBe("healthy");
   expect(probe.onRefresh()).toBeUndefined();
   expect(requests).toHaveLength(1);
+  authenticated = false;
+  vi.setSystemTime(Date.now() + 5_000);
+  await expect(probe.onRefresh()).resolves.toBe("ended");
+  expect(probe.onRefresh()).toBeUndefined();
+  expect(requests).toHaveLength(2);
+});
 
+it("ignores a lease result that arrives after the business socket reconnects", async () => {
+  const probe = createConveneCloudSessionCheck("https://relay.example/session/", "route-bearer");
   const delayed = Promise.withResolvers<Response>();
   stubPlatform(() => delayed.promise);
   probe.request();
   const late = probe.onRefresh();
   probe.connected();
-  delayed.resolve(new Response(null, { status: 503 }));
+  delayed.resolve(Response.json({ code: "REMOTE_SESSION_NOT_FOUND" }, { status: 401 }));
   await expect(late).resolves.toBe("undecided");
   expect(probe.onRefresh()).toBeUndefined();
 });
