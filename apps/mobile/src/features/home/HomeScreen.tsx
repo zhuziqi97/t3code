@@ -119,6 +119,7 @@ import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
   homeProjectIconFallbacksByKey,
+  projectFolderEnvironmentLabels,
   findHomeProjectScope,
   type HomeProjectSortOrder,
   sortHomeProjectScopes,
@@ -580,6 +581,15 @@ export function HomeScreen(props: HomeScreenProps) {
     }
     onSelectThread(thread);
   };
+  const folderEnvironmentLabels = useMemo(
+    () =>
+      projectFolderEnvironmentLabels(
+        threadListLayout.projectFolders,
+        folderScopeByKey,
+        environmentLabelsById,
+      ),
+    [threadListLayout.projectFolders, folderScopeByKey, environmentLabelsById],
+  );
   const visibleThreads = threadListItems.flatMap((item) =>
     item.type === "list-thread" ? [item.item.thread] : [],
   );
@@ -739,6 +749,8 @@ export function HomeScreen(props: HomeScreenProps) {
       return renderThreadListProjectFolderRow({
         item,
         scopeByKey: folderScopeByKey,
+        environmentLabelsById,
+        folderEnvironmentLabels,
         resolveNewThreadProject: (scope) =>
           resolveNewThreadProject(
             scope,
@@ -902,6 +914,7 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKeys,
     preferredFolderProjectKey,
     folderScopeByKey,
+    folderEnvironmentLabels,
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,

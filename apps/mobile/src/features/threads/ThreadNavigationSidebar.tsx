@@ -75,6 +75,7 @@ import {
 import {
   buildHomeProjectScopes,
   homeProjectIconFallbacksByKey,
+  projectFolderEnvironmentLabels,
   resolveHomeProjectFilterScope,
   sortHomeProjectScopes,
 } from "../home/homeThreadList";
@@ -418,6 +419,15 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
     toggledGroupKeys,
   });
+  const folderEnvironmentLabels = useMemo(
+    () =>
+      projectFolderEnvironmentLabels(
+        threadListLayout.projectFolders,
+        folderScopeByKey,
+        environmentLabelsById,
+      ),
+    [threadListLayout.projectFolders, folderScopeByKey, environmentLabelsById],
+  );
   const visibleThreads = threadListItems.flatMap((item) =>
     item.type === "list-thread" ? [item.item.thread] : [],
   );
@@ -533,6 +543,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKeys,
     preferredFolderProjectKey,
     folderScopeByKey,
+    folderEnvironmentLabels,
     projectByKey,
     projectIconFallbacksByKey,
     projectTitleByProjectKey,
@@ -729,6 +740,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         return renderThreadListProjectFolderRow({
           item,
           scopeByKey: folderScopeByKey,
+          environmentLabelsById,
+          folderEnvironmentLabels,
           resolveNewThreadProject: (scope) =>
             resolveNewThreadProject(
               scope,

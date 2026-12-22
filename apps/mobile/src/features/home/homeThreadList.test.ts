@@ -5,7 +5,7 @@ import type {
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildHomeProjectScopes } from "./homeThreadList";
+import { buildHomeProjectScopes, projectFolderEnvironmentLabels } from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { buildThreadListItems } from "../threads/threadList";
 
@@ -143,5 +143,52 @@ describe("home project scopes", () => {
         projectGroupingMode: "repository",
       }),
     ).toHaveLength(2);
+  });
+});
+
+describe("project folder environment labels", () => {
+  it("qualifies visible cross-computer names and shows all computers in a merged folder", () => {
+    const alpha = EnvironmentId.make("alpha");
+    const beta = EnvironmentId.make("beta");
+    const scopes = buildHomeProjectScopes({
+      projects: [
+        makeProject({ id: ProjectId.make("app-a"), title: "Shared project", environmentId: alpha }),
+        makeProject({ id: ProjectId.make("app-b"), title: "Shared project", environmentId: beta }),
+        makeProject({ id: ProjectId.make("local"), title: "Local project", environmentId: alpha }),
+      ],
+      environmentId: null,
+      projectGroupingMode: "separate",
+    });
+    const shared = scopes.filter((scope) => scope.title === "Shared project");
+    const scopeByKey = new Map(scopes.map((scope) => [scope.key, scope]));
+    const names = new Map([
+      [alpha, "C3 QA Runner A"],
+      [beta, "C3 QA Runner B"],
+    ]);
+    expect(projectFolderEnvironmentLabels(scopes, scopeByKey, names)).toEqual(
+      new Map(shared.map((scope) => [scope.key, names.get(scope.representative.environmentId)])),
+    );
+    expect(projectFolderEnvironmentLabels(shared.slice(0, 1), scopeByKey, names).size).toBe(0);
+
+    const merged = {
+      ...shared[0]!,
+      key: "merged",
+      projectRefs: shared.flatMap((scope) => scope.projectRefs),
+    };
+    const visible = [merged, ...shared.slice(1)];
+    const visibleByKey = new Map(visible.map((scope) => [scope.key, scope]));
+    const mergedLabel = shared
+      .map((scope) => names.get(scope.representative.environmentId))
+      .join(" · ");
+    expect(projectFolderEnvironmentLabels(visible, visibleByKey, names).get(merged.key)).toBe(
+      mergedLabel,
+    );
+    expect(
+      projectFolderEnvironmentLabels(
+        visible,
+        visibleByKey,
+        new Map([[beta, "C3 QA Runner B"]]),
+      ).has(merged.key),
+    ).toBe(false);
   });
 });

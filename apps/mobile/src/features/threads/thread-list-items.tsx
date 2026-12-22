@@ -556,6 +556,8 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
   readonly collapsed: boolean;
   readonly hiddenCount: number;
   readonly dot: ProjectFolderDot | null;
+  readonly environmentLabel: string | null;
+  readonly newThreadEnvironmentLabel: string | null;
   readonly disabled?: boolean;
   readonly pane?: "screen" | "sidebar";
   readonly onToggle: (folderKey: string) => void;
@@ -568,16 +570,19 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
   const sidebarPane = props.pane === "sidebar";
   const mutedText = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
   const mutedTint = sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted";
+  const folderName = props.environmentLabel
+    ? `${scope.title}, ${props.environmentLabel}`
+    : scope.title;
   const folderLabel =
     props.dot === "attention"
-      ? gt`${{ project: scope.title }}, needs you`
+      ? gt`${{ project: folderName }}, needs you`
       : props.dot === "failed"
-        ? gt`${{ project: scope.title }}, failed`
+        ? gt`${{ project: folderName }}, failed`
         : props.dot === "unread"
-          ? gt`${{ project: scope.title }}, done`
+          ? gt`${{ project: folderName }}, done`
           : props.dot === "working"
-            ? gt`${{ project: scope.title }}, working`
-            : scope.title;
+            ? gt`${{ project: folderName }}, working`
+            : folderName;
   return (
     <View className={cn("mt-2 flex-row items-center", sidebarPane ? "pl-3 pr-1" : "pl-5 pr-3")}>
       <Pressable
@@ -598,15 +603,20 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
           workspaceRoot={project.workspaceRoot}
           fallbackProjects={groupIconFallbacks(scope.projects, project)}
         />
-        <Text
-          className={cn(
-            "min-w-0 flex-1 text-base font-t3-medium",
-            sidebarPane ? "text-drawer-foreground" : "text-foreground",
-          )}
-          numberOfLines={1}
-        >
-          {scope.title}
-        </Text>
+        <View className="min-w-0 flex-1">
+          <Text
+            className={cn(
+              "text-base font-t3-medium",
+              sidebarPane ? "text-drawer-foreground" : "text-foreground",
+            )}
+            numberOfLines={1}
+          >
+            {scope.title}
+          </Text>
+          {props.environmentLabel ? (
+            <Text className={cn("text-xs", mutedText)}>{props.environmentLabel}</Text>
+          ) : null}
+        </View>
         {props.dot ? (
           <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[props.dot])} />
         ) : null}
@@ -618,9 +628,13 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
       </Pressable>
       {targetProject && onNewThreadInProject ? (
         <Pressable
-          accessibilityLabel={gt`New thread in ${{ project: scope.title }}`}
+          accessibilityLabel={
+            props.newThreadEnvironmentLabel
+              ? gt`New thread in ${{ project: scope.title }} on ${{ computer: props.newThreadEnvironmentLabel }}`
+              : gt`New thread in ${{ project: scope.title }}`
+          }
           accessibilityRole="button"
-          className="h-10 w-8 items-center justify-center"
+          className="h-10 w-8 shrink-0 items-center justify-center"
           onPress={() => onNewThreadInProject(targetProject)}
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
@@ -630,7 +644,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
       <Pressable
         accessibilityElementsHidden
         importantForAccessibility="no"
-        className="h-10 w-7 items-center justify-center"
+        className="h-10 w-7 shrink-0 items-center justify-center"
         disabled={props.disabled}
         onPress={() => props.onToggle(scope.key)}
         style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -925,6 +939,8 @@ const ThreadListProjectFolderMoreRow = memo(function ThreadListProjectFolderMore
 export function renderThreadListProjectFolderRow(input: {
   readonly item: ThreadListProjectFolderListItem | ThreadListProjectFolderMoreListItem;
   readonly scopeByKey: ReadonlyMap<string, HomeProjectScope>;
+  readonly environmentLabelsById: ReadonlyMap<EnvironmentId, string>;
+  readonly folderEnvironmentLabels: ReadonlyMap<string, string>;
   readonly resolveNewThreadProject: (scope: HomeProjectScope) => EnvironmentProject | undefined;
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
   readonly onToggle: (folderKey: string) => void;
@@ -956,9 +972,16 @@ export function renderThreadListProjectFolderRow(input: {
   const scope = input.scopeByKey.get(input.item.folderKey);
   if (scope === undefined) return null;
   const targetProject = input.resolveNewThreadProject(scope);
+  const environmentLabel = input.folderEnvironmentLabels.get(scope.key) ?? null;
   return (
     <ThreadListProjectFolderHeader
       scope={scope}
+      environmentLabel={environmentLabel}
+      newThreadEnvironmentLabel={
+        environmentLabel === null || targetProject === undefined
+          ? null
+          : (input.environmentLabelsById.get(targetProject.environmentId) ?? null)
+      }
       collapsed={input.item.collapsed}
       hiddenCount={input.item.hiddenCount}
       dot={input.item.dot}
