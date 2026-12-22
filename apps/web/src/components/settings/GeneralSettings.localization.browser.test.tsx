@@ -105,6 +105,59 @@ it("updates the actual General rows in both directions without remounting", asyn
   expect(state.update).toHaveBeenCalledWith({ languagePreference: "system" });
 });
 
+it("switches thread layout from General without changing project grouping", async () => {
+  await using _lifecycle = await setupLifecycle();
+  state.settings = {
+    ...DEFAULT_UNIFIED_SETTINGS,
+    boringSidebarEnabled: true,
+    legacySidebarEnabled: false,
+    sidebarProjectGroupingMode: "separate",
+  };
+  await act(async () => root.rerender(<GeneralSettingsPanel />));
+  expect(container.querySelector("#thread-layout h2")?.textContent).toBe("Thread layout");
+  expect(container.querySelector("#sidebar h2")?.textContent).toBe("Sidebar");
+  const layout = container.querySelector<HTMLElement>(
+    '[role="switch"][aria-label="Group threads by project"]',
+  )!;
+  expect(layout).not.toBeNull();
+  expect(layout.getAttribute("aria-checked")).toBe("true");
+  expect(
+    container
+      .querySelector('[role="switch"][aria-label="Project grouping"]')
+      ?.getAttribute("aria-checked"),
+  ).toBe("false");
+  expect(container.textContent).toContain("Turn off to list threads by time.");
+  await userEvent.click(layout);
+  expect(state.update).toHaveBeenCalledExactlyOnceWith({
+    boringSidebarEnabled: false,
+    legacySidebarEnabled: false,
+  });
+  expect(state.update.mock.calls[0]?.[0]).not.toHaveProperty("sidebarProjectGroupingMode");
+
+  state.settings = {
+    ...DEFAULT_UNIFIED_SETTINGS,
+    boringSidebarEnabled: false,
+    legacySidebarEnabled: true,
+  };
+  state.update.mockClear();
+  await act(async () => root.rerender(<GeneralSettingsPanel />));
+  await act(async () => {
+    await changeLanguage("zh");
+  });
+  expect(container.querySelector("#thread-layout h2")?.textContent).toBe("会话列表布局");
+  const translated = container.querySelector<HTMLElement>(
+    '[role="switch"][aria-label="按项目分组显示会话"]',
+  )!;
+  expect(translated.getAttribute("aria-checked")).toBe("true");
+  expect(container.textContent).toContain("关闭后按时间平铺会话。");
+  expect(container.textContent).toContain("文件夹内会话显示为双行");
+  await userEvent.click(translated);
+  expect(state.update).toHaveBeenCalledExactlyOnceWith({
+    boringSidebarEnabled: false,
+    legacySidebarEnabled: false,
+  });
+});
+
 it("quits the desktop from General only after confirmation", async () => {
   await using _lifecycle = await setupLifecycle();
   const quitApplication = vi.fn().mockResolvedValue(undefined);

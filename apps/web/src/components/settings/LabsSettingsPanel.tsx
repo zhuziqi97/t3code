@@ -1,4 +1,3 @@
-import { usesProjectSidebar } from "~/sidebarMode";
 import { useTranslate } from "../../i18n";
 import {
   backgroundCompactionDescription,
@@ -118,7 +117,6 @@ function LabsSettings() {
   return (
     <SettingsPageContainer>
       <SettingsSection id="beta" title={t("settings.beta")}>
-        <BoringSidebarRow />
         <ThreadGroupsRow />
         <ThreadGroupTintRow />
         <BroadcastModeRow />
@@ -133,36 +131,6 @@ function LabsSettings() {
         <FastWorktreeCheckoutRow />
       </SettingsSection>
     </SettingsPageContainer>
-  );
-}
-
-function BoringSidebarRow() {
-  const t = useTranslate();
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar")}
-      devicePreference
-      description={t("settings.boringSidebar.description")}
-      control={
-        <Switch
-          checked={usesProjectSidebar(settings)}
-          // Turning it off also clears the opt-in of the removed legacy sidebar.
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarEnabled: Boolean(checked), legacySidebarEnabled: false })
-          }
-          aria-label={t("settings.search.boring-sidebar.title")}
-        />
-      }
-    >
-      {usesProjectSidebar(settings) ? (
-        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
-          <BoringSidebarMultilineRow />
-        </div>
-      ) : null}
-    </SettingsRow>
   );
 }
 
@@ -206,30 +174,6 @@ function ThreadGroupTintRow() {
             updateSettings({ sidebarThreadGroupTint: Boolean(checked) })
           }
           aria-label={gt`Group color background`}
-        />
-      }
-    />
-  );
-}
-
-function BoringSidebarMultilineRow() {
-  const t = useTranslate();
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar-multiline")}
-      devicePreference
-      className="px-0 py-2 sm:px-0"
-      description={t("settings.boringSidebar.multilineDescription")}
-      control={
-        <Switch
-          checked={settings.boringSidebarMultilineRows}
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
-          }
-          aria-label={t("settings.search.boring-sidebar-multiline.title")}
         />
       }
     />

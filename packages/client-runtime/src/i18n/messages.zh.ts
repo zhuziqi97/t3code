@@ -8180,6 +8180,7 @@ export const zh: Partial<Messages> = {
   "section.legacy": "旧版功能",
   "section.notifications": "通知",
   "section.sidebar": "侧栏",
+  "section.threadLayout": "会话列表布局",
   "section.display": "显示",
   "section.composer": "输入框",
   "section.followUps": "后续消息",
@@ -8417,12 +8418,11 @@ export const zh: Partial<Messages> = {
   "mobile.newTask.workspaces": "{{count}} 个工作区",
   "mobile.newTask.shareUnavailable": "分享内容已不在收件箱中，你仍可继续编辑此任务草稿。",
   "settings.beta": "测试功能",
-  "settings.search.boring-sidebar.title": "简洁侧栏（按项目分组）",
+  "settings.search.boring-sidebar.title": "按项目分组显示会话",
   "settings.search.boring-sidebar-multiline.title": "文件夹内会话显示为双行",
-  "settings.boringSidebar.description":
-    "置顶会话保留在顶部。展开项目可查看活跃、暂缓和已收尾的会话，以及启用后的“进行中”分区。",
+  "settings.boringSidebar.description": "关闭后按时间平铺会话。",
   "settings.boringSidebar.multilineDescription":
-    "在简洁侧栏中，第一行显示会话标题，第二行显示你在「外观」中选择的会话信息。",
+    "在项目分组视图中，第一行显示会话标题，第二行显示你在「外观」中选择的会话信息。",
   "settings.search.mcp-gateway-beta.title": "MCP 网关",
   "settings.mcpGateway.description":
     "C3 Code 负责登录你配置的 HTTP MCP 服务器。已有会话会在智能体重启后使用网关。",

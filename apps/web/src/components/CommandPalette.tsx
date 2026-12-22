@@ -549,9 +549,7 @@ function OpenCommandPaletteDialog(props: {
     setHighlightedItemValue(null);
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
-  const boringSidebarEnabled = useClientSettings((settings) =>
-    settings.labsWarningAccepted ? usesProjectSidebar(settings) : null,
-  );
+  const projectSidebarEnabled = useClientSettings(usesProjectSidebar);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -2087,25 +2085,25 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push(themeEditorItem);
 
-  if (boringSidebarEnabled !== null) {
-    actionItems.push({
-      kind: "action",
-      value: "action:toggle-boring-sidebar",
-      title: boringSidebarEnabled ? gt`Turn off boring sidebar` : gt`Turn on boring sidebar`,
-      searchTerms: [
-        "toggle boring sidebar",
-        "group by project",
-        "project folders",
-        gt`Boring sidebar (group by project)`,
-      ],
-      icon: <FolderIcon className={ITEM_ICON_CLASS} />,
-      run: () =>
-        updateClientSettings({
-          boringSidebarEnabled: !boringSidebarEnabled,
-          legacySidebarEnabled: false,
-        }),
-    });
-  }
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-boring-sidebar",
+    title: projectSidebarEnabled ? gt`Show threads by time` : gt`Group threads by project`,
+    searchTerms: [
+      "toggle boring sidebar",
+      "group by project",
+      "project folders",
+      "show threads by time",
+      "按项目分组显示会话",
+      "按时间显示会话",
+    ],
+    icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+    run: () =>
+      updateClientSettings({
+        boringSidebarEnabled: !projectSidebarEnabled,
+        legacySidebarEnabled: false,
+      }),
+  });
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({

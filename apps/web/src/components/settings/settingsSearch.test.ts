@@ -192,6 +192,37 @@ describe("searchSettings", () => {
     });
   });
 
+  it("finds thread layout in General in both languages and keeps it apart from project grouping", async () => {
+    expect(searchSettings("group threads by project")[0]).toMatchObject({
+      id: "boring-sidebar",
+      title: "Group threads by project",
+      to: "/settings/general",
+    });
+    expect(searchSettings("thread layout")[0]).toMatchObject({
+      id: "boring-sidebar",
+      to: "/settings/general",
+    });
+    expect(searchSettings("boring sidebar").map((item) => item.id)).toContain("boring-sidebar");
+    expect(searchSettings("two-line folder rows")[0]).toMatchObject({
+      id: "boring-sidebar-multiline",
+      to: "/settings/general",
+      targetId: "boring-sidebar",
+    });
+    await changeLanguage("zh");
+    expect(searchSettings("按项目分组显示会话")[0]).toMatchObject({
+      id: "boring-sidebar",
+      title: "按项目分组显示会话",
+      to: "/settings/general",
+    });
+    expect(searchSettings("按时间平铺").map((item) => item.id)).toContain("boring-sidebar");
+    expect(searchSettings("会话列表布局").map((item) => item.id)).toContain("boring-sidebar");
+    expect(searchSettings("项目分组")[0]).toMatchObject({
+      id: "project-grouping",
+      title: "项目分组",
+      to: "/settings/general",
+    });
+  });
+
   it("matches normalized title substrings", () => {
     expect(searchSettings("  WORD   WRAP  ", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("glass").map((item) => item.id)).toEqual(["setting-glass-opacity"]);
@@ -979,6 +1010,12 @@ describe("movedSettingsPath", () => {
     expect(movedSettingsPath("/settings/storage", "")).toBe("/settings/maintenance");
     expect(movedSettingsPath("/settings/integrations", "devices")).toBe("/settings/devices");
     expect(movedSettingsPath("/settings/beta", "")).toBe("/settings/labs");
+    expect(movedSettingsPath("/settings/labs", "boring-sidebar")).toBe("/settings/general");
+    expect(movedSettingsPath("/settings/beta", "boring-sidebar")).toBe("/settings/general");
+    expect(movedSettingsPath("/settings/labs", "boring-sidebar-multiline")).toBe(
+      "/settings/general",
+    );
+    expect(movedSettingsPath("/settings/labs", "thread-groups")).toBeNull();
   });
 
   it("leaves current pages alone", () => {

@@ -645,11 +645,11 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "boring-sidebar",
-    title: msg("Boring sidebar (group by project)"),
-    to: "/settings/labs",
+    title: msg("Group threads by project"),
+    to: "/settings/general",
     searchTerms: [
-      "beta folders project tree legacy old classic sidebar 简洁侧栏 按项目分组",
-      msg("beta folders project tree classic sidebar"),
+      "thread layout group by project project folders flat list by time sidebar boring sidebar 会话列表布局 按项目分组显示会话 按时间平铺 简洁侧栏 文件夹",
+      msg("thread layout group by project project folders flat list by time sidebar"),
     ],
   },
   {
@@ -672,12 +672,12 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "boring-sidebar-multiline",
     title: msg("Two-line folder rows"),
-    to: "/settings/labs",
-    // Shown inside the boring sidebar row only while it is on, so search lands on the parent.
+    to: "/settings/general",
+    // Shown inside the project layout row only while it is on, so search lands on the parent.
     targetId: "boring-sidebar",
     searchTerms: [
-      "beta boring sidebar folder rows multiline branch pull request details 双行 文件夹",
-      msg("beta boring sidebar folder rows multiline branch pull request details"),
+      "boring sidebar folder rows multiline branch pull request details 双行 文件夹 会话列表布局",
+      msg("boring sidebar folder rows multiline branch pull request details"),
     ],
   },
   {
@@ -2045,6 +2045,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/appearance",
   "/settings/source-control",
   "/settings/connections",
+  "/settings/labs",
   ...RENAMED_SETTINGS_PATHS.keys(),
 ]);
 // Section anchors that moved but are not search results themselves.

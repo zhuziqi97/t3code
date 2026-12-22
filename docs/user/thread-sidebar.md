@@ -211,9 +211,9 @@ While the setting is off for a machine, its threads list as normal threads on ev
 
 Mobile cannot start a thread in a group, drag threads, add several selected threads to a group, or pin, settle, or snooze a whole group; use web or desktop for those. Threads on a machine with an older server cannot join a group until you update it. Rename and ungroup do not reach archived threads, or older settled threads this device has not loaded.
 
-### Group threads by project (beta)
+### Group threads by project
 
-On web and desktop, project folders are on by default. Pinned threads stay above the folders. Expand a project to browse its active threads, Snoozed, Settled, and optionally Working. Each section has its own **Show more** and **Show less** controls. To use a flat list, turn off **Settings → Labs → Boring sidebar (group by project)** on that device.
+On web and desktop, project folders are on by default. Turn **Settings → General → Thread layout → Group threads by project** on or off on that device; turning it off lists threads by time. Pinned threads stay above the folders. Expand a project to browse its active threads, Snoozed, Settled, and optionally Working. Each section has its own **Show more** and **Show less** controls.
 
 In project folders, active threads are sorted automatically. Drag a thread to the composer to reference it, or drop it on another project's folder to open **Move to project…** with that project chosen.
 

@@ -3,6 +3,7 @@ import {
   SUPPORTED_LANGUAGES,
   isLanguagePreference,
 } from "@t3tools/client-runtime/i18n";
+import { usesProjectSidebar } from "~/sidebarMode";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { showDesktopUpdateCheckError, showDesktopUpdateErrorToast } from "../desktopUpdate.toast";
 import { shouldToastDesktopUpdateActionResult } from "../desktopUpdate.logic";
@@ -966,6 +967,60 @@ function AutoSettleDaysInput({
   );
 }
 
+function ProjectThreadLayoutRow() {
+  const t = useTranslate();
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("boring-sidebar", t)}
+      devicePreference
+      description={t("settings.boringSidebar.description")}
+      control={
+        <Switch
+          checked={usesProjectSidebar(settings)}
+          // Turning it off also clears the opt-in of the removed legacy sidebar.
+          onCheckedChange={(checked) =>
+            updateSettings({ boringSidebarEnabled: Boolean(checked), legacySidebarEnabled: false })
+          }
+          aria-label={t("settings.search.boring-sidebar.title")}
+        />
+      }
+    >
+      {usesProjectSidebar(settings) ? (
+        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
+          <ProjectThreadLayoutMultilineRow />
+        </div>
+      ) : null}
+    </SettingsRow>
+  );
+}
+
+function ProjectThreadLayoutMultilineRow() {
+  const t = useTranslate();
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("boring-sidebar-multiline", t)}
+      devicePreference
+      className="px-0 py-2 sm:px-0"
+      description={t("settings.boringSidebar.multilineDescription")}
+      control={
+        <Switch
+          checked={settings.boringSidebarMultilineRows}
+          onCheckedChange={(checked) =>
+            updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
+          }
+          aria-label={t("settings.search.boring-sidebar-multiline.title")}
+        />
+      }
+    />
+  );
+}
+
 /** Row anchor props with the registry title in the active language. */
 export function GeneralSettingsPanel() {
   const gt = useGT();
@@ -1045,6 +1100,10 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+      </SettingsSection>
+
+      <SettingsSection id="thread-layout" title={t("section.threadLayout")}>
+        <ProjectThreadLayoutRow />
       </SettingsSection>
 
       <SettingsSection id="sidebar" title={t("section.sidebar")}>

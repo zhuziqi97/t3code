@@ -8733,6 +8733,7 @@ export const en = {
   "section.legacy": "Legacy",
   "section.notifications": "Notifications",
   "section.sidebar": "Sidebar",
+  "section.threadLayout": "Thread layout",
   "section.display": "Display",
   "section.composer": "Composer",
   "section.followUps": "Follow-ups",
@@ -8985,12 +8986,11 @@ export const en = {
   "mobile.newTask.shareUnavailable":
     "The shared content is no longer in the inbox. You can continue editing this task draft.",
   "settings.beta": "Beta",
-  "settings.search.boring-sidebar.title": "Boring sidebar (group by project)",
+  "settings.search.boring-sidebar.title": "Group threads by project",
   "settings.search.boring-sidebar-multiline.title": "Two-line folder rows",
-  "settings.boringSidebar.description":
-    "Keep pinned threads at the top. Expand each project to browse its active, snoozed, and settled threads and its optional Working section.",
+  "settings.boringSidebar.description": "Turn off to list threads by time.",
   "settings.boringSidebar.multilineDescription":
-    "In the simple sidebar, show a thread title on the first line and the details selected under Appearance on the second.",
+    "In the project view, show a thread title on the first line and the details selected under Appearance on the second.",
   "settings.search.mcp-gateway-beta.title": "MCP gateway",
   "settings.mcpGateway.description":
     "C3 Code signs in to the HTTP MCP servers you configure. Existing threads switch to the gateway after their agents restart.",
