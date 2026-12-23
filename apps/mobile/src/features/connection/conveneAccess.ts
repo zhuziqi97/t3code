@@ -73,6 +73,7 @@ export async function refreshRunnerConnections(
       transport: ConveneRunner["transport"];
       connectionId: string | null;
       readonly sessionEnded?: boolean;
+      readonly platformFallback?: boolean;
     }
   >,
   failedRoutes: ReadonlySet<string>,
@@ -83,11 +84,21 @@ export async function refreshRunnerConnections(
     const prior = relays.get(runner.runner_id);
     if (prior?.transport === "CLOUD")
       return prior.expiresAt <= Date.now() || prior.sessionEnded === true;
+    const sameConnection = prior?.connectionId === runner.connection_id;
+    if (
+      runner.transport === "CLOUD" &&
+      prior?.transport === "PLATFORM" &&
+      prior.platformFallback === true &&
+      sameConnection &&
+      prior.expiresAt > Date.now() + 60_000 &&
+      !failedRoutes.has(runner.runner_id)
+    )
+      return false;
     return (
       !prior ||
       prior.expiresAt <= Date.now() + 60_000 ||
       prior.transport !== runner.transport ||
-      prior.connectionId !== runner.connection_id ||
+      !sameConnection ||
       failedRoutes.has(runner.runner_id)
     );
   });

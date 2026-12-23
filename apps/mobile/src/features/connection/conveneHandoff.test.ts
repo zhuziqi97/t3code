@@ -132,6 +132,91 @@ it("keeps a live CLOUD session through a source change and retries the same rout
   }
 });
 
+it("keeps a healthy fallback PLATFORM route while the directory still reports CLOUD", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(0);
+    const fallback = {
+      transport: "PLATFORM" as const,
+      platformFallback: true as const,
+      connectionId: runner.connection_id,
+      expiresAt: 600_000,
+    };
+    const routes = new Map([[runner.runner_id, fallback]]);
+    const connect = vi.fn(async () => {});
+    for (let index = 0; index < 3; index += 1) {
+      await refreshRunnerConnections([runner], routes, new Set(), connect, () => {});
+    }
+    expect(connect).not.toHaveBeenCalled();
+    expect(routes.get(runner.runner_id)).toEqual(fallback);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("still renews or reconnects a fallback PLATFORM route on expiry, failure, or connection change", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(0);
+    const fallback = {
+      transport: "PLATFORM" as const,
+      platformFallback: true as const,
+      connectionId: runner.connection_id,
+      expiresAt: 600_000,
+    };
+    const connect = vi.fn(async () => {});
+    await refreshRunnerConnections(
+      [runner],
+      new Map([[runner.runner_id, { ...fallback, expiresAt: 30_000 }]]),
+      new Set(),
+      connect,
+      () => {},
+    );
+    expect(connect).toHaveBeenCalledTimes(1);
+    await refreshRunnerConnections(
+      [runner],
+      new Map([[runner.runner_id, fallback]]),
+      new Set([runner.runner_id]),
+      connect,
+      () => {},
+    );
+    expect(connect).toHaveBeenCalledTimes(2);
+    await refreshRunnerConnections(
+      [{ ...runner, connection_id: "reconnected" }],
+      new Map([[runner.runner_id, fallback]]),
+      new Set(),
+      connect,
+      () => {},
+    );
+    expect(connect).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps normal PLATFORM route selection when the directory reports CLOUD", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(0);
+    const normal = {
+      transport: "PLATFORM" as const,
+      connectionId: runner.connection_id,
+      expiresAt: 600_000,
+    };
+    const connect = vi.fn(async () => {});
+    await refreshRunnerConnections(
+      [runner],
+      new Map([[runner.runner_id, normal]]),
+      new Set(),
+      connect,
+      () => {},
+    );
+    expect(connect).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("replaces an ended CLOUD relay in place and removes a revoked route", async () => {
   const relay = {
     environmentId,

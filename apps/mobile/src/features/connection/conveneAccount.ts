@@ -74,6 +74,7 @@ type Relay = {
   expiresAt: number;
   cloudStatus?: ConveneCloudStatus;
   sessionEnded?: boolean;
+  platformFallback?: true;
 };
 
 type AccountView = {
@@ -669,6 +670,7 @@ async function connectRunner(
         connectionId: runner.connection_id,
         transport: route.transport,
         expiresAt: Date.parse(route.expires_at),
+        ...(route.platformFallback ? { platformFallback: true } : {}),
         ...(cloud ? { cloudStatus: "connecting" } : {}),
       }),
     });

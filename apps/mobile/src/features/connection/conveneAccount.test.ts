@@ -315,7 +315,7 @@ it.each([502, 503, 504] as const)(
     });
     await expect(
       conveneApi(account.base).open(fallbackRunner, credential.access_token),
-    ).resolves.toEqual(platformOpenRoute);
+    ).resolves.toEqual({ ...platformOpenRoute, platformFallback: true });
     expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
       { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
       { path: activationPath, body: { handoff: "handoff" } },
@@ -338,7 +338,7 @@ it("switches a CLOUD activation network failure to one PLATFORM open after closi
   });
   await expect(
     conveneApi(account.base).open(fallbackRunner, credential.access_token),
-  ).resolves.toEqual(platformOpenRoute);
+  ).resolves.toEqual({ ...platformOpenRoute, platformFallback: true });
   expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
     { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
     { path: activationPath, body: { handoff: "handoff" } },
@@ -367,7 +367,7 @@ it("switches a CLOUD activation timeout to one PLATFORM open after closing the s
   });
   const assertion = expect(
     conveneApi(account.base).open(fallbackRunner, credential.access_token),
-  ).resolves.toEqual(platformOpenRoute);
+  ).resolves.toEqual({ ...platformOpenRoute, platformFallback: true });
   await vi.advanceTimersByTimeAsync(12_000);
   await assertion;
   expect(calls).toEqual([
@@ -456,7 +456,7 @@ it("still falls back when reading a successful activation response body aborts",
   });
   await expect(
     conveneApi(account.base).open(fallbackRunner, credential.access_token),
-  ).resolves.toEqual(platformOpenRoute);
+  ).resolves.toEqual({ ...platformOpenRoute, platformFallback: true });
   expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
     { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
     { path: activationPath, body: { handoff: "handoff" } },

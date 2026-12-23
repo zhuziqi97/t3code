@@ -81,6 +81,7 @@ type OpenRoute = {
   readonly activation_url?: string;
   readonly activation_token?: string;
   readonly no_heartbeat?: boolean;
+  readonly platformFallback?: true;
 };
 
 export class ConveneHttpError extends Schema.TaggedError<ConveneHttpError>()("ConveneHttpError", {
@@ -333,7 +334,7 @@ export function conveneApi(base: string) {
           await closeSession(fallback.session_id);
           throw new Error("Convene returned an invalid relay credential");
         }
-        return { ...fallback, access_token: fallback.access_token };
+        return { ...fallback, access_token: fallback.access_token, platformFallback: true };
       };
       const route = await fetchConvene<OpenRoute>(
         root + "/runners/open",
