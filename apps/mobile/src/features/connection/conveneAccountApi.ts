@@ -118,6 +118,17 @@ function isTransientActivationFailure(error: unknown) {
   return isNetworkOrTimeoutFailure(error);
 }
 
+// 7.11.0 rejects the optional `transport` field on MobileOpenRequest with
+// HTTP 400 INVALID_PARAMS before it can create a fallback session.
+function isOldPlatformTransportRejection(error: unknown) {
+  return (
+    isConveneHttpErrorResponse(error) &&
+    error.status === 400 &&
+    error.code === "INVALID_PARAMS" &&
+    /extra inputs are not permitted/i.test(error.message)
+  );
+}
+
 function validateOpenRoute(route: OpenRoute, runnerId: string, base: string) {
   const expected = `${base}/clients/${runnerId}/_sessions/${route.session_id}/`;
   if (
@@ -174,7 +185,7 @@ export function fetchConvene<T>(
     token,
     async (response) => {
       const json = await response.json().catch((error) => {
-        if (isNetworkOrTimeoutFailure(error)) throw error;
+        if (response.ok && isNetworkOrTimeoutFailure(error)) throw error;
         return null;
       });
       if (!response.ok) {
@@ -359,7 +370,12 @@ export function conveneApi(base: string) {
           } catch (error) {
             if (!isTransientActivationFailure(error)) throw error;
             await closeOriginal();
-            return await openPlatformRoute();
+            try {
+              return await openPlatformRoute();
+            } catch (fallbackError) {
+              if (isOldPlatformTransportRejection(fallbackError)) throw error;
+              throw fallbackError;
+            }
           }
         }
         throw new Error("Convene returned an invalid relay credential");
