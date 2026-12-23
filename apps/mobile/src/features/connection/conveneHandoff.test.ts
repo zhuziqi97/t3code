@@ -14,6 +14,8 @@ import {
   rememberObservedComputers,
 } from "./conveneComputers";
 import {
+  expiredConveneRoutes,
+  nextConveneRelayExpiry,
   refreshRunnerConnections,
   unusableConveneRoutes,
   type RunnerConnectionIssue,
@@ -157,7 +159,7 @@ it("replaces an ended CLOUD relay in place and removes a revoked route", async (
   expect(connect).toHaveBeenCalledTimes(1);
 });
 
-it("cleans up expired and disabled CLOUD routes without a directory, and honors actual deletions", () => {
+it("keeps expired CLOUD routes for in-place renewal while removing disabled and deleted routes", () => {
   const cloud = { transport: "CLOUD" as const, expiresAt: 10 };
   const relays = new Map<string, { transport: "CLOUD" | "PLATFORM"; expiresAt: number }>([
     ["expired", cloud],
@@ -167,14 +169,45 @@ it("cleans up expired and disabled CLOUD routes without a directory, and honors 
     ["platform", { transport: "PLATFORM" as const, expiresAt: 10 }],
   ]);
   const preferences = { disabled: { disabled: true } };
-  expect(unusableConveneRoutes(relays, preferences, 10)).toEqual(["expired", "disabled"]);
-  const known = new Set(["still-listed", "platform"]);
-  expect(unusableConveneRoutes(relays, preferences, 10, known)).toEqual([
-    "expired",
-    "disabled",
-    "absent",
-  ]);
-  expect(unusableConveneRoutes(relays, {}, 0, new Set())).toEqual([...relays.keys()]);
+  expect(expiredConveneRoutes(relays, 10)).toEqual(["expired"]);
+  expect(expiredConveneRoutes(relays, 0)).toEqual([]);
+  expect(nextConveneRelayExpiry(relays, 10)).toBe(50);
+  expect(nextConveneRelayExpiry(relays, 50)).toBeNull();
+  expect(unusableConveneRoutes(relays, preferences, 10)).toEqual(["disabled"]);
+  const known = new Set(["expired", "still-listed", "platform"]);
+  expect(unusableConveneRoutes(relays, preferences, 10, known)).toEqual(["disabled", "absent"]);
+  expect(
+    unusableConveneRoutes(relays, preferences, 10, new Set(["still-listed", "platform"])),
+  ).toEqual(["expired", "disabled", "absent"]);
+  expect(unusableConveneRoutes(relays, {}, 10, new Set())).toEqual([...relays.keys()]);
+});
+
+it("renews an expired CLOUD relay after a transient open failure without dropping the route", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(100);
+    const relay = {
+      transport: "CLOUD" as const,
+      connectionId: runner.connection_id,
+      expiresAt: 200,
+    };
+    const relays = new Map([[runner.runner_id, relay]]);
+    vi.setSystemTime(relay.expiresAt);
+    let attempts = 0;
+    const connect = vi.fn(async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("transient open failed");
+    });
+    const update = vi.fn();
+    await refreshRunnerConnections([runner], relays, new Set(), connect, update);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(relays.get(runner.runner_id)).toEqual(relay);
+    await refreshRunnerConnections([runner], relays, new Set(), connect, update);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(relays.get(runner.runner_id)).toEqual(relay);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("does not present a stale relay as connected or a relay error as phone revocation", () => {

@@ -5,6 +5,8 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import {
   createConveneAccess,
   connectionFailure,
+  expiredConveneRoutes,
+  nextConveneRelayExpiry,
   refreshRunnerConnections,
   unusableConveneRoutes,
   type RunnerConnectionIssue,
@@ -536,6 +538,36 @@ function removeRunnerRelay(account: SavedConveneAccount, runnerId: string, token
   return work;
 }
 
+function stopRelayProbe(runnerId: string) {
+  cloudChecks.delete(runnerId);
+  routeSubscriptions.get(runnerId)?.();
+  routeSubscriptions.delete(runnerId);
+}
+
+function markExpiredCloudRelays(): boolean {
+  const now = Date.now();
+  const expired = expiredConveneRoutes(view.relays, now);
+  if (expired.length === 0) return false;
+  const relays = new Map(view.relays);
+  let changed = false;
+  for (const id of expired) {
+    const relay = relays.get(id);
+    if (!relay || relay.transport !== "CLOUD" || relay.expiresAt > now) continue;
+    if (relay.sessionEnded !== true || relay.cloudStatus !== "reconnecting") {
+      const next = conveneCloudRelayRecovery(relay, "ended");
+      if (next.action !== "replace") continue;
+      relays.set(id, next.relay);
+      changed = true;
+    }
+    stopRelayProbe(id);
+  }
+  if (changed) {
+    publish({ relays });
+    scheduleRelayExpiry();
+  }
+  return true;
+}
+
 async function clearUnavailableRelays(
   account: SavedConveneAccount,
   token: string | null,
@@ -547,21 +579,20 @@ async function clearUnavailableRelays(
 
 function scheduleRelayExpiry() {
   clearTimeout(expiryTimer);
-  const deadline = Math.min(
-    ...[...view.relays.values()]
-      .filter((relay) => relay.transport === "CLOUD")
-      .map((relay) => relay.expiresAt),
-  );
-  if (!Number.isFinite(deadline)) return;
+  expiryTimer = undefined;
+  const deadline = nextConveneRelayExpiry(view.relays, Date.now());
+  if (deadline === null) return;
   expiryTimer = setTimeout(
     () => {
-      const account = view.account;
-      if (account)
-        void clearUnavailableRelays(account, access.credential?.access_token ?? null)
-          .catch(() => {})
-          .finally(requestAccountRefresh);
+      expiryTimer = undefined;
+      if (!view.account) return;
+      if (!markExpiredCloudRelays()) {
+        scheduleRelayExpiry();
+        return;
+      }
+      requestAccountRefresh();
     },
-    Math.min(2_147_483_647, Math.max(0, deadline - Date.now())),
+    Math.min(2_147_483_647, deadline - Date.now()),
   );
 }
 
@@ -569,7 +600,7 @@ async function checkFailedCloudRelays(account: SavedConveneAccount, version: num
   await Promise.all(
     [...cloudChecks].map(async ([id, probe]) => {
       const relay = view.relays.get(id);
-      if (relay?.transport !== "CLOUD") return;
+      if (relay?.transport !== "CLOUD" || relay.expiresAt <= Date.now()) return;
       const result = await probe.onRefresh();
       if (
         (result !== "ended" && result !== "revoked") ||
@@ -584,7 +615,10 @@ async function checkFailedCloudRelays(account: SavedConveneAccount, version: num
         await removeRunnerRelay(account, id, access.credential?.access_token ?? null);
         return;
       }
-      if (next.action === "replace") publish({ relays: new Map(view.relays).set(id, next.relay) });
+      if (next.action === "replace") {
+        stopRelayProbe(id);
+        publish({ relays: new Map(view.relays).set(id, next.relay) });
+      }
     }),
   );
 }
@@ -701,7 +735,10 @@ export function refreshConvene() {
     if (!account && !saved.revoking?.length && retiredRoutes.size === 0) return;
     publish({ refreshing: true });
     try {
-      if (account) await clearUnavailableRelays(account, access.credential?.access_token ?? null);
+      if (account) {
+        markExpiredCloudRelays();
+        await clearUnavailableRelays(account, access.credential?.access_token ?? null);
+      }
       await Promise.all([retryRetiredRoutes(), flushRevocations()]);
       if (!account || version !== epoch) return;
       const checking = checkFailedCloudRelays(account, version).catch(() => {});
@@ -828,6 +865,7 @@ export function retryConveneRunner(runnerId: string) {
   if (!view.account || view.account.preferences[runnerId]?.disabled) return;
   const relay = view.relays.get(runnerId);
   if (relay?.transport === "CLOUD") {
+    if (relay.sessionEnded === true) return refreshConvene();
     if (relay.cloudStatus === "reconnecting") cloudChecks.get(runnerId)?.request();
     return Promise.all([
       runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, relay.environmentId, {

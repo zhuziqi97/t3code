@@ -30,18 +30,35 @@ export function connectionFailure(error: unknown) {
 
 export type RunnerConnectionIssue = number | "network" | "connecting" | null;
 
+export function expiredConveneRoutes(
+  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" }>,
+  now: number,
+) {
+  return [...relays].flatMap(([id, relay]) =>
+    relay.transport === "CLOUD" && relay.expiresAt <= now ? [id] : [],
+  );
+}
+
+export function nextConveneRelayExpiry(
+  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" }>,
+  now: number,
+) {
+  const deadline = Math.min(
+    ...[...relays.values()]
+      .filter((relay) => relay.transport === "CLOUD" && relay.expiresAt > now)
+      .map((relay) => relay.expiresAt),
+  );
+  return Number.isFinite(deadline) ? deadline : null;
+}
+
 export function unusableConveneRoutes(
   relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" }>,
   preferences: SavedConveneAccount["preferences"],
   now: number,
   knownRunners?: ReadonlySet<string>,
 ) {
-  return [...relays].flatMap(([id, relay]) =>
-    (relay.transport === "CLOUD" && relay.expiresAt <= now) ||
-    preferences[id]?.disabled ||
-    (knownRunners && !knownRunners.has(id))
-      ? [id]
-      : [],
+  return [...relays].flatMap(([id]) =>
+    preferences[id]?.disabled || (knownRunners && !knownRunners.has(id)) ? [id] : [],
   );
 }
 
