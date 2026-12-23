@@ -274,6 +274,348 @@ it("preserves a non-JSON relay failure while closing the failed activation", asy
   expect(await connect()).toEqual(new Map([[other, "network"]]));
 });
 
+const fallbackRunner = "10000000-0000-4000-8000-000000000011";
+const cloudSession = "10000000-0000-4000-8000-000000000012";
+const platformSession = "10000000-0000-4000-8000-000000000013";
+const cloudSessionBase = `${account.base}/clients/${fallbackRunner}/_sessions/${cloudSession}/`;
+const activationPath = `${new URL(cloudSessionBase).pathname}_session/mobile`;
+const platformSessionBase = `${account.base}/clients/${fallbackRunner}/_sessions/${platformSession}/`;
+const cloudOpenRoute = {
+  runner_id: fallbackRunner,
+  session_id: cloudSession,
+  http_base_url: cloudSessionBase,
+  expires_at: credential.expires_at,
+  transport: "CLOUD" as const,
+  activation_url: cloudSessionBase + "_session/mobile",
+  activation_token: "handoff",
+  no_heartbeat: true,
+};
+const platformOpenRoute = {
+  runner_id: fallbackRunner,
+  session_id: platformSession,
+  http_base_url: platformSessionBase,
+  expires_at: "2026-12-13T01:00:00Z",
+  transport: "PLATFORM" as const,
+  access_token: "convene-platform-mobile-fixture",
+  no_heartbeat: true,
+};
+
+it.each([502, 503, 504] as const)(
+  "switches a %s CLOUD activation failure to one PLATFORM open after closing the session",
+  async (status) => {
+    let opens = 0;
+    const calls = stubPlatform(({ path }) => {
+      if (path === runnerPath + "/open") {
+        opens += 1;
+        return ok(opens === 1 ? cloudOpenRoute : platformOpenRoute);
+      }
+      if (path === activationPath) return new Response("Gateway error", { status });
+      if (path === runnerPath + "/close") return ok({});
+      throw new Error(path);
+    });
+    await expect(
+      conveneApi(account.base).open(fallbackRunner, credential.access_token),
+    ).resolves.toEqual(platformOpenRoute);
+    expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+      { path: activationPath, body: { handoff: "handoff" } },
+      { path: runnerPath + "/close", body: { session_id: cloudSession } },
+      { path: runnerPath + "/open", body: { runner_id: fallbackRunner, transport: "PLATFORM" } },
+    ]);
+  },
+);
+
+it("switches a CLOUD activation network failure to one PLATFORM open after closing the session", async () => {
+  let opens = 0;
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") {
+      opens += 1;
+      return ok(opens === 1 ? cloudOpenRoute : platformOpenRoute);
+    }
+    if (path === activationPath) throw new TypeError("Network request failed");
+    if (path === runnerPath + "/close") return ok({});
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).resolves.toEqual(platformOpenRoute);
+  expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+    { path: activationPath, body: { handoff: "handoff" } },
+    { path: runnerPath + "/close", body: { session_id: cloudSession } },
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner, transport: "PLATFORM" } },
+  ]);
+});
+
+it("switches a CLOUD activation timeout to one PLATFORM open after closing the session", async () => {
+  vi.useFakeTimers();
+  let opens = 0;
+  const calls: Array<{ path: string; body: unknown }> = [];
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    calls.push({ path, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (path === runnerPath + "/open") {
+      opens += 1;
+      return Promise.resolve(ok(opens === 1 ? cloudOpenRoute : platformOpenRoute));
+    }
+    if (path === activationPath)
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      });
+    if (path === runnerPath + "/close") return Promise.resolve(ok({}));
+    throw new Error(path);
+  });
+  const assertion = expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).resolves.toEqual(platformOpenRoute);
+  await vi.advanceTimersByTimeAsync(12_000);
+  await assertion;
+  expect(calls).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+    { path: activationPath, body: { handoff: "handoff" } },
+    { path: runnerPath + "/close", body: { session_id: cloudSession } },
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner, transport: "PLATFORM" } },
+  ]);
+});
+
+it.each([401, 403, 500] as const)(
+  "closes the failed CLOUD session without switching routes on activation HTTP %s",
+  async (status) => {
+    const calls = stubPlatform(({ path }) => {
+      if (path === runnerPath + "/open") return ok(cloudOpenRoute);
+      if (path === activationPath) return new Response("failure", { status });
+      if (path === runnerPath + "/close") return ok({});
+      throw new Error(path);
+    });
+    await expect(
+      conveneApi(account.base).open(fallbackRunner, credential.access_token),
+    ).rejects.toMatchObject({ _tag: "ConveneHttpError", status });
+    expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+      { path: activationPath, body: { handoff: "handoff" } },
+      { path: runnerPath + "/close", body: { session_id: cloudSession } },
+    ]);
+  },
+);
+
+it("closes the CLOUD session without switching on an invalid activation credential", async () => {
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") return ok(cloudOpenRoute);
+    if (path === activationPath) return ok({ access_token: "not-a-mobile-grant" });
+    if (path === runnerPath + "/close") return ok({});
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).rejects.toThrow("Convene returned an invalid relay credential");
+  expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+    { path: activationPath, body: { handoff: "handoff" } },
+    { path: runnerPath + "/close", body: { session_id: cloudSession } },
+  ]);
+});
+
+function abortedBodyResponse(status: number) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.reject(new DOMException("Aborted", "AbortError")),
+  } as unknown as Response;
+}
+
+it.each([401, 403, 500] as const)(
+  "preserves HTTP %s when reading the error response body aborts",
+  async (status) => {
+    const calls = stubPlatform(({ path }) => {
+      if (path === runnerPath + "/open") return ok(cloudOpenRoute);
+      if (path === activationPath) return abortedBodyResponse(status);
+      if (path === runnerPath + "/close") return ok({});
+      throw new Error(path);
+    });
+    await expect(
+      conveneApi(account.base).open(fallbackRunner, credential.access_token),
+    ).rejects.toMatchObject({ _tag: "ConveneHttpError", status });
+    expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+      { path: activationPath, body: { handoff: "handoff" } },
+      { path: runnerPath + "/close", body: { session_id: cloudSession } },
+    ]);
+  },
+);
+
+it("still falls back when reading a successful activation response body aborts", async () => {
+  let opens = 0;
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") {
+      opens += 1;
+      return ok(opens === 1 ? cloudOpenRoute : platformOpenRoute);
+    }
+    if (path === activationPath) return abortedBodyResponse(200);
+    if (path === runnerPath + "/close") return ok({});
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).resolves.toEqual(platformOpenRoute);
+  expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+    { path: activationPath, body: { handoff: "handoff" } },
+    { path: runnerPath + "/close", body: { session_id: cloudSession } },
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner, transport: "PLATFORM" } },
+  ]);
+});
+
+function oldPlatformTransportRejection() {
+  return Response.json(
+    {
+      success: false,
+      error: {
+        code: "INVALID_PARAMS",
+        message: "参数错误: Extra inputs are not permitted",
+        detail: {
+          field: "body/transport",
+          errors: [{ field: "body/transport", message: "Extra inputs are not permitted" }],
+        },
+      },
+    },
+    { status: 400 },
+  );
+}
+
+it("preserves the original activation error when an old platform rejects transport as an unknown field", async () => {
+  let opens = 0;
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") {
+      opens += 1;
+      return opens === 1 ? ok(cloudOpenRoute) : oldPlatformTransportRejection();
+    }
+    if (path === activationPath) return new Response("Gateway error", { status: 503 });
+    if (path === runnerPath + "/close") return ok({});
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).rejects.toMatchObject({ _tag: "ConveneHttpError", status: 503, message: "HTTP 503" });
+  expect(opens).toBe(2);
+  expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+    { path: activationPath, body: { handoff: "handoff" } },
+    { path: runnerPath + "/close", body: { session_id: cloudSession } },
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner, transport: "PLATFORM" } },
+  ]);
+});
+
+it.each([
+  [400, "INVALID_PARAMS", "参数错误: Input should be a valid UUID"],
+  [403, "PERMISSION_DENIED", "无权访问该电脑"],
+] as const)(
+  "does not hide a real fallback %s %s error behind the activation error",
+  async (status, code, message) => {
+    let opens = 0;
+    const calls = stubPlatform(({ path }) => {
+      if (path === runnerPath + "/open") {
+        opens += 1;
+        return opens === 1
+          ? ok(cloudOpenRoute)
+          : Response.json({ success: false, error: { code, message } }, { status });
+      }
+      if (path === activationPath) return new Response("Gateway error", { status: 503 });
+      if (path === runnerPath + "/close") return ok({});
+      throw new Error(path);
+    });
+    await expect(
+      conveneApi(account.base).open(fallbackRunner, credential.access_token),
+    ).rejects.toMatchObject({ _tag: "ConveneHttpError", status, code, message });
+    expect(opens).toBe(2);
+    expect(calls.filter(({ path }) => path === runnerPath + "/open")).toHaveLength(2);
+  },
+);
+
+it("does not retry the initial open when no temporary session was created", async () => {
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") return new Response("busy", { status: 503 });
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).rejects.toMatchObject({ _tag: "ConveneHttpError", status: 503 });
+  expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+  ]);
+});
+
+it("keeps the initial open compatible with old platforms that reject unknown fields", async () => {
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") return ok(platformOpenRoute);
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).resolves.toEqual(platformOpenRoute);
+  expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+  ]);
+});
+
+it("rejects an invalid PLATFORM fallback without retrying or activating it", async () => {
+  let opens = 0;
+  let activations = 0;
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") {
+      opens += 1;
+      if (opens === 1) return ok(cloudOpenRoute);
+      if (opens === 2)
+        return ok({
+          ...platformOpenRoute,
+          transport: "CLOUD",
+          activation_url: platformSessionBase + "_session/mobile",
+          activation_token: "handoff",
+          access_token: undefined,
+        });
+      throw new Error("unexpected loop");
+    }
+    if (path === activationPath) {
+      activations += 1;
+      return new Response("Gateway error", { status: 503 });
+    }
+    if (path === runnerPath + "/close") return ok({});
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).rejects.toThrow("Convene returned an invalid relay credential");
+  expect(opens).toBe(2);
+  expect(activations).toBe(1);
+  expect(calls.filter(({ path }) => path === runnerPath + "/open")).toHaveLength(2);
+  expect(calls.filter(({ path }) => path === runnerPath + "/close")).toEqual([
+    expect.objectContaining({ body: { session_id: cloudSession } }),
+    expect.objectContaining({ body: { session_id: platformSession } }),
+  ]);
+});
+
+it("does not retry when the PLATFORM fallback itself fails", async () => {
+  let opens = 0;
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") {
+      opens += 1;
+      return opens === 1 ? ok(cloudOpenRoute) : new Response("busy", { status: 503 });
+    }
+    if (path === activationPath) return new Response("Gateway error", { status: 503 });
+    if (path === runnerPath + "/close") return ok({});
+    throw new Error(path);
+  });
+  await expect(
+    conveneApi(account.base).open(fallbackRunner, credential.access_token),
+  ).rejects.toMatchObject({ _tag: "ConveneHttpError", status: 503 });
+  expect(opens).toBe(2);
+  expect(calls.map(({ path, body }) => ({ path, body }))).toEqual([
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner } },
+    { path: activationPath, body: { handoff: "handoff" } },
+    { path: runnerPath + "/close", body: { session_id: cloudSession } },
+    { path: runnerPath + "/open", body: { runner_id: fallbackRunner, transport: "PLATFORM" } },
+  ]);
+});
+
 it("distinguishes transport failures from an expired grant and unclassified errors", async () => {
   expect(connectionFailure(new TypeError("Network request failed"))).toBe("network");
   expect(connectionFailure(new DOMException("Aborted", "AbortError"))).toBe("network");
