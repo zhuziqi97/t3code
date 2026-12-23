@@ -89,6 +89,47 @@ export class ConveneHttpError extends Schema.TaggedError<ConveneHttpError>()("Co
   message: Schema.String,
 }) {}
 
+const isConveneHttpErrorResponse = Schema.is(ConveneHttpError);
+
+function isNetworkOrTimeoutFailure(error: unknown) {
+  if (
+    error instanceof TypeError &&
+    ["Network request failed", "Failed to fetch"].includes(error.message)
+  )
+    return true;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error.name === "AbortError" || error.name === "TimeoutError")
+  )
+    return true;
+  return (
+    error instanceof Error &&
+    (error.message.startsWith("fetch failed: ") ||
+      error.message === "Aborted" ||
+      error.message.startsWith("The operation was aborted"))
+  );
+}
+
+function isTransientActivationFailure(error: unknown) {
+  if (isConveneHttpErrorResponse(error))
+    return error.status === 502 || error.status === 503 || error.status === 504;
+  return isNetworkOrTimeoutFailure(error);
+}
+
+function validateOpenRoute(route: OpenRoute, runnerId: string, base: string) {
+  const expected = `${base}/clients/${runnerId}/_sessions/${route.session_id}/`;
+  if (
+    route.runner_id !== runnerId ||
+    !/^[0-9a-f-]{36}$/.test(route.session_id) ||
+    route.http_base_url !== expected ||
+    !Number.isFinite(Date.parse(route.expires_at))
+  )
+    throw new Error("Convene returned a different computer or session address");
+  return expected;
+}
+
 function errorText(value: unknown) {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
@@ -132,7 +173,10 @@ export function fetchConvene<T>(
     body,
     token,
     async (response) => {
-      const json = await response.json().catch(() => null);
+      const json = await response.json().catch((error) => {
+        if (isNetworkOrTimeoutFailure(error)) throw error;
+        return null;
+      });
       if (!response.ok) {
         const code = errorText(json?.error?.code) ?? errorText(json?.code);
         const message = errorText(json?.error?.message) ?? errorText(json?.message);
@@ -262,19 +306,36 @@ export function conveneApi(base: string) {
     logout: (device_id: string, refresh_token: string) =>
       fetchConvene(root + "/logout", { device_id, refresh_token }),
     open: async (runnerId: string, token: string) => {
+      const closeSession = (sessionId: string) =>
+        fetchConvene(root + "/runners/close", { session_id: sessionId }, token).catch(() => {});
+      const openPlatformRoute = async () => {
+        const fallback = await fetchConvene<OpenRoute>(
+          root + "/runners/open",
+          { runner_id: runnerId, transport: "PLATFORM" },
+          token,
+        );
+        validateOpenRoute(fallback, runnerId, base);
+        if (
+          fallback.transport !== "PLATFORM" ||
+          !fallback.access_token?.startsWith("convene-platform-mobile-")
+        ) {
+          await closeSession(fallback.session_id);
+          throw new Error("Convene returned an invalid relay credential");
+        }
+        return { ...fallback, access_token: fallback.access_token };
+      };
       const route = await fetchConvene<OpenRoute>(
         root + "/runners/open",
         { runner_id: runnerId },
         token,
       );
-      const expected = `${base}/clients/${runnerId}/_sessions/${route.session_id}/`;
-      if (
-        route.runner_id !== runnerId ||
-        !/^[0-9a-f-]{36}$/.test(route.session_id) ||
-        route.http_base_url !== expected ||
-        !Number.isFinite(Date.parse(route.expires_at))
-      )
-        throw new Error("Convene returned a different computer or session address");
+      const expected = validateOpenRoute(route, runnerId, base);
+      let closed = false;
+      const closeOriginal = async () => {
+        if (closed) return;
+        closed = true;
+        await closeSession(route.session_id);
+      };
       try {
         if (
           route.transport === "PLATFORM" &&
@@ -287,18 +348,23 @@ export function conveneApi(base: string) {
           route.activation_url === expected + "_session/mobile" &&
           route.activation_token
         ) {
-          const grant = await fetchConvene<{ access_token: string }>(route.activation_url, {
-            handoff: route.activation_token,
-          });
-          if (grant.access_token?.startsWith("convene-mobile-")) {
-            return { ...route, access_token: grant.access_token };
+          try {
+            const grant = await fetchConvene<{ access_token: string }>(route.activation_url, {
+              handoff: route.activation_token,
+            });
+            if (grant.access_token?.startsWith("convene-mobile-")) {
+              return { ...route, access_token: grant.access_token };
+            }
+            throw new Error("Convene returned an invalid relay credential");
+          } catch (error) {
+            if (!isTransientActivationFailure(error)) throw error;
+            await closeOriginal();
+            return await openPlatformRoute();
           }
         }
         throw new Error("Convene returned an invalid relay credential");
       } catch (error) {
-        await fetchConvene(root + "/runners/close", { session_id: route.session_id }, token).catch(
-          () => {},
-        );
+        await closeOriginal();
         throw error;
       }
     },
