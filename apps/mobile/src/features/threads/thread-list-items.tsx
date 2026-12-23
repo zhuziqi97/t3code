@@ -309,7 +309,7 @@ export type ThreadRowStatusValue =
   | { readonly kind: "woke"; readonly onDismiss: () => void }
   | {
       readonly kind: "run";
-      readonly label: StatusLabel;
+      readonly label: Omit<StatusLabel, "label"> & { readonly label: string | null };
       /** When the timer after the label started, or null for no timer. */
       readonly timerStartedAt: string | null;
     };
@@ -321,7 +321,6 @@ export function ThreadRowStatus(props: {
   readonly value: ThreadRowStatusValue;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const { selected, value } = props;
   if (value.kind === "woke") {
     return (
@@ -371,7 +370,7 @@ export function ThreadRowStatus(props: {
           selected ? selectedThreadRowColors.foregroundClassName : label.className,
         )}
       >
-        {label.label === null ? null : m(label.label)}
+        {label.label}
         {value.timerStartedAt === null ? null : (
           <ThreadListDuration
             environmentId={props.environmentId}
@@ -2262,13 +2261,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       selected={selected}
       value={{ kind: "woke", onDismiss: handleAcknowledgeWoke }}
     />
-  ) : statusEntry ? (
+  ) : statusLabel ? (
     <ThreadRowStatus
       environmentId={thread.environmentId}
       selected={selected}
       value={{
         kind: "run",
-        label: statusEntry,
+        label: statusLabel,
         timerStartedAt:
           status === "preparing" || status === "working"
             ? resolveThreadWorkingStartedAt(thread)
