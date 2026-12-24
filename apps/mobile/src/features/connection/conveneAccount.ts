@@ -1,4 +1,5 @@
 import { connectionRouteId, connectionRoutes } from "@t3tools/client-runtime/connection";
+import type { ConveneRunnerPreference } from "@t3tools/client-runtime/convene-computer-directory";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { ConveneMobileInboxSummary, EnvironmentId } from "@t3tools/contracts";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -58,7 +59,6 @@ import {
   conveneDeviceRoutePrefix,
   readConveneAccountStorage,
   type ConveneAccountStorage,
-  type RunnerPreference,
   type SavedConveneAccount,
 } from "./conveneAccountStorage";
 
@@ -832,7 +832,10 @@ export function setConvenePushDisabled(account: SavedConveneAccount, pushDisable
   });
 }
 
-export async function setConveneRunnerPreference(runnerId: string, change: RunnerPreference) {
+export async function setConveneRunnerPreference(
+  runnerId: string,
+  change: ConveneRunnerPreference,
+) {
   await serialize(async () => {
     const account = saved.account;
     if (!account) return;

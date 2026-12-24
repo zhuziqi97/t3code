@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import { connectionRoutes, isConveneRoute, isLearned } from "@t3tools/client-runtime/connection";
+import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { useGT, useMessages } from "gt-react-native";
 import { Fragment, useState } from "react";
 import { View } from "react-native";
@@ -22,7 +23,7 @@ import {
   setConveneRunnerPreference,
   useConveneAccount,
 } from "../connection/conveneAccount";
-import { conveneComputerRows, conveneComputerStatus } from "../connection/conveneComputers";
+import { conveneComputerStatus } from "../connection/conveneComputers";
 import { environmentStatusText } from "../connection/environmentStatusText";
 import { formatConveneTimestamp } from "../convene/formatConveneTimestamp";
 import { ConveneSettingsRow } from "./components/ConveneSettingsRow";
@@ -54,12 +55,13 @@ export function ConveneEnvironmentSettings() {
       )
     );
   });
-  const computers = conveneComputerRows(
-    state,
-    new Map(local.map((environment) => [environment.environmentId, environment])),
-  );
-  const merged = new Set(computers.map((computer) => computer.localEnvironmentId));
-  const standaloneLocal = local.filter(({ environmentId }) => !merged.has(environmentId));
+  const { accountComputers: computers, standaloneEnvironments: standaloneLocal } =
+    conveneComputerDirectory({
+      runners: state.runners,
+      verifiedConnections: state.relays,
+      preferences: state.account?.preferences,
+      savedEnvironments: local,
+    });
   const query = filter.trim().toLocaleLowerCase(locale);
   const matches = (name: string) => name.toLocaleLowerCase(locale).includes(query);
   const visible = computers.filter(({ runner }) => matches(runner.name));
@@ -138,7 +140,7 @@ export function ConveneEnvironmentSettings() {
           // oxlint-disable-next-line t3code/no-untranslated-copy -- Convene is a product name.
           <ListSection title="Convene">
             {visible.map((computer, index) => {
-              const { runner, environmentId, localEnvironmentId, pinned, enabled } = computer;
+              const { runner, environmentId, savedEnvironmentId, pinned, enabled } = computer;
               const runnerId = runner.runner_id;
               const key = JSON.stringify([
                 state.account?.base,
@@ -170,7 +172,7 @@ export function ConveneEnvironmentSettings() {
               const detailsId = environmentId && entries.has(environmentId) ? environmentId : null;
               const lastSeenAt = runner.last_seen_at ?? state.observedOnlineAt.get(runnerId);
               const lastSeen = lastSeenAt ? formatConveneTimestamp(lastSeenAt, locale) : null;
-              const source = localEnvironmentId ? localNetwork : undefined;
+              const source = savedEnvironmentId ? localNetwork : undefined;
               const tone = diagnosis === "online" ? "positive" : degraded ? "warning" : "muted";
               return (
                 <Fragment key={key}>
