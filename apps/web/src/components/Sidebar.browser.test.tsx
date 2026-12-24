@@ -295,6 +295,68 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 }
 
 describe("sidebar project row variants", () => {
+  it("identifies same-name projects in their headings and keeps the source on standalone pins", async () => {
+    using stack = new DisposableStack();
+    const settings = getClientSettings();
+    const ui = useUiStateStore.getState();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    stack.defer(() => useUiStateStore.setState(ui));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarMultilineRows: false });
+    useUiStateStore.setState({
+      sidebarProjectScopeKeys: [],
+      sidebarExcludedEnvironmentIds: [],
+      projectExpandedById: {},
+    });
+
+    const local = {
+      ...project("atlas-laptop"),
+      title: "Atlas",
+      projectIcon: { kind: "emoji", emoji: "🧭" } as const,
+    };
+    const remote = {
+      ...project("atlas-studio"),
+      title: local.title,
+      environmentId: EnvironmentId.make("remote"),
+      projectIcon: local.projectIcon,
+    };
+    vi.mocked(useEnvironmentIdentities).mockReturnValue([
+      { environmentId: local.environmentId, label: "Laptop" },
+      { environmentId: remote.environmentId, label: "Studio" },
+    ]);
+    stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+    vi.mocked(useProjects).mockReturnValue([local, remote]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      threadShell(local.id, 0),
+      { ...threadShell(remote.id, 1), environmentId: remote.environmentId },
+      { ...threadShell(local.id, 2), pinnedAt: "2026-01-01T00:00:00.000Z" },
+    ]);
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    const folders = screen.container.querySelectorAll("[data-project-folder]");
+    expect([...folders].map((folder) => folder.textContent)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Laptop"),
+        expect.stringContaining("Studio"),
+      ]),
+    );
+    for (const [index, machine] of [
+      [0, "Laptop"],
+      [1, "Studio"],
+    ] as const) {
+      const row = screen.getByRole("button", { name: new RegExp(`^Thread ${index},`) }).element();
+      expect(row.textContent).not.toContain(machine);
+      expect(row.textContent).not.toContain("🧭");
+    }
+    const pinned = screen.getByRole("button", { name: /^Thread 2,.*Laptop/ }).element();
+    expect(pinned.textContent).toContain("Laptop");
+    expect(pinned.textContent).toContain("🧭");
+  });
+
   it("pages each project and shelf independently and keeps its limit through collapse", async () => {
     using stack = new DisposableStack();
     const settings = getClientSettings();

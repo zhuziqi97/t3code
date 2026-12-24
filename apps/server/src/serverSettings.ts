@@ -1148,10 +1148,14 @@ const make = Effect.gen(function* () {
     const folded = settingsFileTrusted
       ? foldLegacyProjectSettings(loaded, legacyProjectRows)
       : loaded;
+    const upgraded =
+      settingsFileTrusted && !folded.threadGroupsResetCompleted
+        ? { ...folded, threadGroupsEnabled: false, threadGroupsResetCompleted: true }
+        : folded;
     // Remove retired keys only after copying secrets and writing the new file; failures retry on next load.
     const legacySecretsCopied = yield* Effect.forEach(
       settingsFileTrusted
-        ? migrateLegacySourceControlSettings(folded, legacySourceControl).secretMoves
+        ? migrateLegacySourceControlSettings(upgraded, legacySourceControl).secretMoves
         : [],
       (move) =>
         secretStore.get(move.from).pipe(
@@ -1171,11 +1175,11 @@ const make = Effect.gen(function* () {
       legacySecretsCopied &&
       (legacySourceControl.bitbucket !== undefined || legacySourceControl.github !== undefined);
     const sourceControlMigration = hasLegacySourceControl
-      ? migrateLegacySourceControlSettings(folded, legacySourceControl)
-      : { settings: folded, secretMoves: [] };
+      ? migrateLegacySourceControlSettings(upgraded, legacySourceControl)
+      : { settings: upgraded, secretMoves: [] };
     const migrated = settingsFileTrusted
       ? yield* moveInlineSettingsSecrets(sourceControlMigration.settings)
-      : folded;
+      : upgraded;
     if (
       migrated !== loaded ||
       (settingsFileTrusted && legacyProviders !== undefined) ||

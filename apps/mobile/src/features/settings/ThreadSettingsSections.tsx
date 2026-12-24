@@ -117,8 +117,8 @@ export function SettingsLabsRouteScreen() {
           setting="threadGroupsEnabled"
           description={
             Platform.OS === "ios"
-              ? gt`Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.`
-              : gt`Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.`
+              ? gt`Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks join automatically. Independent threads started by agents stay separate.`
+              : gt`Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks join automatically. Independent threads started by agents stay separate.`
           }
         />
         <MachineBetaSection

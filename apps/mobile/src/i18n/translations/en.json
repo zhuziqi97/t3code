@@ -13359,8 +13359,8 @@
   "2cec26b48868bb17": "Create",
   "24f4b84c739c460f": ["Ungroup ", ["name"], "?"],
   "3399ff8d8652ca56": "Threads stay in their current lists.",
-  "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
-  "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
+  "32bece465fb33c6f": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks join automatically. Independent threads started by agents stay separate.",
+  "878b1374a1d7e61d": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks join automatically. Independent threads started by agents stay separate.",
   "47cd1f3aafc890ef": [
     [
       "count",

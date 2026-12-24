@@ -212,10 +212,10 @@ function LabsSettings() {
           footer={m(
             Platform.OS === "ios"
               ? msg(
-                  "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
+                  "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks join automatically. Independent threads started by agents stay separate.",
                 )
               : msg(
-                  "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
+                  "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks join automatically. Independent threads started by agents stay separate.",
                 ),
           )}
         >

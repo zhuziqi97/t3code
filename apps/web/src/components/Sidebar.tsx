@@ -4056,8 +4056,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const renderThreadRow = (
                       thread: EnvironmentThreadShell,
                       section: SidebarSection,
-                      // The tree row of the project folder this row sits in.
                       folderRow?: string,
+                      folderEnvironmentLabel?: string | null,
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -4136,6 +4136,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
                           environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
+                          showSourceEnvironment={showProjectEnvironments && !folderEnvironmentLabel}
+                          inProjectFolder={folderRow !== undefined}
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
@@ -4290,10 +4292,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (projectFolders !== null && item.marker === "active-placeholder") {
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
+                          const folderEnvironmentLabel =
+                            showProjectEnvironments &&
+                            folder.group.memberProjectRefs.every(
+                              (ref) => ref.environmentId === folder.group.environmentId,
+                            )
+                              ? (environmentLabelById.get(folder.group.environmentId) ?? null)
+                              : null;
                           items.push(
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
+                              environmentLabel={folderEnvironmentLabel}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
                               unloadedCount={folder.unloaded}
@@ -4332,7 +4342,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               );
                             }
                             for (const thread of page.visible)
-                              items.push(renderThreadRow(thread, page.section, parent));
+                              items.push(
+                                renderThreadRow(
+                                  thread,
+                                  page.section,
+                                  parent,
+                                  folderEnvironmentLabel,
+                                ),
+                              );
                             if (folder.collapsed || !page.open) continue;
                             const controls = {
                               parent,

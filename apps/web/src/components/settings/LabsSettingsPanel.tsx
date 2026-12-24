@@ -144,7 +144,7 @@ function ThreadGroupsRow() {
       serverScoped
       {...searchableSetting("thread-groups")}
       settingKeys={["threadGroupsEnabled"]}
-      description={gt`In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate. In project view, manual groups appear only in the pinned area; switching to a flat list keeps them.`}
+      description={gt`In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks join automatically. Independent threads started by agents stay separate. In project view, manual groups appear only in the pinned area; switching to a flat list keeps them.`}
       control={
         <ScopedSwitch
           settingKeys={["threadGroupsEnabled"]}

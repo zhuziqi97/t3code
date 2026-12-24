@@ -888,6 +888,8 @@ type SidebarThreadRowProps = {
   jumpLabel: string | null;
   currentEnvironmentId?: string | null;
   scratchMachineLabel?: string | null;
+  inProjectFolder?: boolean;
+  showSourceEnvironment?: boolean;
   environmentLabel: string | null;
   environmentMachine: EnvironmentMachineKind;
   project: EnvironmentProject | null;
@@ -1340,6 +1342,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     title: thread.title,
     statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
     projectDisplayName: props.projectDisplayName,
+    environmentLabel:
+      variant !== "card" && props.showSourceEnvironment ? props.environmentLabel : null,
     isActive: props.isActive,
   });
 
@@ -1536,9 +1540,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : null;
 
   const displayEnvironmentLabel =
-    checkoutThread.branch === null
-      ? (props.scratchMachineLabel ?? props.environmentLabel)
-      : props.environmentLabel;
+    variant !== "card" && props.showSourceEnvironment === false
+      ? null
+      : checkoutThread.branch === null
+        ? (props.scratchMachineLabel ?? props.environmentLabel)
+        : props.environmentLabel;
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
@@ -1552,18 +1558,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
-  const projectFavicon = props.project ? (
-    <ProjectFavicon
-      project={props.project}
-      fallbackProjects={projectIconFallbacks}
-      className={cn(
-        "size-4 shrink-0",
-        variant === "outline" &&
-          variantAction === "unsettle" &&
-          `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
-      )}
-    />
-  ) : null;
+  const projectFavicon =
+    props.project && (variant === "card" || props.inProjectFolder !== true) ? (
+      <ProjectFavicon
+        project={props.project}
+        fallbackProjects={projectIconFallbacks}
+        className={cn(
+          "size-4 shrink-0",
+          variant === "outline" &&
+            variantAction === "unsettle" &&
+            `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
+        )}
+      />
+    ) : null;
   const compactEnvironment =
     displayEnvironmentLabel === null ? null : (
       <SharedTooltipTrigger
@@ -1992,7 +1999,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {outline ? projectFavicon : null}
+            {outline || (inFolder && props.inProjectFolder === false) ? projectFavicon : null}
             {draftIndicator}
             {title}
             {unreadIndicator}
@@ -2003,6 +2010,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             ) : multiline ? (
               titleLineItems
+            ) : null}
+            {!multiline &&
+            props.showSourceEnvironment === true &&
+            displayEnvironmentLabel !== null ? (
+              <span
+                className="max-w-[28%] truncate text-xs text-secondary-label"
+                dir={textDirection(displayEnvironmentLabel)}
+              >
+                {displayEnvironmentLabel}
+              </span>
             ) : null}
             {pinIndicator}
             {hostPressureIcon}

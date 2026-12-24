@@ -3205,7 +3205,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             threads: [{ target: { driverKind: driver, model } }],
             clientRequestId: "create-retry",
           };
-          const first = yield* service.createThreads(scope, request);
+          const first = yield* service.createThreads({ ...scope, threadGroups: true }, request);
           const child = first.threads[0]!;
           const selection = parentEnabled
             ? { instanceId: codexInstanceId, model: "gpt-5.4" }
@@ -3213,6 +3213,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           assert.equal(first.threads.length, 1);
           assert.equal(child.providerInstanceId, selection.instanceId);
           assert.equal(child.model, selection.model);
+          const parentProjection = yield* orchestrator.getThreadProjection(parentThreadId);
+          const childProjection = yield* orchestrator.getThreadProjection(child.threadId);
+          assert.strictEqual(parentProjection.thread.group ?? null, null);
+          assert.strictEqual(childProjection.thread.group ?? null, null);
           assert.deepEqual(yield* service.createThreads(scope, request), first);
 
           // The creation receipt exists, but this prompt has not been accepted yet.

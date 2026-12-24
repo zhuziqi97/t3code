@@ -20660,7 +20660,7 @@
   "454bb336dd9f898e": "Go back",
   "0cba1f5dd57f69fe": "I understand",
   "7fb7ec3e37bcad13": "Couldn't save. Try again.",
-  "21ead8678a6c7fa4": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate. In project view, manual groups appear only in the pinned area; switching to a flat list keeps them.",
+  "d098539b43fdffea": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks join automatically. Independent threads started by agents stay separate. In project view, manual groups appear only in the pinned area; switching to a flat list keeps them.",
   "acab59726ab0928d": "Manual thread groups",
   "a1cf50ddc345b7f3": "Search archived threads",
   "7396d44bd1e6a2d7": "Clear search",

@@ -1813,6 +1813,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
         // The shape servers' docs and other agents' configs use.
         const file = JSON.stringify({
+          threadGroupsResetCompleted: true,
           defaultRuntimeMode: "full-access",
           mcpServers: {
             linear: {
@@ -2102,6 +2103,38 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const persisted = yield* decodeServerSettings(JSON.parse(raw));
       assert.isTrue(persisted.projectSettingsFolded);
       assert.isUndefined(persisted.projectSettingsOverrides[legacyProject]);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("turns thread groups off once and keeps later opt-ins across reloads", () =>
+    Effect.gen(function* () {
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const { settingsPath } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(
+        settingsPath,
+        '{"threadGroupsEnabled":true,"defaultAutoPull":true}',
+      );
+
+      const upgraded = yield* serverSettings.getSettings;
+      assert.isFalse(upgraded.threadGroupsEnabled);
+      assert.isTrue(upgraded.defaultAutoPull);
+      assert.isTrue(
+        (yield* serverSettings.updateSettings({ threadGroupsEnabled: true })).threadGroupsEnabled,
+      );
+
+      const reloaded = yield* Effect.flatMap(
+        ServerSettingsModule.ServerSettingsService,
+        (fresh) => fresh.getSettings,
+      ).pipe(
+        Effect.provide(
+          Layer.fresh(ServerSettingsModule.layer).pipe(
+            Layer.provide(Layer.merge(ServerSecretStore.layer, ManagedPolicy.layerTest())),
+          ),
+        ),
+      );
+      assert.isTrue(reloaded.threadGroupsEnabled);
+      assert.isTrue(reloaded.defaultAutoPull);
     }).pipe(Effect.provide(layerServerSettings())),
   );
 

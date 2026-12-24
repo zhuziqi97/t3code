@@ -65,6 +65,7 @@ export function sidebarFolderRowId(projectKey: string) {
  */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  environmentLabel: string | null;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   unloadedCount: number;
@@ -81,7 +82,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { group, collapsed, hiddenThreads } = props;
+  const { group, environmentLabel, collapsed, hiddenThreads } = props;
+  const folderLabel = [group.displayName, environmentLabel].filter(Boolean).join(" · ");
   const [dragOver, setDragOver] = useState(false);
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const canDrop =
@@ -168,19 +170,24 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               ref={(name) => {
                 if (name === null) return;
                 return observeResize(name, () =>
-                  setCutOffName(name.scrollWidth > name.clientWidth ? group.displayName : null),
+                  setCutOffName(name.scrollWidth > name.clientWidth ? folderLabel : null),
                 );
               }}
               className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90"
               dir={textDirection(group.displayName)}
             />
           }
-          label={group.displayName}
+          label={folderLabel}
           align="start"
-          disabled={cutOffName !== group.displayName}
+          disabled={environmentLabel === null && cutOffName !== folderLabel}
         >
           {group.displayName}
         </SharedTooltipTrigger>
+        {environmentLabel !== null ? (
+          <span className="max-w-[35%] truncate text-xs text-secondary-label" dir="auto">
+            {environmentLabel}
+          </span>
+        ) : null}
         {group.pinned ? (
           <PinIcon
             aria-label={gt`Pinned`}
