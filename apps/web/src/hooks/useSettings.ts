@@ -155,12 +155,25 @@ async function hydrateClientSettings(): Promise<void> {
         return;
       }
       let settings = { ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings };
+      let shouldPersistMigrations = false;
       if (!settings.sidebarWorkingShelfMigrationCompleted) {
         settings = {
           ...settings,
           sidebarWorkingShelfEnabled: false,
           sidebarWorkingShelfMigrationCompleted: true,
         };
+        shouldPersistMigrations = true;
+      }
+      if (!settings.sidebarLayoutMigrationCompleted) {
+        settings = {
+          ...settings,
+          boringSidebarEnabled: true,
+          legacySidebarEnabled: false,
+          sidebarLayoutMigrationCompleted: true,
+        };
+        shouldPersistMigrations = true;
+      }
+      if (shouldPersistMigrations) {
         await ensureLocalApi().persistence.setClientSettings(settings);
         if (hydrationGeneration !== clientSettingsHydrationGeneration) {
           return;

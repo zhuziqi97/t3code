@@ -3,6 +3,7 @@ import {
   SUPPORTED_LANGUAGES,
   isLanguagePreference,
 } from "@t3tools/client-runtime/i18n";
+import { usesProjectSidebar } from "~/sidebarMode";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { showDesktopUpdateCheckError, showDesktopUpdateErrorToast } from "../desktopUpdate.toast";
 import { shouldToastDesktopUpdateActionResult } from "../desktopUpdate.logic";
@@ -638,6 +639,13 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [t("settings.search.in-app-notifications.title")]
       : []),
+    ...(settings.boringSidebarEnabled !== DEFAULT_UNIFIED_SETTINGS.boringSidebarEnabled ||
+    settings.legacySidebarEnabled !== DEFAULT_UNIFIED_SETTINGS.legacySidebarEnabled
+      ? [t("settings.search.boring-sidebar.title")]
+      : []),
+    ...(settings.boringSidebarMultilineRows !== DEFAULT_UNIFIED_SETTINGS.boringSidebarMultilineRows
+      ? [t("settings.search.boring-sidebar-multiline.title")]
+      : []),
     ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
       ? [t("settings.search.project-grouping.title")]
       : []),
@@ -849,6 +857,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
+      boringSidebarEnabled: DEFAULT_UNIFIED_SETTINGS.boringSidebarEnabled,
+      legacySidebarEnabled: DEFAULT_UNIFIED_SETTINGS.legacySidebarEnabled,
+      boringSidebarMultilineRows: DEFAULT_UNIFIED_SETTINGS.boringSidebarMultilineRows,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
@@ -966,6 +977,80 @@ function AutoSettleDaysInput({
   );
 }
 
+function ProjectThreadLayoutRow() {
+  const t = useTranslate();
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const projectLayout = usesProjectSidebar(settings);
+  return (
+    <SettingsRow
+      {...setting("boring-sidebar", t)}
+      devicePreference
+      description={t("settings.boringSidebar.description")}
+      control={
+        <Select
+          value={projectLayout ? "project" : "flat"}
+          onValueChange={(value) => {
+            updateSettings({
+              boringSidebarEnabled: value === "project",
+              legacySidebarEnabled: false,
+            });
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-full sm:w-40"
+            aria-label={t("settings.search.boring-sidebar.title")}
+          >
+            <SelectValue>
+              {projectLayout ? t("settings.threadLayout.project") : t("settings.threadLayout.flat")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            <SelectItem hideIndicator value="project">
+              {t("settings.threadLayout.project")}
+            </SelectItem>
+            <SelectItem hideIndicator value="flat">
+              {t("settings.threadLayout.flat")}
+            </SelectItem>
+          </SelectPopup>
+        </Select>
+      }
+    >
+      {projectLayout ? (
+        <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
+          <ProjectThreadLayoutMultilineRow />
+        </div>
+      ) : null}
+    </SettingsRow>
+  );
+}
+
+function ProjectThreadLayoutMultilineRow() {
+  const t = useTranslate();
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("boring-sidebar-multiline", t)}
+      devicePreference
+      className="px-0 py-2 sm:px-0"
+      description={t("settings.boringSidebar.multilineDescription")}
+      control={
+        <Switch
+          checked={settings.boringSidebarMultilineRows}
+          onCheckedChange={(checked) =>
+            updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
+          }
+          aria-label={t("settings.search.boring-sidebar-multiline.title")}
+        />
+      }
+    />
+  );
+}
+
 /** Row anchor props with the registry title in the active language. */
 export function GeneralSettingsPanel() {
   const gt = useGT();
@@ -1048,6 +1133,7 @@ export function GeneralSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="sidebar" title={t("section.sidebar")}>
+        <ProjectThreadLayoutRow />
         <SidebarNavigationSettings />
         <SettingsRow
           {...searchableSetting("project-grouping", t)}

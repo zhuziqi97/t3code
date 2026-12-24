@@ -45,6 +45,7 @@ describe("client settings hydration", () => {
   const savedSettings = {
     ...DEFAULT_CLIENT_SETTINGS,
     sidebarWorkingShelfMigrationCompleted: true,
+    sidebarLayoutMigrationCompleted: true,
     timestampFormat: "12-hour" as const,
     favorites: [{ provider: ProviderInstanceId.make("codex_work"), model: "gpt-5.6" }],
   };
@@ -96,7 +97,7 @@ describe("client settings hydration", () => {
     },
   );
 
-  it("records the migration for a new client before its first opt-in", async () => {
+  it("records both initial migrations in one write for a new client", async () => {
     let stored: ClientSettings | null = null;
     persistenceMocks.getClientSettings.mockImplementation(async () => stored);
     persistenceMocks.setClientSettings.mockImplementation(async (settings) => {
@@ -106,19 +107,70 @@ describe("client settings hydration", () => {
     await ensureClientSettingsHydrated();
     expect(stored).toEqual({
       ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      legacySidebarEnabled: false,
       sidebarWorkingShelfEnabled: false,
       sidebarWorkingShelfMigrationCompleted: true,
+      sidebarLayoutMigrationCompleted: true,
     });
+    expect(persistenceMocks.setClientSettings).toHaveBeenCalledOnce();
     await persistClientSettingsPatch({ sidebarWorkingShelfEnabled: true });
     __resetClientSettingsPersistenceForTests();
     await ensureClientSettingsHydrated();
     expect(getClientSettings()).toEqual({
       ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      legacySidebarEnabled: false,
       sidebarWorkingShelfEnabled: true,
       sidebarWorkingShelfMigrationCompleted: true,
+      sidebarLayoutMigrationCompleted: true,
     });
     expect(persistenceMocks.setClientSettings).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    { boringSidebarEnabled: false, legacySidebarEnabled: false },
+    { boringSidebarEnabled: false, legacySidebarEnabled: true },
+  ])(
+    "resets the layout to project folders once on upgrade ($boringSidebarEnabled/$legacySidebarEnabled)",
+    async (layout) => {
+      let stored: ClientSettings | null = decodeClientSettings({
+        ...savedSettings,
+        ...layout,
+        sidebarLayoutMigrationCompleted: false,
+      });
+      persistenceMocks.getClientSettings.mockImplementation(async () => stored);
+      persistenceMocks.setClientSettings.mockImplementation(async (settings) => {
+        stored = settings;
+      });
+
+      await ensureClientSettingsHydrated();
+      const migratedSettings = {
+        ...stored!,
+        boringSidebarEnabled: true,
+        legacySidebarEnabled: false,
+        sidebarLayoutMigrationCompleted: true,
+      };
+      expect(getClientSettings()).toEqual(migratedSettings);
+      expect(stored).toEqual(migratedSettings);
+      expect(persistenceMocks.setClientSettings).toHaveBeenCalledOnce();
+
+      await persistClientSettingsPatch({
+        boringSidebarEnabled: false,
+        legacySidebarEnabled: false,
+      });
+      const flatSettings = {
+        ...migratedSettings,
+        boringSidebarEnabled: false,
+        legacySidebarEnabled: false,
+      };
+      expect(stored).toEqual(flatSettings);
+      __resetClientSettingsPersistenceForTests();
+      await ensureClientSettingsHydrated();
+      expect(getClientSettings()).toEqual(flatSettings);
+      expect(persistenceMocks.setClientSettings).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("does not publish migration completion before persistence succeeds", async () => {
     const legacySettings = {

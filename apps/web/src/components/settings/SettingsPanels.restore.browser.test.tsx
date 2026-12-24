@@ -113,27 +113,38 @@ describe("restoring V2 settings", () => {
     expect(state.update.mock.calls[0]?.[0]).not.toHaveProperty("idleCompaction");
   });
 
-  it.each([false, true])(
-    "restores project order while preserving the sidebar choice (%s)",
-    async (legacySidebarEnabled) => {
+  it.each([
+    { label: "flat", boringSidebarEnabled: false, legacySidebarEnabled: false },
+    { label: "legacy project tree", boringSidebarEnabled: false, legacySidebarEnabled: true },
+  ])(
+    "restores thread layout, two-line rows and project order ($label)",
+    async ({ boringSidebarEnabled, legacySidebarEnabled }) => {
       await using _lifecycle = await setupLifecycle();
 
       setup();
       state.settings = {
         ...DEFAULT_UNIFIED_SETTINGS,
+        boringSidebarEnabled,
         legacySidebarEnabled,
+        boringSidebarMultilineRows: true,
         sidebarProjectSortOrder: "manual",
       };
       await using screen = await renderRestore();
+      expect(screen.restore.changedSettingLabels).toEqual([
+        "Thread layout",
+        "Two-line thread rows",
+        "Project order",
+      ]);
       await act(() => screen.restore.restoreDefaults());
 
-      expect(screen.restore.changedSettingLabels).toEqual(["Project order"]);
       expect(state.confirm).toHaveBeenCalledOnce();
       expect(state.update).toHaveBeenCalledOnce();
-      expect(state.update.mock.calls[0]?.[0].sidebarProjectSortOrder).toBe(
-        DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
-      );
-      expect(state.update.mock.calls[0]?.[0]).not.toHaveProperty("legacySidebarEnabled");
+      expect(state.update.mock.calls[0]?.[0]).toMatchObject({
+        boringSidebarEnabled: DEFAULT_UNIFIED_SETTINGS.boringSidebarEnabled,
+        legacySidebarEnabled: DEFAULT_UNIFIED_SETTINGS.legacySidebarEnabled,
+        boringSidebarMultilineRows: DEFAULT_UNIFIED_SETTINGS.boringSidebarMultilineRows,
+        sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+      });
     },
   );
 

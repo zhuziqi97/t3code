@@ -192,6 +192,73 @@ describe("searchSettings", () => {
     });
   });
 
+  it("finds thread layout, repository merging and manual groups in both languages with old keywords", async () => {
+    expect(searchSettings("thread layout")[0]).toMatchObject({
+      id: "boring-sidebar",
+      title: "Thread layout",
+      to: "/settings/general",
+    });
+    for (const query of [
+      "group threads by project",
+      "show threads by time",
+      "boring sidebar",
+      "flat list",
+    ]) {
+      expect(searchSettings(query).map((item) => item.id)).toContain("boring-sidebar");
+    }
+    expect(searchSettings("two-line folder rows")[0]).toMatchObject({
+      id: "boring-sidebar-multiline",
+      title: "Two-line thread rows",
+      to: "/settings/general",
+      targetId: "boring-sidebar",
+    });
+    expect(searchSettings("merge repositories across environments")[0]).toMatchObject({
+      id: "project-grouping",
+      title: "Merge the same repository across environments",
+      to: "/settings/general",
+    });
+    expect(searchSettings("project grouping").map((item) => item.id)).toContain("project-grouping");
+    expect(searchSettings("manual thread groups")[0]).toMatchObject({
+      id: "thread-groups",
+      title: "Manual thread groups",
+      to: "/settings/labs",
+    });
+    expect(searchSettings("thread groups").map((item) => item.id)).toContain("thread-groups");
+    await changeLanguage("zh");
+    expect(searchSettings("会话布局")[0]).toMatchObject({
+      id: "boring-sidebar",
+      title: "会话布局",
+      to: "/settings/general",
+    });
+    for (const query of [
+      "按项目分组显示会话",
+      "按时间平铺",
+      "会话列表布局",
+      "按项目显示",
+      "平铺显示",
+      "简洁侧栏",
+    ]) {
+      expect(searchSettings(query).map((item) => item.id)).toContain("boring-sidebar");
+    }
+    expect(searchSettings("会话双行显示")[0]).toMatchObject({
+      id: "boring-sidebar-multiline",
+      title: "会话双行显示",
+      targetId: "boring-sidebar",
+    });
+    expect(searchSettings("跨环境合并同一仓库")[0]).toMatchObject({
+      id: "project-grouping",
+      title: "跨环境合并同一仓库",
+      to: "/settings/general",
+    });
+    expect(searchSettings("项目分组").map((item) => item.id)).toContain("project-grouping");
+    expect(searchSettings("手动会话分组")[0]).toMatchObject({
+      id: "thread-groups",
+      title: "手动会话分组",
+      to: "/settings/labs",
+    });
+    expect(searchSettings("会话分组").map((item) => item.id)).toContain("thread-groups");
+  });
+
   it("matches normalized title substrings", () => {
     expect(searchSettings("  WORD   WRAP  ", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
     expect(searchSettings("glass").map((item) => item.id)).toEqual(["setting-glass-opacity"]);
@@ -979,6 +1046,12 @@ describe("movedSettingsPath", () => {
     expect(movedSettingsPath("/settings/storage", "")).toBe("/settings/maintenance");
     expect(movedSettingsPath("/settings/integrations", "devices")).toBe("/settings/devices");
     expect(movedSettingsPath("/settings/beta", "")).toBe("/settings/labs");
+    expect(movedSettingsPath("/settings/labs", "boring-sidebar")).toBe("/settings/general");
+    expect(movedSettingsPath("/settings/beta", "boring-sidebar")).toBe("/settings/general");
+    expect(movedSettingsPath("/settings/labs", "boring-sidebar-multiline")).toBe(
+      "/settings/general",
+    );
+    expect(movedSettingsPath("/settings/labs", "thread-groups")).toBeNull();
   });
 
   it("leaves current pages alone", () => {

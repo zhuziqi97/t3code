@@ -604,6 +604,15 @@ describe("ClientSettings sidebar", () => {
     expect(decodeClientSettings({ boringSidebarEnabled: false }).boringSidebarEnabled).toBe(false);
     expect(decodeClientSettings({}).legacySidebarEnabled).toBe(false);
     expect(decodeClientSettings({}).sidebarWorkingShelfEnabled).toBe(false);
+    expect(decodeClientSettings({}).sidebarLayoutMigrationCompleted).toBe(false);
+    expect(
+      decodeClientSettings({ sidebarLayoutMigrationCompleted: true })
+        .sidebarLayoutMigrationCompleted,
+    ).toBe(true);
+    expect(
+      decodeClientSettingsPatch({ sidebarLayoutMigrationCompleted: true })
+        .sidebarLayoutMigrationCompleted,
+    ).toBe(true);
     for (const enabled of [true, false]) {
       expect(
         decodeClientSettings({ sidebarWorkingShelfEnabled: enabled }).sidebarWorkingShelfEnabled,
