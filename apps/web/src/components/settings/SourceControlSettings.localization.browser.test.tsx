@@ -193,7 +193,7 @@ it("localizes discovered states and installation instructions while preserving t
   expect(container.textContent).toContain("brew install gh");
   expect(container.textContent).toContain("Raw GitLab Host 未在此服务器上认证。");
   expect([...container.querySelectorAll("code")].map((node) => node.textContent)).toContain("glab");
-  expect(container.textContent).toContain("请在“设置 → 版本控制与 issue”中添加 Bitbucket token。");
+  expect(container.textContent).toContain("请在“设置 → 版本控制与 Issue”中添加 Bitbucket Token。");
   expect(state.refresh).not.toHaveBeenCalled();
 });
 

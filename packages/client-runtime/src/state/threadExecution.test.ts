@@ -1272,7 +1272,7 @@ it("localizes execution summaries without changing goals, task identity or provi
   expect(presentProviderGoal(goal, false, resolveChineseMessage)).toMatchObject({
     title: "目标已暂停",
     objective: goal.objective,
-    usage: "12k / 50k token · 2 项检查",
+    usage: "12k / 50k Token · 2 项检查",
   });
   expect(providerGoalControls({ goal, driver: undefined, busy: false }).canResume).toBe(true);
   const tasks = [

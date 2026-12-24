@@ -136,7 +136,7 @@ describe("localized thread menus", () => {
       t,
     );
     expect(reversed.find(({ id }) => id === "unsettle")).toMatchObject({
-      label: "取消会话收尾",
+      label: "取消已处理",
       disabled: true,
     });
     expect(reversed.find(({ id }) => id === "unsnooze")).toMatchObject({
