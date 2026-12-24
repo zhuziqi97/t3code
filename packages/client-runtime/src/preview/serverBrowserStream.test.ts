@@ -317,7 +317,7 @@ describe("viewer presentation", () => {
     expect(previewStreamControlLabel({ ...control, controller: "another-viewer" }, zh)).toBe(
       "其他查看者拥有控制权",
     );
-    expect(previewStreamControlLabel({ ...control, controller: "unclaimed" }, zh)).toBe("正在观看");
+    expect(previewStreamControlLabel({ ...control, controller: "unclaimed" }, zh)).toBe("正在查看");
     expect(control).toEqual({
       canOperate: true,
       controller: "you",

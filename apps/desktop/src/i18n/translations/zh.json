@@ -38,24 +38,24 @@
     "`。然后重新打开 T3 Code。你也可以设置单独的 T3CODE_HOME，并与正在运行的服务器配对。"
   ],
   "b670cd9a61314ba8": [
-    "The C3 Code background service is using this T3 home (PID ",
+    "C3 Code 后台服务正在使用此 T3 主目录（PID ",
     ["pid"],
-    ", port ",
+    "，端口 ",
     ["port"],
-    ", version ",
+    "，版本 ",
     ["version"],
-    "). Stop it with `",
+    "）。请运行 `",
     ["command"],
-    "` and reopen C3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` 停止它，然后重新打开 C3 Code。你也可以设置单独的 T3CODE_HOME，并与正在运行的服务器配对。"
   ],
   "e42b3c50fd38a493": [
-    "The C3 Code background service is using this T3 home (PID ",
+    "C3 Code 后台服务正在使用此 T3 主目录（PID ",
     ["pid"],
-    ", port ",
+    "，端口 ",
     ["port"],
-    "). Stop it with `",
+    "）。请运行 `",
     ["command"],
-    "` and reopen C3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "` 停止它，然后重新打开 C3 Code。你也可以设置单独的 T3CODE_HOME，并与正在运行的服务器配对。"
   ],
   "8d0e24a49eef1cd1": "请检查开发服务器，然后重试。",
   "84da4a267b180590": "将 Web 应用构建到此文件夹。出现 index.html 后窗口会重新加载。",
@@ -100,9 +100,9 @@
   "936b24e87270b744": "Nightly 版",
   "e0b83984bb26f730": "稳定版",
   "e53efea34895f488": "更新已就绪",
-  "4f17460c2a1f74c9": "A new version of C3 Code is ready to install.",
-  "d4b89480b898bdde": ["C3 Code ", ["version"], " is ready to install."],
-  "ecb32e320bb82aca": "C3 Code will restart to install it. Any running tasks will be interrupted.",
+  "4f17460c2a1f74c9": "C3 Code 新版本已准备好安装。",
+  "d4b89480b898bdde": ["C3 Code ", ["version"], " 已准备好安装。"],
+  "ecb32e320bb82aca": "C3 Code 将重启以完成安装。所有正在运行的任务都会被中断。",
   "2a756fa33474e953": "重启",
   "e821adbeb7085e2f": "稍后",
   "e370358afa225f8f": [
@@ -146,7 +146,7 @@
   "a99041bf11de0677": "桌面配置",
   "4188ef53a7b02ef1": "图片",
   "c38ec1ad5100c82e": "需要手动更新",
-  "336c7037291a8e75": ["C3 Code ", ["version"], " is available."],
+  "336c7037291a8e75": ["C3 Code ", ["version"], " 可用。"],
   "50423d47fe8e463f": "此副本无法安装更新。请直接运行 AppImage，或在 Ubuntu 或 Debian 上安装 .deb 软件包。",
   "7c9d5e7e2c649b84": "C3 Code 启动失败",
   "3267ad709167ff1c": "打开客户端下载页",
