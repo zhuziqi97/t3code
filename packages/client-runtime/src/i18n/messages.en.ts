@@ -2118,9 +2118,10 @@ export const en = {
   "common.resetAll": "Reset all",
   "common.continue": "Continue",
   "common.finishLater": "Finish later",
-  "general.projectGrouping.description": "Combine matching repositories across environments.",
-  "general.projectGrouping.label": "Project grouping",
-  "general.projectGrouping.reset": "project grouping",
+  "general.projectGrouping.description":
+    "Shows the same repository across environments as one project. Files on disk are not merged or moved.",
+  "general.projectGrouping.label": "Merge the same repository across environments",
+  "general.projectGrouping.reset": "merge the same repository across environments",
   "general.projectOrder.description":
     "Order of projects in the sidebar project picker and command palette.",
   "general.projectOrder.label": "Project order",
@@ -2501,7 +2502,7 @@ export const en = {
   "settings.search.project-defaults.title": "Project defaults and overrides",
   "settings.search.default-model.title": "Default model",
   "settings.search.default-permissions.title": "Permissions",
-  "settings.search.project-grouping.title": "Project grouping",
+  "settings.search.project-grouping.title": "Merge the same repository across environments",
   "settings.search.project-order.title": "Project order",
   "settings.search.snooze-limited-threads.title": "Snooze limited threads",
   "settings.search.auto-resume-limited-threads.title": "Auto-resume limited threads",
@@ -8733,7 +8734,6 @@ export const en = {
   "section.legacy": "Legacy",
   "section.notifications": "Notifications",
   "section.sidebar": "Sidebar",
-  "section.threadLayout": "Thread layout",
   "section.display": "Display",
   "section.composer": "Composer",
   "section.followUps": "Follow-ups",
@@ -8986,11 +8986,15 @@ export const en = {
   "mobile.newTask.shareUnavailable":
     "The shared content is no longer in the inbox. You can continue editing this task draft.",
   "settings.beta": "Beta",
-  "settings.search.boring-sidebar.title": "Group threads by project",
-  "settings.search.boring-sidebar-multiline.title": "Two-line folder rows",
-  "settings.boringSidebar.description": "Turn off to list threads by time.",
+  "settings.search.boring-sidebar.title": "Thread layout",
+  "settings.threadLayout.project": "By project",
+  "settings.threadLayout.flat": "Flat list",
+  "settings.search.boring-sidebar-multiline.title": "Two-line thread rows",
+  "settings.search.thread-groups.title": "Manual thread groups",
+  "settings.boringSidebar.description":
+    "Group threads into collapsible project folders, or show a flat list by time. Pinned threads stay at the top.",
   "settings.boringSidebar.multilineDescription":
-    "In the project view, show a thread title on the first line and the details selected under Appearance on the second.",
+    "In project view, show a thread title on the first line and the details selected under Appearance on the second.",
   "settings.search.mcp-gateway-beta.title": "MCP gateway",
   "settings.mcpGateway.description":
     "C3 Code signs in to the HTTP MCP servers you configure. Existing threads switch to the gateway after their agents restart.",

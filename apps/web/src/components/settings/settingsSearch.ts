@@ -586,11 +586,13 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "project-grouping",
-    title: msg("Project grouping"),
+    title: msg("Merge the same repository across environments"),
     to: "/settings/general",
     searchTerms: [
-      "Project grouping 项目分组",
-      msg("combine matching repositories environments sidebar"),
+      "cross-environment repository merging merge repositories across environments project grouping combine matching repositories same repository display as one project never merge or move disk files 跨环境合并同一仓库 项目分组 合并仓库 跨环境 同一仓库 显示为一个项目 不合并 不移动磁盘文件",
+      msg(
+        "cross-environment repository merging merge repositories across environments project grouping combine matching repositories display as one project never merge or move disk files",
+      ),
     ],
   },
   {
@@ -645,21 +647,24 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "boring-sidebar",
-    title: msg("Group threads by project"),
+    title: msg("Thread layout"),
     to: "/settings/general",
     searchTerms: [
-      "thread layout group by project project folders flat list by time sidebar boring sidebar 会话列表布局 按项目分组显示会话 按时间平铺 简洁侧栏 文件夹",
-      msg("thread layout group by project project folders flat list by time sidebar"),
+      "thread layout sidebar layout by project project view project folders flat list flat by time old classic boring sidebar legacy project tree group threads by project show threads by time 会话布局 侧栏布局 按项目显示 平铺显示 平铺 会话列表布局 按项目分组显示会话 按时间平铺 简洁侧栏 文件夹 项目树 旧版侧栏",
+      msg(
+        "thread layout sidebar layout by project project folders flat list flat by time old classic boring sidebar legacy project tree",
+      ),
     ],
   },
   {
     id: "thread-groups",
-    title: msg("Thread groups"),
+    title: msg("Manual thread groups"),
     to: "/settings/labs",
     scope: "environment-defaults",
     searchTerms: [
+      "manual thread groups thread groups group related threads sidebar machines add to group move to group organize by topic projects forks subagents pinned area flat list 手动会话分组 会话分组 手动分组 置顶 项目视图 平铺 分组",
       msg(
-        "beta group related threads sidebar machines add to group move to group organize by topic projects forks subagents",
+        "manual thread groups thread groups beta group related threads sidebar machines add to group move to group organize by topic projects forks subagents pinned area flat list",
       ),
     ],
   },
@@ -671,13 +676,15 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "boring-sidebar-multiline",
-    title: msg("Two-line folder rows"),
+    title: msg("Two-line thread rows"),
     to: "/settings/general",
     // Shown inside the project layout row only while it is on, so search lands on the parent.
     targetId: "boring-sidebar",
     searchTerms: [
-      "boring sidebar folder rows multiline branch pull request details 双行 文件夹 会话列表布局",
-      msg("boring sidebar folder rows multiline branch pull request details"),
+      "two-line thread rows two-line folder rows boring sidebar folder rows multiline branch pull request details 会话双行显示 双行显示 双行 文件夹 文件夹内会话显示为双行 会话布局",
+      msg(
+        "two-line thread rows two-line folder rows boring sidebar folder rows multiline branch pull request details",
+      ),
     ],
   },
   {

@@ -80,13 +80,15 @@ it("updates the actual General rows in both directions without remounting", asyn
   await using _lifecycle = await setupLifecycle();
 
   await act(async () => root.rerender(<GeneralSettingsPanel />));
-  expect(container.querySelector("#project-grouping h3")?.textContent).toBe("Project grouping");
+  expect(container.querySelector("#project-grouping h3")?.textContent).toBe(
+    "Merge the same repository across environments",
+  );
   const timeFormat = container.querySelector('[aria-label="Timestamp format"]');
   expect(timeFormat?.textContent).toBe("System default");
   await act(async () => {
     await changeLanguage("zh");
   });
-  expect(container.querySelector("#project-grouping h3")?.textContent).toBe("项目分组");
+  expect(container.querySelector("#project-grouping h3")?.textContent).toBe("跨环境合并同一仓库");
   expect(container.querySelector("#time-format h3")?.textContent).toBe("时间格式");
   expect(container.querySelector('[aria-label="时间格式"]')).toBe(timeFormat);
   expect(timeFormat?.textContent).toBe("跟随系统");
@@ -95,7 +97,9 @@ it("updates the actual General rows in both directions without remounting", asyn
   await act(async () => {
     await changeLanguage("en");
   });
-  expect(container.querySelector("#project-grouping h3")?.textContent).toBe("Project grouping");
+  expect(container.querySelector("#project-grouping h3")?.textContent).toBe(
+    "Merge the same repository across environments",
+  );
   expect(container.querySelector("#time-format h3")?.textContent).toBe("Time format");
   const reset = container.querySelector<HTMLButtonElement>(
     '[aria-label="Reset Language to default"]',
@@ -105,7 +109,7 @@ it("updates the actual General rows in both directions without remounting", asyn
   expect(state.update).toHaveBeenCalledWith({ languagePreference: "system" });
 });
 
-it("switches thread layout from General without changing project grouping", async () => {
+it("switches thread layout from the first Sidebar row without changing repository merging", async () => {
   await using _lifecycle = await setupLifecycle();
   state.settings = {
     ...DEFAULT_UNIFIED_SETTINGS,
@@ -114,20 +118,34 @@ it("switches thread layout from General without changing project grouping", asyn
     sidebarProjectGroupingMode: "separate",
   };
   await act(async () => root.rerender(<GeneralSettingsPanel />));
-  expect(container.querySelector("#thread-layout h2")?.textContent).toBe("Thread layout");
   expect(container.querySelector("#sidebar h2")?.textContent).toBe("Sidebar");
-  const layout = container.querySelector<HTMLElement>(
-    '[role="switch"][aria-label="Group threads by project"]',
-  )!;
+  expect(container.querySelector("#boring-sidebar h3")?.textContent).toBe("Thread layout");
+  const layoutRow = container.querySelector("#boring-sidebar");
+  const navigationRow = container.querySelector("#navigation-entries");
+  expect(layoutRow).not.toBeNull();
+  expect(navigationRow).not.toBeNull();
+  expect(
+    layoutRow!.compareDocumentPosition(navigationRow!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  const layout = container.querySelector<HTMLElement>('button[aria-label="Thread layout"]')!;
   expect(layout).not.toBeNull();
-  expect(layout.getAttribute("aria-checked")).toBe("true");
+  expect(layout.textContent).toContain("By project");
   expect(
     container
-      .querySelector('[role="switch"][aria-label="Project grouping"]')
+      .querySelector<HTMLElement>(
+        '[role="switch"][aria-label="Merge the same repository across environments"]',
+      )
       ?.getAttribute("aria-checked"),
   ).toBe("false");
-  expect(container.textContent).toContain("Turn off to list threads by time.");
+  expect(container.textContent).toContain(
+    "Group threads into collapsible project folders, or show a flat list by time. Pinned threads stay at the top.",
+  );
   await userEvent.click(layout);
+  const flatOption = Array.from(document.querySelectorAll('[role="option"]')).find((option) =>
+    option.textContent?.includes("Flat list"),
+  );
+  expect(flatOption).toBeTruthy();
+  await userEvent.click(flatOption as HTMLElement);
   expect(state.update).toHaveBeenCalledExactlyOnceWith({
     boringSidebarEnabled: false,
     legacySidebarEnabled: false,
@@ -137,25 +155,31 @@ it("switches thread layout from General without changing project grouping", asyn
   state.settings = {
     ...DEFAULT_UNIFIED_SETTINGS,
     boringSidebarEnabled: false,
-    legacySidebarEnabled: true,
+    legacySidebarEnabled: false,
   };
   state.update.mockClear();
-  await act(async () => root.rerender(<GeneralSettingsPanel />));
+  await act(async () => root.rerender(<GeneralSettingsPanel key="flat" />));
+  expect(
+    container.querySelector<HTMLElement>('button[aria-label="Thread layout"]')?.textContent,
+  ).toContain("Flat list");
+  expect(container.querySelector('[role="switch"][aria-label="Two-line thread rows"]')).toBeNull();
+
+  state.settings = {
+    ...DEFAULT_UNIFIED_SETTINGS,
+    boringSidebarEnabled: false,
+    legacySidebarEnabled: true,
+  };
   await act(async () => {
     await changeLanguage("zh");
   });
-  expect(container.querySelector("#thread-layout h2")?.textContent).toBe("会话列表布局");
-  const translated = container.querySelector<HTMLElement>(
-    '[role="switch"][aria-label="按项目分组显示会话"]',
-  )!;
-  expect(translated.getAttribute("aria-checked")).toBe("true");
-  expect(container.textContent).toContain("关闭后按时间平铺会话。");
-  expect(container.textContent).toContain("文件夹内会话显示为双行");
-  await userEvent.click(translated);
-  expect(state.update).toHaveBeenCalledExactlyOnceWith({
-    boringSidebarEnabled: false,
-    legacySidebarEnabled: false,
-  });
+  await act(async () => root.rerender(<GeneralSettingsPanel key="legacy-zh" />));
+  expect(container.querySelector("#boring-sidebar h3")?.textContent).toBe("会话布局");
+  const translated = container.querySelector<HTMLElement>('button[aria-label="会话布局"]')!;
+  expect(translated.textContent).toContain("按项目显示");
+  expect(container.textContent).toContain(
+    "按项目文件夹分组显示会话，或按时间平铺显示。置顶会话保留在顶部。",
+  );
+  expect(container.textContent).toContain("会话双行显示");
 });
 
 it("quits the desktop from General only after confirmation", async () => {

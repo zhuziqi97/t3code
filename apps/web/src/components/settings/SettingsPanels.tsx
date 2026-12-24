@@ -639,6 +639,13 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [t("settings.search.in-app-notifications.title")]
       : []),
+    ...(settings.boringSidebarEnabled !== DEFAULT_UNIFIED_SETTINGS.boringSidebarEnabled ||
+    settings.legacySidebarEnabled !== DEFAULT_UNIFIED_SETTINGS.legacySidebarEnabled
+      ? [t("settings.search.boring-sidebar.title")]
+      : []),
+    ...(settings.boringSidebarMultilineRows !== DEFAULT_UNIFIED_SETTINGS.boringSidebarMultilineRows
+      ? [t("settings.search.boring-sidebar-multiline.title")]
+      : []),
     ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
       ? [t("settings.search.project-grouping.title")]
       : []),
@@ -850,6 +857,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
+      boringSidebarEnabled: DEFAULT_UNIFIED_SETTINGS.boringSidebarEnabled,
+      legacySidebarEnabled: DEFAULT_UNIFIED_SETTINGS.legacySidebarEnabled,
+      boringSidebarMultilineRows: DEFAULT_UNIFIED_SETTINGS.boringSidebarMultilineRows,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
@@ -972,23 +982,43 @@ function ProjectThreadLayoutRow() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const projectLayout = usesProjectSidebar(settings);
   return (
     <SettingsRow
       {...setting("boring-sidebar", t)}
       devicePreference
       description={t("settings.boringSidebar.description")}
       control={
-        <Switch
-          checked={usesProjectSidebar(settings)}
-          // Turning it off also clears the opt-in of the removed legacy sidebar.
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarEnabled: Boolean(checked), legacySidebarEnabled: false })
-          }
-          aria-label={t("settings.search.boring-sidebar.title")}
-        />
+        <Select
+          value={projectLayout ? "project" : "flat"}
+          onValueChange={(value) => {
+            updateSettings({
+              boringSidebarEnabled: value === "project",
+              legacySidebarEnabled: false,
+            });
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-full sm:w-40"
+            aria-label={t("settings.search.boring-sidebar.title")}
+          >
+            <SelectValue>
+              {projectLayout ? t("settings.threadLayout.project") : t("settings.threadLayout.flat")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            <SelectItem hideIndicator value="project">
+              {t("settings.threadLayout.project")}
+            </SelectItem>
+            <SelectItem hideIndicator value="flat">
+              {t("settings.threadLayout.flat")}
+            </SelectItem>
+          </SelectPopup>
+        </Select>
       }
     >
-      {usesProjectSidebar(settings) ? (
+      {projectLayout ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <ProjectThreadLayoutMultilineRow />
         </div>
@@ -1102,11 +1132,8 @@ export function GeneralSettingsPanel() {
         />
       </SettingsSection>
 
-      <SettingsSection id="thread-layout" title={t("section.threadLayout")}>
-        <ProjectThreadLayoutRow />
-      </SettingsSection>
-
       <SettingsSection id="sidebar" title={t("section.sidebar")}>
+        <ProjectThreadLayoutRow />
         <SidebarNavigationSettings />
         <SettingsRow
           {...searchableSetting("project-grouping", t)}
