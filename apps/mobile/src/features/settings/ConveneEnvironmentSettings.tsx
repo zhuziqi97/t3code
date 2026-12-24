@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import { connectionRoutes, isConveneRoute, isLearned } from "@t3tools/client-runtime/connection";
+import {
+  connectionRoutes,
+  connectionStatusTitle,
+  isConveneRoute,
+  isLearned,
+} from "@t3tools/client-runtime/connection";
 import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { useGT, useMessages } from "gt-react-native";
 import { Fragment, useState } from "react";
@@ -24,7 +29,6 @@ import {
   useConveneAccount,
 } from "../connection/conveneAccount";
 import { conveneComputerStatus } from "../connection/conveneComputers";
-import { environmentStatusText } from "../connection/environmentStatusText";
 import { formatConveneTimestamp } from "../convene/formatConveneTimestamp";
 import { ConveneSettingsRow } from "./components/ConveneSettingsRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -67,7 +71,6 @@ export function ConveneEnvironmentSettings() {
   const visible = computers.filter(({ runner }) => matches(runner.name));
   const visibleLocal = standaloneLocal.filter(({ environmentLabel }) => matches(environmentLabel));
   const showSearch = computers.length + standaloneLocal.length > 1 || filter !== "";
-  const localNetwork = gt`Local network`;
   const off = gt({ context: "environment is switched off" })`Off`;
   const refresh = () => {
     setFailed(false);
@@ -140,7 +143,7 @@ export function ConveneEnvironmentSettings() {
           // oxlint-disable-next-line t3code/no-untranslated-copy -- Convene is a product name.
           <ListSection title="Convene">
             {visible.map((computer, index) => {
-              const { runner, environmentId, savedEnvironmentId, pinned, enabled } = computer;
+              const { runner, environmentId, pinned, enabled } = computer;
               const runnerId = runner.runner_id;
               const key = JSON.stringify([
                 state.account?.base,
@@ -172,14 +175,12 @@ export function ConveneEnvironmentSettings() {
               const detailsId = environmentId && entries.has(environmentId) ? environmentId : null;
               const lastSeenAt = runner.last_seen_at ?? state.observedOnlineAt.get(runnerId);
               const lastSeen = lastSeenAt ? formatConveneTimestamp(lastSeenAt, locale) : null;
-              const source = savedEnvironmentId ? localNetwork : undefined;
               const tone = diagnosis === "online" ? "positive" : degraded ? "warning" : "muted";
               return (
                 <Fragment key={key}>
                   <ConveneSettingsRow
                     icon="desktopcomputer"
                     label={runner.name}
-                    description={source}
                     status={{ label: status, tone }}
                     pinnedLabel={pinned ? gt`Pinned` : undefined}
                     expanded={selected}
@@ -269,17 +270,14 @@ export function ConveneEnvironmentSettings() {
           </ListSection>
         )}
         {visibleLocal.length > 0 && (
-          <ListSection title={localNetwork}>
+          <ListSection title={gt`Other computers`}>
             {visibleLocal.map((environment, index) => {
               const status = environment.isEnabled
-                ? environmentStatusText(
+                ? connectionStatusTitle(
                     {
                       phase: environment.connectionState,
                       error: environment.connectionError,
                       traceId: environment.connectionErrorTraceId,
-                      ...(environment.i18nConnectionError
-                        ? { i18nError: environment.i18nConnectionError }
-                        : {}),
                     },
                     m,
                   )
@@ -289,7 +287,6 @@ export function ConveneEnvironmentSettings() {
                   key={environment.environmentId}
                   icon="desktopcomputer"
                   label={environment.environmentLabel}
-                  description={localNetwork}
                   status={{
                     label: status,
                     tone:
