@@ -1,7 +1,7 @@
 pkgname=c3-code
 # Sync with scripts/update-release-package-versions.ts --convene-arch.
 pkgver=0.1.17
-pkgrel=2
+pkgrel=3
 pkgdesc='C3 Code desktop client'
 arch=('x86_64')
 url='https://github.com/zhuziqi97/t3code'
