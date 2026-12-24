@@ -1,6 +1,7 @@
 import { useTranslate } from "../../i18n";
 import { managedAcpRegistryUpdateTarget } from "@t3tools/client-runtime/acp-registry-update";
 import { AcpRegistryUpdateRow } from "./AcpRegistryUpdateRow";
+import { connectionRoutes, isConveneRoute, isLearned } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
@@ -22,6 +23,7 @@ import { AsyncResult } from "effect/reactivity";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { isConveneInternalBuild, isConveneMobileBuild } from "../../lib/mobileBranding";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -34,7 +36,7 @@ import { environmentSession, useEnvironmentScope, readEnvironmentScope } from ".
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { ConnectionEnvironmentRow } from "../connection/ConnectionEnvironmentRow";
-import { EnvironmentRoutesSection } from "./EnvironmentRoutesSection";
+import { EnvironmentPermissions, EnvironmentRoutesSection } from "./EnvironmentRoutesSection";
 import { OutdatedServerUpdateSection } from "./OutdatedServerUpdateSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -74,9 +76,18 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const session = useAtomValue(environmentSession.sessionStateValueAtom(environmentId));
   const sessionResult = useAtomValue(environmentSession.sessionStateAtom(environmentId));
   const updateState = useAtomValue(serverEnvironment.updateStateAtom(environmentId));
-  const outdated =
-    useAtomValue(environmentPresentations.presentationAtom(environmentId))?.entry
-      .serverUpdateRequired === true;
+  const presentation = useAtomValue(environmentPresentations.presentationAtom(environmentId));
+  const outdated = presentation?.entry.serverUpdateRequired === true;
+  const canPairAgain =
+    isConveneMobileBuild &&
+    presentation !== null &&
+    connectionRoutes(presentation.entry).some(
+      (route) =>
+        route.target._tag === "BearerConnectionTarget" &&
+        !isConveneRoute(route) &&
+        !isLearned(route),
+    );
+  const showErrorDetails = !isConveneMobileBuild || isConveneInternalBuild;
   const updateServer = useAtomCommand(serverEnvironment.updateServer);
   const updateProvider = useAtomCommand(serverEnvironment.updateProvider);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders);
@@ -134,7 +145,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
       setError(
-        cause instanceof Error
+        showErrorDetails && cause instanceof Error
           ? (errorDisplayMessage(cause, messages) ?? cause.message)
           : gt`The action could not be completed. Try again.`,
       );
@@ -229,6 +240,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
               <ConnectionEnvironmentRow
                 environment={environment}
                 expanded={connectionExpanded}
+                hideRouteDetails={isConveneMobileBuild}
                 onToggle={() => setConnectionExpanded((value) => !value)}
                 onReconnect={connections.onReconnectEnvironment}
                 onRemove={connections.onRemoveEnvironmentPress}
@@ -236,6 +248,18 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 onSetPinned={connections.onSetEnvironmentPinned}
                 onUpdate={connections.onUpdateEnvironment}
               />
+              {canPairAgain ? (
+                <SettingsActionRow
+                  icon="qrcode.viewfinder"
+                  label={gt`Pair again`}
+                  onPress={() =>
+                    navigation.navigate("SettingsEnvironmentNew", {
+                      mode: "direct",
+                      routeFor: environmentId,
+                    })
+                  }
+                />
+              ) : null}
               <SettingsSwitchRow
                 icon="pin"
                 label={gt({ context: "verb, keep the environment at the top" })`Pin`}
@@ -245,14 +269,19 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                   void connections.onSetEnvironmentPinned(environmentId, pinned)
                 }
               />
+              {isConveneMobileBuild ? (
+                <EnvironmentPermissions connected={connected} sessionResult={sessionResult} />
+              ) : null}
             </SettingsSection>
-            <EnvironmentRoutesSection
-              environmentId={environmentId}
-              connected={connected}
-              onAddRoute={() =>
-                navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })
-              }
-            />
+            {!isConveneMobileBuild ? (
+              <EnvironmentRoutesSection
+                environmentId={environmentId}
+                connected={connected}
+                onAddRoute={() =>
+                  navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })
+                }
+              />
+            ) : null}
             {outdated ? (
               <OutdatedServerUpdateSection label={environment.environmentLabel} />
             ) : !connected ? (
@@ -310,7 +339,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       </Text>
                     ) : updateState.status === "failed" ? (
                       <Text selectable className="text-sm text-danger-foreground">
-                        {serverUpdateFailureText(updateState, messages)}
+                        {showErrorDetails
+                          ? serverUpdateFailureText(updateState, messages)
+                          : gt`Update failed`}
                       </Text>
                     ) : null}
                     {checkedRelease && !updatesDenial ? (

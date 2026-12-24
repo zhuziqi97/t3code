@@ -2242,6 +2242,8 @@
   "85a52700c61c0ced": "Address",
   "0c883e0c85fa0dc2": "Code",
   "1beaf4a85c14844b": "Pairing code",
+  "db4804c2122ac711": "Pair again",
+  "8200887a614eb370": "Use a new pairing code from this computer.",
   "db241d2806290873": "For machines on your local network or tailnet. The machine keeps its own provider credentials.",
   "28bf693bf7f84961": "Or use the managed relay",
   "52e33943213027a8": ["Sign in to ", ["product"]],
