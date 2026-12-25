@@ -10,8 +10,10 @@ import {
   SshConnectionTarget,
 } from "@t3tools/client-runtime/connection";
 import {
+  catalogRoutes,
   ConnectionCatalogDocument as RuntimeConnectionCatalogDocument,
   type ConnectionCatalogDocument as RuntimeConnectionCatalogDocumentType,
+  setRoutesInCatalog,
 } from "@t3tools/client-runtime/platform";
 import type { PersistedSavedEnvironmentRecord } from "@t3tools/contracts";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
@@ -51,6 +53,36 @@ const encodeRuntimeConnectionCatalogDocumentJson = Schema.encodeEffect(
 );
 const decodeRuntimeConnectionCatalogDocumentJson = Schema.decodeEffect(
   RuntimeConnectionCatalogDocumentJson,
+);
+
+export const catalogForDesktopRenderer = Effect.fn("desktop.connectionCatalog.forRenderer")(
+  function* (encoded: string, liveConnections: ReadonlyMap<string, string>) {
+    const original = yield* decodeRuntimeConnectionCatalogDocumentJson(encoded);
+    const staleConnections = new Set(
+      original.profiles.flatMap((profile) =>
+        profile._tag === "BearerConnectionProfile" &&
+        profile.desktopTxy !== undefined &&
+        liveConnections.get(profile.connectionId) !== profile.httpBaseUrl
+          ? [profile.connectionId]
+          : [],
+      ),
+    );
+    if (staleConnections.size === 0) return encoded;
+    const keep = (target: RuntimeConnectionCatalogDocumentType["targets"][number]) =>
+      target._tag !== "BearerConnectionTarget" || !staleConnections.has(target.connectionId);
+    const changed = new Set(
+      original.targets.filter((target) => !keep(target)).map((target) => target.environmentId),
+    );
+    let catalog = original;
+    for (const environmentId of changed) {
+      catalog = setRoutesInCatalog(
+        catalog,
+        environmentId,
+        catalogRoutes(catalog, environmentId).filter(keep),
+      );
+    }
+    return yield* encodeRuntimeConnectionCatalogDocumentJson(catalog);
+  },
 );
 
 const DesktopConnectionCatalogStoreWriteOperation = Schema.Literals([

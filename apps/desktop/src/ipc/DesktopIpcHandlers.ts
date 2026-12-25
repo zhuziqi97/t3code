@@ -12,6 +12,7 @@ import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import { installFileDownloads } from "./methods/fileDownloads.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
 import { getConnectionCatalog, setConnectionCatalog } from "./methods/connectionCatalog.ts";
+import * as ConveneAccountIpc from "./methods/conveneAccount.ts";
 import {
   getHostEnvironmentId,
   getLocalEnvironmentEnabled,
@@ -136,6 +137,12 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(getClientSettings);
   yield* ipc.handle(setClientSettings);
   yield* ipc.handle(getConnectionCatalog);
+  yield* ipc.handle(ConveneAccountIpc.get);
+  yield* ipc.handle(ConveneAccountIpc.signIn);
+  yield* ipc.handle(ConveneAccountIpc.signOut);
+  yield* ipc.handle(ConveneAccountIpc.list);
+  yield* ipc.handle(ConveneAccountIpc.open);
+  yield* ipc.handle(ConveneAccountIpc.close);
   yield* ipc.handle(getSnapShotState);
   yield* ipc.handle(setupSnapShot);
   yield* ipc.handle(previewSnapShotConfig);

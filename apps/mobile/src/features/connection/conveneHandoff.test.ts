@@ -1,3 +1,4 @@
+import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { EnvironmentId } from "@t3tools/contracts";
 import {
   conveneInitialAuthPath,
@@ -8,7 +9,6 @@ import {
   conveneCloudRelayRecovery,
   createConveneCloudObserver,
   createConveneRecovery,
-  conveneComputerRows,
   conveneComputerStatus,
   hasUsableConveneComputer,
   rememberObservedComputers,
@@ -438,28 +438,50 @@ it("opens computer settings when no enabled online computer has a usable route",
 });
 
 it("keeps a verified local route in the offline computer row after Convene is disabled", () => {
-  const state = {
-    account: {
-      ...account,
-      preferences: { [runner.runner_id]: { environmentId, disabled: true } },
-    },
+  const saved = { environmentId, environmentLabel: runner.name, isPinned: true };
+  const other = { ...saved, environmentId: EnvironmentId.make("office-wsl") };
+  const input = {
     runners: [{ ...runner, online: false }],
-    relays: new Map(),
-    unreachable: new Map<string, number | null>(),
+    verifiedConnections: new Map(),
+    preferences: { [runner.runner_id]: { environmentId, disabled: true } },
+    savedEnvironments: [saved, other],
   };
-  const local = new Map([[environmentId, { isPinned: true }]]);
-  expect(conveneComputerRows(state, local)).toMatchObject([
-    { environmentId, localEnvironmentId: environmentId, pinned: true, enabled: false },
-  ]);
+  expect(conveneComputerDirectory(input)).toMatchObject({
+    accountComputers: [
+      { environmentId, savedEnvironmentId: environmentId, pinned: true, enabled: false },
+    ],
+    standaloneEnvironments: [other],
+  });
+  expect(conveneComputerDirectory({ ...input, preferences: undefined })).toMatchObject({
+    accountComputers: [
+      { environmentId: undefined, savedEnvironmentId: undefined, pinned: false, enabled: true },
+    ],
+    standaloneEnvironments: [saved, other],
+  });
   expect(
-    conveneComputerRows(
-      { ...state, account, relays: new Map([[runner.runner_id, { environmentId }]]) },
-      new Map(),
-    ),
-  ).toMatchObject([{ environmentId, localEnvironmentId: undefined, pinned: false, enabled: true }]);
-  expect(conveneComputerRows({ ...state, account }, local)).toMatchObject([
-    { environmentId: undefined, localEnvironmentId: undefined, pinned: false, enabled: true },
-  ]);
+    conveneComputerDirectory({
+      ...input,
+      verifiedConnections: new Map([[runner.runner_id, { environmentId: other.environmentId }]]),
+    }),
+  ).toMatchObject({
+    accountComputers: [
+      { environmentId: other.environmentId, savedEnvironmentId: other.environmentId },
+    ],
+    standaloneEnvironments: [saved],
+  });
+  expect(
+    conveneComputerDirectory({
+      ...input,
+      verifiedConnections: new Map([[runner.runner_id, { environmentId }]]),
+      preferences: undefined,
+      savedEnvironments: [],
+    }),
+  ).toMatchObject({
+    accountComputers: [
+      { environmentId, savedEnvironmentId: undefined, pinned: false, enabled: true },
+    ],
+    standaloneEnvironments: [],
+  });
 });
 
 it("remembers only online observations from this account session", () => {

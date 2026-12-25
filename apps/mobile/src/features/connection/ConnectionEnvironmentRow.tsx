@@ -6,6 +6,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import {
   connectionRouteLabelText,
   connectionRoutes,
+  connectionStatusTitle,
   hasSavedBearerRoute,
   hostFreezeNotice,
   isConveneRoute,
@@ -24,6 +25,7 @@ import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
+import { isConveneInternalBuild } from "../../lib/mobileBranding";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import { serverEnvironment } from "../../state/server";
 import { environmentPresentations } from "../../state/presentation";
@@ -36,11 +38,13 @@ import type { MessageResolver } from "../../i18n/messages";
 function connectionStatusLabel(
   environment: ConnectedEnvironmentSummary,
   resolve: MessageResolver,
+  hideRouteDetails: boolean,
 ): string | null {
   if (!environment.isEnabled && environment.connectionState !== "unsupported") {
     return resolve(msg({ context: "environment is switched off" })`Off`);
   }
-  return environmentStatusText(
+  const formatStatus = hideRouteDetails ? connectionStatusTitle : environmentStatusText;
+  return formatStatus(
     {
       phase: environment.connectionState,
       error: environment.connectionError,
@@ -57,6 +61,7 @@ export function ConnectionEnvironmentRow(props: {
   readonly environment: ConnectedEnvironmentSummary;
   readonly expanded: boolean;
   readonly opensDetails?: boolean;
+  readonly hideRouteDetails?: boolean;
   readonly onToggle: () => void;
   readonly onReconnect: (environmentId: EnvironmentId) => void;
   readonly onRemove: (environmentId: EnvironmentId) => void;
@@ -88,9 +93,14 @@ export function ConnectionEnvironmentRow(props: {
   const conveneRoute = routes.find(isConveneRoute);
   const conveneOnly = conveneRoute !== undefined && routes.every(isConveneRoute);
   const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
-  const { diagnosis } = useConnectionDiagnosis(props.environment.environmentId, presentation);
+  const hideRouteDetails = props.hideRouteDetails === true;
+  const canEditAddress = !hideRouteDetails && !conveneOnly && !props.environment.isRelayManaged;
+  const { diagnosis } = useConnectionDiagnosis(
+    props.environment.environmentId,
+    !hideRouteDetails || isConveneInternalBuild ? presentation : null,
+  );
   const enabled = props.environment.isEnabled && !unsupported;
-  const statusLabel = connectionStatusLabel(props.environment, m);
+  const statusLabel = connectionStatusLabel(props.environment, m, hideRouteDetails);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
   const freeze = enabled
@@ -153,19 +163,21 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {conveneRoute ? (
+          {!hideRouteDetails && conveneRoute ? (
             <Text className="text-xs text-foreground-muted">
               {conveneOnly
                 ? connectionRouteLabelText(conveneRoute, m)
                 : gt`Local connection · Convene`}
             </Text>
           ) : null}
-          {!props.environment.isRelayManaged && props.environment.displayUrl.trim() ? (
+          {!hideRouteDetails &&
+          !props.environment.isRelayManaged &&
+          props.environment.displayUrl.trim() ? (
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
               {props.environment.displayUrl}
             </Text>
           ) : null}
-          {diagnosis ? (
+          {!hideRouteDetails && diagnosis ? (
             <>
               <Text className="text-xs text-danger-foreground">{diagnosis.headline}</Text>
               {diagnosis.retryAttempt !== null ? (
@@ -270,7 +282,7 @@ export function ConnectionEnvironmentRow(props: {
               diagnosis={diagnosis}
             />
           ) : null}
-          {conveneOnly ? null : props.environment.isRelayManaged ? (
+          {hideRouteDetails || conveneOnly ? null : props.environment.isRelayManaged ? (
             <Text className="text-sm text-foreground-muted">
               {gt`Managed by ${{ product: "T3 Connect" }}. Tunnel details update automatically.`}
             </Text>
@@ -288,7 +300,7 @@ export function ConnectionEnvironmentRow(props: {
 
           {Platform.OS === "android" ? (
             <View className="flex-row items-center justify-end gap-2">
-              {conveneOnly || props.environment.isRelayManaged ? null : (
+              {canEditAddress ? (
                 <View className="flex-1">
                   <Button
                     label={gt`Save`}
@@ -299,7 +311,7 @@ export function ConnectionEnvironmentRow(props: {
                     }}
                   />
                 </View>
-              )}
+              ) : null}
               <IconButton
                 accessibilityLabel={gt`Reconnect environment`}
                 icon="arrow.clockwise"
@@ -316,7 +328,7 @@ export function ConnectionEnvironmentRow(props: {
             </View>
           ) : (
             <View className="flex-row justify-end gap-2">
-              {conveneOnly || props.environment.isRelayManaged ? null : (
+              {canEditAddress ? (
                 <Pressable
                   className="min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[14px] bg-primary px-3.5 py-2.5 active:opacity-70"
                   onPress={handleSave}
@@ -331,7 +343,7 @@ export function ConnectionEnvironmentRow(props: {
                     <T>Save</T>
                   </Text>
                 </Pressable>
-              )}
+              ) : null}
 
               <Pressable
                 accessibilityRole="button"

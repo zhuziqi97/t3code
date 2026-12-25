@@ -1164,7 +1164,43 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const DesktopConveneAccountSchema = Schema.Struct({
+  base: Schema.String,
+  deviceId: Schema.String,
+  username: Schema.String,
+  displayName: Schema.NullOr(Schema.String),
+});
+export type DesktopConveneAccount = typeof DesktopConveneAccountSchema.Type;
+
+export const DesktopConveneComputerSchema = Schema.Struct({
+  runner_id: Schema.String,
+  name: Schema.String,
+  online: Schema.Boolean,
+  connection_id: Schema.NullOr(Schema.String),
+  client_version: Schema.NullOr(Schema.String),
+  last_seen_at: Schema.NullOr(Schema.String),
+  transport: Schema.NullOr(Schema.Literal("CLOUD")),
+  sessionOpen: Schema.Boolean,
+});
+export type DesktopConveneComputer = typeof DesktopConveneComputerSchema.Type;
+
+export const DesktopConveneConnectionSchema = Schema.Struct({
+  connectionId: Schema.String,
+  httpBaseUrl: Schema.String,
+  accessToken: Schema.String,
+  transport: Schema.Literal("CLOUD"),
+});
+export type DesktopConveneConnection = typeof DesktopConveneConnectionSchema.Type;
+
 export interface DesktopBridge {
+  readonly conveneAccount?: {
+    readonly get: () => Promise<DesktopConveneAccount | null>;
+    readonly signIn: (base: string) => Promise<DesktopConveneAccount | null>;
+    readonly signOut: () => Promise<void>;
+    readonly list: () => Promise<ReadonlyArray<DesktopConveneComputer>>;
+    readonly open: (runnerId: string) => Promise<DesktopConveneConnection>;
+    readonly close: (runnerId: string) => Promise<void>;
+  };
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
   chooseCustomFrontend?: () => Promise<void>;

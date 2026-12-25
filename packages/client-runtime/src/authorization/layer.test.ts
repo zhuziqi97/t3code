@@ -274,7 +274,7 @@ const requestsTo = (harness: Effect.Success<ReturnType<typeof makeHarness>>, pat
 const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBearer")(function* (
   harness: Effect.Success<ReturnType<typeof makeHarness>>,
   times: number,
-  options?: { readonly conveneBaseUrl: string },
+  options?: { readonly conveneBaseUrl: string; readonly desktopTxy?: "only" },
 ) {
   const target = new BearerConnectionTarget({
     environmentId: ENVIRONMENT_ID,
@@ -292,7 +292,12 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
         wsBaseUrl: options
           ? options.conveneBaseUrl.replace("https:", "wss:") + "/ws"
           : ENDPOINT.wsBaseUrl,
-        ...(options ? { authorization: "convene" as const } : {}),
+        ...(options
+          ? {
+              authorization: "convene" as const,
+              ...(options.desktopTxy ? { desktopTxy: options.desktopTxy } : {}),
+            }
+          : {}),
       }),
     ),
     enabled: true,
@@ -350,6 +355,33 @@ describe("RemoteEnvironmentAuthorization", () => {
           ? ["/.well-known/t3/environment"]
           : ["/.well-known/t3/environment", "/api/auth/websocket-ticket/rpc"],
       );
+    }),
+  );
+
+  it.effect("uses a local ticket for desktop TXY even when native headers are enabled", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        directWebSocketHeaders: true,
+        responses: [
+          Response.json({
+            ...DESCRIPTOR,
+            orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
+          }),
+          websocketTicket("local-ticket"),
+        ],
+      });
+      const [prepared] = yield* prepareDirectBearer(harness, 1, {
+        conveneBaseUrl: "http://127.0.0.1:40123/session",
+        desktopTxy: "only",
+      });
+      expect(prepared).toMatchObject({
+        _tag: "Success",
+        success: { socketUrl: expect.stringContaining("wsTicket=local-ticket") },
+      });
+      expect(harness.fetch.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+        "/session/.well-known/t3/environment",
+        "/session/api/auth/websocket-ticket/rpc",
+      ]);
     }),
   );
 

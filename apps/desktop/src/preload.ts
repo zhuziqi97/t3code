@@ -207,6 +207,14 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.DISMISS_SNAP_SHOT_ANIMATION_CHANNEL, id),
   acknowledgeSnapShot: (id) => ipcRenderer.invoke(IpcChannels.ACKNOWLEDGE_SNAP_SHOT_CHANNEL, id),
   getConnectionCatalog: () => ipcRenderer.invoke(IpcChannels.GET_CONNECTION_CATALOG_CHANNEL),
+  conveneAccount: {
+    get: () => ipcRenderer.invoke(IpcChannels.GET_CONVENE_ACCOUNT_CHANNEL),
+    signIn: (base) => ipcRenderer.invoke(IpcChannels.SIGN_IN_CONVENE_CHANNEL, base),
+    signOut: () => ipcRenderer.invoke(IpcChannels.SIGN_OUT_CONVENE_CHANNEL),
+    list: () => ipcRenderer.invoke(IpcChannels.LIST_CONVENE_COMPUTERS_CHANNEL),
+    open: (runnerId) => ipcRenderer.invoke(IpcChannels.OPEN_CONVENE_COMPUTER_CHANNEL, runnerId),
+    close: (runnerId) => ipcRenderer.invoke(IpcChannels.CLOSE_CONVENE_COMPUTER_CHANNEL, runnerId),
+  },
   setConnectionCatalog: (catalog, sshTunnelClaim) =>
     ipcRenderer.invoke(
       IpcChannels.SET_CONNECTION_CATALOG_CHANNEL,

@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +10,7 @@ const { Children, harness } = vi.hoisted(() => ({
     // The app-wide error slot other features (composer sends, branch refreshes) write to.
     pendingConnectionError: null as string | null,
     connectPress: vi.fn(),
+    conveneBuild: false,
     isFocused: true,
     navigation: {
       canGoBack: () => true,
@@ -104,7 +106,11 @@ vi.mock("../settings/settings-navigation", () => ({
 vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
 }));
-vi.mock("../../lib/mobileBranding", () => ({ isConveneMobileBuild: false }));
+vi.mock("../../lib/mobileBranding", () => ({
+  get isConveneMobileBuild() {
+    return harness.conveneBuild;
+  },
+}));
 vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => false }));
 vi.mock("../layout/account-presentation", () => ({ openAccount: vi.fn() }));
 vi.mock("./CloudEnvironmentRows", () => ({ CloudEnvironmentRows: () => null }));
@@ -133,6 +139,13 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
 
 import { ConnectionsNewRouteScreen } from "./ConnectionsNewRouteScreen";
 
+const enter = (input: HTMLInputElement, value: string) => {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
 it("splits a pasted pairing link and preserves the code during address edits", () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("__DEV__", false);
@@ -144,16 +157,6 @@ it("splits a pasted pairing link and preserves the code during address edits", (
     act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
     const address = container.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
     const code = container.querySelector<HTMLInputElement>('input[aria-label="Code"]')!;
-    const enter = (input: HTMLInputElement, value: string) => {
-      act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-          input,
-          value,
-        );
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-    };
-
     enter(code, "manual-code");
     enter(address, "  http://100.82.53.91:3773/pair#token=test-pairing-code\n");
     expect(address.value).toBe("http://100.82.53.91:3773");
@@ -167,5 +170,42 @@ it("splits a pasted pairing link and preserves the code during address edits", (
     }
   } finally {
     act(() => root.unmount());
+  }
+});
+
+it("repairs the selected computer's authorization on C3 without asking users to choose a path", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  harness.conveneBuild = true;
+  const environmentId = EnvironmentId.make("office-computer");
+  harness.connectPress.mockResolvedValue({ ok: true, error: null });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  try {
+    act(() =>
+      root.render(
+        <ConnectionsNewRouteScreen
+          route={{ params: { mode: "direct", routeFor: environmentId } }}
+        />,
+      ),
+    );
+    expect(container.textContent).toContain("Use a new pairing code from this computer.");
+    expect(container.textContent).not.toContain("local network");
+    enter(
+      container.querySelector<HTMLInputElement>('input[aria-label="Address"]')!,
+      "http://192.168.1.8:3773/pair#token=new-code",
+    );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="submit"]')!.click(),
+    );
+    expect(harness.connectPress).toHaveBeenCalledWith(
+      "http://192.168.1.8:3773/#token=new-code",
+      environmentId,
+    );
+  } finally {
+    act(() => root.unmount());
+    harness.conveneBuild = false;
+    harness.connectPress.mockReset();
   }
 });

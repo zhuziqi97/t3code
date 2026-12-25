@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { ConveneRunnerPreference } from "@t3tools/client-runtime/convene-computer-directory";
 
 import type { ConveneIdentity } from "./conveneAccountApi";
 
@@ -55,15 +55,9 @@ export type DeviceGrant = {
   readonly refreshToken: string;
 };
 
-export type RunnerPreference = {
-  readonly disabled?: boolean;
-  readonly pinned?: boolean;
-  readonly environmentId?: EnvironmentId;
-};
-
 export type SavedConveneAccount = DeviceGrant & {
   readonly pushDisabled?: boolean;
-  readonly preferences: Readonly<Record<string, RunnerPreference>>;
+  readonly preferences: Readonly<Record<string, ConveneRunnerPreference>>;
   readonly platformData?: boolean;
 };
 

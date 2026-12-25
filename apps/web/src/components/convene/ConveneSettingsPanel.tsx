@@ -2,6 +2,7 @@ import { useTranslate } from "../../i18n";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { ConveneConnectionPanel } from "./ConveneConnectionPanel";
+import { DesktopConveneComputers } from "./DesktopConveneComputers";
 import { SettingsPageContainer, SettingsSection } from "../settings/settingsLayout";
 import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "../ui/select";
 
@@ -11,12 +12,16 @@ export function ConveneSettingsPanel() {
   const primaryId = usePrimaryEnvironmentId();
   const search = useSearch({ from: "/_chat/settings" });
   const navigate = useNavigate();
+  const desktopAccount = window.desktopBridge?.conveneAccount;
   const environmentId = search.machine
     ? (environments.find((environment) => environment.environmentId === search.machine)
         ?.environmentId ?? null)
     : (primaryId ?? environments[0]?.environmentId ?? null);
   return (
     <SettingsPageContainer>
+      {desktopAccount ? (
+        <DesktopConveneComputers bridge={desktopAccount} environments={environments} />
+      ) : null}
       <SettingsSection
         id="convene-connection"
         title={t("settings.sections.convene")}

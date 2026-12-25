@@ -117,32 +117,6 @@ export function rememberObservedComputers(
   return observed;
 }
 
-export function conveneComputerRows(
-  state: ConveneComputerState,
-  directEnvironments: ReadonlyMap<EnvironmentId, { readonly isPinned: boolean }>,
-) {
-  return state.runners
-    .map((runner) => {
-      const preference = state.account?.preferences[runner.runner_id];
-      const environmentId =
-        state.relays.get(runner.runner_id)?.environmentId ?? preference?.environmentId;
-      const direct = environmentId ? directEnvironments.get(environmentId) : undefined;
-      return {
-        runner,
-        environmentId,
-        localEnvironmentId: direct ? environmentId : undefined,
-        pinned: direct?.isPinned ?? preference?.pinned ?? false,
-        enabled: !preference?.disabled,
-      };
-    })
-    .sort(
-      (a, b) =>
-        Number(b.pinned) - Number(a.pinned) ||
-        Number(b.runner.online) - Number(a.runner.online) ||
-        a.runner.name.localeCompare(b.runner.name),
-    );
-}
-
 // A runner can return while the phone is still in the same thread. Only a new
 // account route can replace a session belonging to the previous runner process.
 export function createConveneRecovery(refresh: () => void) {

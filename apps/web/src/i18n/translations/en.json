@@ -21493,5 +21493,15 @@
   "1eb2a7a94a1911a2": "Mobile app download",
   "8b188ea0f73dcccf": ["Matching package: ", ["filename"]],
   "caef2241838acae6": "Installation help",
-  "e1e78e89c83f3bb5": "Release notes"
+  "e1e78e89c83f3bb5": "Release notes",
+  "c692c133fd042255": "Disconnect",
+  "1e3957ef9a583c90": "Other computers",
+  "7057dfdf5b53a7fa": "My computers",
+  "507670af1f6237bb": "Could not complete this Convene action. Try again.",
+  "bce98935004eea1d": "Loading computers…",
+  "505a2a9deaa8fa0e": "Sign out",
+  "02a0d0adaffe6d6a": "Convene platform address",
+  "c9856214c580ff3a": "Waiting for browser approval…",
+  "15f15a19a0241bc1": "Sign in with Convene",
+  "edc051572ea9a7a0": "No computers are linked to this Convene account."
 }

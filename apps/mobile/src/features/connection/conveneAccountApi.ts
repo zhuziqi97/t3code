@@ -1,4 +1,10 @@
+import {
+  decodeConveneRunners,
+  type ConveneRunner,
+} from "@t3tools/client-runtime/convene-computer-directory";
 import * as Schema from "effect/Schema";
+
+export type { ConveneRunner };
 
 export const PUBLIC_CONVENE_URL = "https://frps.ziqi.ac.cn:11001";
 export const CONVENE_CALLBACK = "t3code-convene://connections/convene/callback";
@@ -58,18 +64,6 @@ export type ConveneAccess = ConveneIdentity & {
   readonly platform_data?: boolean;
   readonly expires_at: string;
 };
-
-const Runner = Schema.Struct({
-  runner_id: Schema.String.check(Schema.isUUID()),
-  name: Schema.String,
-  online: Schema.Boolean,
-  connection_id: Schema.NullOr(Schema.String.check(Schema.isUUID())),
-  client_version: Schema.NullOr(Schema.String),
-  last_seen_at: Schema.NullOr(Schema.String),
-  transport: Schema.NullOr(Schema.Literals(["PLATFORM", "CLOUD"])),
-});
-const decodeRunners = Schema.decodeUnknownSync(Schema.Array(Runner));
-export type ConveneRunner = typeof Runner.Type;
 
 type OpenRoute = {
   readonly runner_id: string;
@@ -312,7 +306,7 @@ export function conveneApi(base: string) {
       return decodePreferences(result);
     },
     list: async (token: string) =>
-      decodeRunners(await fetchConvene<unknown>(root + "/runners", undefined, token)),
+      decodeConveneRunners(await fetchConvene<unknown>(root + "/runners", undefined, token)),
     close: (session_id: string, token: string) =>
       fetchConvene(root + "/runners/close", { session_id }, token),
     logout: (device_id: string, refresh_token: string) =>

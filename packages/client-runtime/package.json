@@ -829,6 +829,10 @@
       "types": "./src/conveneResourceReader.ts",
       "default": "./src/conveneResourceReader.ts"
     },
+    "./convene-computer-directory": {
+      "types": "./src/conveneComputerDirectory.ts",
+      "default": "./src/conveneComputerDirectory.ts"
+    },
     "./state/workspaceRecovery": {
       "types": "./src/state/workspaceRecovery.ts",
       "default": "./src/state/workspaceRecovery.ts"
