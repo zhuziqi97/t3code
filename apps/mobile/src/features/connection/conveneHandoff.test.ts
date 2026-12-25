@@ -1,3 +1,4 @@
+import { openMobileRoute } from "./convenePeer";
 import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -571,4 +572,91 @@ it("does not carry a foreground recovery timer across accounts or into the backg
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("only hands a verified Android peer attempt to strict CLOUD after explicit unavailability or ICE failure", async () => {
+  const grant = {
+    session_id: "session",
+    sdp: "answer",
+    expires_at: "2099-01-01T00:00:00Z",
+  };
+  const api = {
+    offer: vi.fn(async () => grant),
+    cancel: vi.fn(async () => undefined),
+    openStrictCloud: vi.fn(async () => ({
+      ...grant,
+      transport: "CLOUD" as const,
+      access_token: "relay",
+      http_base_url: "https://relay.example/",
+    })),
+  };
+  const peer = {
+    offer: vi.fn(async () => "offer"),
+    connect: vi.fn(async () => "http://127.0.0.1:1234/"),
+    close: vi.fn(async () => undefined),
+    active: () => true,
+  };
+  let current = true;
+  const input = {
+    runner: { ...runner, capabilities: ["P2P_V1"], ice_servers: ["stun:localhost:19638"] },
+    environmentId: "verified",
+    api,
+    peer,
+    token: "account",
+    current: () => current,
+    signal: new AbortController().signal,
+    uuid: () => "session",
+  };
+  await openMobileRoute({ ...input, environmentId: undefined });
+  await openMobileRoute({ ...input, runner });
+  expect(peer.offer).not.toHaveBeenCalled();
+  expect(api.openStrictCloud).toHaveBeenCalledTimes(2);
+  api.openStrictCloud.mockClear();
+  const route = await openMobileRoute(input);
+  expect(peer.offer).toHaveBeenCalledWith("session", input.runner.ice_servers);
+  expect(route.transport).toBe("P2P");
+  expect(peer.connect).toHaveBeenCalledWith(
+    "session",
+    "answer",
+    Date.parse(grant.expires_at),
+    "convene-peer-local-session",
+  );
+  if (route.transport === "P2P") await route.closePeer();
+  expect(peer.close).toHaveBeenCalledOnce();
+  for (const status of [401, 403, 409]) {
+    const refusal = new ConveneHttpError({ status, code: "P2P_REJECT", message: "denied" });
+    api.offer.mockRejectedValueOnce(refusal);
+    await expect(openMobileRoute(input)).rejects.toBe(refusal);
+  }
+  api.offer.mockResolvedValueOnce({ ...grant, session_id: "wrong" });
+  await expect(openMobileRoute(input)).rejects.toThrow("Invalid peer grant");
+  expect(api.openStrictCloud).not.toHaveBeenCalled();
+  api.offer.mockRejectedValueOnce(
+    new ConveneHttpError({ status: 409, code: "RELAY_DIRECT_UNAVAILABLE", message: "changed" }),
+  );
+  await openMobileRoute(input);
+  peer.connect.mockResolvedValueOnce("ice-failed");
+  await openMobileRoute(input);
+  expect(api.openStrictCloud).toHaveBeenCalledTimes(2);
+  peer.connect.mockImplementationOnce(async () => {
+    current = false;
+    return "ice-failed";
+  });
+  await expect(openMobileRoute(input)).rejects.toThrow();
+  expect(api.openStrictCloud).toHaveBeenCalledTimes(2);
+  expect(peer.close).toHaveBeenCalledTimes(8);
+  expect(api.cancel).toHaveBeenCalledTimes(8);
+  current = true;
+  const cancel = new AbortController();
+  peer.close.mockClear();
+  peer.connect.mockImplementationOnce(async () => {
+    cancel.abort();
+    expect(peer.close).toHaveBeenCalledWith("session");
+    return "ice-failed";
+  });
+  await expect(openMobileRoute({ ...input, signal: cancel.signal })).rejects.toThrow(
+    "Peer grant ended",
+  );
+  expect(api.cancel).toHaveBeenCalledTimes(9);
+  expect(api.openStrictCloud).toHaveBeenCalledTimes(2);
 });

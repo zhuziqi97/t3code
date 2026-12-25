@@ -1,0 +1,21 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+group = 'expo.modules.c3peer'
+version = '0.0.0'
+
+android {
+  namespace 'expo.modules.c3peer'
+  compileSdk rootProject.ext.compileSdkVersion
+
+  defaultConfig {
+    minSdkVersion rootProject.ext.minSdkVersion
+    targetSdkVersion rootProject.ext.targetSdkVersion
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation "io.github.webrtc-sdk:android:150.7871.10"
+  implementation "org.nanohttpd:nanohttpd-websocket:2.3.1"
+}

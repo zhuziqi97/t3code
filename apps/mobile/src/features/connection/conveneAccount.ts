@@ -20,6 +20,8 @@ import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import Constants from "expo-constants";
+import { requireOptionalNativeModule } from "expo";
+import { openMobileRoute, type MobilePeer } from "./convenePeer";
 import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
 import * as Network from "expo-network";
@@ -74,7 +76,8 @@ type Relay = {
   environmentId: EnvironmentId;
   sessionId: string;
   connectionId: string | null;
-  transport: "CLOUD" | "PLATFORM";
+  transport: "CLOUD" | "PLATFORM" | "P2P";
+  closePeer?: () => Promise<void>;
   expiresAt: number;
   cloudStatus?: ConveneCloudStatus;
   sessionEnded?: boolean;
@@ -121,6 +124,7 @@ let lastCallback: { url: string; result: Promise<boolean> } | undefined;
 const routeSubscriptions = new Map<string, () => void>();
 const cloudChecks = new Map<string, ReturnType<typeof createConveneCloudSessionCheck>>();
 let deniedRunners = new Map<string, 401 | 403>();
+const opening = new Map<string, AbortController>();
 const runnerRemovals = new Map<string, Promise<void>>();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 const recovery = createConveneRecovery(requestAccountRefresh);
@@ -133,9 +137,11 @@ const subscribe = (listener: () => void) => {
 };
 const snapshot = () => view;
 
+const peer = Platform.OS === "android" ? requireOptionalNativeModule<MobilePeer>("C3Peer") : null;
 const access = createConveneAccess(
   () => saved.account,
   () => epoch,
+  peer !== null,
 );
 const { checkAccount } = access;
 export const withConvenePlatformAccess = access.withConvenePlatformAccess;
@@ -247,6 +253,7 @@ function setAccount(
 ) {
   access.credential = null;
   inboxSummary.setAccount(account);
+  for (const relay of view.relays.values()) void relay.closePeer?.();
   for (const stop of routeSubscriptions.values()) stop();
   routeSubscriptions.clear();
   cloudChecks.clear();
@@ -309,6 +316,7 @@ export async function signOutConvene() {
   liveAuthState = null;
   lastCallback = undefined;
   epoch += 1;
+  for (const attempt of opening.values()) attempt.abort();
   await withAuthStorage(() => SecureStore.deleteItemAsync(CONVENE_AUTH_STORAGE));
   await serialize(async () => {
     if (!saved.account) return;
@@ -535,7 +543,8 @@ function removeRunnerRelay(account: SavedConveneAccount, runnerId: string, token
       cloudChecks.delete(runnerId);
       publish({ relays });
       scheduleRelayExpiry();
-      if (token)
+      if (relay.closePeer) void relay.closePeer();
+      else if (token)
         void conveneApi(account.base)
           .close(relay.sessionId, token)
           .catch(() => {});
@@ -559,7 +568,7 @@ function markExpiredCloudRelays(): boolean {
   let changed = false;
   for (const id of expired) {
     const relay = relays.get(id);
-    if (!relay || relay.transport !== "CLOUD" || relay.expiresAt > now) continue;
+    if (!relay || relay.transport === "PLATFORM" || relay.expiresAt > now) continue;
     if (relay.sessionEnded !== true || relay.cloudStatus !== "reconnecting") {
       const next = conveneCloudRelayRecovery(relay, "ended");
       if (next.action !== "replace") continue;
@@ -641,9 +650,20 @@ async function connectRunner(
   if (version !== epoch) return;
   const prior = view.relays.get(runner.runner_id);
   const api = conveneApi(account.base);
-  const route = await api.openStrictCloud(runner.runner_id, token);
   const expectedEnvironmentId =
     prior?.environmentId ?? account.preferences[runner.runner_id]?.environmentId;
+  const attempt = new AbortController();
+  opening.set(runner.runner_id, attempt);
+  const route = await openMobileRoute({
+    signal: attempt.signal,
+    runner,
+    environmentId: expectedEnvironmentId,
+    api,
+    token,
+    peer,
+    uuid: Crypto.randomUUID,
+    current: () => version === epoch,
+  }).finally(() => opening.delete(runner.runner_id));
   let installed = false;
   try {
     if (version !== epoch) return;
@@ -681,12 +701,17 @@ async function connectRunner(
         connectionId: runner.connection_id,
         transport: route.transport,
         expiresAt: Date.parse(route.expires_at),
+        ...(route.transport === "P2P" ? { closePeer: route.closePeer } : {}),
         cloudStatus: "connecting",
       }),
     });
     failedRoutes.delete(runner.runner_id);
-    const probe = createConveneCloudSessionCheck(route.http_base_url, route.access_token);
-    cloudChecks.set(runner.runner_id, probe);
+    const probe =
+      route.transport === "P2P"
+        ? undefined
+        : createConveneCloudSessionCheck(route.http_base_url, route.access_token);
+    if (probe) cloudChecks.set(runner.runner_id, probe);
+    else cloudChecks.delete(runner.runner_id);
     scheduleRelayExpiry();
     routeSubscriptions.get(runner.runner_id)?.();
     const observe = recovery.observe(runner.runner_id);
@@ -710,9 +735,9 @@ async function connectRunner(
             state.value,
             active && connectionRouteId(active.target),
           );
-          if (cloudStatus === "online") probe.connected();
+          if (cloudStatus === "online") probe?.connected();
           if (check) {
-            probe.request();
+            probe?.request();
             requestAccountRefresh();
           }
           if (current.cloudStatus !== cloudStatus)
@@ -724,8 +749,12 @@ async function connectRunner(
       ),
     );
   } finally {
-    if (installed && prior) await api.close(prior.sessionId, token).catch(() => {});
-    if (!installed || version !== epoch) await api.close(route.session_id, token).catch(() => {});
+    if (installed && prior)
+      await (prior.closePeer?.() ?? api.close(prior.sessionId, token)).catch(() => {});
+    if (!installed || version !== epoch)
+      await (
+        route.transport === "P2P" ? route.closePeer() : api.close(route.session_id, token)
+      ).catch(() => {});
   }
 }
 
@@ -742,7 +771,10 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
     if (retryRunnerId === undefined) return refreshInFlight;
     const current = epoch;
     return refreshInFlight.then(() => {
-      if (current === epoch && deniedRunners.has(retryRunnerId))
+      if (
+        current === epoch &&
+        (deniedRunners.has(retryRunnerId) || view.relays.get(retryRunnerId)?.transport === "P2P")
+      )
         return refreshAccount(retryRunnerId);
     });
   }
@@ -855,6 +887,7 @@ export async function setConveneRunnerPreference(
   runnerId: string,
   change: ConveneRunnerPreference,
 ) {
+  if (change.disabled) opening.get(runnerId)?.abort();
   await serialize(async () => {
     const account = saved.account;
     if (!account) return;
@@ -899,6 +932,7 @@ export function retryConveneRunner(runnerId: string) {
       refreshConvene(),
     ]).then(() => {});
   }
+  if (relay?.transport === "P2P") return refreshAccount(runnerId);
   if (relay) failedRoutes.add(runnerId);
   return refreshConvene();
 }
