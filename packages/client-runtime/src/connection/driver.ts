@@ -18,8 +18,10 @@ import type {
 } from "./model.ts";
 import { ConnectionTransientError } from "./model.ts";
 import { isHostCredentialRefusal, mapRemoteEnvironmentError } from "./errors.ts";
+import { connectDirectOrTxy } from "./conveneConnection.ts";
 import * as ConnectionResolver from "./resolver.ts";
 import {
+  desktopTxyMode,
   connectionRouteId,
   connectionRouteKind,
   connectionRoutes,
@@ -450,63 +452,95 @@ export const make = Effect.gen(function* () {
       "connection.route.count": connectionRoutes(entry).length,
     });
     yield* reportProgress({ stage: "preparing" });
-    return yield* connectOverRoutes(
-      entry,
-      (route) => checkRoute(entry, route),
-      Effect.fnUntraced(function* (route) {
-        yield* reportProgress({ stage: "preparing" });
-        const prepared = yield* resolver.prepare(routeEntry(entry, route));
-        const directBearerToken =
-          prepared.socketHeaders !== undefined && prepared.httpAuthorization?._tag === "Bearer"
-            ? prepared.httpAuthorization.token
-            : undefined;
-        const session = yield* Effect.gen(function* () {
-          yield* reportProgress({ stage: "opening", prepared });
-          const opened = yield* sessions.connect(prepared);
-          yield* reportProgress({ stage: "synchronizing", prepared, session: opened });
-          yield* opened.ready;
-          return opened;
-        }).pipe(
-          Effect.catchIf(
-            (error) =>
-              directBearerToken !== undefined &&
-              error._tag === "ConnectionTransientError" &&
-              error.reason === "transport",
-            (transportError) =>
-              probeDirectBearerHandshakeFailure(prepared, directBearerToken!, transportError),
-          ),
+    const routes = connectionRoutes(entry);
+    const txy = routes.find(desktopTxyMode);
+    const dial = Effect.fnUntraced(function* (route: ConnectionRoute) {
+      yield* reportProgress({ stage: "preparing" });
+      const resolved = yield* resolver.prepare(routeEntry(entry, route));
+      const prepared = txy ? { ...resolved, conveneNoHeartbeat: true as const } : resolved;
+      const directBearerToken =
+        prepared.socketHeaders !== undefined && prepared.httpAuthorization?._tag === "Bearer"
+          ? prepared.httpAuthorization.token
+          : undefined;
+      const session = yield* Effect.gen(function* () {
+        yield* reportProgress({ stage: "opening", prepared });
+        const opened = yield* sessions.connect(prepared);
+        yield* reportProgress({ stage: "synchronizing", prepared, session: opened });
+        yield* opened.ready;
+        return opened;
+      }).pipe(
+        Effect.catchIf(
+          (error) =>
+            directBearerToken !== undefined &&
+            error._tag === "ConnectionTransientError" &&
+            error.reason === "transport",
+          (transportError) =>
+            probeDirectBearerHandshakeFailure(prepared, directBearerToken!, transportError),
+        ),
+      );
+      // The server closes a socket when its session expires, unless the same key renewed it.
+      if (prepared.httpAuthorization?._tag === "Dpop") {
+        yield* remote
+          .renewDpopBeforeExpiry({
+            expectedEnvironmentId: prepared.environmentId,
+            expiresAtEpochMs: prepared.httpAuthorization.expiresAtEpochMs,
+            ...(prepared.httpAuthorization.directConnection
+              ? { directConnection: prepared.httpAuthorization.directConnection }
+              : {}),
+          })
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("Could not renew the connection's credential.", { error }),
+            ),
+            Effect.forkScoped,
+          );
+      }
+      return { prepared, session } satisfies RouteConnection;
+    });
+    const attempt = (candidate: ConnectionCatalogEntry) =>
+      connectOverRoutes(
+        candidate,
+        (route) => checkRoute(candidate, route),
+        dial,
+        routeOrder,
+        options,
+      );
+    if (!txy) return yield* attempt(entry);
+    const relay = attempt(routeEntry(entry, txy));
+    const direct =
+      desktopTxyMode(txy) === "paired-lan" &&
+      routes.find((route) => {
+        const profile = Option.getOrNull(route.profile);
+        return (
+          route.target._tag === "BearerConnectionTarget" &&
+          route.target.connectionId.startsWith("bearer:") &&
+          profile?._tag === "BearerConnectionProfile" &&
+          !profile.authorization &&
+          !profile.learned &&
+          !profile.pairedOver &&
+          connectionRouteKind(route) === "lan" &&
+          !options?.cooledDownRouteIds?.has(route.target.connectionId)
         );
-        // The server closes a socket when its session expires, unless the same key renewed it.
-        if (prepared.httpAuthorization?._tag === "Dpop") {
-          yield* remote
-            .renewDpopBeforeExpiry({
-              expectedEnvironmentId: prepared.environmentId,
-              expiresAtEpochMs: prepared.httpAuthorization.expiresAtEpochMs,
-              ...(prepared.httpAuthorization.directConnection
-                ? { directConnection: prepared.httpAuthorization.directConnection }
-                : {}),
-            })
-            .pipe(
-              Effect.catch((error) =>
-                Effect.logWarning("Could not renew the connection's credential.", { error }),
-              ),
-              Effect.forkScoped,
-            );
-        }
-        return { prepared, session } satisfies RouteConnection;
-      }),
-      routeOrder,
-      options,
-    );
+      });
+    if (!direct) return yield* relay;
+    return yield* connectDirectOrTxy({
+      direct: {
+        environmentId: direct.target.environmentId,
+        connect: attempt(routeEntry(entry, direct)),
+      },
+      txy: { environmentId: txy.target.environmentId, connect: relay },
+    });
   });
 
   const preflight = (entry: ConnectionCatalogEntry, route: ConnectionRoute) =>
-    preflightRoute(
-      sendsTokenInClear(connectionRoutes(entry), route)
-        ? Effect.succeed("silent" as const)
-        : checkRoute(entry, route),
-      resolver.prepare(routeEntry(entry, route)),
-    ).pipe(Effect.withSpan("ConnectionDriver.preflight"));
+    connectionRoutes(entry).some(desktopTxyMode)
+      ? Effect.succeed<RoutePreflight>("unchecked")
+      : preflightRoute(
+          sendsTokenInClear(connectionRoutes(entry), route)
+            ? Effect.succeed("silent" as const)
+            : checkRoute(entry, route),
+          resolver.prepare(routeEntry(entry, route)),
+        ).pipe(Effect.withSpan("ConnectionDriver.preflight"));
 
   return ConnectionDriver.of({ connect, preflight, checkHost });
 });

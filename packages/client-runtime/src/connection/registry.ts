@@ -49,6 +49,7 @@ import {
   connectionRouteId,
   connectionRouteKind,
   connectionRoutes,
+  desktopTxyMode,
   credentialConnectionId,
   entryWithLabel,
   entryWithRoutes,
@@ -140,6 +141,16 @@ export class EnvironmentRegistry extends Context.Service<
     ) => Effect.Effect<void>;
     readonly remove: (
       environmentId: EnvironmentId,
+    ) => Effect.Effect<
+      void,
+      | Persistence.ConnectionPersistenceError
+      | ConnectionAttemptError
+      | EnvironmentNotRegisteredError
+      | PlatformEnvironmentRemovalError
+    >;
+    readonly closeTxy: (
+      environmentId: EnvironmentId,
+      routeId: string,
     ) => Effect.Effect<
       void,
       | Persistence.ConnectionPersistenceError
@@ -1043,6 +1054,7 @@ export const make = Effect.gen(function* () {
   /** Callers hold its lease lock. */
   const removeLocked = Effect.fn("EnvironmentRegistry.removeLocked")(function* (
     environmentId: EnvironmentId,
+    keepData = false,
   ) {
     if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
       return yield* new PlatformEnvironmentRemovalError({
@@ -1052,14 +1064,14 @@ export const make = Effect.gen(function* () {
     const entry = yield* getEntry(environmentId);
 
     yield* pullRequestRoutingPermissions.forget(environmentId);
-    yield* registrations.remove(environmentId);
+    yield* registrations.remove(environmentId, keepData ? { preservePin: true } : undefined);
     yield* Ref.update(persistedEnvironmentIds, (current) => {
       const next = new Set(current);
       next.delete(environmentId);
       return next;
     });
     yield* Ref.update(pinnedEnvironmentIds, (current) => {
-      if (!current.has(environmentId)) return current;
+      if (keepData || !current.has(environmentId)) return current;
       const next = new Set(current);
       next.delete(environmentId);
       return next;
@@ -1071,6 +1083,7 @@ export const make = Effect.gen(function* () {
       return next;
     });
     yield* closeServiceScope(environmentId);
+    if (keepData) return;
     yield* Effect.all(
       [
         cache.clear(environmentId).pipe(
@@ -1182,6 +1195,7 @@ export const make = Effect.gen(function* () {
   const removeRoute = Effect.fn("EnvironmentRegistry.removeRoute")(function* (
     environmentId: EnvironmentId,
     routeId: string,
+    closeTxy = false,
   ) {
     // One lock for the whole decision: a route registered between "this was
     // the last route" and the removal must not be deleted with it.
@@ -1191,9 +1205,9 @@ export const make = Effect.gen(function* () {
         const entry = yield* userEntry(environmentId);
         const routes = connectionRoutes(entry);
         const route = routes.find((candidate) => connectionRouteId(candidate.target) === routeId);
-        if (route === undefined) return;
+        if (route === undefined || (closeTxy && !desktopTxyMode(route))) return;
         const remaining = routesAfterRemoving(routes, routeId);
-        if (remaining.length === 0) return yield* removeLocked(environmentId);
+        if (remaining.length === 0) return yield* removeLocked(environmentId, closeTxy);
         const remembered = (yield* Ref.get(lastConnectedRoutes)).get(environmentId);
         if (
           remembered !== undefined &&
@@ -1485,6 +1499,9 @@ export const make = Effect.gen(function* () {
     assertKnownAddress,
     reconcilePlatform,
     remove,
+    closeTxy: Effect.fn("EnvironmentRegistry.closeTxy")(
+      (environmentId: EnvironmentId, routeId: string) => removeRoute(environmentId, routeId, true),
+    ),
     removeRoute,
     reorderRoutes,
     followServerLabel,

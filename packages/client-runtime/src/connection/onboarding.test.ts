@@ -152,6 +152,7 @@ function layerPairingOnboarding(
   calls: Array<{ readonly url: string; readonly init: RequestInit }> = [],
   provision?: ClientCapabilities.SshEnvironmentGateway["Service"]["provision"],
   savedCredential?: BearerConnectionCredential,
+  onPlatform?: (platform: Effect.Success<ReturnType<typeof makeFakePlatform>>) => void,
 ) {
   return Layer.unwrap(
     Effect.gen(function* () {
@@ -162,6 +163,7 @@ function layerPairingOnboarding(
           os: "Test OS",
         },
       });
+      onPlatform?.(platform);
       if (provision) platform.ssh.setProvisionHandler(provision);
       if (savedCredential) {
         platform.storage.credentials.set(PAIRED_PROFILE.connectionId, savedCredential);
@@ -597,6 +599,63 @@ describe("connection onboarding", () => {
         "https://remote.example.test/.well-known/t3/environment",
       ]);
     }),
+  );
+
+  it.effect(
+    "binds desktop TXY to its descriptor and closes only its own route without deleting drafts",
+    () => {
+      const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];
+      let cleared: EnvironmentId[] | undefined;
+      return Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        const onboarding = yield* Onboarding.ConnectionOnboarding;
+        const input = {
+          transport: "CLOUD" as const,
+          connectionId: "convene-desktop:device:runner",
+          label: "Home",
+          accessToken: "convene-desktop-local-fixture",
+          httpBaseUrl: "http://127.0.0.1:42000/session/",
+        };
+        for (const invalid of [
+          { httpBaseUrl: "http://192.168.1.5:42000/" },
+          { accessToken: "convene-desktop-session-fixture" },
+        ]) {
+          expect((yield* Effect.flip(onboarding.registerTxy({ ...input, ...invalid })))._tag).toBe(
+            "ConnectionBlockedError",
+          );
+        }
+        expect(calls).toHaveLength(0);
+        yield* Effect.flip(
+          onboarding.registerTxy({ ...input, expectedEnvironmentId: EnvironmentId.make("other") }),
+        );
+        expect((yield* SubscriptionRef.get(registry.entries)).size).toBe(0);
+        const id = yield* onboarding.registerTxy(input);
+        const read = SubscriptionRef.get(registry.entries).pipe(
+          Effect.map((entries) => entries.get(id)),
+        );
+        expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({
+          desktopTxy: "only",
+          conveneNoHeartbeat: true,
+        });
+        yield* registry.closeTxy(id, input.connectionId);
+        expect(yield* read).toBeUndefined();
+        expect(cleared).toEqual([]);
+        yield* onboarding.registerPairing(PAIRING_INPUT);
+        yield* onboarding.registerTxy({ ...input, expectedEnvironmentId: id });
+        yield* registry.closeTxy(id, PAIRED_PROFILE.connectionId);
+        expect(connectionRoutes((yield* read)!)).toHaveLength(2);
+        yield* registry.closeTxy(id, input.connectionId);
+        expect((yield* read)?.target).toMatchObject({ connectionId: PAIRED_PROFILE.connectionId });
+        yield* registry.remove(id);
+        expect(cleared).toEqual([id]);
+      }).pipe(
+        Effect.provide(
+          layerPairingOnboarding(undefined, calls, undefined, undefined, (platform) => {
+            cleared = platform.storage.ownedDataCleared;
+          }),
+        ),
+      );
+    },
   );
 
   it.effect(

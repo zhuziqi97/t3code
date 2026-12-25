@@ -132,6 +132,13 @@ function directAddressKind(hostname: string, tailscale = false) {
     : "public";
 }
 
+export function desktopTxyMode(route: ConnectionRoute) {
+  const profile = Option.getOrNull(route.profile);
+  return profile?._tag === "BearerConnectionProfile" && profile.authorization === "convene"
+    ? profile.desktopTxy
+    : undefined;
+}
+
 export function isConveneRoute(route: ConnectionRoute): boolean {
   const profile = Option.getOrNull(route.profile);
   return profile?._tag === "BearerConnectionProfile" && profile.authorization === "convene";
