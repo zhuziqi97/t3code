@@ -10828,6 +10828,7 @@
   "b06850d51cab5711": [["environment"], " is waiting to approve this device"],
   "a6528cf818473317": [["environment"], " is reconnecting"],
   "03f60bfa49fac05f": [["environment"], " is offline"],
+  "60e1484d0aa8b959": "In My computers, refresh the list and click Connect. If you see Disconnect, click it first.",
   "231ebd12f91c2ba1": "Retry now",
   "79be67c8885af022": "Reconnect",
   "48ce6c77a1a4c1a7": ["Could not update ", ["environment"], " server"],
