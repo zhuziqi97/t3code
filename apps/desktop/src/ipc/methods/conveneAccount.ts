@@ -2,6 +2,7 @@ import {
   DesktopConveneAccountSchema,
   DesktopConveneComputerSchema,
   DesktopConveneConnectionSchema,
+  DesktopConveneOpenComputerSchema,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -41,10 +42,9 @@ const RunnerId = Schema.String.check(Schema.isUUID());
 
 export const open = DesktopIpc.makeIpcMethod({
   channel: Channels.OPEN_CONVENE_COMPUTER_CHANNEL,
-  payload: RunnerId,
+  payload: DesktopConveneOpenComputerSchema,
   result: DesktopConveneConnectionSchema,
-  handler: (runnerId) =>
-    DesktopConveneAccount.pipe(Effect.flatMap((account) => account.open(runnerId))),
+  handler: (input) => DesktopConveneAccount.pipe(Effect.flatMap((account) => account.open(input))),
 });
 
 export const close = DesktopIpc.makeIpcMethod({

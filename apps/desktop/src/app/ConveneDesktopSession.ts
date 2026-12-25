@@ -4,6 +4,13 @@ import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import type * as NodeStream from "node:stream";
 
+import {
+  type ConveneDesktopPeer,
+  relayPeerHttp,
+  relayPeerUpgrade,
+  writeConveneResponse,
+} from "./ConveneDesktopPeer.ts";
+
 const WEBSOCKET_TICKET_LIFETIME_MS = 30_000;
 const TICKET_PATH = "/api/auth/websocket-ticket";
 const SIGNED_ASSET = /^\/api\/assets\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/[^/]+$/;
@@ -17,10 +24,10 @@ function signedResource(method: string | undefined, path: string) {
   );
 }
 
-function relayMedia(method: string | undefined, path: string, url: URL) {
+function relayMedia(method: string | undefined, path: string, url: URL, direct: boolean) {
   if (
-    !url.searchParams.get("wsTicket") ||
-    !url.searchParams.get("conveneMedia")?.startsWith("c.")
+    !url.searchParams.get("wsTicket")?.trim() ||
+    (!direct && !url.searchParams.get("conveneMedia")?.startsWith("c."))
   ) {
     return false;
   }
@@ -32,12 +39,14 @@ function relayMedia(method: string | undefined, path: string, url: URL) {
   );
 }
 
-export async function openConveneDesktopSession(input: {
-  readonly httpBaseUrl: string;
-  readonly accessToken: string;
-  readonly allowedOrigins: ReadonlyArray<string>;
-}) {
-  const upstream = new URL(input.httpBaseUrl);
+export async function openConveneDesktopSession(
+  input: { readonly allowedOrigins: ReadonlyArray<string> } & (
+    | { readonly httpBaseUrl: string; readonly accessToken: string }
+    | { readonly peer: ConveneDesktopPeer }
+  ),
+) {
+  const peer = "peer" in input ? input.peer : undefined;
+  const upstream = new URL("httpBaseUrl" in input ? input.httpBaseUrl : "http://127.0.0.1/");
   const localToken = "convene-desktop-local-" + NodeCrypto.randomBytes(32).toString("base64url");
   const tickets = new Map<string, number>();
   const sockets = new Set<NodeStream.Duplex>();
@@ -69,7 +78,7 @@ export async function openConveneDesktopSession(input: {
       delete headers.connection;
       delete headers.upgrade;
     }
-    if (media) delete headers.authorization;
+    if (media || "peer" in input) delete headers.authorization;
     else headers.authorization = `Bearer ${input.accessToken}`;
     return headers;
   }
@@ -100,7 +109,8 @@ export async function openConveneDesktopSession(input: {
       return;
     }
     const authenticated = request.headers.authorization === `Bearer ${localToken}`;
-    const media = !authenticated && relayMedia(request.method, destination.path, destination.url);
+    const media =
+      !authenticated && relayMedia(request.method, destination.path, destination.url, !!peer);
     if (!authenticated && !media && !signedResource(request.method, destination.path)) {
       response.writeHead(401).end();
       return;
@@ -121,6 +131,17 @@ export async function openConveneDesktopSession(input: {
       return;
     }
 
+    if (peer) {
+      void relayPeerHttp(
+        peer,
+        request,
+        response,
+        destination.path + destination.url.search,
+        relayHeaders(request, false, media),
+      );
+      return;
+    }
+
     const remote = NodeHttps.request(
       destination.url,
       {
@@ -128,19 +149,7 @@ export async function openConveneDesktopSession(input: {
         headers: relayHeaders(request, false, media),
       },
       (incoming) => {
-        for (const [key, value] of Object.entries(incoming.headers)) {
-          if (
-            value !== undefined &&
-            key !== "set-cookie" &&
-            key !== "connection" &&
-            key !== "keep-alive" &&
-            key !== "vary" &&
-            !key.startsWith("access-control-")
-          ) {
-            response.setHeader(key, value);
-          }
-        }
-        response.writeHead(incoming.statusCode ?? 502);
+        writeConveneResponse(response, incoming.statusCode ?? 502, incoming.headers);
         incoming.on("error", () => response.destroy());
         incoming.pipe(response);
       },
@@ -159,7 +168,8 @@ export async function openConveneDesktopSession(input: {
   });
   server.on("upgrade", (request, socket, head) => {
     const destination = target(request);
-    const media = destination !== null && relayMedia("WS", destination.path, destination.url);
+    const media =
+      destination !== null && relayMedia("WS", destination.path, destination.url, !!peer);
     const ticket = destination?.url.searchParams.get("wsTicket");
     const expiry = ticket ? tickets.get(ticket) : undefined;
     if (
@@ -174,6 +184,10 @@ export async function openConveneDesktopSession(input: {
     if (!media && ticket) {
       tickets.delete(ticket);
       destination.url.searchParams.delete("wsTicket");
+    }
+    if (peer) {
+      void relayPeerUpgrade(peer, request, socket, head, destination.path + destination.url.search);
+      return;
     }
     const remote = NodeHttps.request(destination.url, {
       method: "GET",
@@ -219,10 +233,17 @@ export async function openConveneDesktopSession(input: {
   }
   localHost = `127.0.0.1:${address.port}`;
   const close = () => {
+    peer?.closed.removeEventListener("abort", close);
     server.close();
     for (const socket of sockets) socket.destroy();
     tickets.clear();
+    peer?.close();
   };
+  peer?.closed.addEventListener("abort", close, { once: true });
+  if (peer?.closed.aborted) {
+    close();
+    throw new Error("The desktop peer ended before the local listener opened.");
+  }
   return {
     httpBaseUrl: `http://${localHost}${upstream.pathname}`,
     accessToken: localToken,
@@ -235,7 +256,9 @@ export async function openConveneDesktopSession(input: {
         deadline.addEventListener("abort", close, { once: true });
         server.close(() => {
           deadline.removeEventListener("abort", close);
+          peer?.closed.removeEventListener("abort", close);
           tickets.clear();
+          peer?.close();
           resolve();
         });
       }),

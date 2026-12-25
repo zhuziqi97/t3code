@@ -1188,9 +1188,15 @@ export const DesktopConveneConnectionSchema = Schema.Struct({
   connectionId: Schema.String,
   httpBaseUrl: Schema.String,
   accessToken: Schema.String,
-  transport: Schema.Literal("CLOUD"),
+  transport: Schema.Literals(["CLOUD", "P2P"]),
 });
 export type DesktopConveneConnection = typeof DesktopConveneConnectionSchema.Type;
+
+export const DesktopConveneOpenComputerSchema = Schema.Struct({
+  runnerId: Schema.String.check(Schema.isUUID()),
+  expectedEnvironmentId: Schema.optionalKey(EnvironmentId),
+});
+export type DesktopConveneOpenComputer = typeof DesktopConveneOpenComputerSchema.Type;
 
 export interface DesktopBridge {
   readonly conveneAccount?: {
@@ -1198,7 +1204,7 @@ export interface DesktopBridge {
     readonly signIn: (base: string) => Promise<DesktopConveneAccount | null>;
     readonly signOut: () => Promise<void>;
     readonly list: () => Promise<ReadonlyArray<DesktopConveneComputer>>;
-    readonly open: (runnerId: string) => Promise<DesktopConveneConnection>;
+    readonly open: (input: DesktopConveneOpenComputer) => Promise<DesktopConveneConnection>;
     readonly close: (runnerId: string) => Promise<void>;
   };
   isCustomFrontend?: () => boolean;

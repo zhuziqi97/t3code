@@ -184,7 +184,10 @@ export function DesktopConveneComputers({
     const runnerId = runner.runner_id;
     const expectedEnvironmentId =
       verifiedConnections.get(runnerId)?.environmentId ?? bindings[runnerId]?.environmentId;
-    const route = await bridge.open(runnerId);
+    const route = await bridge.open({
+      runnerId,
+      ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
+    });
     try {
       const result = await register({
         ...route,

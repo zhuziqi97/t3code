@@ -9,6 +9,7 @@ const Runner = Schema.Struct({
   client_version: Schema.NullOr(Schema.String),
   last_seen_at: Schema.NullOr(Schema.String),
   transport: Schema.NullOr(Schema.Literals(["PLATFORM", "CLOUD"])),
+  capabilities: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 export const decodeConveneRunners = Schema.decodeUnknownSync(Schema.Array(Runner));

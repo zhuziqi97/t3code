@@ -2,7 +2,9 @@ import type {
   DesktopConveneAccount as Account,
   DesktopConveneComputer,
   DesktopConveneConnection,
+  DesktopConveneOpenComputer,
 } from "@t3tools/contracts";
+import { ConvenePeerUnavailable, openConvenePeer } from "@t3tools/shared/convenePeer";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -45,7 +47,7 @@ export class DesktopConveneAccount extends Context.Service<
     readonly signOut: Effect.Effect<void, DesktopConveneAccountError>;
     readonly list: Effect.Effect<ReadonlyArray<DesktopConveneComputer>, DesktopConveneAccountError>;
     readonly open: (
-      runnerId: string,
+      input: DesktopConveneOpenComputer,
     ) => Effect.Effect<DesktopConveneConnection, DesktopConveneAccountError>;
     readonly close: (runnerId: string) => Effect.Effect<void, DesktopConveneAccountError>;
   }
@@ -58,12 +60,15 @@ function publicAccount(account: StoredConveneAccount | null): Account | null {
 }
 
 const isHttpError = Schema.is(ConveneDesktopHttpError);
+const isPeerUnavailable = Schema.is(ConvenePeerUnavailable);
 const isUnauthorized = (cause: unknown) =>
   isHttpError(cause) && (cause.status === 401 || cause.status === 403);
 
 const StoredAccountJson = Schema.fromJsonString(StoredConveneAccount);
 const decodeAccount = Schema.decodeUnknownEffect(StoredAccountJson);
 const encodeAccount = Schema.encodeEffect(StoredAccountJson);
+type Lease = { readonly sessionId: string; readonly expiresAt: number };
+type LocalSession = Awaited<ReturnType<typeof openConveneDesktopSession>>;
 
 const make = Effect.gen(function* () {
   const runPromise = Effect.runPromiseWith(yield* Effect.context());
@@ -81,10 +86,9 @@ const make = Effect.gen(function* () {
   const sessions = new Map<
     string,
     {
-      readonly sessionId: string;
+      readonly lease: Lease | undefined;
       readonly connectionId: string;
-      readonly expiresAt: number;
-      readonly local: Awaited<ReturnType<typeof openConveneDesktopSession>>;
+      readonly local: LocalSession;
     }
   >();
   let access: AccountAccess | null = null;
@@ -163,8 +167,10 @@ const make = Effect.gen(function* () {
     liveConnections: Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       return new Map(
-        [...sessions.values()].flatMap(({ connectionId, expiresAt, local }) =>
-          expiresAt > now && local.isOpen() ? [[connectionId, local.httpBaseUrl]] : [],
+        [...sessions.values()].flatMap(({ connectionId, lease, local }) =>
+          local.isOpen() && (!lease || lease.expiresAt > now)
+            ? [[connectionId, local.httpBaseUrl]]
+            : [],
         ),
       );
     }),
@@ -229,53 +235,95 @@ const make = Effect.gen(function* () {
           return {
             ...runner,
             transport: runner.transport === "CLOUD" ? "CLOUD" : null,
-            sessionOpen: !!session && session.expiresAt > now && session.local.isOpen(),
+            sessionOpen:
+              !!session &&
+              session.local.isOpen() &&
+              (!session.lease || session.lease.expiresAt > now),
           };
         });
       }),
     ),
-    open: Effect.fn("DesktopConveneAccount.open")((runnerId: string) =>
-      run(() =>
-        withAccount(async (account, token) => {
-          const api = conveneDesktopApi(account.base);
-          const prior = sessions.get(runnerId);
-          if (prior) {
-            prior.local.close();
-            await api.close(prior.sessionId, token);
-            sessions.delete(runnerId);
-          }
-          const route = await api.open(runnerId, token);
-          try {
-            const local = await openConveneDesktopSession({ ...route, allowedOrigins });
+    open: Effect.fn("DesktopConveneAccount.open")(
+      ({ runnerId, expectedEnvironmentId }: DesktopConveneOpenComputer) =>
+        run((signal) =>
+          withAccount(async (account, token) => {
+            const api = conveneDesktopApi(account.base);
+            const prior = sessions.get(runnerId);
+            if (prior) {
+              prior.local.close();
+              sessions.delete(runnerId);
+              if (prior.lease) await api.close(prior.lease.sessionId, token);
+            }
             const connectionId = `convene-desktop:${account.deviceId}:${runnerId}`;
-            sessions.set(runnerId, {
-              sessionId: route.sessionId,
-              connectionId,
-              expiresAt: route.expiresAt,
-              local,
-            });
-            return {
-              connectionId,
-              httpBaseUrl: local.httpBaseUrl,
-              accessToken: local.accessToken,
-              transport: "CLOUD",
+            const register = (
+              local: LocalSession,
+              transport: DesktopConveneConnection["transport"],
+              lease?: Lease,
+            ) => {
+              sessions.set(runnerId, { lease, connectionId, local });
+              return {
+                connectionId,
+                httpBaseUrl: local.httpBaseUrl,
+                accessToken: local.accessToken,
+                transport,
+              };
             };
-          } catch (error) {
-            await api.close(route.sessionId, token).catch(() => {});
-            throw error;
-          }
-        }),
-      ),
+
+            if (expectedEnvironmentId !== undefined) {
+              const runners = await api.list(token);
+              const capable = runners.some(
+                (runner) =>
+                  runner.runner_id === runnerId &&
+                  runner.online &&
+                  runner.capabilities?.includes("P2P_V1"),
+              );
+              if (capable) {
+                const peer = await openConvenePeer({
+                  runnerId,
+                  environmentId: expectedEnvironmentId,
+                  baseUrl: account.base,
+                  accessToken: token,
+                  signal,
+                }).catch((cause: unknown) => {
+                  if (isPeerUnavailable(cause)) return undefined;
+                  throw cause;
+                });
+                if (peer) {
+                  try {
+                    const local = await openConveneDesktopSession({ peer, allowedOrigins });
+                    return register(local, "P2P");
+                  } catch (cause) {
+                    peer.close();
+                    throw cause;
+                  }
+                }
+              }
+            }
+            signal.throwIfAborted();
+            const route = await api.open(runnerId, token);
+            try {
+              signal.throwIfAborted();
+              const local = await openConveneDesktopSession({ ...route, allowedOrigins });
+              return register(local, "CLOUD", route);
+            } catch (error) {
+              await api.close(route.sessionId, token).catch(() => {});
+              throw error;
+            }
+          }),
+        ),
     ),
     close: Effect.fn("DesktopConveneAccount.close")((runnerId: string) =>
       run(async () => {
         const existing = sessions.get(runnerId);
         if (!existing) return;
         await existing.local.drain();
-        await withAccount(async (account, token) => {
-          await conveneDesktopApi(account.base).close(existing.sessionId, token);
-        });
         sessions.delete(runnerId);
+        const lease = existing.lease;
+        if (lease) {
+          await withAccount(async (account, token) => {
+            await conveneDesktopApi(account.base).close(lease.sessionId, token);
+          });
+        }
       }),
     ),
   });
