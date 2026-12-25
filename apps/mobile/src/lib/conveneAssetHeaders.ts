@@ -5,11 +5,18 @@ import { appAtomRegistry } from "../state/atom-registry";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 
 export function conveneAssetHeaders(environmentId: EnvironmentId, uri: string) {
-  if (!uri.includes("/_sessions/")) return undefined;
+  const peerUpload =
+    /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f-]{36}\/api\/attachments\/upload\/[\w-]+(?:\.[\w-]+)?$/u.test(
+      uri,
+    );
+  if (!peerUpload && !uri.includes("/_sessions/")) return undefined;
   const current = appAtomRegistry.get(
     environmentSession.preparedConnectionValueAtom(environmentId),
   );
   if (Option.isNone(current)) return undefined;
+  const auth = current.value.httpAuthorization;
+  if (auth?._tag !== "Bearer" || auth.token.startsWith("convene-peer-local-") !== peerUpload)
+    return undefined;
   return conveneMediaHeaders(current.value, uri);
 }
 

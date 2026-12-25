@@ -1,5 +1,5 @@
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import { conveneMediaHeaders } from "./conveneAssetHeaders";
+import { conveneAssetHeaders, conveneMediaHeaders } from "./conveneAssetHeaders";
 import { EnvironmentId } from "@t3tools/contracts";
 import { shouldRetryThreadOutboxDelivery } from "@t3tools/client-runtime/state/thread-outbox";
 import * as Option from "effect/Option";
@@ -311,6 +311,45 @@ describe("prepareTurnAttachments", () => {
           headers: { "Content-Type": "image/png", Authorization: "Bearer convene-mobile-test" },
         }),
       );
+    }),
+  );
+
+  it.effect("uses only the current peer credential for loopback attachment uploads", () =>
+    Effect.gen(function* () {
+      const httpBaseUrl = "http://127.0.0.1:19639/12345678-1234-4567-89ab-123456789abc/";
+      const connection = {
+        httpBaseUrl,
+        authenticatedDiscovery: true,
+        httpAuthorization: { _tag: "Bearer", token: "convene-peer-local-test" },
+      };
+      mocks.readAtom.mockReturnValue(Option.some(connection));
+      yield* prepare({ environmentId, attachments: [fileBackedImage], supportsImageUploads: true });
+      const url = httpBaseUrl + "api/attachments/upload/signed";
+      expect(mocks.upload).toHaveBeenCalledWith(
+        fileBackedImage.fileUri,
+        url,
+        expect.objectContaining({
+          headers: { "Content-Type": "image/png", Authorization: "Bearer convene-peer-local-test" },
+        }),
+      );
+      for (const other of [
+        url.replace("19639", "19640"),
+        url.replace("12345678", "87654321"),
+        url.replace("127.0.0.1", "192.168.1.1"),
+        httpBaseUrl + "api/assets/signed",
+        httpBaseUrl + "api/other",
+        url + "/extra",
+      ])
+        expect(conveneAssetHeaders(environmentId, other)).toBeUndefined();
+      mocks.readAtom.mockReturnValue(Option.some({ ...connection, authenticatedDiscovery: false }));
+      expect(conveneAssetHeaders(environmentId, url)).toBeUndefined();
+      mocks.readAtom.mockReturnValue(
+        Option.some({
+          ...connection,
+          httpAuthorization: { _tag: "Bearer", token: "convene-mobile-test" },
+        }),
+      );
+      expect(conveneAssetHeaders(environmentId, url)).toBeUndefined();
     }),
   );
 
