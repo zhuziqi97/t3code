@@ -2,3 +2,8 @@
 -keepclasseswithmembers,includedescriptorclasses class org.webrtc.** {
     @org.webrtc.CalledByNative <methods>;
 }
+
+# libjingle's JNI_OnLoad looks up JniZero.init before WebRTC can create the factory.
+-keepclasseswithmembers,includedescriptorclasses class org.jni_zero.** {
+    @org.jni_zero.CalledByNative <methods>;
+}
