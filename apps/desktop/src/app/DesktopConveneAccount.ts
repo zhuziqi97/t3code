@@ -64,6 +64,43 @@ const isPeerUnavailable = Schema.is(ConvenePeerUnavailable);
 const isUnauthorized = (cause: unknown) =>
   isHttpError(cause) && (cause.status === 401 || cause.status === 403);
 
+const temporaryStatuses = new Set([408, 429, 500, 502, 503, 504]);
+const networkErrors = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EAI_AGAIN",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+]);
+
+// Fetch also throws TypeError for invalid requests and TLS failures. Only retry known transport failures.
+function retryRecovery(cause: unknown): undefined {
+  if (cause instanceof DOMException && cause.name === "TimeoutError") return undefined;
+  if (isHttpError(cause) && temporaryStatuses.has(cause.status)) return undefined;
+  if (
+    cause instanceof Error &&
+    "httpStatus" in cause &&
+    typeof cause.httpStatus === "number" &&
+    temporaryStatuses.has(cause.httpStatus)
+  )
+    return undefined;
+  if (
+    cause instanceof TypeError &&
+    cause.cause instanceof Error &&
+    "code" in cause.cause &&
+    typeof cause.cause.code === "string" &&
+    networkErrors.has(cause.cause.code)
+  )
+    return undefined;
+  throw cause;
+}
+
 const StoredAccountJson = Schema.fromJsonString(StoredConveneAccount);
 const decodeAccount = Schema.decodeUnknownEffect(StoredAccountJson);
 const encodeAccount = Schema.encodeEffect(StoredAccountJson);
@@ -171,7 +208,7 @@ const make = Effect.gen(function* () {
           if (current.deviceId !== account.deviceId || current.base !== account.base)
             throw new Error("Desktop binding changed.");
           return token;
-        }),
+        }).catch(retryRecovery),
       ),
       { signal },
     );
@@ -313,15 +350,19 @@ const make = Effect.gen(function* () {
                     let generation = capable.connection_id;
                     const recover = async (abort: AbortSignal) => {
                       const accessToken = await recoveryToken(account, abort);
+                      if (accessToken === undefined) return undefined;
                       const runner = (await api.list(accessToken)).find(
                         (entry) => entry.runner_id === runnerId,
                       );
-                      if (runner && !runner.online) return undefined;
+                      if (
+                        runner &&
+                        (!runner.online || (generation && runner.connection_id === generation))
+                      )
+                        return undefined;
                       // A closed channel alone cannot distinguish revocation from a restart.
                       if (
                         !generation ||
                         !runner?.connection_id ||
-                        runner.connection_id === generation ||
                         !runner.capabilities?.includes("P2P_V1")
                       )
                         throw new Error("No replacement Runner connection.");
@@ -332,7 +373,7 @@ const make = Effect.gen(function* () {
                     const local = await openConveneDesktopSession({
                       peer,
                       allowedOrigins,
-                      recover,
+                      recover: (abort) => recover(abort).catch(retryRecovery),
                     });
                     return register(local, "P2P");
                   } catch (cause) {

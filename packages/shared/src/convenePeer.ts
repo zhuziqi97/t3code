@@ -154,6 +154,8 @@ export async function openConvenePeer(input: {
       body: JSON.stringify({ session_id, ...body }),
     });
   let offered = false;
+  let cancellation: Promise<Response | undefined> | undefined;
+  let offerTimedOut = false;
   let unavailable = false;
   let timer: ReturnType<typeof setTimeout>;
   function close() {
@@ -161,11 +163,15 @@ export async function openConvenePeer(input: {
     clearTimeout(timer);
     input.signal.removeEventListener("abort", close);
     session.abort();
-    if (offered) void post("cancel", {}, AbortSignal.timeout(5000)).catch(() => undefined);
+    if (offered)
+      cancellation = post("cancel", {}, AbortSignal.timeout(5000)).catch(() => undefined);
   }
   input.signal.throwIfAborted();
   input.signal.addEventListener("abort", close, { once: true });
-  timer = setTimeout(close, 30000);
+  timer = setTimeout(() => {
+    offerTimedOut = offered;
+    close();
+  }, 30000);
   try {
     const pc = await createPeer(signal, input.iceServers);
     pc.onStateChange((state) => {
@@ -233,7 +239,17 @@ export async function openConvenePeer(input: {
     };
   } catch (error) {
     close();
+    // A lost answer can leave the Runner authorized. Finish bounded cancellation
+    // before the next discovery can start a replacement offer.
     input.signal.throwIfAborted();
+    if (!unavailable) {
+      const cancelled = await cancellation;
+      input.signal.throwIfAborted();
+      if (cancelled?.status === 401 || cancelled?.status === 403)
+        throw new Error("Peer cancellation refused", { cause: error });
+    }
+    if (offerTimedOut && error instanceof DOMException && error.name === "AbortError")
+      throw new DOMException("Peer offer timed out", "TimeoutError");
     if (unavailable) throw new ConvenePeerUnavailable();
     throw error;
   }
