@@ -26,6 +26,7 @@ const ready = (uri: string, number = 1): ConveneResourceReadResult => ({
   total: 2,
 });
 
+const guideUri = "convene://docs/owner/project/module/guide.md";
 const document = (
   uri: string,
   startLine = 1,
@@ -74,13 +75,14 @@ it("discards old environment results and clears content on permission invalidati
       state = value;
     },
   );
-  await documentReader.load("old-document");
-  const nextWindow = documentReader.load("old-document", 1, 3);
+  const oldUri = guideUri.replace("guide.md", "old.md");
+  await documentReader.load(oldUri);
+  const nextWindow = documentReader.load(oldUri, 1, 3);
   documentReader.clear();
-  await documentReader.load("new-document");
-  lateWindow.resolve(document("old-document", 3));
+  await documentReader.load(guideUri);
+  lateWindow.resolve(document(`${oldUri}?version_number=1`, 3));
   await nextWindow;
-  expect(state?.result?.resource_uri).toBe("new-document");
+  expect(state?.result?.resource_uri).toBe(guideUri);
 });
 
 it("replaces visible data on denied refresh and does not keep a cached authorized body", async () => {
@@ -105,10 +107,13 @@ it("replaces visible data on denied refresh and does not keep a cached authorize
       state = value;
     },
   );
-  await documentReader.load("document");
+  await documentReader.load(guideUri);
   denied = true;
-  await documentReader.load("document", 1, 3);
-  expect(state?.result).toEqual({ status: "unauthorized", resource_uri: "document" });
+  await documentReader.load(guideUri, 1, 3);
+  expect(state?.result).toEqual({
+    status: "unauthorized",
+    resource_uri: `${guideUri}?version_number=1`,
+  });
 });
 
 it("appends comments only for the same canonical resource and reports transport failures", async () => {
@@ -150,8 +155,8 @@ it("appends comments only for the same canonical resource and reports transport 
       state = value;
     },
   );
-  await documentReader.load("document");
-  await documentReader.load("document", 1, 3);
+  await documentReader.load(guideUri);
+  await documentReader.load(guideUri, 1, 3);
   expect(calls).toEqual([undefined, 3]);
   expect(state?.result).toMatchObject({
     content: "First\r\nSecond\nLast",
@@ -164,16 +169,16 @@ it("appends comments only for the same canonical resource and reports transport 
     },
   });
   for (const change of ["version", "id"] as const) {
-    await documentReader.load("document");
+    await documentReader.load(guideUri);
     if (change === "version") version++;
     else id = "replacement-node";
-    await documentReader.load("document", 1, 3);
+    await documentReader.load(guideUri, 1, 3);
     expect(state?.needsRefresh).toBe(true);
     expect(state?.result).toHaveProperty("content", "First\r\nSecond\n");
     const sent = calls.length;
-    await documentReader.load("document", 1, 3);
+    await documentReader.load(guideUri, 1, 3);
     expect(calls).toHaveLength(sent);
-    await documentReader.load("document");
+    await documentReader.load(guideUri);
     expect(calls.at(-1)).toBeUndefined();
     expect(state?.needsRefresh).toBe(false);
     expect(state?.result).toHaveProperty("document", {
@@ -228,4 +233,94 @@ it("keeps existing comments mounted during pagination but clears them on permiss
   pending.resolve(ready("issue", 2));
   await nextPage;
   expect(state?.result).toBeNull();
+});
+
+it("pins the document window without changing the current link or refresh target", async () => {
+  const uri = guideUri;
+  const v1 = `${uri}?version_number=1`;
+  const v2 = `${uri}?version_number=2`;
+  const calls: string[] = [];
+  let current = 1;
+  let state: ConveneResourceReaderState | undefined;
+  const reader = createConveneResourceReader(
+    async (requested, _page, startLine) => {
+      calls.push(requested);
+      const version = requested === v1 ? 1 : requested === v2 ? 2 : current;
+      return {
+        ...document(requested, startLine, "guide", version),
+        content: `v${version} line ${startLine ?? 1}\n`,
+        web_url:
+          requested === uri
+            ? "https://platform/view/guide.md"
+            : `https://platform/version/${version}/guide.md`,
+      };
+    },
+    (value) => {
+      state = value;
+    },
+  );
+  await reader.load(uri);
+  current = 2;
+  await reader.load(uri, 1, 3);
+  expect(state?.result).toMatchObject({
+    resource_uri: uri,
+    web_url: "https://platform/view/guide.md",
+    document: { version: 1 },
+    content: "v1 line 1\nv1 line 3\n",
+  });
+  await reader.load(uri);
+  expect(state?.result).toMatchObject({ document: { version: 2 }, content: "v2 line 1\n" });
+  await reader.load(v1);
+  await reader.load(v1, 1, 3);
+  expect(state?.result).toMatchObject({
+    resource_uri: v1,
+    web_url: "https://platform/version/1/guide.md",
+    document: { version: 1 },
+    content: "v1 line 1\nv1 line 3\n",
+  });
+  await reader.load(v1);
+  expect(state?.result).toMatchObject({ document: { version: 1 }, content: "v1 line 1\n" });
+  expect(calls).toEqual([uri, v1, uri, v1, v1, v1]);
+});
+
+it("retries only an unsupported automatic pin and never appends a changed current version", async () => {
+  const v1 = `${guideUri}?version_number=1`;
+  const requests: string[] = [];
+  let current = 1;
+  let failure: "unsupported" | "unauthorized" | "notFound" | "unavailable" = "unsupported";
+  let state: ConveneResourceReaderState | undefined;
+  const reader = createConveneResourceReader(
+    async (uri, _page, startLine) => {
+      requests.push(uri);
+      return uri === v1 && startLine === 3
+        ? { status: failure, resource_uri: uri }
+        : document(uri, startLine, "guide", uri === v1 ? 1 : current);
+    },
+    (value) => {
+      state = value;
+    },
+  );
+  await reader.load(guideUri);
+  await reader.load(guideUri, 1, 3);
+  expect(requests.splice(0)).toEqual([guideUri, v1, guideUri]);
+  expect(state?.result).toHaveProperty("content", "First\r\nSecond\nLast");
+  await reader.load(guideUri);
+  current = 2;
+  await reader.load(guideUri, 1, 3);
+  expect(requests.splice(0)).toEqual([guideUri, v1, guideUri]);
+  expect(state?.needsRefresh).toBe(true);
+  expect(state?.result).toHaveProperty("content", "First\r\nSecond\n");
+  await reader.load(v1);
+  await reader.load(v1, 1, 3);
+  expect(requests.splice(0)).toEqual([v1, v1]);
+  expect(state?.result?.status).toBe("unsupported");
+
+  current = 1;
+  for (const status of ["unauthorized", "notFound", "unavailable"] as const) {
+    failure = status;
+    await reader.load(guideUri);
+    await reader.load(guideUri, 1, 3);
+    expect(requests.splice(0)).toEqual([guideUri, v1]);
+    expect(state?.result?.status).toBe(status);
+  }
 });

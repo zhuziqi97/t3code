@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
 import { EnvironmentId, ThreadId, type ConveneResourceReadResult } from "@t3tools/contracts";
-import type { ConveneResourceSurface } from "../../rightPanelStore";
 import * as resources from "./conveneResourceStore";
 
 const sourceThreadRef = {
@@ -64,12 +63,9 @@ it("retains independent loaded windows and scroll until close, isolating a reope
     resolvePending = resolve;
   });
   let delayed = false;
-  const read = vi.fn(async (target: ConveneResourceSurface, pageNumber: number, line?: number) =>
-    delayed
-      ? pending
-      : target.id === issue.id
-        ? comments(target.uri, pageNumber)
-        : page(target.uri, line),
+  const read = vi.fn(
+    async (_source: typeof sourceThreadRef, uri: string, pageNumber: number, line?: number) =>
+      delayed ? pending : uri === issue.uri ? comments(uri, pageNumber) : page(uri, line),
   );
   const store = resources.createConveneResourceStore(read, (_ref, changed) => {
     changed({ status: "ready", revision: 0 });
@@ -90,6 +86,13 @@ it("retains independent loaded windows and scroll until close, isolating a reope
   });
   expect(store.getState().sessions[issue.id]?.scrollTop).toBe(320);
   expect(read).toHaveBeenCalledTimes(4);
+  expect(read).toHaveBeenNthCalledWith(
+    2,
+    sourceThreadRef,
+    `${document.uri}?version_number=1`,
+    1,
+    2,
+  );
   expect(store.getState().sessions[issue.id]?.state.result).toMatchObject({
     comments: [{ number: 1 }, { number: 2 }],
     page: 2,

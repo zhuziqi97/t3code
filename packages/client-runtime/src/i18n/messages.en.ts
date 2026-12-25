@@ -3987,6 +3987,7 @@ export const en = {
   "convene.resource.viewIssue": "View parent issue",
   "convene.resource.refresh": "Refresh",
   "convene.resource.moreContent": "Load more content",
+  "convene.resource.documentVersion": "Version {{version}}",
   "convene.resource.documentChanged": "This document changed. Refresh to continue reading.",
   "convene.resource.moreComments": "Load more comments",
   "convene.resource.comment": "Comment {{number}}",

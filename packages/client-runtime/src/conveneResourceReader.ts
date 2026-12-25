@@ -50,8 +50,24 @@ export function createConveneResourceReader(
     };
     changed(state);
     let result: ConveneResourceReadResult;
+    const previousDocument =
+      continuation && previous?.status === "ready" && "document" in previous ? previous : null;
+    let expectedUri = previousDocument?.resource_uri;
     try {
-      result = await read(uri, page, startLine);
+      if (previousDocument) {
+        const pinned = new URL(previousDocument.resource_uri);
+        pinned.searchParams.set("version_number", String(previousDocument.document.version));
+        expectedUri = pinned.href;
+        result = await read(expectedUri, page, startLine);
+        if (request !== generation) return;
+        if (result.status === "unsupported" && !new URL(uri).searchParams.has("version_number")) {
+          // Older platforms only support paging the current document. Verify the window below.
+          expectedUri = previousDocument.resource_uri;
+          result = await read(uri, page, startLine);
+        }
+      } else {
+        result = await read(uri, page, startLine);
+      }
     } catch {
       result = { status: "unavailable", resource_uri: uri };
     }
@@ -60,7 +76,7 @@ export function createConveneResourceReader(
     if (result.status === "ready" && previous?.status === "ready" && continuation) {
       if ("document" in previous && "document" in result) {
         if (
-          result.resource_uri !== previous.resource_uri ||
+          result.resource_uri !== expectedUri ||
           result.document.id !== previous.document.id ||
           result.document.version !== previous.document.version ||
           startLine !== previous.slice.next_start_line ||
@@ -70,7 +86,7 @@ export function createConveneResourceReader(
           needsRefresh = true;
         } else {
           result = {
-            ...result,
+            ...previous,
             content: previous.content + result.content,
             slice: {
               ...result.slice,

@@ -362,6 +362,38 @@ it.effect(
             page: 1,
             start_line: 201,
           });
+          const historical = {
+            ...document,
+            resource_uri: `${document.resource_uri}?version_number=1`,
+            web_path: "/p/a/b/m/c/documents/version/1/notes",
+            document: { ...document.document, version: 1 },
+            content: "Historical last line\n",
+          };
+          reply = { status: 200, body: { success: true, data: historical } };
+          const historyInput = { ...input, uri: historical.resource_uri, startLine: 201 };
+          assert.deepEqual(yield* service.read(historyInput), {
+            ...historical,
+            web_url: `${baseUrl}${historical.web_path}`,
+          });
+          assert.deepEqual(requests.at(-1)?.body, {
+            client_project_id: "actual-client-project",
+            uri: historical.resource_uri,
+            page: 1,
+            start_line: 201,
+          });
+          reply = {
+            status: 404,
+            body: {
+              error: {
+                code: "RESOURCE_NOT_FOUND",
+                detail: { resource_type: "document_version" },
+              },
+            },
+          };
+          assert.deepEqual(yield* service.read(historyInput), {
+            status: "notFound",
+            resource_uri: historical.resource_uri,
+          });
           const emptyDocument = {
             ...document,
             content: "",

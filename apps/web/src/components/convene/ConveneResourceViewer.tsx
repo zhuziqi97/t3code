@@ -101,7 +101,12 @@ export function ConveneResourceViewer({
         {state.needsRefresh && <p role="alert">{t("convene.resource.documentChanged")}</p>}
         {document && (
           <div className="space-y-5">
-            <h2 className="text-lg font-semibold">{document.document.title}</h2>
+            <div>
+              <h2 className="text-lg font-semibold">{document.document.title}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t("convene.resource.documentVersion", { version: document.document.version })}
+              </p>
+            </div>
             <ChatMarkdown
               text={document.content}
               cwd={undefined}
