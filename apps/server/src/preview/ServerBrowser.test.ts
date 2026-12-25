@@ -112,6 +112,7 @@ function makeSession(viewport: { width: number; height: number }) {
       Promise.all(events.listeners(name).map((listener) => listener(...args))),
     detach: vi.fn(async () => {}),
     send: vi.fn(async (method: string, input?: unknown): Promise<Record<string, unknown>> => {
+      viewerCommand?.(method);
       if (
         pdfProbeFailure &&
         method === "Runtime.evaluate" &&
@@ -386,6 +387,7 @@ let pageCopy = "";
 let keyCopy = "";
 let contextFailure: Error | null = null;
 let pageSetupFailure: Error | null = null;
+let viewerCommand: ((method: string) => void) | undefined;
 let initialNavigation: (() => Promise<void>) | null = null;
 let desktopRendersNext = false;
 let pdfProbeFailure: Error | null = null;
@@ -1121,6 +1123,85 @@ it.effect("enforces provider ownership and explicit targets when a session has m
       expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toContainEqual(
         expect.objectContaining({ tabId: unclaimed.tabId }),
       );
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect.each([
+  "start",
+  "still",
+  "redirect",
+  "switched",
+  "persistent",
+  "unrelated",
+  "live",
+] as const)("limits first viewer recovery to the initial document: %s", (scenario) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const browser = yield* ServerBrowser.ServerBrowser;
+      const manager = yield* Manager.PreviewManager;
+      yield* Effect.yieldNow;
+      const commit = Promise.withResolvers<void>();
+      const url = "http://localhost:5173/";
+      initialNavigation = () => {
+        const page = contexts[0]!.page;
+        const first = {
+          url: () => url,
+          isNavigationRequest: () => true,
+          frame: () => page,
+          redirectedFrom: () => null,
+        };
+        page.emit("request", first);
+        if (scenario === "redirect")
+          page.emit("request", { ...first, url: () => url + "login", redirectedFrom: () => first });
+        return commit.promise;
+      };
+      let attempts = 0;
+      const method = scenario === "still" ? "Page.captureScreenshot" : "Page.startScreencast";
+      viewerCommand = (command) => {
+        if (command !== method || (++attempts !== 1 && scenario !== "persistent")) return;
+        if (scenario === "switched") {
+          const page = contexts[0]!.page;
+          page.emit("request", {
+            url: () => url + "other",
+            isNavigationRequest: () => true,
+            frame: () => page,
+            redirectedFrom: () => null,
+          });
+        }
+        if (scenario === "live")
+          contexts[0]!.sessions
+            .at(-1)!
+            .emit("Page.screencastFrame", { data: "ZnJhbWU=", sessionId: 1, metadata: {} });
+        else commit.resolve();
+        const reason =
+          scenario === "unrelated"
+            ? "Target closed"
+            : scenario === "still"
+              ? "Unable to capture screenshot"
+              : "Not attached to an active page";
+        throw new Error("cdpSession.send: Protocol error (" + method + "): " + reason);
+      };
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          viewerCommand = undefined;
+          commit.resolve();
+        }),
+      );
+      const { tabId } = yield* manager.open({
+        threadId: scope.thread.threadId,
+        runtime: "server",
+        url,
+      });
+      const attach = browser.attachViewer(viewerInput(tabId, false));
+      if (scenario === "switched" || scenario === "persistent" || scenario === "unrelated") {
+        expect((yield* Effect.flip(attach))._tag).toBe("ServerBrowserLaunchError");
+        expect(attempts).toBe(scenario === "persistent" ? 2 : 1);
+        return;
+      }
+      const viewer = yield* attach;
+      expect(attempts).toBe(scenario === "live" ? 1 : 2);
+      expect((yield* Queue.clear(viewer.output)).some((item) => item._tag === "frame")).toBe(true);
     }),
   ).pipe(Effect.provide(layer)),
 );
