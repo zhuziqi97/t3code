@@ -300,6 +300,53 @@ const platformOpenRoute = {
   no_heartbeat: true,
 };
 
+it("requests a strict mobile lease and uses only the handoff for activation", async () => {
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open") return ok({ ...cloudOpenRoute, strict_cloud: true });
+    if (path === activationPath) return Response.json({ access_token: "convene-mobile-session" });
+    throw new Error(path);
+  });
+  const result = await conveneApi(account.base).openStrictCloud(
+    fallbackRunner,
+    credential.access_token,
+  );
+  expect(result.access_token).toBe("convene-mobile-session");
+  expect(calls).toMatchObject([
+    { body: { runner_id: fallbackRunner, transport: "CLOUD" }, bearer: "Bearer original-access" },
+    { path: activationPath, body: { handoff: "handoff" }, bearer: null },
+  ]);
+});
+
+it.each(["legacy", "platform", "heartbeat", "denied", "unavailable", "offline"] as const)(
+  "never reopens through PLATFORM on strict %s",
+  async (failure) => {
+    const calls = stubPlatform(({ path }) => {
+      if (path === runnerPath + "/open")
+        return ok(
+          failure === "platform"
+            ? platformOpenRoute
+            : failure === "legacy"
+              ? cloudOpenRoute
+              : { ...cloudOpenRoute, strict_cloud: true, no_heartbeat: failure !== "heartbeat" },
+        );
+      if (path === activationPath) {
+        if (failure === "offline") throw new TypeError("Network request failed");
+        return new Response(null, { status: failure === "denied" ? 403 : 503 });
+      }
+      if (path === runnerPath + "/close") return ok({});
+      throw new Error(path);
+    });
+    await expect(
+      conveneApi(account.base).openStrictCloud(fallbackRunner, credential.access_token),
+    ).rejects.toThrow();
+    expect(calls.map((call) => call.path)).toEqual([
+      runnerPath + "/open",
+      ...(["legacy", "platform", "heartbeat"].includes(failure) ? [] : [activationPath]),
+      runnerPath + "/close",
+    ]);
+  },
+);
+
 it.each([502, 503, 504] as const)(
   "switches a %s CLOUD activation failure to one PLATFORM open after closing the session",
   async (status) => {

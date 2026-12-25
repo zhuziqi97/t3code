@@ -602,7 +602,7 @@ describe("connection onboarding", () => {
   );
 
   it.effect(
-    "binds desktop TXY to its descriptor and closes only its own route without deleting drafts",
+    "binds desktop and mobile TXY to its descriptor and closes only its own route without deleting drafts",
     () => {
       const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];
       let cleared: EnvironmentId[] | undefined;
@@ -639,6 +639,49 @@ describe("connection onboarding", () => {
         });
         yield* registry.closeTxy(id, input.connectionId);
         expect(yield* read).toBeUndefined();
+        expect(cleared).toEqual([]);
+        const peer = {
+          ...input,
+          transport: "P2P" as const,
+          httpBaseUrl: "http://127.0.0.1:42000/",
+        };
+        const beforePeer = calls.length;
+        yield* Effect.flip(onboarding.registerTxy(peer));
+        yield* Effect.flip(
+          onboarding.registerTxy({
+            ...peer,
+            expectedEnvironmentId: id,
+            httpBaseUrl: input.httpBaseUrl,
+          }),
+        );
+        expect(calls).toHaveLength(beforePeer);
+        yield* onboarding.registerTxy({ ...peer, expectedEnvironmentId: id });
+        expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({ desktopTxy: "only" });
+        yield* registry.closeTxy(id, input.connectionId);
+        expect(cleared).toEqual([]);
+        const mobile = { base: "https://relay.example", runnerId: "home", sessionId: "session" };
+        const phone = {
+          ...input,
+          mobile,
+          connectionId: "convene-device:phone:home",
+          accessToken: "convene-mobile-session",
+          httpBaseUrl: "https://relay.example/clients/home/_sessions/session/",
+          expectedEnvironmentId: id,
+        };
+        const requests = calls.length;
+        yield* Effect.flip(
+          onboarding.registerTxy({ ...phone, httpBaseUrl: "http://192.168.1.10:3773/" }),
+        );
+        yield* Effect.flip(
+          onboarding.registerTxy({ ...phone, accessToken: "convene-platform-mobile-token" }),
+        );
+        expect(calls).toHaveLength(requests);
+        yield* onboarding.registerTxy(phone);
+        expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({
+          mobileTxy: "paired-lan",
+          conveneNoHeartbeat: true,
+        });
+        yield* registry.closeTxy(id, phone.connectionId);
         expect(cleared).toEqual([]);
         yield* onboarding.registerPairing(PAIRING_INPUT);
         yield* onboarding.registerTxy({ ...input, expectedEnvironmentId: id });

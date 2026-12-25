@@ -89,7 +89,12 @@ export interface ConveneConnectionInput {
 }
 
 export interface TxyConnectionInput extends ConveneConnectionInput {
-  readonly transport: "CLOUD";
+  readonly mobile?: {
+    readonly base: string;
+    readonly runnerId: string;
+    readonly sessionId: string;
+  };
+  readonly transport: "CLOUD" | "P2P";
   readonly expectedEnvironmentId?: EnvironmentId;
 }
 
@@ -414,17 +419,26 @@ const REACHABILITY_TIMEOUT_MS = 6_000;
 const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding.registerConvene")(
   function* (input: ConveneConnectionInput | TxyConnectionInput) {
     const httpBaseUrl = input.httpBaseUrl;
-    const desktop = "transport" in input ? input : undefined;
-    if (desktop) {
-      const url = URL.parse(httpBaseUrl);
-      if (
-        desktop.transport !== "CLOUD" ||
-        !input.connectionId.startsWith("convene-desktop:") ||
-        !input.accessToken.startsWith("convene-desktop-local-") ||
-        url?.protocol !== "http:" ||
-        url.hostname !== "127.0.0.1" ||
-        !url.port
-      ) {
+    const strict = "transport" in input ? input : undefined;
+    if (strict) {
+      const mobile = strict.mobile;
+      const url = mobile ? undefined : URL.parse(httpBaseUrl);
+      const valid = mobile
+        ? input.connectionId.startsWith("convene-device:") &&
+          input.connectionId.endsWith(":" + mobile.runnerId) &&
+          input.accessToken.startsWith("convene-mobile-") &&
+          httpBaseUrl === `${mobile.base}/clients/${mobile.runnerId}/_sessions/${mobile.sessionId}/`
+        : input.connectionId.startsWith("convene-desktop:") &&
+          input.accessToken.startsWith("convene-desktop-local-") &&
+          url?.protocol === "http:" &&
+          url.hostname === "127.0.0.1" &&
+          url.port;
+      const direct =
+        strict.transport === "P2P" &&
+        !mobile &&
+        strict.expectedEnvironmentId !== undefined &&
+        httpBaseUrl === url?.origin + "/";
+      if (!valid || (strict.transport !== "CLOUD" && !direct)) {
         return yield* new ConnectionBlockedError({
           reason: "configuration",
           ...translatableDetail(msg("The environment URL is invalid.")),
@@ -437,11 +451,11 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
     }).pipe(Effect.mapError(mapConveneEnvironmentError));
     const { environmentId } = descriptor;
     if (
-      desktop?.expectedEnvironmentId !== undefined &&
-      desktop.expectedEnvironmentId !== environmentId
+      strict?.expectedEnvironmentId !== undefined &&
+      strict.expectedEnvironmentId !== environmentId
     ) {
       return yield* environmentMismatchError({
-        expected: desktop.expectedEnvironmentId,
+        expected: strict.expectedEnvironmentId,
         actual: environmentId,
       });
     }
@@ -449,6 +463,10 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
     const wsBaseUrl = new URL(environmentEndpointUrl(httpBaseUrl, "/ws"));
     wsBaseUrl.protocol = wsBaseUrl.protocol === "https:" ? "wss:" : "ws:";
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+    const mode =
+      strict?.mobile && strict.expectedEnvironmentId !== undefined
+        ? ("paired-lan" as const)
+        : ("only" as const);
     const registered = yield* registry.register(
       new BearerConnectionRegistration({
         target: new BearerConnectionTarget({ environmentId, label, connectionId }),
@@ -459,20 +477,13 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
           httpBaseUrl,
           wsBaseUrl: wsBaseUrl.toString(),
           authorization: "convene",
-          ...(desktop
-            ? {
-                desktopTxy:
-                  desktop.expectedEnvironmentId === undefined
-                    ? ("only" as const)
-                    : ("paired-lan" as const),
-              }
-            : {}),
-          ...(desktop || input.conveneNoHeartbeat ? { conveneNoHeartbeat: true } : {}),
+          ...(strict?.mobile ? { mobileTxy: mode } : strict ? { desktopTxy: mode } : {}),
+          ...(strict || input.conveneNoHeartbeat ? { conveneNoHeartbeat: true } : {}),
         }),
         credential: new BearerConnectionCredential({ token: input.accessToken }),
       }),
     );
-    if (desktop && !registered)
+    if (strict && !registered)
       return yield* new ConnectionBlockedError({
         reason: "configuration",
         ...translatableDetail(msg("This route changed or was removed while pairing.")),

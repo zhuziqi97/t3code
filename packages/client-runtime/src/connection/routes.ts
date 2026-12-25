@@ -139,6 +139,15 @@ export function desktopTxyMode(route: ConnectionRoute) {
     : undefined;
 }
 
+export function strictTxyMode(route: ConnectionRoute) {
+  const profile = Option.getOrNull(route.profile);
+  return profile?._tag === "BearerConnectionProfile" && profile.authorization === "convene"
+    ? profile.desktopTxy
+      ? "only"
+      : profile.mobileTxy
+    : undefined;
+}
+
 export function isConveneRoute(route: ConnectionRoute): boolean {
   const profile = Option.getOrNull(route.profile);
   return profile?._tag === "BearerConnectionProfile" && profile.authorization === "convene";

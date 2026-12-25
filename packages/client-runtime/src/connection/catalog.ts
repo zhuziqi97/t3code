@@ -24,6 +24,7 @@ export class BearerConnectionProfile extends Schema.TaggedClass<BearerConnection
     wsBaseUrl: Schema.String,
     learned: Schema.optionalKey(Schema.Literal(true)),
     authorization: Schema.optionalKey(Schema.Literals(["t3-connect", "convene"])),
+    mobileTxy: Schema.optionalKey(Schema.Literals(["only", "paired-lan"])),
     desktopTxy: Schema.optionalKey(Schema.Literals(["only", "paired-lan"])),
     conveneNoHeartbeat: Schema.optionalKey(Schema.Literal(true)),
     /**
