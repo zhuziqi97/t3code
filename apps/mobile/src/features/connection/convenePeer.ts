@@ -1,12 +1,15 @@
+import { ConnectionBlockedError } from "@t3tools/client-runtime/connection";
 import type { ConveneRunner } from "@t3tools/client-runtime/convene-computer-directory";
 import { isConveneHttpError } from "./conveneAccess";
 import type { conveneApi } from "./conveneAccountApi";
+
+export type PeerState = "active" | "closed" | "cancelled" | "expired" | "ice-failed";
 
 export interface MobilePeer {
   offer(id: string, servers: readonly string[]): Promise<string>;
   connect(id: string, answer: string, deadline: number, token: string): Promise<string>;
   close(id: string): Promise<void>;
-  active(id: string): boolean;
+  state(id: string): PeerState;
 }
 
 export async function openMobileRoute(input: {
@@ -64,12 +67,22 @@ export async function openMobileRoute(input: {
         typeof answer.sdp !== "string" ||
         !(deadline > Date.now())
       )
-        throw new Error("Invalid peer grant");
+        throw new ConnectionBlockedError({ reason: "configuration", detail: "Invalid peer grant" });
       const access_token = "convene-peer-local-" + input.uuid();
       const http_base_url = await peer.connect(session_id, answer.sdp, deadline, access_token);
       if (!current() || deadline <= Date.now()) throw new Error("Peer grant ended");
       if (http_base_url !== "ice-failed") {
-        if (!peer.active(session_id)) throw new Error("Peer session ended");
+        if (http_base_url === "session-mismatch")
+          throw new ConnectionBlockedError({
+            reason: "configuration",
+            detail: "Peer identity mismatch",
+          });
+        const peerState = () => peer.state(session_id);
+        if (peerState() !== "active")
+          throw new ConnectionBlockedError({
+            reason: "authentication",
+            detail: "Peer session ended",
+          });
         installed = true;
         return {
           transport: "P2P" as const,
@@ -78,6 +91,7 @@ export async function openMobileRoute(input: {
           session_id,
           expires_at: answer.expires_at,
           closePeer,
+          peerState,
         };
       }
     }

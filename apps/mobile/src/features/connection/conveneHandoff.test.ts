@@ -1,4 +1,4 @@
-import { openMobileRoute } from "./convenePeer";
+import { openMobileRoute, type PeerState } from "./convenePeer";
 import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -594,7 +594,7 @@ it("only hands a verified Android peer attempt to strict CLOUD after explicit un
     offer: vi.fn(async () => "offer"),
     connect: vi.fn(async () => "http://127.0.0.1:1234/"),
     close: vi.fn(async () => undefined),
-    active: () => true,
+    state: () => "active" as const,
   };
   let current = true;
   const input = {
@@ -658,5 +658,67 @@ it("only hands a verified Android peer attempt to strict CLOUD after explicit un
     "Peer grant ended",
   );
   expect(api.cancel).toHaveBeenCalledTimes(9);
+  const denied = new Map<string, 401 | 403 | null>();
+  peer.connect.mockResolvedValueOnce("session-mismatch");
+  const reconnect = () =>
+    refreshRunnerConnections(
+      [input.runner],
+      new Map(),
+      new Set(),
+      () => openMobileRoute(input),
+      () => {},
+      denied,
+    );
+  await reconnect();
+  expect(denied.has(runner.runner_id)).toBe(true);
+  const attempts = api.offer.mock.calls.length;
+  await reconnect();
+  expect(api.offer).toHaveBeenCalledTimes(attempts);
   expect(api.openStrictCloud).toHaveBeenCalledTimes(2);
+});
+
+it("recovers an established Android peer only after ICE failure or confirmed Runner replacement", async () => {
+  const id = runner.runner_id;
+  let state: PeerState = "active";
+  const relay = {
+    transport: "P2P" as const,
+    connectionId: runner.connection_id,
+    expiresAt: Date.parse("2099-01-01T00:00:00Z"),
+    peerState: () => state,
+  };
+  const denied = new Map<string, 401 | 403 | null>();
+  const connect = vi.fn(async (_target: ConveneRunner) => {
+    state = "active";
+  });
+  const refresh = (target = runner) =>
+    refreshRunnerConnections(
+      [target],
+      new Map([[id, relay]]),
+      new Set([id]),
+      connect,
+      () => {},
+      denied,
+    );
+  await refresh();
+  expect(connect).not.toHaveBeenCalled();
+  state = "ice-failed";
+  await refresh();
+  await refresh();
+  expect(connect).toHaveBeenCalledExactlyOnceWith(runner);
+  state = "closed";
+  await refresh();
+  expect(connect).toHaveBeenCalledTimes(1);
+  const replacement = { ...runner, connection_id: "new" };
+  await refresh(replacement);
+  expect(connect).toHaveBeenLastCalledWith(replacement);
+  expect(connect).toHaveBeenCalledTimes(2);
+  state = "cancelled";
+  await refresh(replacement);
+  expect(connect).toHaveBeenCalledTimes(2);
+  state = "ice-failed";
+  connect.mockRejectedValueOnce(new ConveneHttpError({ status: 403, message: "revoked" }));
+  await refresh();
+  await refresh(replacement);
+  expect(denied.get(id)).toBe(403);
+  expect(connect).toHaveBeenCalledTimes(3);
 });

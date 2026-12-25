@@ -6,6 +6,7 @@ import {
   type ConveneAccess,
   type ConveneRunner,
 } from "./conveneAccountApi";
+import type { PeerState } from "./convenePeer";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 
 class AuthorizationEnded extends Schema.TaggedError<AuthorizationEnded>()(
@@ -74,6 +75,7 @@ export async function refreshRunnerConnections(
       expiresAt: number;
       transport: ConveneRunner["transport"] | "P2P";
       connectionId: string | null;
+      readonly peerState?: () => PeerState;
       readonly sessionEnded?: boolean;
       readonly platformFallback?: boolean;
     }
@@ -81,14 +83,25 @@ export async function refreshRunnerConnections(
   failedRoutes: ReadonlySet<string>,
   connect: (runner: ConveneRunner) => Promise<unknown>,
   update: (unreachable: ReadonlyMap<string, RunnerConnectionIssue>) => void,
-  denied = new Map<string, 401 | 403>(),
+  denied = new Map<string, 401 | 403 | null>(),
   retryRunnerId?: string,
 ) {
   const pending = usable.filter((runner) => {
     if (retryRunnerId !== undefined) return runner.runner_id === retryRunnerId;
     if (denied.has(runner.runner_id)) return false;
     const prior = relays.get(runner.runner_id);
-    if (prior?.transport === "P2P") return prior.expiresAt <= Date.now();
+    if (prior?.transport === "P2P") {
+      const state = prior.peerState?.();
+      if (state === "ice-failed" || state === "expired") return true;
+      // A closed session alone cannot distinguish revocation from a Runner restart.
+      if (state === "closed")
+        return (
+          prior.connectionId !== null &&
+          runner.connection_id !== null &&
+          prior.connectionId !== runner.connection_id
+        );
+      return state === "active" && prior.expiresAt <= Date.now();
+    }
     if (prior?.transport === "CLOUD")
       return prior.expiresAt <= Date.now() || prior.sessionEnded === true;
     const sameConnection = prior?.connectionId === runner.connection_id;
@@ -127,6 +140,11 @@ export async function refreshRunnerConnections(
               ? "network"
               : null;
         if (issue === 401 || issue === 403) denied.set(runner.runner_id, issue);
+        else if (
+          isConnectionBlocked(error) ||
+          (isConveneHttpError(error) && error.code === "P2P_REJECT")
+        )
+          denied.set(runner.runner_id, null);
         unreachable.set(runner.runner_id, issue);
       }
       update(new Map(unreachable));
