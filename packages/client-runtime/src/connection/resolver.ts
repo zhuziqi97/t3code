@@ -50,7 +50,7 @@ import {
   appendOrchestrationProtocol,
   orchestrationProtocolCompatibilityError,
 } from "./compatibility.ts";
-import { credentialConnectionId } from "./routes.ts";
+import { credentialConnectionId, desktopTxyMode } from "./routes.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
 
 export class ConnectionResolver extends Context.Service<
@@ -183,6 +183,7 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
             bearerToken: credential.token,
             connectionMethod: convene ? "relay" : "direct",
             ...(convene ? { authenticatedDiscovery: true } : {}),
+            ...(desktopTxyMode(entry) ? { webSocketTicket: true } : {}),
           });
     return {
       ...authorized,

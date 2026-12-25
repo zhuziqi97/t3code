@@ -40,6 +40,7 @@ import {
 } from "./catalog.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import {
+  environmentMismatchError,
   mapConveneEnvironmentError,
   mapRemoteDpopEnvironmentError,
   mapRemoteEnvironmentError,
@@ -87,6 +88,11 @@ export interface ConveneConnectionInput {
   readonly conveneNoHeartbeat?: true;
 }
 
+export interface TxyConnectionInput extends ConveneConnectionInput {
+  readonly transport: "CLOUD";
+  readonly expectedEnvironmentId?: EnvironmentId;
+}
+
 export interface DirectPairingInput {
   readonly environmentId: EnvironmentId;
   /** A route T3 Connect found (`isRelayLearnedRoute`). */
@@ -103,6 +109,12 @@ export class ConnectionOnboarding extends Context.Service<
   {
     readonly registerPairing: (
       input: PairingConnectionInput,
+    ) => Effect.Effect<
+      EnvironmentId,
+      ConnectionAttemptError | Persistence.ConnectionPersistenceError
+    >;
+    readonly registerTxy: (
+      input: TxyConnectionInput,
     ) => Effect.Effect<
       EnvironmentId,
       ConnectionAttemptError | Persistence.ConnectionPersistenceError
@@ -400,18 +412,44 @@ const pairDirectlyConnection = Effect.fn("clientRuntime.connection.onboarding.pa
 const REACHABILITY_TIMEOUT_MS = 6_000;
 
 const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding.registerConvene")(
-  function* (input: ConveneConnectionInput) {
+  function* (input: ConveneConnectionInput | TxyConnectionInput) {
     const httpBaseUrl = input.httpBaseUrl;
+    const desktop = "transport" in input ? input : undefined;
+    if (desktop) {
+      const url = URL.parse(httpBaseUrl);
+      if (
+        desktop.transport !== "CLOUD" ||
+        !input.connectionId.startsWith("convene-desktop:") ||
+        !input.accessToken.startsWith("convene-desktop-local-") ||
+        url?.protocol !== "http:" ||
+        url.hostname !== "127.0.0.1" ||
+        !url.port
+      ) {
+        return yield* new ConnectionBlockedError({
+          reason: "configuration",
+          ...translatableDetail(msg("The environment URL is invalid.")),
+        });
+      }
+    }
     const descriptor = yield* fetchRemoteEnvironmentDescriptor({
       httpBaseUrl,
       bearerToken: input.accessToken,
     }).pipe(Effect.mapError(mapConveneEnvironmentError));
     const { environmentId } = descriptor;
+    if (
+      desktop?.expectedEnvironmentId !== undefined &&
+      desktop.expectedEnvironmentId !== environmentId
+    ) {
+      return yield* environmentMismatchError({
+        expected: desktop.expectedEnvironmentId,
+        actual: environmentId,
+      });
+    }
     const { connectionId, label } = input;
     const wsBaseUrl = new URL(environmentEndpointUrl(httpBaseUrl, "/ws"));
     wsBaseUrl.protocol = wsBaseUrl.protocol === "https:" ? "wss:" : "ws:";
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-    yield* registry.register(
+    const registered = yield* registry.register(
       new BearerConnectionRegistration({
         target: new BearerConnectionTarget({ environmentId, label, connectionId }),
         profile: new BearerConnectionProfile({
@@ -421,11 +459,24 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
           httpBaseUrl,
           wsBaseUrl: wsBaseUrl.toString(),
           authorization: "convene",
-          ...(input.conveneNoHeartbeat ? { conveneNoHeartbeat: true } : {}),
+          ...(desktop
+            ? {
+                desktopTxy:
+                  desktop.expectedEnvironmentId === undefined
+                    ? ("only" as const)
+                    : ("paired-lan" as const),
+              }
+            : {}),
+          ...(desktop || input.conveneNoHeartbeat ? { conveneNoHeartbeat: true } : {}),
         }),
         credential: new BearerConnectionCredential({ token: input.accessToken }),
       }),
     );
+    if (desktop && !registered)
+      return yield* new ConnectionBlockedError({
+        reason: "configuration",
+        ...translatableDetail(msg("This route changed or was removed while pairing.")),
+      });
     return environmentId;
   },
 );
@@ -631,6 +682,12 @@ export const make = Effect.gen(function* () {
       Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(ClientCapabilities.ClientPresentation, presentation),
       Effect.provideService(HttpClient.HttpClient, httpClient),
+    ),
+    registerTxy: Effect.fn("ConnectionOnboarding.registerTxy")((input: TxyConnectionInput) =>
+      registerConveneConnection({ ...input, transport: input.transport }).pipe(
+        Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+      ),
     ),
     registerConvene: Effect.fnUntraced(
       function* (input) {

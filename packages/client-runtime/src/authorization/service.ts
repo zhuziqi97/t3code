@@ -90,6 +90,7 @@ export class RemoteEnvironmentAuthorization extends Context.Service<
       readonly bearerToken: string;
       readonly connectionMethod: ClientConnectionMethod;
       readonly authenticatedDiscovery?: true;
+      readonly webSocketTicket?: true;
     }) => Effect.Effect<AuthorizedRemoteEnvironment, ConnectionAttemptError>;
     readonly authorizeDpop: (input: {
       readonly expectedEnvironmentId: EnvironmentId;
@@ -268,6 +269,7 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
       readonly bearerToken: string;
       readonly connectionMethod: ClientConnectionMethod;
       readonly authenticatedDiscovery?: true;
+      readonly webSocketTicket?: true;
     }) {
       const descriptor = yield* input.authenticatedDiscovery
         ? fetchRemoteEnvironmentDescriptor(input).pipe(
@@ -282,7 +284,8 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
         });
       }
       const socket =
-        options.directWebSocketHeaders === true || input.authenticatedDiscovery === true
+        !input.webSocketTicket &&
+        (options.directWebSocketHeaders === true || input.authenticatedDiscovery === true)
           ? yield* resolveDirectBearerWebSocketConnection({
               wsBaseUrl: input.wsBaseUrl,
               bearerToken: input.bearerToken,
@@ -297,7 +300,11 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
                 clientMetadata: presentation.metadata,
                 connectionMethod: input.connectionMethod,
               }).pipe(
-                Effect.mapError(mapRemoteEnvironmentError),
+                Effect.mapError(
+                  input.authenticatedDiscovery
+                    ? mapConveneEnvironmentError
+                    : mapRemoteEnvironmentError,
+                ),
                 Effect.provideService(HttpClient.HttpClient, httpClient),
               ),
             };
