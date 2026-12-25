@@ -12,6 +12,7 @@ import { previewBridge } from "~/components/preview/previewBridge";
 import { environmentCatalog } from "~/connection/catalog";
 
 import { tunnelsEnvironmentLoopback } from "./browserTargetResolver";
+import { convenePreviewSessionAtom } from "./previewTunnelPolicy";
 
 const PREVIEW_CONFIG_STALE_TIME_MS = 5 * 60_000;
 const PREVIEW_CONFIG_IDLE_TTL_MS = 10 * 60_000;
@@ -80,15 +81,16 @@ const parseConfigKey = (key: string): { environmentId: EnvironmentId; profileId?
 const previewWebviewConfigAtom = Atom.family((key: string) => {
   const { environmentId, profileId } = parseConfigKey(key);
   // The catalog knows the target before the environment connects, and a change re-routes the partition.
-  return Atom.make((get) =>
-    loadPreviewWebviewConfig(
+  return Atom.make((get) => {
+    if (get(convenePreviewSessionAtom(environmentId))) return Effect.succeed(null);
+    return loadPreviewWebviewConfig(
       environmentId,
       profileId,
       tunnelsEnvironmentLoopback(
         get(environmentCatalog.catalogValueAtom).entries.get(environmentId)?.target,
       ),
-    ),
-  ).pipe(
+    );
+  }).pipe(
     Atom.swr({
       staleTime: PREVIEW_CONFIG_STALE_TIME_MS,
       revalidateOnMount: true,

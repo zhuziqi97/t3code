@@ -1509,7 +1509,8 @@ export interface DesktopPreviewBridge {
   stopPortForward: (environmentId: EnvironmentId, remotePort: number) => Promise<void>;
   listPortForwards: () => Promise<ReadonlyArray<DesktopPortForward>>;
   /** Whether the environment runs on this machine, where its ports need no forward. */
-  sharesLoopback: (environmentId: EnvironmentId) => Promise<boolean>;
+  /** Null when this session is forbidden from using the tunnel. */
+  sharesLoopback: (environmentId: EnvironmentId) => Promise<boolean | null>;
   onPortForwards: (listener: (forwards: ReadonlyArray<DesktopPortForward>) => void) => () => void;
   listBrowserImportSources: () => Promise<ReadonlyArray<BrowserImportSource>>;
   importBrowserCookies: (input: {

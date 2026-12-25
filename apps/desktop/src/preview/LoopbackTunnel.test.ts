@@ -571,7 +571,7 @@ it.effect(
 );
 
 /** The environment's tunnel route refusing every port with a 502, as for a port nothing listens on. */
-const listenRefusingEndpoint = (headers: Record<string, string>) =>
+const listenRefusingEndpoint = (headers: Record<string, string>, status = 502) =>
   Effect.acquireRelease(
     Effect.promise(
       () =>
@@ -580,7 +580,7 @@ const listenRefusingEndpoint = (headers: Record<string, string>) =>
             {
               port: 0,
               host: "127.0.0.1",
-              verifyClient: (_info, done) => done(false, 502, "Bad Gateway", headers),
+              verifyClient: (_info, done) => done(false, status, undefined, headers),
             },
             () => resolve(server),
           );
@@ -588,6 +588,24 @@ const listenRefusingEndpoint = (headers: Record<string, string>) =>
     ),
     closeServer,
   );
+
+it.effect(
+  "reports a forbidden tunnel as unavailable for this session without starting a forward",
+  () =>
+    Effect.gen(function* () {
+      const endpoint = yield* listenRefusingEndpoint({}, 403);
+      const tunnel = yield* makeTunnel(
+        `ws://127.0.0.1:${addressPort(endpoint)}/api/preview/tunnel`,
+      );
+      const environmentId = EnvironmentId.make("remote");
+      expect(yield* tunnel.sharesLoopback(environmentId)).toBeNull();
+      const remotePort = yield* unusedPort;
+      expect(yield* tunnel.forward({ environmentId, remotePort }).pipe(Effect.flip)).toMatchObject({
+        _tag: "LoopbackTunnelUnavailableError",
+      });
+      expect(yield* tunnel.forwards).toEqual([]);
+    }),
+);
 
 it.effect.each([{ case: "the environment reports nothing on the probe port", refused: true }])(
   "decides a forward's machine only on proof: $case",

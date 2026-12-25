@@ -14,6 +14,8 @@ import {
   openUrlInPreview,
 } from "~/browser/openFileInPreview";
 import * as previewRuntime from "~/browser/previewRuntime";
+import { convenePreviewSessionAtom } from "~/browser/previewTunnelPolicy";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import {
   hostRightPanel,
@@ -104,12 +106,34 @@ describe("openPreviewSession", () => {
     expect(failed._tag).toBe("Failure");
     expect(useRightPanelStore.getState().byThreadKey).toBe(state.byThreadKey);
 
-    vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
+    vi.spyOn(previewRuntime, "previewRuntimeFor").mockImplementation(
+      (_environmentId, requested) => requested ?? "server",
+    );
     const clientRendered = { ...source, runtime: undefined };
     await addBrowserSurface({ threadRef, openPreview, duplicateFrom: clientRendered });
     expect(openPreview).toHaveBeenLastCalledWith({
       environmentId: threadRef.environmentId,
       input: expect.not.objectContaining({ runtime: expect.anything() }),
+    });
+  });
+
+  it("opens a saved desktop tab on the environment's browser and preserves its profile", async () => {
+    const get = appAtomRegistry.get.bind(appAtomRegistry);
+    vi.spyOn(appAtomRegistry, "get").mockImplementation((atom) =>
+      atom === convenePreviewSessionAtom(threadRef.environmentId) ? (true as never) : get(atom),
+    );
+    const source: PreviewSessionSnapshot = { ...snapshot, profileId: "work" };
+    const openPreview = vi.fn(async () => AsyncResult.success({ ...source, tabId: "replacement" }));
+
+    await addBrowserSurface({ threadRef, openPreview, duplicateFrom: source });
+
+    expect(openPreview).toHaveBeenCalledWith({
+      environmentId: threadRef.environmentId,
+      input: expect.objectContaining({
+        url: "https://t3.chat/",
+        profileId: "work",
+        runtime: "server",
+      }),
     });
   });
 

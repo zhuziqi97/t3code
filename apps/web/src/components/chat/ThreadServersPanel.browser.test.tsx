@@ -7,7 +7,7 @@ const shell = vi.hoisted(() => ({ openExternal: vi.fn(async (_url: string) => un
 vi.mock("~/env", () => ({ isElectron: true }));
 vi.mock(import("../../state/portForwards"), async (importOriginal) => ({
   ...(await importOriginal()),
-  canForwardPorts: () => true,
+  useCanForwardPorts: () => true,
   useForwardLocality: () => "remote" as const,
   usePortForwards: () => [],
   forwardPort: (async (environmentId: string, remotePort: number) => ({

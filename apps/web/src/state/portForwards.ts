@@ -1,9 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  allowsPreviewTunnel,
-  type DesktopPortForward,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import type { DesktopPortForward, EnvironmentId } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -15,9 +11,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Atom } from "effect/reactivity";
 import { type M, msg } from "gt-react";
 
-import type { ConnectionTarget } from "@t3tools/client-runtime/connection";
-
-import { tunnelsEnvironmentLoopback } from "../browser/browserTargetResolver";
+import {
+  convenePreviewSessionAtom,
+  previewTunnelAvailableAtom,
+} from "../browser/previewTunnelPolicy";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   translatableError,
   markedTextEnglish,
@@ -60,20 +58,15 @@ export function usePortForwards(): ReadonlyArray<DesktopPortForward> {
 }
 
 /** Only the desktop app forwards, and only from environments whose tunnel it may use. */
-export const canForwardPorts = (environment: {
-  readonly entry: { readonly target: ConnectionTarget };
-  readonly serverConfig: Parameters<typeof allowsPreviewTunnel>[0] | null;
-}): boolean =>
-  previewBridge() !== undefined &&
-  tunnelsEnvironmentLoopback(environment.entry.target) &&
-  environment.serverConfig !== null &&
-  allowsPreviewTunnel(environment.serverConfig);
+export function useCanForwardPorts(environmentId: EnvironmentId | null): boolean {
+  return useAtomValue(previewTunnelAvailableAtom(environmentId)) && previewBridge() !== undefined;
+}
 
 /**
  * Whether the environment runs on another machine. A saved route can still lead back to this
  * computer (its own Tailscale address, a relay), where a forward would only loop.
  */
-export type ForwardLocality = "remote" | "local" | "pending" | "unknown";
+export type ForwardLocality = "remote" | "local" | "pending" | "unknown" | "forbidden";
 
 class PortForwardLocalityError extends Schema.TaggedError<PortForwardLocalityError>()(
   "PortForwardLocalityError",
@@ -97,6 +90,8 @@ const LOCALITY_RETRY_SCHEDULE = Schedule.exponential("1 second").pipe(
 
 const localityResultAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
+    if (!get(previewTunnelAvailableAtom(environmentId)))
+      return Effect.succeed<ForwardLocality>("unknown");
     // Each established connection probes anew, so a failed probe never outlives a reconnect.
     const connection = AsyncResult.getOrElse(
       get(environmentSession.transportSessionAtom(environmentId)),
@@ -110,7 +105,9 @@ const localityResultAtom = Atom.family((environmentId: EnvironmentId) =>
     }).pipe(
       // oxlint-disable-next-line t3code/no-unbounded-retry -- locality probe rides out reconnect races; the atom is rebuilt per connection and disposed when idle
       Effect.retry(LOCALITY_RETRY_SCHEDULE),
-      Effect.map((shares): ForwardLocality => (shares ? "local" : "remote")),
+      Effect.map((shares): ForwardLocality =>
+        shares === null ? "forbidden" : shares ? "local" : "remote",
+      ),
     );
   }).pipe(
     Atom.setIdleTTL(10 * 60_000),
@@ -153,6 +150,13 @@ export function forwardPort(environmentId: EnvironmentId, remotePort: number, m:
   const bridge = previewBridge();
   if (!bridge)
     return Promise.reject(translatableError(msg("Port forwarding needs the desktop app.")));
+  if (appAtomRegistry.get(convenePreviewSessionAtom(environmentId))) {
+    return Promise.reject(
+      translatableError(
+        msg("This environment can't be reached right now. Try again once it reconnects."),
+      ),
+    );
+  }
   return bridge.forwardPort(environmentId, remotePort).catch((error: unknown) => {
     // Electron flattens main-process errors into "Error invoking remote method '…': Tag: text".
     const raw = error instanceof Error ? error.message : String(error);

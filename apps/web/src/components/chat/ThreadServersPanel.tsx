@@ -31,7 +31,7 @@ import { cn, isMacPlatform } from "../../lib/utils";
 import { useThreadDiscoveredPorts } from "../../portDiscoveryState";
 import { useEnvironment } from "../../state/environments";
 import {
-  canForwardPorts,
+  useCanForwardPorts,
   findPortForward,
   forwardedUrl,
   forwardPort,
@@ -81,10 +81,11 @@ function ThreadServersList(props: ThreadServersPanelProps) {
   const environment = useEnvironment(props.environmentId);
   const supportsStop = environment?.serverConfig?.environment.capabilities.localServerStop === true;
   const forwards = usePortForwards();
+  const tunnelAvailable = useCanForwardPorts(props.environmentId);
   const forwardable =
     useEnvironmentScope(props.environmentId, AuthTerminalOperateScope) &&
     environment?.connection.phase === "connected" &&
-    canForwardPorts(environment);
+    tunnelAvailable;
   const locality = useForwardLocality(forwardable ? props.environmentId : null);
   const canForward = locality === "remote";
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
@@ -117,7 +118,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
       event.preventDefault();
       // This machine's browser reaches another environment's loopback only through a forward.
       // Starting a forward runs the probe; only a confirmed local environment opens directly.
-      const forwarding = forwardable && locality !== "local";
+      const forwarding = forwardable && locality !== "local" && locality !== "forbidden";
       const url = forwarding
         ? await forwardPort(props.environmentId, server.port, m).then(
             (forward) => forwardedUrl(forward, server.url),

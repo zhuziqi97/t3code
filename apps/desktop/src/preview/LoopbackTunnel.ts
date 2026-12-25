@@ -146,7 +146,7 @@ const PORT_REFUSED_HEADER = "x-t3-tunnel-port-refused";
 const dialDestination = Effect.fn("LoopbackTunnel.dialDestination")(function* (
   tunnelUrl: string,
   port: number,
-  onPortRefused?: () => void,
+  onRefused?: (status: number | undefined, portRefused: boolean) => void,
 ) {
   if (isTunnelEndpoint(tunnelUrl, port)) {
     const endpoint = yield* NodeSocket.makeNet({
@@ -161,9 +161,9 @@ const dialDestination = Effect.fn("LoopbackTunnel.dialDestination")(function* (
     Effect.sync(() => {
       // Closing before the handshake finishes emits an error after Socket's listeners are gone.
       const tunnel = new NodeWS.WebSocket(url).on("error", () => undefined);
-      if (onPortRefused) {
+      if (onRefused) {
         tunnel.on("unexpected-response", (_request, response) => {
-          if (response.headers[PORT_REFUSED_HEADER] !== undefined) onPortRefused();
+          onRefused(response.statusCode, response.headers[PORT_REFUSED_HEADER] !== undefined);
           // Handled here, so `ws` leaves aborting the handshake to us.
           tunnel.terminate();
         });
@@ -326,7 +326,7 @@ export class LoopbackTunnel extends Context.Service<
     /** Whether the environment's loopback is this machine's, so forwarding would only loop. */
     readonly sharesLoopback: (
       environmentId: EnvironmentId,
-    ) => Effect.Effect<boolean, LoopbackTunnelUnavailableError>;
+    ) => Effect.Effect<boolean | null, LoopbackTunnelUnavailableError>;
     readonly subscribeForwards: (
       listener: (forwards: ReadonlyArray<DesktopPortForward>) => Effect.Effect<void>,
     ) => Effect.Effect<void, never, Scope.Scope>;
@@ -521,14 +521,17 @@ const make = Effect.gen(function* () {
         )
         .pipe(Effect.forkScoped);
       let portRefused = false;
+      let tunnelForbidden = false;
       const destination = yield* dialDestination(
         tunnelUrl,
         (probe.address as NetAddress.InetAddress).port,
-        () => {
-          portRefused = true;
+        (status, refused) => {
+          tunnelForbidden = status === 403;
+          portRefused = refused;
         },
       ).pipe(Effect.option);
       if (Option.isNone(destination)) {
+        if (tunnelForbidden) return null;
         if (portRefused) return false;
         return yield* unavailable;
       }
@@ -572,7 +575,9 @@ const make = Effect.gen(function* () {
     function* ({ environmentId, remotePort }) {
       const existing = forwarded.get(forwardKey(environmentId, remotePort));
       if (existing) return existing.forward;
-      if (yield* sharesLoopback(environmentId)) {
+      const shares = yield* sharesLoopback(environmentId);
+      if (shares === null) return yield* new LoopbackTunnelUnavailableError({ environmentId });
+      if (shares) {
         return yield* new LoopbackTunnelSameMachineError({ environmentId, port: remotePort });
       }
       const scope = yield* Scope.fork(listenerScope);

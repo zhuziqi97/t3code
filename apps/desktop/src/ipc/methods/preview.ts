@@ -422,7 +422,7 @@ const listPortForwards = DesktopIpc.makeIpcMethod({
 const sharesLoopback = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PORT_FORWARD_SHARES_LOOPBACK_CHANNEL,
   payload: DesktopSharesLoopbackInputSchema,
-  result: Schema.Boolean,
+  result: Schema.NullOr(Schema.Boolean),
   handler: Effect.fn("desktop.ipc.preview.sharesLoopback")(function* ({ environmentId }) {
     const tunnel = yield* LoopbackTunnel.LoopbackTunnel;
     return yield* tunnel.sharesLoopback(environmentId);

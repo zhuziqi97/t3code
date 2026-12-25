@@ -13,7 +13,6 @@ import { readLocalApi } from "../localApi";
 import { useThreadDiscoveredPorts } from "../portDiscoveryState";
 import { useEnvironments } from "../state/environments";
 import {
-  canForwardPorts,
   findPortForward,
   forwardedUrl,
   forwardPort,
@@ -21,6 +20,7 @@ import {
   stopPortForward,
   usePortForwards,
 } from "../state/portForwards";
+import { previewTunnelAvailabilityAtom } from "../browser/previewTunnelPolicy";
 import { environmentIdsKey } from "../state/environmentAtomList";
 import { useEnvironmentsWithScope } from "../state/session";
 import {
@@ -54,9 +54,15 @@ export function useCommandPalettePortForwardItem(input: {
   const gt = useGT();
   const forwards = usePortForwards();
   const { environments } = useEnvironments();
-  const reachable = environments.filter(
-    (environment) => environment.connection.phase === "connected" && canForwardPorts(environment),
+  const connected = environments.filter(
+    (environment) => environment.connection.phase === "connected",
   );
+  const availability = useAtomValue(
+    previewTunnelAvailabilityAtom(
+      environmentIdsKey(connected.map(({ environmentId }) => environmentId)),
+    ),
+  );
+  const reachable = connected.filter((_, index) => availability[index]);
   const tunnelling = useEnvironmentsWithScope(reachable, AuthTerminalOperateScope);
   const tunnelled = reachable.filter((environment) => tunnelling.has(environment.environmentId));
   const localities = useAtomValue(
