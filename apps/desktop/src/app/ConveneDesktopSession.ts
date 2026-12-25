@@ -6,6 +6,31 @@ import type * as NodeStream from "node:stream";
 
 const WEBSOCKET_TICKET_LIFETIME_MS = 30_000;
 const TICKET_PATH = "/api/auth/websocket-ticket";
+const SIGNED_ASSET = /^\/api\/assets\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/[^/]+$/;
+const SIGNED_UPLOAD = /^\/api\/attachments\/upload\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const DEVICE_MEDIA = /^\/api\/device-hub\/vendor\/serve-(?:emu|sim)\//;
+
+function signedResource(method: string | undefined, path: string) {
+  return (
+    ((method === "GET" || method === "HEAD") && SIGNED_ASSET.test(path)) ||
+    (method === "POST" && SIGNED_UPLOAD.test(path))
+  );
+}
+
+function relayMedia(method: string | undefined, path: string, url: URL) {
+  if (
+    !url.searchParams.get("wsTicket") ||
+    !url.searchParams.get("conveneMedia")?.startsWith("c.")
+  ) {
+    return false;
+  }
+  return (
+    (method === "GET" && path === "/api/preview-stream/download") ||
+    (method === "POST" && path === "/api/preview-stream/upload") ||
+    (method === "WS" && (path === "/api/preview-stream/ws" || path === "/api/preview/tunnel")) ||
+    ((method === "GET" || method === "POST" || method === "WS") && DEVICE_MEDIA.test(path))
+  );
+}
 
 export async function openConveneDesktopSession(input: {
   readonly httpBaseUrl: string;
@@ -30,7 +55,7 @@ export async function openConveneDesktopSession(input: {
     return origin === undefined || input.allowedOrigins.includes(origin);
   }
 
-  function relayHeaders(request: NodeHttp.IncomingMessage, upgrade = false) {
+  function relayHeaders(request: NodeHttp.IncomingMessage, upgrade: boolean, media: boolean) {
     const headers = { ...request.headers };
     delete headers.host;
     delete headers.origin;
@@ -44,7 +69,8 @@ export async function openConveneDesktopSession(input: {
       delete headers.connection;
       delete headers.upgrade;
     }
-    headers.authorization = `Bearer ${input.accessToken}`;
+    if (media) delete headers.authorization;
+    else headers.authorization = `Bearer ${input.accessToken}`;
     return headers;
   }
 
@@ -73,7 +99,9 @@ export async function openConveneDesktopSession(input: {
       response.writeHead(204).end();
       return;
     }
-    if (request.headers.authorization !== `Bearer ${localToken}`) {
+    const authenticated = request.headers.authorization === `Bearer ${localToken}`;
+    const media = !authenticated && relayMedia(request.method, destination.path, destination.url);
+    if (!authenticated && !media && !signedResource(request.method, destination.path)) {
       response.writeHead(401).end();
       return;
     }
@@ -97,7 +125,7 @@ export async function openConveneDesktopSession(input: {
       destination.url,
       {
         method: request.method,
-        headers: relayHeaders(request),
+        headers: relayHeaders(request, false, media),
       },
       (incoming) => {
         for (const [key, value] of Object.entries(incoming.headers)) {
@@ -131,24 +159,25 @@ export async function openConveneDesktopSession(input: {
   });
   server.on("upgrade", (request, socket, head) => {
     const destination = target(request);
+    const media = destination !== null && relayMedia("WS", destination.path, destination.url);
     const ticket = destination?.url.searchParams.get("wsTicket");
     const expiry = ticket ? tickets.get(ticket) : undefined;
     if (
       !destination ||
-      destination.path !== "/ws" ||
       !isAppRequest(request) ||
-      !ticket ||
-      expiry === undefined ||
-      expiry <= Date.now()
+      (!media &&
+        (destination.path !== "/ws" || !ticket || expiry === undefined || expiry <= Date.now()))
     ) {
       socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
-    tickets.delete(ticket);
-    destination.url.searchParams.delete("wsTicket");
+    if (!media && ticket) {
+      tickets.delete(ticket);
+      destination.url.searchParams.delete("wsTicket");
+    }
     const remote = NodeHttps.request(destination.url, {
       method: "GET",
-      headers: relayHeaders(request, true),
+      headers: relayHeaders(request, true, media),
     });
     remote.on("response", (response) => {
       response.resume();
