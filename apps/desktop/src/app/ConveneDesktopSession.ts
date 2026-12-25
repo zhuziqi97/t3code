@@ -42,10 +42,16 @@ function relayMedia(method: string | undefined, path: string, url: URL, direct: 
 export async function openConveneDesktopSession(
   input: { readonly allowedOrigins: ReadonlyArray<string> } & (
     | { readonly httpBaseUrl: string; readonly accessToken: string }
-    | { readonly peer: ConveneDesktopPeer }
+    | {
+        readonly peer: ConveneDesktopPeer;
+        readonly recover: (signal: AbortSignal) => Promise<ConveneDesktopPeer | undefined>;
+      }
   ),
 ) {
-  const peer = "peer" in input ? input.peer : undefined;
+  let peer = "peer" in input ? input.peer : undefined;
+  const lifetime = new AbortController();
+  let recovering: Promise<void> | undefined;
+  let expiry: AbortSignal | undefined;
   const upstream = new URL("httpBaseUrl" in input ? input.httpBaseUrl : "http://127.0.0.1/");
   const localToken = "convene-desktop-local-" + NodeCrypto.randomBytes(32).toString("base64url");
   const tickets = new Map<string, number>();
@@ -83,7 +89,7 @@ export async function openConveneDesktopSession(
     return headers;
   }
 
-  const server = NodeHttp.createServer((request, response) => {
+  const server = NodeHttp.createServer(async (request, response) => {
     const destination = target(request);
     if (!destination || !isAppRequest(request)) {
       response.writeHead(404).end();
@@ -114,6 +120,45 @@ export async function openConveneDesktopSession(
     if (!authenticated && !media && !signedResource(request.method, destination.path)) {
       response.writeHead(401).end();
       return;
+    }
+    if (peer?.closed.aborted && "peer" in input) {
+      // Only the supervisor's authenticated discovery can resume a binding. Never queue writes.
+      if (
+        !server.listening ||
+        !authenticated ||
+        request.method !== "GET" ||
+        destination.path !== "/.well-known/t3/environment"
+      ) {
+        response.writeHead(503).end();
+        return;
+      }
+      recovering ??= input
+        .recover(lifetime.signal)
+        .then((next) => {
+          if (!next) return;
+          if (lifetime.signal.aborted || next.closed.aborted) {
+            next.close();
+            throw new Error("Desktop session ended.");
+          }
+          expiry?.removeEventListener("abort", close);
+          peer = next;
+          peer.closed.addEventListener("abort", disconnected, { once: true });
+        })
+        .finally(() => {
+          recovering = undefined;
+        });
+      try {
+        await recovering;
+      } catch {
+        response.writeHead(403).end();
+        close();
+        return;
+      }
+      if (response.destroyed) return;
+      if (peer.closed.aborted) {
+        response.writeHead(503).end();
+        return;
+      }
     }
     if (
       request.method === "POST" &&
@@ -232,14 +277,29 @@ export async function openConveneDesktopSession(
     throw new Error("Could not start the desktop session listener.");
   }
   localHost = `127.0.0.1:${address.port}`;
-  const close = () => {
-    peer?.closed.removeEventListener("abort", close);
-    server.close();
+  function disconnectSockets() {
     for (const socket of sockets) socket.destroy();
     tickets.clear();
+  }
+  function disconnected() {
+    disconnectSockets();
+    const remaining = peer ? peer.expiresAt - Date.now() : 0;
+    if (remaining <= 0) return close();
+    expiry = AbortSignal.timeout(remaining);
+    expiry.addEventListener("abort", close, { once: true });
+  }
+  function stopRecovery() {
+    peer?.closed.removeEventListener("abort", disconnected);
+    expiry?.removeEventListener("abort", close);
+    if (recovering) lifetime.abort();
+  }
+  const close = () => {
+    stopRecovery();
+    server.close();
+    disconnectSockets();
     peer?.close();
   };
-  peer?.closed.addEventListener("abort", close, { once: true });
+  peer?.closed.addEventListener("abort", disconnected, { once: true });
   if (peer?.closed.aborted) {
     close();
     throw new Error("The desktop peer ended before the local listener opened.");
@@ -251,12 +311,12 @@ export async function openConveneDesktopSession(
     close,
     drain: () =>
       new Promise<void>((resolve) => {
+        stopRecovery();
         // Let the renderer's normal WebSocket close reach the Runner before tearing down the lease.
         const deadline = AbortSignal.timeout(750);
         deadline.addEventListener("abort", close, { once: true });
         server.close(() => {
           deadline.removeEventListener("abort", close);
-          peer?.closed.removeEventListener("abort", close);
           tickets.clear();
           peer?.close();
           resolve();

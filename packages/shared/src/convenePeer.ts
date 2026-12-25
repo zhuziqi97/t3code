@@ -221,6 +221,7 @@ export async function openConvenePeer(input: {
     return {
       close,
       closed: signal,
+      expiresAt: Date.parse(data.expires_at),
       selectedPair: selectedPeerTypes(pc),
       async open(kind: Kind, abort: AbortSignal) {
         signal.throwIfAborted();

@@ -163,6 +163,19 @@ const make = Effect.gen(function* () {
     return await action(account, access.access_token);
   }
 
+  // Serialize credential refresh with sign-out, without holding the account lock during ICE.
+  const recoveryToken = (account: StoredConveneAccount, signal: AbortSignal) =>
+    runPromise(
+      run(() =>
+        withAccount(async (current, token) => {
+          if (current.deviceId !== account.deviceId || current.base !== account.base)
+            throw new Error("Desktop binding changed.");
+          return token;
+        }),
+      ),
+      { signal },
+    );
+
   return DesktopConveneAccount.of({
     liveConnections: Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
@@ -278,20 +291,49 @@ const make = Effect.gen(function* () {
                   runner.capabilities?.includes("P2P_V1"),
               );
               if (capable) {
-                const peer = await openConvenePeer({
-                  runnerId,
-                  environmentId: expectedEnvironmentId,
-                  iceServers: capable.ice_servers ?? [],
-                  baseUrl: account.base,
-                  accessToken: token,
-                  signal,
-                }).catch((cause: unknown) => {
-                  if (isPeerUnavailable(cause)) return undefined;
-                  throw cause;
-                });
+                const connect = (
+                  accessToken: string,
+                  iceServers: readonly string[],
+                  signal: AbortSignal,
+                ) =>
+                  openConvenePeer({
+                    runnerId,
+                    environmentId: expectedEnvironmentId,
+                    iceServers,
+                    baseUrl: account.base,
+                    accessToken,
+                    signal,
+                  }).catch((cause: unknown) => {
+                    if (isPeerUnavailable(cause)) return undefined;
+                    throw cause;
+                  });
+                const peer = await connect(token, capable.ice_servers ?? [], signal);
                 if (peer) {
                   try {
-                    const local = await openConveneDesktopSession({ peer, allowedOrigins });
+                    let generation = capable.connection_id;
+                    const recover = async (abort: AbortSignal) => {
+                      const accessToken = await recoveryToken(account, abort);
+                      const runner = (await api.list(accessToken)).find(
+                        (entry) => entry.runner_id === runnerId,
+                      );
+                      if (runner && !runner.online) return undefined;
+                      // A closed channel alone cannot distinguish revocation from a restart.
+                      if (
+                        !generation ||
+                        !runner?.connection_id ||
+                        runner.connection_id === generation ||
+                        !runner.capabilities?.includes("P2P_V1")
+                      )
+                        throw new Error("No replacement Runner connection.");
+                      const next = await connect(accessToken, runner.ice_servers ?? [], abort);
+                      if (next) generation = runner.connection_id;
+                      return next;
+                    };
+                    const local = await openConveneDesktopSession({
+                      peer,
+                      allowedOrigins,
+                      recover,
+                    });
                     return register(local, "P2P");
                   } catch (cause) {
                     peer.close();
