@@ -17,6 +17,7 @@ import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { environmentCatalog } from "../../connection/catalog";
 import { closeConveneComputer, connectConveneComputer } from "../../connection/onboarding";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -87,6 +88,7 @@ export function DesktopConveneComputers({
   const inFlight = useRef(false);
   const register = useAtomCommand(connectConveneComputer, { reportFailure: false });
   const disconnect = useAtomCommand(closeConveneComputer, { reportFailure: false });
+  const setEnabled = useAtomCommand(environmentCatalog.setEnabled, { reportFailure: false });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load the desktop-owned account and directory when this settings section mounts.
   useEffect(() => {
@@ -195,6 +197,18 @@ export function DesktopConveneComputers({
         ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
       });
       if (!AsyncResult.isSuccess(result)) throw new Error("Could not open the desktop connection.");
+      // A separately saved route keeps the environment's disabled state across registration.
+      const saved = environments.find((environment) => environment.environmentId === result.value);
+      if (saved?.entry.enabled === false) {
+        const enabled = await setEnabled({ environmentId: result.value, enabled: true });
+        if (!AsyncResult.isSuccess(enabled)) {
+          await removeLocalConnection({
+            environmentId: result.value,
+            connectionId: route.connectionId,
+          });
+          throw new Error("Could not enable the desktop connection.");
+        }
+      }
       const next = { ...bindings, [runnerId]: { environmentId: result.value } };
       setBindings(next);
       storeBindings(account.deviceId, next);

@@ -7,6 +7,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { type EnvironmentId } from "@t3tools/contracts";
 import {
+  connectionRouteId,
   connectionRoutes,
   desktopTxyMode,
   type EnvironmentConnectionPresentation,
@@ -21,6 +22,7 @@ import {
 import { WifiOffIcon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
+import { closeConveneComputer } from "../../connection/onboarding";
 import { ConnectionDiagnosisHeadline } from "../settings/ConnectionDiagnosisDetails";
 import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
 import {
@@ -104,6 +106,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const router = useRouter();
   const onRoute = useOwnerWindow() === window;
   const retryEnvironment = useAtomCommand(environmentCatalog.retryNow, { reportFailure: false });
+  const closeComputer = useAtomCommand(closeConveneComputer, { reportFailure: false });
   const setEnvironmentEnabled = useAtomCommand(environmentCatalog.setEnabled, {
     reportFailure: false,
   });
@@ -159,21 +162,41 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const handleDisconnectActiveEnvironment = async (environmentId: EnvironmentId) => {
     setDisconnectingEnvironment(true);
     const pathname = router.latestLocation.pathname;
-    const result = await setEnvironmentEnabled({ environmentId, enabled: false });
-    setDisconnectingEnvironment(false);
-    if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: messages(msg("Could not disconnect server")),
-            description:
-              thrownErrorMessage(error, messages) ?? messages(msg("Failed to disconnect.")),
+    try {
+      // Disable first so removing a temporary route cannot dial another saved address.
+      const result = await setEnvironmentEnabled({ environmentId, enabled: false });
+      if (result._tag === "Failure") {
+        if (isAtomCommandInterrupted(result)) return;
+        throw squashAtomCommandFailure(result);
+      }
+      const bridge = window.desktopBridge?.conveneAccount;
+      if (bridge && managedRoutes.length) {
+        const account = await bridge.get();
+        const prefix = account && `convene-desktop:${account.deviceId}:`;
+        await Promise.all(
+          managedRoutes.map(async (route) => {
+            const connectionId = connectionRouteId(route.target);
+            const removed = await closeComputer({ environmentId, connectionId });
+            if (prefix && connectionId.startsWith(prefix)) {
+              await bridge.close(connectionId.slice(prefix.length));
+            }
+            if (removed._tag === "Failure") throw squashAtomCommandFailure(removed);
           }),
         );
       }
+    } catch (error) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: messages(msg("Could not disconnect server")),
+          description:
+            (managedRoutes.length ? null : thrownErrorMessage(error, messages)) ??
+            messages(msg("Failed to disconnect.")),
+        }),
+      );
       return;
+    } finally {
+      setDisconnectingEnvironment(false);
     }
     // The disconnect can outlast the user's stay on this thread; leave wherever they went since.
     // A thread pop-out is off the route, which shows another thread in the main window.
@@ -216,7 +239,11 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           size="xs"
           variant="ghost"
           disabled={disconnectingEnvironment}
-          title={gt`Hide this server's threads. Switch it on again in Environments.`}
+          title={
+            managedRoutes.length
+              ? gt`Disconnect`
+              : gt`Hide this server's threads. Switch it on again in Environments.`
+          }
           onClick={() =>
             void handleDisconnectActiveEnvironmentStable(
               activeEnvironmentUnavailableState.environmentId,
@@ -250,12 +277,12 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           : environmentReconnecting
             ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
             : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
-        description: managedRoutes.length ? (
-          unavailableConnection.phase === "error" ? (
-            gt`Refresh the list in My computers to reconnect.`
-          ) : undefined
-        ) : awaitingApproval ? (
+        description: awaitingApproval ? (
           (unavailableConnection.error ?? undefined)
+        ) : managedRoutes.length ? (
+          unavailableConnection.phase === "error" ? (
+            gt`In My computers, refresh the list and click Connect. If you see Disconnect, click it first.`
+          ) : undefined
         ) : activeEnvironment ? (
           <ConnectionDiagnosisHeadline environment={activeEnvironment} />
         ) : undefined,
