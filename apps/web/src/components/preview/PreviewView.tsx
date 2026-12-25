@@ -58,6 +58,8 @@ import {
   resolveExternalServerUrl,
 } from "~/browser/browserTargetResolver";
 import { useEnvironmentSupportsServerBrowser } from "~/state/entities";
+import { convenePreviewSessionAtom } from "~/browser/previewTunnelPolicy";
+import { useOpenInSystemBrowser } from "~/browser/useOpenInSystemBrowser";
 import {
   useEnvironment,
   useEnvironmentHttpBaseUrl,
@@ -229,6 +231,8 @@ export function PreviewView({
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const serverBrowser = useEnvironmentSupportsServerBrowser(threadRef.environmentId);
   const desktopLoadsLoopback = useDesktopLoadsLoopback(threadRef.environmentId);
+  const convene = useAtomValue(convenePreviewSessionAtom(threadRef.environmentId));
+  const openInSystemBrowser = useOpenInSystemBrowser(convene ? threadRef.environmentId : null);
   const adjust = useAtomCommand(previewEnvironment.adjust, "preview appearance or zoom");
 
   usePreviewSession(threadRef);
@@ -248,6 +252,7 @@ export function PreviewView({
   const nativeServerTab = useRendersServerTabNatively(threadRef.environmentId, snapshot);
   const isServerTab = snapshot?.runtime === "server" && !nativeServerTab;
   const serverOwnsRendering = snapshot?.runtime === "server";
+  const oldDesktopTab = convene && snapshot !== null && !serverOwnsRendering;
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const serverSurfaceBoxRef = useRef<HTMLDivElement | null>(null);
   const [serverAspectRatio, setServerAspectRatio] = useState<number | null>(null);
@@ -276,8 +281,8 @@ export function PreviewView({
   const canGoBack = desktopOverlay?.canGoBack ?? snapshot?.canGoBack ?? false;
   const canGoForward = desktopOverlay?.canGoForward ?? snapshot?.canGoForward ?? false;
   const refreshDisabled = navStatus._tag === "Idle";
-  const isUnreachable = navStatus._tag === "LoadFailed";
-  const showEmptyState = navStatus._tag === "Idle";
+  const isUnreachable = !oldDesktopTab && navStatus._tag === "LoadFailed";
+  const showEmptyState = oldDesktopTab || navStatus._tag === "Idle";
   const serverStreamPending =
     isServerTab && !showEmptyState && !isUnreachable && serverStreamSettledTabId !== runtimeTabId;
   const controller = desktopOverlay?.controller ?? "none";
@@ -302,15 +307,26 @@ export function PreviewView({
       rememberPreviewUrl(threadRef, resolvedUrl);
       return activeProfileId;
     }
-    if (runtimeTabId && previewBridge) {
+    if (runtimeTabId && previewBridge && !oldDesktopTab) {
       await previewBridge.navigate(runtimeTabId, resolvedUrl);
       rememberPreviewUrl(threadRef, resolvedUrl);
       focusPreviewPage(runtimeTabId);
       return activeProfileId;
     }
-    const result = await openPreviewSession({ openPreview: open, threadRef, url: resolvedUrl });
+    const result = await openPreviewSession({
+      openPreview: open,
+      threadRef,
+      url: resolvedUrl,
+      ...(oldDesktopTab && snapshot.profileId !== undefined
+        ? { profileId: snapshot.profileId }
+        : {}),
+      ...(oldDesktopTab && snapshot.viewport !== undefined ? { viewport: snapshot.viewport } : {}),
+    });
     if (result._tag === "Success") {
       useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
+      if (oldDesktopTab && tabId) {
+        await closePreviewSession({ closePreview, snapshot, tabId, threadRef });
+      }
     } else if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       if (isBrowserSettingsReadError(error)) {
@@ -479,18 +495,30 @@ export function PreviewView({
 
   const handleOpenInBrowser = () => {
     if (!localApi || !url) return;
+    if (convene) {
+      void openInSystemBrowser(url).catch((error: unknown) => {
+        toastManager.add({
+          type: "error",
+          title: i18n.t("browser.openFailed"),
+          description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+        });
+      });
+      return;
+    }
     // A desktop tab's localhost is the environment's; the system browser needs its own route there.
     const externalUrl = isServerTab ? url : resolveExternalServerUrl(threadRef.environmentId, url);
     void localApi.shell.openExternal(externalUrl).catch(() => undefined);
   };
 
-  const moveTarget = alternatePreviewRuntime(
-    threadRef.environmentId,
-    primaryEnvironmentId,
-    serverBrowser,
-    desktopLoadsLoopback,
-    snapshot,
-  );
+  const moveTarget = convene
+    ? null
+    : alternatePreviewRuntime(
+        threadRef.environmentId,
+        primaryEnvironmentId,
+        serverBrowser,
+        desktopLoadsLoopback,
+        snapshot,
+      );
   const moveLabel =
     moveTarget === "server"
       ? environmentLabel === null
@@ -1192,7 +1220,7 @@ export function PreviewView({
           <ZoomIndicator zoomFactor={desktopOverlay.zoomFactor} />
         ) : null}
         {desktopSlotShown ? null : pageOverlays}
-        {navStatus._tag === "LoadFailed" && navStatus.download ? (
+        {navStatus._tag === "LoadFailed" && isUnreachable && navStatus.download ? (
           <div className="absolute inset-0 z-10 bg-background">
             <ServerTabFileNotShown
               threadRef={threadRef}
@@ -1201,7 +1229,7 @@ export function PreviewView({
               download={navStatus.download}
             />
           </div>
-        ) : navStatus._tag === "LoadFailed" ? (
+        ) : navStatus._tag === "LoadFailed" && isUnreachable ? (
           <div className="absolute inset-0 z-10 bg-background">
             <PreviewUnreachable
               url={navStatus.url}

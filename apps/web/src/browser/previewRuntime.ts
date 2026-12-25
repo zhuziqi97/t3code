@@ -1,10 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  allowsPreviewTunnel,
-  type EnvironmentId,
-  type PreviewRuntime,
-  type PreviewSessionSnapshot,
-} from "@t3tools/contracts";
+import type { EnvironmentId, PreviewRuntime, PreviewSessionSnapshot } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "~/connection/catalog";
@@ -16,21 +11,24 @@ import {
   readEnvironmentSupportsServerBrowser,
   useEnvironmentSupportsServerBrowser,
 } from "~/state/entities";
-import { environmentServerConfigsAtom } from "~/state/server";
-
 import { tunnelsEnvironmentLoopback } from "./browserTargetResolver";
+import { convenePreviewSessionAtom, previewTunnelAvailableAtom } from "./previewTunnelPolicy";
 
 /** Whether this desktop loads the environment's localhost itself: it is local, or its tunnel is on. */
 const desktopLoadsLoopbackAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
+    if (get(convenePreviewSessionAtom(environmentId))) return false;
     const target = get(environmentCatalog.catalogValueAtom).entries.get(environmentId)?.target;
-    if (!tunnelsEnvironmentLoopback(target)) return true;
-    const config = get(environmentServerConfigsAtom).get(environmentId);
-    return config !== undefined && allowsPreviewTunnel(config);
+    return !tunnelsEnvironmentLoopback(target) || get(previewTunnelAvailableAtom(environmentId));
   }).pipe(Atom.withLabel(`preview:desktop-loads-loopback:${environmentId}`)),
 );
 
-export function previewRuntimeFor(environmentId: EnvironmentId): PreviewRuntime | undefined {
+export function previewRuntimeFor(
+  environmentId: EnvironmentId,
+  requested?: PreviewRuntime,
+): PreviewRuntime | undefined {
+  if (appAtomRegistry.get(convenePreviewSessionAtom(environmentId))) return "server";
+  if (requested !== undefined) return requested;
   if (!readEnvironmentSupportsServerBrowser(environmentId)) return undefined;
   // Without its tunnel, another environment's tabs stream from it, as on the web.
   if (
@@ -61,12 +59,16 @@ export function useDesktopLoadsLoopback(environmentId: EnvironmentId): boolean {
 }
 
 export function isPreviewAvailableFor(environmentId: EnvironmentId): boolean {
+  if (appAtomRegistry.get(convenePreviewSessionAtom(environmentId))) {
+    return readEnvironmentSupportsServerBrowser(environmentId);
+  }
   return isPreviewSupportedInRuntime() || readEnvironmentSupportsServerBrowser(environmentId);
 }
 
 export function usePreviewAvailable(environmentId: EnvironmentId | null): boolean {
   const serverBrowser = useEnvironmentSupportsServerBrowser(environmentId);
-  return isPreviewSupportedInRuntime() || serverBrowser;
+  const convene = useAtomValue(convenePreviewSessionAtom(environmentId));
+  return serverBrowser || (!convene && isPreviewSupportedInRuntime());
 }
 
 export function rendersServerTabNatively(

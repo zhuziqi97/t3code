@@ -9,7 +9,7 @@ import { isElectron } from "~/env";
 import { readLocalApi } from "~/localApi";
 import { environmentPresentations } from "~/state/presentation";
 import {
-  canForwardPorts,
+  useCanForwardPorts,
   forwardedUrl,
   forwardPort,
   useForwardLocality,
@@ -43,17 +43,18 @@ export function useOpenInSystemBrowser(
 ): (url: string) => Promise<void> {
   const m = useMessages();
   // Select flags, not the presentation: its server config changes on every provider or settings push.
-  const connectedForwardable = useAtomValue(environmentPresentations.presentationsAtom, (all) => {
+  const connected = useAtomValue(environmentPresentations.presentationsAtom, (all) => {
     const environment = environmentId === null ? undefined : all.get(environmentId);
-    return environment?.connection.phase === "connected" && canForwardPorts(environment);
+    return environment?.connection.phase === "connected";
   });
+  const tunnelAvailable = useCanForwardPorts(environmentId);
   const tunnelsLoopback = useAtomValue(environmentPresentations.presentationsAtom, (all) =>
     tunnelsEnvironmentLoopback(
       environmentId === null ? undefined : all.get(environmentId)?.entry.target,
     ),
   );
   const forwardable =
-    useEnvironmentScope(environmentId, AuthTerminalOperateScope) && connectedForwardable;
+    useEnvironmentScope(environmentId, AuthTerminalOperateScope) && connected && tunnelAvailable;
   const locality = useForwardLocality(forwardable ? environmentId : null);
   return async (url) => {
     const api = readLocalApi();
@@ -84,7 +85,7 @@ export function useOpenInSystemBrowser(
       await api.shell.openExternal(url);
       return;
     }
-    if (!forwardable) throw unreachable();
+    if (!forwardable || locality === "forbidden") throw unreachable();
     // Starting a forward runs the probe; only a confirmed local environment opens directly.
     const forward = await forwardPort(environmentId, port, m);
     await api.shell.openExternal(forwardedUrl(forward, url));
