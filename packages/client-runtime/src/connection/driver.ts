@@ -21,7 +21,7 @@ import { isHostCredentialRefusal, mapRemoteEnvironmentError } from "./errors.ts"
 import { connectDirectOrTxy } from "./conveneConnection.ts";
 import * as ConnectionResolver from "./resolver.ts";
 import {
-  desktopTxyMode,
+  strictTxyMode,
   connectionRouteId,
   connectionRouteKind,
   connectionRoutes,
@@ -453,7 +453,7 @@ export const make = Effect.gen(function* () {
     });
     yield* reportProgress({ stage: "preparing" });
     const routes = connectionRoutes(entry);
-    const txy = routes.find(desktopTxyMode);
+    const txy = routes.find(strictTxyMode);
     const dial = Effect.fnUntraced(function* (route: ConnectionRoute) {
       yield* reportProgress({ stage: "preparing" });
       const resolved = yield* resolver.prepare(routeEntry(entry, route));
@@ -508,7 +508,7 @@ export const make = Effect.gen(function* () {
     if (!txy) return yield* attempt(entry);
     const relay = attempt(routeEntry(entry, txy));
     const direct =
-      desktopTxyMode(txy) === "paired-lan" &&
+      strictTxyMode(txy) === "paired-lan" &&
       routes.find((route) => {
         const profile = Option.getOrNull(route.profile);
         return (
@@ -518,8 +518,7 @@ export const make = Effect.gen(function* () {
           !profile.authorization &&
           !profile.learned &&
           !profile.pairedOver &&
-          connectionRouteKind(route) === "lan" &&
-          !options?.cooledDownRouteIds?.has(route.target.connectionId)
+          connectionRouteKind(route) === "lan"
         );
       });
     if (!direct) return yield* relay;
@@ -533,7 +532,7 @@ export const make = Effect.gen(function* () {
   });
 
   const preflight = (entry: ConnectionCatalogEntry, route: ConnectionRoute) =>
-    connectionRoutes(entry).some(desktopTxyMode)
+    connectionRoutes(entry).some(strictTxyMode)
       ? Effect.succeed<RoutePreflight>("unchecked")
       : preflightRoute(
           sendsTokenInClear(connectionRoutes(entry), route)

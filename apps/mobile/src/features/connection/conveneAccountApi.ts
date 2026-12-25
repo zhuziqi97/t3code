@@ -72,6 +72,7 @@ type OpenRoute = {
   readonly expires_at: string;
   readonly transport: "PLATFORM" | "CLOUD";
   readonly access_token?: string;
+  readonly strict_cloud?: boolean;
   readonly activation_url?: string;
   readonly activation_token?: string;
   readonly no_heartbeat?: boolean;
@@ -311,6 +312,43 @@ export function conveneApi(base: string) {
       fetchConvene(root + "/runners/close", { session_id }, token),
     logout: (device_id: string, refresh_token: string) =>
       fetchConvene(root + "/logout", { device_id, refresh_token }),
+    openStrictCloud: async (runnerId: string, token: string) => {
+      const route = await fetchConvene<OpenRoute>(
+        root + "/runners/open",
+        { runner_id: runnerId, transport: "CLOUD" },
+        token,
+      );
+      const expected = validateOpenRoute(route, runnerId, base);
+      try {
+        if (
+          route.transport !== "CLOUD" ||
+          route.strict_cloud !== true ||
+          route.no_heartbeat !== true ||
+          route.access_token != null ||
+          route.activation_url !== expected + "_session/mobile" ||
+          !route.activation_token
+        ) {
+          throw new Error("Convene did not grant a strict cloud session");
+        }
+        const grant = await fetchConvene<{ access_token: string }>(route.activation_url, {
+          handoff: route.activation_token,
+        });
+        if (!grant.access_token?.startsWith("convene-mobile-"))
+          throw new Error("Convene returned an invalid relay credential");
+        return {
+          session_id: route.session_id,
+          http_base_url: expected,
+          expires_at: route.expires_at,
+          transport: route.transport,
+          access_token: grant.access_token,
+        };
+      } catch (error) {
+        await fetchConvene(root + "/runners/close", { session_id: route.session_id }, token).catch(
+          () => {},
+        );
+        throw error;
+      }
+    },
     open: async (runnerId: string, token: string) => {
       const closeSession = (sessionId: string) =>
         fetchConvene(root + "/runners/close", { session_id: sessionId }, token).catch(() => {});

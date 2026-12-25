@@ -49,7 +49,7 @@ import {
   connectionRouteId,
   connectionRouteKind,
   connectionRoutes,
-  desktopTxyMode,
+  strictTxyMode,
   credentialConnectionId,
   entryWithLabel,
   entryWithRoutes,
@@ -1205,7 +1205,7 @@ export const make = Effect.gen(function* () {
         const entry = yield* userEntry(environmentId);
         const routes = connectionRoutes(entry);
         const route = routes.find((candidate) => connectionRouteId(candidate.target) === routeId);
-        if (route === undefined || (closeTxy && !desktopTxyMode(route))) return;
+        if (route === undefined || (closeTxy && !strictTxyMode(route))) return;
         const remaining = routesAfterRemoving(routes, routeId);
         if (remaining.length === 0) return yield* removeLocked(environmentId, closeTxy);
         const remembered = (yield* Ref.get(lastConnectedRoutes)).get(environmentId);

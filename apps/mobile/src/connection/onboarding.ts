@@ -1,4 +1,4 @@
-import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { ConnectionOnboarding, EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
@@ -36,10 +36,18 @@ export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
 export const registerConveneConnection = createRuntimeCommand(connectionAtomRuntime, {
   label: "mobile:connection:register-convene",
   execute: (
-    input: Parameters<ConnectionOnboarding.ConnectionOnboarding["Service"]["registerConvene"]>[0],
+    input: Parameters<ConnectionOnboarding.ConnectionOnboarding["Service"]["registerTxy"]>[0],
   ) =>
     ConnectionOnboarding.ConnectionOnboarding.pipe(
-      Effect.flatMap((onboarding) => onboarding.registerConvene(input)),
+      Effect.flatMap((onboarding) => onboarding.registerTxy(input)),
+    ),
+});
+
+export const closeConveneConnection = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mobile:connection:close-convene",
+  execute: (input: { readonly environmentId: EnvironmentId; readonly routeId: string }) =>
+    EnvironmentRegistry.EnvironmentRegistry.pipe(
+      Effect.flatMap((registry) => registry.closeTxy(input.environmentId, input.routeId)),
     ),
 });
 
