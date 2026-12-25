@@ -575,6 +575,9 @@ importers:
       koffi:
         specifier: 3.3.6
         version: 3.3.6
+      node-datachannel:
+        specifier: 0.33.7
+        version: 0.33.7
       playwright-core:
         specifier: 1.64.1
         version: 1.64.1
@@ -1248,6 +1251,9 @@ importers:
       koffi:
         specifier: 3.3.6
         version: 3.3.6
+      node-datachannel:
+        specifier: 0.33.7
+        version: 0.33.7
       node-pty:
         specifier: 1.2.0-beta.15
         version: 1.2.0-beta.15(patch_hash=baeeeb71bb6889010408bed607ca71f8699497fc26ca4cc7e0eefd006a806eff)
@@ -2624,6 +2630,9 @@ importers:
       micromark-util-types:
         specifier: 'catalog:'
         version: 2.0.2
+      node-datachannel:
+        specifier: 0.33.7
+        version: 0.33.7
       vite-plus:
         specifier: 1.9.0
         version: 1.9.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(@volar/typescript@2.4.28(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(yaml@2.9.0)
@@ -5935,6 +5944,55 @@ packages:
 
   '@nodable/entities@3.1.0':
     resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
+
+  '@node-datachannel/android-arm64@0.33.7':
+    resolution: {integrity: sha512-Ts3cJMNIIzPh4Z3gowWsy0PUT+Xc/k33E9VuDcB011GyLl8nbi/Il15GrAAn+kRC6YmlvF/VvvWKTwXJCYVyyw==}
+    cpu: [arm64]
+    os: [android]
+
+  '@node-datachannel/darwin-arm64@0.33.7':
+    resolution: {integrity: sha512-w5Wepi1Q5315+2EZAakidBF4D1BOUdAvONU+T0YY+erTYzgf7+U7ZrN3xzr2gCS55L87zlpSk0KGegMf3ebW+w==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@node-datachannel/darwin-x64@0.33.7':
+    resolution: {integrity: sha512-FEaHzypupjro65D4aKXMse0djvSs/SR8NQhxQC0vCOR/8tG7yCUnWrY/CuPOxJCM389QpNeO9lzXtRmMElzH3g==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@node-datachannel/linux-arm64-gnu@0.33.7':
+    resolution: {integrity: sha512-yWARkZ+acB8AXcLVWhFwjwLCR34uk0lbNl/ARWEmWiNxwz8/lToAPvDpCjyQDnh/b9DI0yTybrbESyvsGBx+zg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@node-datachannel/linux-arm64-musl@0.33.7':
+    resolution: {integrity: sha512-MHxO5ldX1x/UoZ0NKDUtpEwARt9xW7tlo6v4xr7SeIGPBub3pd9WiPHBtVE7W5swqhs+BZEDbEiD6csGk9T1SA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@node-datachannel/linux-x64-gnu@0.33.7':
+    resolution: {integrity: sha512-hVa3lD6wDU2nShh48tu/RjmOVlLKjpcj+v/7fL8I9gKlUbUudm796KNJzM9+AB2gcPUcw6yJhwgSGAax/QeP3g==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@node-datachannel/linux-x64-musl@0.33.7':
+    resolution: {integrity: sha512-UxKeIdExVsHwi1Incklsvt0OfP8+SAiyOgtoBun5x6eubACBPoAubTM+mq3vDVE0dfyPfxTuIeQ5jxGR9ccNPw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@node-datachannel/win32-arm64-msvc@0.33.7':
+    resolution: {integrity: sha512-nR0+vkNosz6UySuWPbfjLqMeTlY5aE7Zsoa9gIRIVTzLy9YUNcuSH0wkqoxUb4WJaQ1F2LN+JsTQQTSf85VulQ==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@node-datachannel/win32-x64-msvc@0.33.7':
+    resolution: {integrity: sha512-aGWqdG7tquq5ys+v3Spy8ZVU7YiQlb/dWJu1bfsNUQR7zzt9ApCdCp5DPebbKfNFHFB7c8kHxCApQJ6coqIBoA==}
+    cpu: [x64]
+    os: [win32]
 
   '@nodelib/fs.scandir@2.1.5':
     resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
@@ -12861,6 +12919,10 @@ packages:
   node-api-version@0.2.1:
     resolution: {integrity: sha512-2xP/IGGMmmSQpI1+O/k72jF/ykvZ89JeuKX3TLJAYPDVLUalrshrLHkeVcCCZqG/eEa635cr8IBYzgnDvM2O8Q==}
 
+  node-datachannel@0.33.7:
+    resolution: {integrity: sha512-rIxbsUYCAcLznFnWWSebBQzrqaMfmQk/I3to85bp9IR7hiFRpHctJhovIDWl0gJIc7wQJbpinnMWLJwKle9U9g==}
+    engines: {node: '>=18.20.0'}
+
   node-fetch-h2@2.3.0:
     resolution: {integrity: sha512-ofRW94Ab0T4AOh5Fk8t0h8OBWrmjb0SSB20xh1H8YnPV9EJ+f5AMoYSUQ2zgJ4Iq2HAK0I2l5/Nequ8YzFS3Hg==}
     engines: {node: 4.x || >=6.0.0}
@@ -18443,6 +18505,33 @@ snapshots:
   '@nodable/entities@2.1.1': {}
 
   '@nodable/entities@3.1.0': {}
+
+  '@node-datachannel/android-arm64@0.33.7':
+    optional: true
+
+  '@node-datachannel/darwin-arm64@0.33.7':
+    optional: true
+
+  '@node-datachannel/darwin-x64@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-arm64-gnu@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-arm64-musl@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-x64-gnu@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-x64-musl@0.33.7':
+    optional: true
+
+  '@node-datachannel/win32-arm64-msvc@0.33.7':
+    optional: true
+
+  '@node-datachannel/win32-x64-msvc@0.33.7':
+    optional: true
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
@@ -25868,6 +25957,20 @@ snapshots:
   node-api-version@0.2.1:
     dependencies:
       semver: 7.7.4
+
+  node-datachannel@0.33.7:
+    dependencies:
+      detect-libc: 2.1.2
+    optionalDependencies:
+      '@node-datachannel/android-arm64': 0.33.7
+      '@node-datachannel/darwin-arm64': 0.33.7
+      '@node-datachannel/darwin-x64': 0.33.7
+      '@node-datachannel/linux-arm64-gnu': 0.33.7
+      '@node-datachannel/linux-arm64-musl': 0.33.7
+      '@node-datachannel/linux-x64-gnu': 0.33.7
+      '@node-datachannel/linux-x64-musl': 0.33.7
+      '@node-datachannel/win32-arm64-msvc': 0.33.7
+      '@node-datachannel/win32-x64-msvc': 0.33.7
 
   node-fetch-h2@2.3.0:
     dependencies:

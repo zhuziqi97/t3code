@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./convenePeer": "./src/convenePeer.ts",
     "./directoryEntries": "./src/directoryEntries.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
@@ -859,6 +860,7 @@
     "hast-util-to-html": "^9.0.5",
     "koffi": "3.3.6",
     "micromark-util-types": "catalog:",
+    "node-datachannel": "0.33.7",
     "vite-plus": "catalog:"
   }
 }
