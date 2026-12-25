@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { ConnectionBlockedError } from "@t3tools/client-runtime/connection";
 import {
   conveneApi,
   ConveneHttpError,
@@ -13,6 +14,7 @@ class AuthorizationEnded extends Schema.TaggedError<AuthorizationEnded>()(
 ) {}
 export const isAuthorizationEnded = Schema.is(AuthorizationEnded);
 export const isConveneHttpError = Schema.is(ConveneHttpError);
+const isConnectionBlocked = Schema.is(ConnectionBlockedError);
 
 export function connectionFailure(error: unknown) {
   if (isAuthorizationEnded(error)) return "revoked";
@@ -79,8 +81,12 @@ export async function refreshRunnerConnections(
   failedRoutes: ReadonlySet<string>,
   connect: (runner: ConveneRunner) => Promise<unknown>,
   update: (unreachable: ReadonlyMap<string, RunnerConnectionIssue>) => void,
+  denied = new Map<string, 401 | 403>(),
+  retryRunnerId?: string,
 ) {
   const pending = usable.filter((runner) => {
+    if (retryRunnerId !== undefined) return runner.runner_id === retryRunnerId;
+    if (denied.has(runner.runner_id)) return false;
     const prior = relays.get(runner.runner_id);
     if (prior?.transport === "CLOUD")
       return prior.expiresAt <= Date.now() || prior.sessionEnded === true;
@@ -102,24 +108,25 @@ export async function refreshRunnerConnections(
       failedRoutes.has(runner.runner_id)
     );
   });
-  const unreachable = new Map<string, RunnerConnectionIssue>(
-    pending.map((runner) => [runner.runner_id, "connecting"]),
-  );
+  const unreachable = new Map<string, RunnerConnectionIssue>(denied);
+  for (const runner of pending) unreachable.set(runner.runner_id, "connecting");
   update(new Map(unreachable));
   await Promise.all(
     pending.map(async (runner) => {
       try {
         await connect(runner);
+        denied.delete(runner.runner_id);
         unreachable.delete(runner.runner_id);
       } catch (error) {
-        unreachable.set(
-          runner.runner_id,
-          isConveneHttpError(error)
-            ? error.status
+        const issue = isConveneHttpError(error)
+          ? error.status
+          : isConnectionBlocked(error) && error.reason === "authentication"
+            ? 401
             : connectionFailure(error) === "network"
               ? "network"
-              : null,
-        );
+              : null;
+        if (issue === 401 || issue === 403) denied.set(runner.runner_id, issue);
+        unreachable.set(runner.runner_id, issue);
       }
       update(new Map(unreachable));
     }),

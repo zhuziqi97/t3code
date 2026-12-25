@@ -1,5 +1,4 @@
 import {
-  ConnectionBlockedError,
   connectionRouteId,
   connectionRoutes,
   strictTxyMode,
@@ -10,7 +9,6 @@ import type { ConveneMobileInboxSummary, EnvironmentId } from "@t3tools/contract
 import * as Base64Url from "effect/encoding/Base64Url";
 import {
   createConveneAccess,
-  isConveneHttpError,
   connectionFailure,
   expiredConveneRoutes,
   nextConveneRelayExpiry,
@@ -20,7 +18,6 @@ import {
 } from "./conveneAccess";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
@@ -123,8 +120,7 @@ let lastCallback: { url: string; result: Promise<boolean> } | undefined;
 
 const routeSubscriptions = new Map<string, () => void>();
 const cloudChecks = new Map<string, ReturnType<typeof createConveneCloudSessionCheck>>();
-const isConnectionBlocked = Schema.is(ConnectionBlockedError);
-const deniedRunners = new Map<string, 401 | 403>();
+let deniedRunners = new Map<string, 401 | 403>();
 const runnerRemovals = new Map<string, Promise<void>>();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 const recovery = createConveneRecovery(requestAccountRefresh);
@@ -254,7 +250,7 @@ function setAccount(
   for (const stop of routeSubscriptions.values()) stop();
   routeSubscriptions.clear();
   cloudChecks.clear();
-  deniedRunners.clear();
+  deniedRunners = new Map();
   clearTimeout(expiryTimer);
   recovery.reset();
   if (saved.revoking?.length) recovery.schedule();
@@ -738,7 +734,18 @@ function requestAccountRefresh() {
 }
 
 export function refreshConvene() {
-  if (refreshInFlight) return refreshInFlight;
+  return refreshAccount();
+}
+
+function refreshAccount(retryRunnerId?: string): Promise<void> {
+  if (refreshInFlight) {
+    if (retryRunnerId === undefined) return refreshInFlight;
+    const current = epoch;
+    return refreshInFlight.then(() => {
+      if (current === epoch && deniedRunners.has(retryRunnerId))
+        return refreshAccount(retryRunnerId);
+    });
+  }
   const version = epoch;
   refreshInFlight = serialize(async () => {
     await load();
@@ -765,33 +772,21 @@ export function refreshConvene() {
           failedRoutes.add(runner.runner_id);
       }
       const usable = runners.filter(
-        (runner) =>
-          runner.online &&
-          !account.preferences[runner.runner_id]?.disabled &&
-          !deniedRunners.has(runner.runner_id),
+        (runner) => runner.online && !account.preferences[runner.runner_id]?.disabled,
       );
       const observedOnlineAt = rememberObservedComputers(view.observedOnlineAt, runners);
       await refreshRunnerConnections(
         usable,
         view.relays,
         failedRoutes,
-        async (runner) => {
-          try {
-            await connectRunner(account, runner, token, version);
-          } catch (error) {
-            if (version === epoch) {
-              if (isConveneHttpError(error) && (error.status === 401 || error.status === 403))
-                deniedRunners.set(runner.runner_id, error.status);
-              else if (isConnectionBlocked(error) && error.reason === "authentication")
-                deniedRunners.set(runner.runner_id, 401);
-            }
-            throw error;
-          }
-        },
+        (runner) => connectRunner(account, runner, token, version),
         (unreachable) => {
           if (version !== epoch) return;
           const failures = new Map(unreachable);
-          for (const [id, status] of deniedRunners) failures.set(id, status);
+          if (retryRunnerId !== undefined) {
+            for (const [id, issue] of view.unreachable)
+              if (id !== retryRunnerId && !failures.has(id)) failures.set(id, issue);
+          }
           publish({
             runners,
             runnersLoaded: true,
@@ -800,6 +795,8 @@ export function refreshConvene() {
             unreachable: failures,
           });
         },
+        deniedRunners,
+        retryRunnerId,
       );
       if (version !== epoch) return;
       const preferences = { ...account.preferences };
@@ -890,6 +887,7 @@ export async function setConveneRunnerPreference(
 
 export function retryConveneRunner(runnerId: string) {
   if (!view.account || view.account.preferences[runnerId]?.disabled) return;
+  if (deniedRunners.has(runnerId)) return refreshAccount(runnerId);
   const relay = view.relays.get(runnerId);
   if (relay?.transport === "CLOUD") {
     if (relay.sessionEnded === true) return refreshConvene();
