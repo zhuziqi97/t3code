@@ -52,11 +52,13 @@ import {
 import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Result from "effect/Result";
+import { AsyncResult } from "effect/reactivity";
 import { PlusIcon } from "lucide-react";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { getMessages, msg, plural, T, useGT, useMessages } from "gt-react";
 
 import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
+import { environmentCatalog } from "../../connection/catalog";
 import {
   useEnvironmentSettings,
   usePersistEnvironmentProviderInstanceMutation,
@@ -145,6 +147,7 @@ import {
   buildProviderInstanceOverridePatch,
   classifyProviderEnvironmentAccess,
   compareProviderEnvironmentBaseOrder,
+  isConveneManagedProviderEnvironment,
   isProviderSettingsEnvironmentAvailable,
   providerInstanceFieldsDropped,
   type ProviderEnvironmentAccess,
@@ -296,6 +299,13 @@ function EnvironmentUnavailablePlaceholder({
   const gt = useGT();
   const m = useMessages();
   const isLoading = access.kind === "loading";
+  const managed = isConveneManagedProviderEnvironment(environment);
+  const failureReason = useAtomValue(
+    environmentCatalog.stateAtom(environment.environmentId),
+    (state) =>
+      managed && AsyncResult.isSuccess(state) ? state.value.lastFailure?.reason : undefined,
+  );
+  const rejected = !isLoading && failureReason === "authentication";
   const title = isLoading
     ? t("provider.settings.loadingSettings")
     : access.kind === "error"
@@ -305,8 +315,12 @@ function EnvironmentUnavailablePlaceholder({
     ? access.reason === "permissions"
       ? gt`Checking what this session is allowed to change.`
       : gt`Waiting for ${{ environment: environment.label }}'s configuration.`
-    : connectionStatusTitle(environment.connection, m);
-  const error = isLoading ? null : connectionErrorText(environment.connection, m);
+    : rejected
+      ? t("connections.error.authRejected")
+      : failureReason === "permission"
+        ? t("connections.error.accessRequired")
+        : connectionStatusTitle(environment.connection, m);
+  const error = isLoading || managed ? null : connectionErrorText(environment.connection, m);
   // Wedged devices can remain here indefinitely; a spinner would continuously repaint.
   return (
     <ProviderSettingsPlaceholder
@@ -317,7 +331,9 @@ function EnvironmentUnavailablePlaceholder({
       title={title}
       description={description}
     >
-      {error ? (
+      {rejected ? (
+        <EmptyDescription>{gt`Refresh the list in My computers to reconnect.`}</EmptyDescription>
+      ) : error ? (
         <ExpandableText
           key={environment.environmentId}
           text={formatConnectionErrorMessage(error, t)}

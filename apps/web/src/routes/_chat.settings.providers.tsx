@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { ProviderSettingsPanel } from "../components/settings/ProviderSettingsPanel";
+import { isConveneManagedProviderEnvironment } from "../components/settings/ProviderSettingsPanel.logic";
 import { useSettingsScope } from "../components/settings/SettingsScopeContext";
 import { useTranslate } from "../i18n";
 
@@ -13,7 +14,16 @@ const decodeProviderInstanceId = Schema.decodeUnknownOption(ProviderInstanceId);
 function SettingsProvidersRoute() {
   const t = useTranslate();
   const target = Route.useSearch();
-  const { environment, scope } = useSettingsScope();
+  const { environment: connected, environments, scope } = useSettingsScope();
+  const environment =
+    connected ??
+    (scope.kind === "environment"
+      ? environments.find(
+          (candidate) =>
+            candidate.environmentId === scope.environmentId &&
+            isConveneManagedProviderEnvironment(candidate),
+        )
+      : undefined);
   if (!environment) {
     return (
       <p className="p-8 text-sm text-muted-foreground">

@@ -1,4 +1,9 @@
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import {
+  connectionRoutes,
+  desktopTxyMode,
+  type ConnectionCatalogEntry,
+  type EnvironmentConnectionPhase,
+} from "@t3tools/client-runtime/connection";
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
@@ -15,6 +20,12 @@ export interface ProviderEnvironmentOptionLike {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly pinned?: boolean;
+}
+
+export function isConveneManagedProviderEnvironment(environment: {
+  entry: ConnectionCatalogEntry;
+}) {
+  return connectionRoutes(environment.entry).some((route) => desktopTxyMode(route) !== undefined);
 }
 
 export function isProviderSettingsEnvironmentAvailable(input: {

@@ -18,6 +18,7 @@ import { useEnvironments } from "../state/environments";
 import { SettingsScopeNotice } from "../components/settings/SettingsScopeNotice";
 import { SETTINGS_DEVICE_ONLY_PATHS } from "../components/settings/SettingsScopeSentence";
 import { SettingsPageContainer } from "../components/settings/settingsLayout";
+import { isConveneManagedProviderEnvironment } from "../components/settings/ProviderSettingsPanel.logic";
 import { useRenderedSettingsPathname } from "../components/settings/useRenderedSettingsPathname";
 import {
   redirectSettingsEntry,
@@ -110,6 +111,16 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
       </SettingsPageContainer>
     );
   if (scope.kind === "environment" && connectedEnvironments.length === 0) {
+    if (
+      pathname === "/settings/providers" &&
+      environments.some(
+        (candidate) =>
+          candidate.environmentId === scope.environmentId &&
+          isConveneManagedProviderEnvironment(candidate),
+      )
+    ) {
+      return children;
+    }
     return (
       <SettingsPageContainer>
         <p className="text-sm text-muted-foreground">
