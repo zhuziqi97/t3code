@@ -278,18 +278,16 @@ export function DesktopConveneComputers({
               {accountComputers.map(({ runner, environmentId }) => {
                 const computer = desktopRunners.get(runner.runner_id);
                 if (!computer) return null;
-                const connected =
-                  computer.sessionOpen &&
-                  environments.some(
-                    (environment) =>
-                      environment.environmentId === environmentId &&
-                      environment.connection.phase === "connected",
-                  );
-                const status = connected
-                  ? gt`Connected`
-                  : runner.online
-                    ? gt`Available`
-                    : gt`Offline`;
+                const connection = verifiedConnections.has(runner.runner_id)
+                  ? environments.find((environment) => environment.environmentId === environmentId)
+                      ?.connection
+                  : undefined;
+                const status =
+                  connection && (computer.sessionOpen || connection.phase === "error")
+                    ? connectionStatusTitle({ ...connection, error: null }, messages)
+                    : runner.online
+                      ? gt`Available`
+                      : gt`Offline`;
                 return (
                   <li
                     key={runner.runner_id}

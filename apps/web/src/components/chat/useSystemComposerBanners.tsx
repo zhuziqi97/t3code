@@ -6,7 +6,11 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { type EnvironmentId } from "@t3tools/contracts";
-import { type EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
+import {
+  connectionRoutes,
+  desktopTxyMode,
+  type EnvironmentConnectionPresentation,
+} from "@t3tools/client-runtime/connection";
 import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -104,6 +108,12 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     reportFailure: false,
   });
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
+  const managedRoutes =
+    activeEnvironmentUnavailable && activeEnvironment
+      ? connectionRoutes(activeEnvironment.entry).filter(
+          (route) => desktopTxyMode(route) !== undefined,
+        )
+      : [];
   const activeReconnectingEnvironmentId =
     activeEnvironmentConnectionPhase === "connecting" ||
     activeEnvironmentConnectionPhase === "reconnecting"
@@ -127,7 +137,9 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         stackedThreadToast({
           type: "error",
           title: messages(msg("Could not reconnect environment")),
-          description: thrownErrorMessage(error, messages) ?? messages(msg("Failed to reconnect.")),
+          description:
+            (managedRoutes.length ? null : thrownErrorMessage(error, messages)) ??
+            messages(msg("Failed to reconnect.")),
         }),
       );
     }
@@ -238,7 +250,11 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           : environmentReconnecting
             ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
             : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
-        description: awaitingApproval ? (
+        description: managedRoutes.length ? (
+          unavailableConnection.phase === "error" ? (
+            gt`Refresh the list in My computers to reconnect.`
+          ) : undefined
+        ) : awaitingApproval ? (
           (unavailableConnection.error ?? undefined)
         ) : activeEnvironment ? (
           <ConnectionDiagnosisHeadline environment={activeEnvironment} />
