@@ -72,7 +72,7 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
       Effect.sync(() => new NodeWS.WebSocket(url)),
       (socket) => Effect.sync(() => ConveneSocket.close(socket)),
     );
-    const socket = yield* ConveneSocket.make(rawSocket);
+    const socket = yield* ConveneSocket.make(rawSocket, control.KIND ?? "HTTP");
     const writer = yield* socket.writer;
     const { pull } = yield* socket.reader;
     yield* mark("socket_open");

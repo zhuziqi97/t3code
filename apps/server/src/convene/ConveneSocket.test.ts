@@ -8,6 +8,37 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import * as ConveneSocket from "./ConveneSocket.ts";
 
+it.live.each([1000, 4001])(
+  "reports the peer's close code %i instead of sending a late frame",
+  (code) =>
+    Effect.gen(function* () {
+      const server = yield* Effect.acquireRelease(
+        Effect.promise(
+          () =>
+            new Promise<NodeWS.WebSocketServer>((resolve, reject) => {
+              const listener = new NodeWS.WebSocketServer({ host: "127.0.0.1", port: 0 });
+              listener.once("error", reject);
+              listener.once("listening", () => resolve(listener));
+            }),
+        ),
+        (listener) =>
+          Effect.promise(() => new Promise<void>((resolve) => listener.close(() => resolve()))),
+      );
+      const address = server.address();
+      if (!address || typeof address === "string") return assert.fail("Expected TCP server");
+      const raw = yield* Effect.acquireRelease(
+        Effect.sync(() => new NodeWS.WebSocket(`ws://127.0.0.1:${address.port}`)),
+        (socket) => Effect.sync(() => ConveneSocket.close(socket)),
+      );
+      const socket = yield* ConveneSocket.make(raw);
+      const writer = yield* socket.writer;
+      yield* socket.reader;
+      raw.close(code);
+      const failure = yield* Effect.flip(writer.write("late"));
+      assert.include(failure.reason, { _tag: "SocketCloseError", code });
+    }).pipe(Effect.scoped),
+);
+
 it.effect.each(["cancel", "timeout", "reject"] as const)(
   "closes a %s handshake without an unhandled Node error",
   (scenario) =>

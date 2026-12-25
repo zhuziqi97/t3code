@@ -15,9 +15,27 @@ export const close = (socket: NodeWS.WebSocket) => {
 };
 
 /** Reverse data streams wait for each Node send to flush before pulling more. */
-export const make = Effect.fn("ConveneSocket.make")(function* (socket: NodeWS.WebSocket) {
+export const make = Effect.fn("ConveneSocket.make")(function* (
+  socket: NodeWS.WebSocket,
+  kind: "WS" | "HTTP" = "WS",
+) {
   const native = yield* Socket.fromWebSocket(Effect.succeed(socket));
   const opened = yield* Deferred.make<void>();
+  // Node ws echoes a peer close before its close event. During that gap the
+  // opposite pump can still have frames, but only the event tells us the code.
+  const closed = kind === "WS" ? yield* Deferred.make<never, Socket.SocketError>() : undefined;
+  if (closed) {
+    socket.once("close", (code, reason) => {
+      Deferred.doneUnsafe(
+        closed,
+        Effect.fail(
+          new Socket.SocketError({
+            reason: new Socket.SocketCloseError({ code, closeReason: reason.toString() }),
+          }),
+        ),
+      );
+    });
+  }
   const writer = yield* native.writer;
   const write = (frame: string | Uint8Array | Socket.CloseEvent) =>
     Deferred.await(opened).pipe(
@@ -25,6 +43,10 @@ export const make = Effect.fn("ConveneSocket.make")(function* (socket: NodeWS.We
         Socket.isCloseEvent(frame)
           ? writer.write(frame)
           : Effect.callback<void, Socket.SocketError>((resume) => {
+              if (closed && socket.readyState >= NodeWS.WebSocket.CLOSING) {
+                resume(Deferred.await(closed));
+                return;
+              }
               socket.send(frame, (cause) =>
                 resume(
                   cause
