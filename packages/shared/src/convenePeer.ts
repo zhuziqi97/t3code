@@ -98,22 +98,33 @@ export async function createPeer(signal: AbortSignal, iceServers: readonly strin
   return pc;
 }
 
+export function selectedPeerTypes(pc: PeerConnection) {
+  const pair = pc.getSelectedCandidatePair();
+  return pair ? { localType: pair.local.type, remoteType: pair.remote.type } : null;
+}
+
 export async function gatherPeer(pc: PeerConnection, signal: AbortSignal, start: () => void) {
   signal.throwIfAborted();
-  await new Promise<void>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
+  // Unreachable STUN can outlast the Runner's 12s answer deadline. Send the
+  // candidates already gathered and let ICE decide whether a route works.
+  const gathered = Promise.withResolvers<void>();
+  const abort = () => gathered.reject(signal.reason);
+  const deadline = setTimeout(() => gathered.resolve(), 3000);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
     pc.onGatheringStateChange((state) => {
-      if (state === "complete") {
-        signal.removeEventListener("abort", abort);
-        resolve();
-      }
+      if (state === "complete") gathered.resolve();
     });
     start();
-  });
+    await gathered.promise;
+  } finally {
+    clearTimeout(deadline);
+    signal.removeEventListener("abort", abort);
+  }
   signal.throwIfAborted();
   const sdp = pc.localDescription()?.sdp;
-  if (!sdp) throw new Error("Missing local description");
+  if (!sdp || !/^a=candidate:\S+ \d+ udp \d+ \S+ [1-9]\d* typ (?:host|srflx|prflx)\b/imu.test(sdp))
+    throw new Error("Missing local UDP candidate");
   return sdp;
 }
 
@@ -210,6 +221,7 @@ export async function openConvenePeer(input: {
     return {
       close,
       closed: signal,
+      selectedPair: selectedPeerTypes(pc),
       async open(kind: Kind, abort: AbortSignal) {
         signal.throwIfAborted();
         abort.throwIfAborted();
