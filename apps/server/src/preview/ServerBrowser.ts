@@ -583,6 +583,7 @@ interface ServerTab {
   recording: Recording | null;
   initialNavigation: Promise<void> | null;
   pendingInitialRequestUrl: string | null;
+  initialFrameGeneration: number;
   navigationGeneration: number;
   stoppedGeneration: number | null;
   /** The reported title a watch in the main document's isolated world waits to change from. */
@@ -1520,6 +1521,7 @@ const make = Effect.gen(function* () {
       recordingStart: null,
       initialNavigation: null,
       pendingInitialRequestUrl: null,
+      initialFrameGeneration: 0,
       navigationGeneration: 0,
       stoppedGeneration: null,
       titleWatch: null,
@@ -1604,6 +1606,15 @@ const make = Effect.gen(function* () {
       const stoppedInitialRequest =
         request.url() === tab.pendingInitialRequestUrl &&
         tab.stoppedGeneration === tab.navigationGeneration;
+      // Each HTTP redirect gets its own generation but still belongs to the first document.
+      if (tab.initialFrameGeneration === tab.navigationGeneration) {
+        const previous = tab.navigationGeneration > 0 ? request.redirectedFrom() : null;
+        if (
+          request.url() === tab.pendingInitialRequestUrl ||
+          (previous && navigationGenerations.get(previous) === tab.initialFrameGeneration)
+        )
+          tab.initialFrameGeneration++;
+      }
       tab.pendingInitialRequestUrl = null;
       navigationGenerations.set(request, ++tab.navigationGeneration);
       clearAbortedNavigation(tab);
@@ -4124,17 +4135,66 @@ const make = Effect.gen(function* () {
     void broadcastViewport(tab).catch(constVoid);
     if (!streamPaused) {
       const generationBeforeStart = liveFrameGeneration;
+      // Chromium can detach the blank document between the initial goto and its first paint.
+      const navigation =
+        tab.loading && tab.navigationGeneration === tab.initialFrameGeneration
+          ? tab.initialNavigation
+          : null;
+      let recovered = false;
+      const initialFrame = (send: () => Promise<void>) => {
+        const attempt = Effect.tryPromise({
+          try: send,
+          catch: (cause) => new ServerBrowserLaunchError({ cause }),
+        });
+        return attempt.pipe(
+          Effect.catch((error) =>
+            Effect.gen(function* () {
+              if (
+                !navigation ||
+                recovered ||
+                !(error.cause instanceof Error) ||
+                !/Protocol error \(Page\.(?:startScreencast|captureScreenshot)\): (?:Not attached to an active page|Unable to capture screenshot)$/.test(
+                  error.cause.message,
+                )
+              )
+                return yield* error;
+              recovered = true;
+              const ready = yield* Effect.tryPromise({
+                try: () => navigation,
+                catch: () => error,
+              }).pipe(
+                Effect.andThen(
+                  Effect.tryPromise({
+                    try: () =>
+                      tab.page.waitForLoadState("domcontentloaded", {
+                        timeout: VIEWER_STILL_TIMEOUT_MS,
+                      }),
+                    catch: () => error,
+                  }),
+                ),
+                Effect.timeoutOption(VIEWER_STILL_TIMEOUT_MS),
+              );
+              if (
+                Option.isNone(ready) ||
+                tab.closing ||
+                tab.navigationGeneration !== tab.initialFrameGeneration
+              )
+                return yield* error;
+              if (!viewerClosed && !streamPaused && liveFrameGeneration === generationBeforeStart)
+                yield* attempt;
+            }),
+          ),
+        );
+      };
       yield* Effect.raceFirst(
         Effect.gen(function* () {
-          yield* Effect.tryPromise({
-            try: () => startScreencast(1, true),
-            catch: (cause) => new ServerBrowserLaunchError({ cause }),
-          }).pipe(Effect.withSpan("ServerBrowser.attachViewer.screencast"));
+          yield* initialFrame(() => startScreencast(1, true)).pipe(
+            Effect.withSpan("ServerBrowser.attachViewer.screencast"),
+          );
           if (!viewerClosed && !streamPaused && liveFrameGeneration === generationBeforeStart) {
-            yield* Effect.tryPromise({
-              try: () => pushStill(false, true),
-              catch: (cause) => new ServerBrowserLaunchError({ cause }),
-            }).pipe(Effect.withSpan("ServerBrowser.attachViewer.initialStill"));
+            yield* initialFrame(() => pushStill(false, true)).pipe(
+              Effect.withSpan("ServerBrowser.attachViewer.initialStill"),
+            );
           }
         }),
         Effect.promise(() => firstFrame.promise),
