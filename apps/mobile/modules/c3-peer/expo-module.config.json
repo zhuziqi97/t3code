@@ -1,0 +1,1 @@
+{ "platforms": ["android"], "android": { "modules": ["expo.modules.c3peer.C3PeerModule"] } }

@@ -676,6 +676,18 @@ describe("connection onboarding", () => {
           onboarding.registerTxy({ ...phone, accessToken: "convene-platform-mobile-token" }),
         );
         expect(calls).toHaveLength(requests);
+        const local = {
+          ...phone,
+          transport: "P2P" as const,
+          accessToken: "convene-peer-local-test",
+          httpBaseUrl: "http://127.0.0.1:4567/12345678-1234-4567-8123-123456789abc/",
+        };
+        yield* Effect.flip(onboarding.registerTxy({ ...local, accessToken: phone.accessToken }));
+        yield* Effect.flip(onboarding.registerTxy({ ...local, httpBaseUrl: phone.httpBaseUrl }));
+        expect(calls).toHaveLength(requests);
+        yield* onboarding.registerTxy(local);
+        expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({ mobileTxy: "only" });
+        yield* registry.closeTxy(id, phone.connectionId);
         yield* onboarding.registerTxy(phone);
         expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({
           mobileTxy: "paired-lan",

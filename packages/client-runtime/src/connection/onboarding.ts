@@ -426,8 +426,12 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
       const valid = mobile
         ? input.connectionId.startsWith("convene-device:") &&
           input.connectionId.endsWith(":" + mobile.runnerId) &&
-          input.accessToken.startsWith("convene-mobile-") &&
-          httpBaseUrl === `${mobile.base}/clients/${mobile.runnerId}/_sessions/${mobile.sessionId}/`
+          (strict.transport === "P2P"
+            ? input.accessToken.startsWith("convene-peer-local-") &&
+              /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f-]{36}\/$/u.test(httpBaseUrl)
+            : input.accessToken.startsWith("convene-mobile-") &&
+              httpBaseUrl ===
+                `${mobile.base}/clients/${mobile.runnerId}/_sessions/${mobile.sessionId}/`)
         : input.connectionId.startsWith("convene-desktop:") &&
           input.accessToken.startsWith("convene-desktop-local-") &&
           url?.protocol === "http:" &&
@@ -435,9 +439,8 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
           url.port;
       const direct =
         strict.transport === "P2P" &&
-        !mobile &&
         strict.expectedEnvironmentId !== undefined &&
-        httpBaseUrl === url?.origin + "/";
+        (mobile !== undefined || httpBaseUrl === url?.origin + "/");
       if (!valid || (strict.transport !== "CLOUD" && !direct)) {
         return yield* new ConnectionBlockedError({
           reason: "configuration",
@@ -464,7 +467,7 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
     wsBaseUrl.protocol = wsBaseUrl.protocol === "https:" ? "wss:" : "ws:";
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
     const mode =
-      strict?.mobile && strict.expectedEnvironmentId !== undefined
+      strict?.mobile && strict.transport === "CLOUD" && strict.expectedEnvironmentId !== undefined
         ? ("paired-lan" as const)
         : ("only" as const);
     const registered = yield* registry.register(

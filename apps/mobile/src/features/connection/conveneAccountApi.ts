@@ -147,9 +147,10 @@ async function requestConvene<T>(
   token: string | undefined,
   read: (response: Response) => Promise<T>,
   method = body ? "POST" : "GET",
+  timeoutMs = 12_000,
 ): Promise<T> {
   const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(), 12_000);
+  const timer = setTimeout(() => timeout.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method,
@@ -174,6 +175,7 @@ export function fetchConvene<T>(
   body?: object,
   token?: string,
   method?: "DELETE",
+  timeoutMs?: number,
 ): Promise<T> {
   return requestConvene(
     url,
@@ -203,6 +205,7 @@ export function fetchConvene<T>(
       return json.success === true ? json.data : json;
     },
     method,
+    timeoutMs,
   );
 }
 
@@ -306,8 +309,27 @@ export function conveneApi(base: string) {
       const result = await fetchConvene<unknown>(root + "/push/preferences", change, token);
       return decodePreferences(result);
     },
-    list: async (token: string) =>
-      decodeConveneRunners(await fetchConvene<unknown>(root + "/runners", undefined, token)),
+    offer: (
+      body: { runner_id: string; environment_id: string; session_id: string; sdp: string },
+      token: string,
+    ) =>
+      fetchConvene<{ session_id: string; sdp: string; expires_at: string }>(
+        root + "/p2p/offer",
+        body,
+        token,
+        undefined,
+        18_000,
+      ),
+    cancel: (session_id: string, token: string) =>
+      fetchConvene(root + "/p2p/cancel", { session_id }, token),
+    list: async (token: string, capabilities = false) =>
+      decodeConveneRunners(
+        await fetchConvene<unknown>(
+          root + (capabilities ? "/runners?capabilities=true" : "/runners"),
+          undefined,
+          token,
+        ),
+      ),
     close: (session_id: string, token: string) =>
       fetchConvene(root + "/runners/close", { session_id }, token),
     logout: (device_id: string, refresh_token: string) =>
