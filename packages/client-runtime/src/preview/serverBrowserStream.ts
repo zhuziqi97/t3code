@@ -351,9 +351,9 @@ export function createPreviewStreamClient(
         "status" in message &&
         isPreviewStreamStatus(message.status)
       ) {
-        events.onStatus?.(message.status);
         if (message.status.state === "failed" || message.status.state === "installing")
           stopped = true;
+        events.onStatus?.(message.status);
         return;
       }
       const {
@@ -544,6 +544,7 @@ export function createPreviewStreamClient(
       return true;
     },
     stop: () => {
+      const intentional = !stopped;
       stopped = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
       const ws = socket;
@@ -552,7 +553,8 @@ export function createPreviewStreamClient(
       pausedFrame = null;
       withdrawFileChooser();
       withdrawSelectMenu();
-      ws?.close();
+      if (intentional && ws?.readyState === WebSocket.OPEN) ws.close(1000);
+      else ws?.close();
     },
   };
 }

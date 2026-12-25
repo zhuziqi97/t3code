@@ -12,11 +12,13 @@ import {
 import { createI18n } from "../i18n/createI18n.ts";
 
 class FakeSocket extends EventTarget {
+  static readonly CONNECTING = 0;
   static readonly OPEN = 1;
   static current: FakeSocket;
   readyState = 1;
   binaryType = "";
   readonly sent: string[] = [];
+  readonly closes: Array<number | undefined> = [];
   readonly url: string;
   constructor(url: string) {
     super();
@@ -26,7 +28,8 @@ class FakeSocket extends EventTarget {
   send(value: string) {
     this.sent.push(value);
   }
-  close() {
+  close(code?: number) {
+    this.closes.push(code);
     this.readyState = 3;
   }
   message(data: unknown) {
@@ -352,7 +355,51 @@ describe("preview connection failures and readiness", () => {
     const client = createPreviewStreamClient(target, events);
     return { client, events, socket: FakeSocket.current };
   };
-  it.each([1006, 1011, 1012])(
+  it("sends normal closure once when an established viewer intentionally stops", () => {
+    const { client, events, socket } = connect();
+    socket.dispatchEvent(new Event("open"));
+
+    client.stop();
+    client.stop();
+    socket.dispatchEvent(Object.assign(new Event("close"), { code: 1000, reason: "" }));
+    vi.runAllTimers();
+
+    expect(socket.closes).toEqual([1000]);
+    expect(events.onConnectionFailure).not.toHaveBeenCalled();
+    expect(events.onUnauthorized).not.toHaveBeenCalled();
+    expect(FakeSocket.current).toBe(socket);
+  });
+
+  it("cancels a pending handshake without requesting normal closure", () => {
+    const { client, events, socket } = connect();
+    socket.readyState = FakeSocket.CONNECTING;
+    client.stop();
+
+    expect(socket.closes).toEqual([undefined]);
+    expect(events.onConnectionFailure).not.toHaveBeenCalled();
+  });
+
+  it("keeps an errored socket on the connection failure path", () => {
+    const { client, events, socket } = connect();
+    socket.dispatchEvent(new Event("error"));
+    socket.dispatchEvent(Object.assign(new Event("close"), { code: 1006, reason: "" }));
+    client.stop();
+
+    expect(socket.closes).toEqual([undefined]);
+    expect(events.onConnectionFailure).toHaveBeenCalledOnce();
+  });
+
+  it("does not replace a reported launch failure with normal closure on teardown", () => {
+    const { client, events, socket } = connect();
+    events.onStatus.mockImplementation(() => client.stop());
+    socket.message(
+      JSON.stringify({ type: "status", status: { state: "failed", reason: "launch" } }),
+    );
+
+    expect(socket.closes).toEqual([undefined]);
+  });
+
+  it.each([1005, 1006, 1011, 1012])(
     "requests fresh access for transport close %s without claiming unauthorized",
     (code) => {
       const { client, events, socket } = connect();
