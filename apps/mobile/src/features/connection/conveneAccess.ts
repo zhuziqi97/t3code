@@ -6,6 +6,7 @@ import {
   type ConveneAccess,
   type ConveneRunner,
 } from "./conveneAccountApi";
+import type { PeerState } from "./convenePeer";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 
 class AuthorizationEnded extends Schema.TaggedError<AuthorizationEnded>()(
@@ -33,28 +34,28 @@ export function connectionFailure(error: unknown) {
 export type RunnerConnectionIssue = number | "network" | "connecting" | null;
 
 export function expiredConveneRoutes(
-  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" }>,
+  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" | "P2P" }>,
   now: number,
 ) {
   return [...relays].flatMap(([id, relay]) =>
-    relay.transport === "CLOUD" && relay.expiresAt <= now ? [id] : [],
+    relay.transport !== "PLATFORM" && relay.expiresAt <= now ? [id] : [],
   );
 }
 
 export function nextConveneRelayExpiry(
-  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" }>,
+  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" | "P2P" }>,
   now: number,
 ) {
   const deadline = Math.min(
     ...[...relays.values()]
-      .filter((relay) => relay.transport === "CLOUD" && relay.expiresAt > now)
+      .filter((relay) => relay.transport !== "PLATFORM" && relay.expiresAt > now)
       .map((relay) => relay.expiresAt),
   );
   return Number.isFinite(deadline) ? deadline : null;
 }
 
 export function unusableConveneRoutes(
-  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" }>,
+  relays: ReadonlyMap<string, { expiresAt: number; transport: "CLOUD" | "PLATFORM" | "P2P" }>,
   preferences: SavedConveneAccount["preferences"],
   now: number,
   knownRunners?: ReadonlySet<string>,
@@ -72,8 +73,9 @@ export async function refreshRunnerConnections(
     string,
     {
       expiresAt: number;
-      transport: ConveneRunner["transport"];
+      transport: ConveneRunner["transport"] | "P2P";
       connectionId: string | null;
+      readonly peerState?: () => PeerState;
       readonly sessionEnded?: boolean;
       readonly platformFallback?: boolean;
     }
@@ -81,13 +83,25 @@ export async function refreshRunnerConnections(
   failedRoutes: ReadonlySet<string>,
   connect: (runner: ConveneRunner) => Promise<unknown>,
   update: (unreachable: ReadonlyMap<string, RunnerConnectionIssue>) => void,
-  denied = new Map<string, 401 | 403>(),
+  denied = new Map<string, 401 | 403 | null>(),
   retryRunnerId?: string,
 ) {
   const pending = usable.filter((runner) => {
     if (retryRunnerId !== undefined) return runner.runner_id === retryRunnerId;
     if (denied.has(runner.runner_id)) return false;
     const prior = relays.get(runner.runner_id);
+    if (prior?.transport === "P2P") {
+      const state = prior.peerState?.();
+      if (state === "ice-failed" || state === "expired") return true;
+      // A closed session alone cannot distinguish revocation from a Runner restart.
+      if (state === "closed")
+        return (
+          prior.connectionId !== null &&
+          runner.connection_id !== null &&
+          prior.connectionId !== runner.connection_id
+        );
+      return state === "active" && prior.expiresAt <= Date.now();
+    }
     if (prior?.transport === "CLOUD")
       return prior.expiresAt <= Date.now() || prior.sessionEnded === true;
     const sameConnection = prior?.connectionId === runner.connection_id;
@@ -126,6 +140,11 @@ export async function refreshRunnerConnections(
               ? "network"
               : null;
         if (issue === 401 || issue === 403) denied.set(runner.runner_id, issue);
+        else if (
+          isConnectionBlocked(error) ||
+          (isConveneHttpError(error) && error.code === "P2P_REJECT")
+        )
+          denied.set(runner.runner_id, null);
         unreachable.set(runner.runner_id, issue);
       }
       update(new Map(unreachable));
@@ -138,6 +157,7 @@ export async function refreshRunnerConnections(
 export function createConveneAccess(
   active: () => SavedConveneAccount | undefined,
   generation: () => number,
+  capabilities = false,
 ) {
   let access: ConveneAccess | null = null;
   let accessRefresh: { version: number; result: Promise<ConveneAccess> } | undefined;
@@ -221,7 +241,7 @@ export function createConveneAccess(
     let credential = await obtainAccess(account, version);
     const list = () => {
       checkAccount(account, version);
-      return api.list(credential.access_token);
+      return api.list(credential.access_token, capabilities);
     };
     const runners = await list().catch(async (error) => {
       if (!isConveneHttpError(error) || error.status !== 401) throw error;
