@@ -25,7 +25,7 @@ class C3PeerModule : Module() {
         requireNotNull(peers[id]).connect(answer, deadline.toLong(), token)
       }
     }
-    Function("active") { id: String -> peers[id]?.active() == true }
+    Function("state") { id: String -> peers[id]?.state() ?: "cancelled" }
     AsyncFunction("close") Coroutine { id: String ->
       withContext(Dispatchers.IO) { peers.remove(id)?.close() }
     }

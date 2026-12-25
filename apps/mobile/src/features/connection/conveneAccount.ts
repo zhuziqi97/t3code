@@ -21,7 +21,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
-import { openMobileRoute, type MobilePeer } from "./convenePeer";
+import { openMobileRoute, type MobilePeer, type PeerState } from "./convenePeer";
 import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
 import * as Network from "expo-network";
@@ -78,6 +78,7 @@ type Relay = {
   connectionId: string | null;
   transport: "CLOUD" | "PLATFORM" | "P2P";
   closePeer?: () => Promise<void>;
+  peerState?: () => PeerState;
   expiresAt: number;
   cloudStatus?: ConveneCloudStatus;
   sessionEnded?: boolean;
@@ -123,7 +124,7 @@ let lastCallback: { url: string; result: Promise<boolean> } | undefined;
 
 const routeSubscriptions = new Map<string, () => void>();
 const cloudChecks = new Map<string, ReturnType<typeof createConveneCloudSessionCheck>>();
-let deniedRunners = new Map<string, 401 | 403>();
+let deniedRunners = new Map<string, 401 | 403 | null>();
 const opening = new Map<string, AbortController>();
 const runnerRemovals = new Map<string, Promise<void>>();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -701,7 +702,9 @@ async function connectRunner(
         connectionId: runner.connection_id,
         transport: route.transport,
         expiresAt: Date.parse(route.expires_at),
-        ...(route.transport === "P2P" ? { closePeer: route.closePeer } : {}),
+        ...(route.transport === "P2P"
+          ? { closePeer: route.closePeer, peerState: route.peerState }
+          : {}),
         cloudStatus: "connecting",
       }),
     });
@@ -730,6 +733,15 @@ async function connectRunner(
           if (version !== epoch || !AsyncResult.isSuccess(state)) return;
           const current = view.relays.get(runner.runner_id);
           if (!current || current.sessionId !== route.session_id) return;
+          if (
+            current.transport === "P2P" &&
+            (state.value.refusedRouteIds.includes(routeId) || state.value.phase === "blocked")
+          ) {
+            deniedRunners.set(
+              runner.runner_id,
+              state.value.lastFailure?.reason === "authentication" ? 401 : null,
+            );
+          }
           observe(state.value);
           const { status: cloudStatus, check } = observeCloud(
             state.value,
@@ -831,6 +843,10 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
         retryRunnerId,
       );
       if (version !== epoch) return;
+      for (const id of deniedRunners.keys()) {
+        if (view.relays.get(id)?.transport === "P2P") await removeRunnerRelay(account, id, token);
+        if (version !== epoch) return;
+      }
       const preferences = { ...account.preferences };
       let changed = false;
       for (const [runnerId, relay] of view.relays) {

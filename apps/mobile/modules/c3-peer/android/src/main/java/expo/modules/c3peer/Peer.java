@@ -27,7 +27,8 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   private final Set<Pipe> pipes = ConcurrentHashMap.newKeySet();
   private final Pipe session;
   private final String id;
-  private volatile boolean iceFailed, closed;
+  private volatile boolean iceFailed;
+  private volatile String state = "active";
   private ScheduledFuture<?> expiry;
   private PeerBridge bridge;
 
@@ -46,7 +47,7 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   }
 
   synchronized Pipe channel(String label) {
-    if (closed) throw new IllegalStateException();
+    if (!state.equals("active")) throw new IllegalStateException();
     Pipe pipe =
         new Pipe(
             pc.createDataChannel(label, new DataChannel.Init()),
@@ -82,7 +83,7 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
     }
     Log.i("C3Peer", "Gather ms=" + (android.os.SystemClock.elapsedRealtime() - start));
     synchronized (this) {
-      if (closed) throw new IOException();
+      if (!state.equals("active")) throw new IOException();
       String sdp = pc.getLocalDescription().description;
       if (!java.util.regex.Pattern.compile(
               "(?im)^a=candidate:\\S+ 1 udp \\d+ \\S+ [1-9]\\d* typ (host|srflx|prflx)\\b")
@@ -95,7 +96,7 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   String connect(String answer, long deadline, String token) throws Exception {
     Description remote = new Description();
     synchronized (this) {
-      if (closed) throw new IOException();
+      if (!state.equals("active")) throw new IOException();
       pc.setRemoteDescription(
           remote, new SessionDescription(SessionDescription.Type.ANSWER, answer));
     }
@@ -105,37 +106,43 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
     try {
       hello = session.read(15);
     } catch (IOException e) {
-      if (iceFailed) return "ice-failed";
+      if (state.equals("ice-failed")) return "ice-failed";
       throw e;
     } finally {
       Log.i("C3Peer", "ICE/session ms=" + (android.os.SystemClock.elapsedRealtime() - start));
     }
     synchronized (this) {
-      if (hello == null && !closed && pc.iceConnectionState() == IceConnectionState.CHECKING)
-        return "ice-failed";
-      if (closed
-          || hello == null
-          || !id.equals(hello.text())
-          || deadline <= System.currentTimeMillis())
+      if (hello == null
+          && state.equals("active")
+          && pc.iceConnectionState() == IceConnectionState.CHECKING) return "ice-failed";
+      if (!state.equals("active") || hello == null || deadline <= System.currentTimeMillis())
         throw new IOException("Peer identity unavailable");
+      if (hello.binary || !id.equals(hello.text())) return "session-mismatch";
       bridge = new PeerBridge(this::channel, token);
       bridge.start(0, true);
       expiry.cancel(false);
       expiry =
-          timer.schedule(this::close, deadline - System.currentTimeMillis(), TimeUnit.MILLISECONDS);
+          timer.schedule(
+              () -> finish("expired"),
+              deadline - System.currentTimeMillis(),
+              TimeUnit.MILLISECONDS);
       Log.i("C3Peer", "Session verified");
       return bridge.base();
     }
   }
 
-  boolean active() {
-    return !closed;
+  String state() {
+    return state;
   }
 
   public void close() {
+    finish(iceFailed ? "ice-failed" : "closed");
+  }
+
+  private void finish(String reason) {
     synchronized (this) {
-      if (closed) return;
-      closed = true;
+      if (!state.equals("active")) return;
+      state = reason;
       if (expiry != null) expiry.cancel(false);
     }
     gathered.completeExceptionally(new IOException());
