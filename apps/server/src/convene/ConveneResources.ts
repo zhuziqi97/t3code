@@ -125,6 +125,7 @@ const make = Effect.gen(function* () {
               (error.resourceType === "issue" ||
                 error.resourceType === "issue_comment" ||
                 error.resourceType === "document_node" ||
+                error.resourceType === "document_version" ||
                 error.resourceType === "module"))
           )
             return Effect.succeed(failure("notFound"));

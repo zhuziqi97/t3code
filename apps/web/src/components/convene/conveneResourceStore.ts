@@ -31,7 +31,8 @@ interface ResourceStore {
 
 export function createConveneResourceStore(
   read: (
-    target: ConveneResourceSurface,
+    source: ScopedThreadRef,
+    uri: string,
     page: number,
     startLine?: number,
   ) => Promise<ConveneResourceReadResult>,
@@ -53,7 +54,7 @@ export function createConveneResourceStore(
       if (readers.has(id)) return;
       const entry = {
         reader: createConveneResourceReader(
-          (_uri, page, line) => read(target, page, line),
+          (uri, page, line) => read(target.sourceThreadRef, uri, page, line),
           (state) => {
             if (readers.get(id) !== entry) return;
             set((s) => ({
@@ -122,15 +123,15 @@ export function createConveneResourceStore(
 }
 
 export const useConveneResourceStore = createConveneResourceStore(
-  async (target, page, startLine) => {
+  async (source, uri, page, startLine) => {
     const response = await runAtomCommand(
       appAtomRegistry,
       conveneEnvironment.readResource,
       {
-        environmentId: target.sourceThreadRef.environmentId,
+        environmentId: source.environmentId,
         input: {
-          threadId: target.sourceThreadRef.threadId,
-          uri: target.uri,
+          threadId: source.threadId,
+          uri,
           page,
           ...(startLine === undefined ? {} : { startLine }),
         },
@@ -139,7 +140,7 @@ export const useConveneResourceStore = createConveneResourceStore(
     );
     return response._tag === "Success"
       ? response.value
-      : conveneResourceTransportFailure(target.uri, squashAtomCommandFailure(response));
+      : conveneResourceTransportFailure(uri, squashAtomCommandFailure(response));
   },
   (ref, changed) => {
     const atom = Atom.make((get) => {
