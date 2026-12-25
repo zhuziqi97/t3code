@@ -355,7 +355,11 @@ describe("EnvironmentProviderSettings routing", () => {
       .element(page.getByText("The environment rejected the authentication request."))
       .toBeVisible();
     await expect
-      .element(page.getByText("Refresh the list in My computers to reconnect."))
+      .element(
+        page.getByText(
+          "In My computers, refresh the list and click Connect. If you see Disconnect, click it first.",
+        ),
+      )
       .toBeVisible();
     await expect.element(page.getByText(detail, { exact: true })).not.toBeInTheDocument();
 

@@ -332,7 +332,7 @@ function EnvironmentUnavailablePlaceholder({
       description={description}
     >
       {rejected ? (
-        <EmptyDescription>{gt`Refresh the list in My computers to reconnect.`}</EmptyDescription>
+        <EmptyDescription>{gt`In My computers, refresh the list and click Connect. If you see Disconnect, click it first.`}</EmptyDescription>
       ) : error ? (
         <ExpandableText
           key={environment.environmentId}
