@@ -378,6 +378,17 @@ export class ConveneIntegrationError extends Schema.TaggedError<ConveneIntegrati
 }
 
 export const CONVENE_P2P_CAPABILITY = "P2P_V1";
+export const ConveneIceServers = Schema.Array(
+  Schema.String.check(
+    Schema.makeFilter(
+      (value) => {
+        const match = /^stun:(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:.]+\]):([0-9]{1,5})$/u.exec(value);
+        return match !== null && Number(match[1]) > 0 && Number(match[1]) <= 65535;
+      },
+      { expected: "A STUN host and explicit UDP port" },
+    ),
+  ),
+);
 export const ConvenePeerControl = Schema.Union([
   Schema.Struct({
     TYPE: Schema.Literal("P2P_OFFER"),
@@ -386,7 +397,7 @@ export const ConvenePeerControl = Schema.Union([
     ENVIRONMENT_ID: Schema.NonEmptyString,
     SDP: Schema.NonEmptyString,
     EXPIRES_AT: Schema.NonEmptyString,
-    ICE_SERVERS: Schema.optional(Schema.Array(Schema.String.check(Schema.isPattern(/^stun:/u)))),
+    ICE_SERVERS: Schema.optional(ConveneIceServers),
   }),
   Schema.Struct({ TYPE: Schema.Literal("P2P_CANCEL"), SESSION_ID: leaseUuid }),
 ]);

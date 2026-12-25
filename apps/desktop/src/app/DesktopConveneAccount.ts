@@ -230,7 +230,7 @@ const make = Effect.gen(function* () {
       withAccount(async (account, token) => {
         const runners = await conveneDesktopApi(account.base).list(token);
         const now = await runPromise(Clock.currentTimeMillis);
-        return runners.map((runner) => {
+        return runners.map(({ ice_servers: _iceServers, ...runner }) => {
           const session = sessions.get(runner.runner_id);
           return {
             ...runner,
@@ -271,7 +271,7 @@ const make = Effect.gen(function* () {
 
             if (expectedEnvironmentId !== undefined) {
               const runners = await api.list(token);
-              const capable = runners.some(
+              const capable = runners.find(
                 (runner) =>
                   runner.runner_id === runnerId &&
                   runner.online &&
@@ -281,6 +281,7 @@ const make = Effect.gen(function* () {
                 const peer = await openConvenePeer({
                   runnerId,
                   environmentId: expectedEnvironmentId,
+                  iceServers: capable.ice_servers ?? [],
                   baseUrl: account.base,
                   accessToken: token,
                   signal,

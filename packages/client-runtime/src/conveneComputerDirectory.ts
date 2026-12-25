@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { ConveneIceServers, type EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 const Runner = Schema.Struct({
@@ -9,6 +9,7 @@ const Runner = Schema.Struct({
   client_version: Schema.NullOr(Schema.String),
   last_seen_at: Schema.NullOr(Schema.String),
   transport: Schema.NullOr(Schema.Literals(["PLATFORM", "CLOUD"])),
+  ice_servers: Schema.optionalKey(ConveneIceServers),
   capabilities: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 

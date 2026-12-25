@@ -1,5 +1,11 @@
 import { ConvenePeerControl, type ConvenePeerResult } from "@t3tools/contracts";
-import { createPeer, gatherPeer, peerChannel, type PeerChannel } from "@t3tools/shared/convenePeer";
+import {
+  createPeer,
+  gatherPeer,
+  peerChannel,
+  selectedPeerTypes,
+  type PeerChannel,
+} from "@t3tools/shared/convenePeer";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -54,7 +60,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (offer: Offer, send: Send
     (c) => Effect.sync(() => c.abort()),
   );
   const incoming = yield* Queue.unbounded<{ label: string; channel: PeerChannel }>();
-  const sdp = yield* Effect.tryPromise({
+  const { pc, sdp } = yield* Effect.tryPromise({
     catch: peerError,
     try: async () => {
       const pc = await createPeer(owner.signal, offer.ICE_SERVERS);
@@ -66,7 +72,10 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (offer: Offer, send: Send
         const channel = peerChannel(dc, owner.signal);
         Queue.offerUnsafe(incoming, { label: dc.getLabel(), channel });
       });
-      return gatherPeer(pc, owner.signal, () => pc.setRemoteDescription(offer.SDP, "offer"));
+      const sdp = await gatherPeer(pc, owner.signal, () =>
+        pc.setRemoteDescription(offer.SDP, "offer"),
+      );
+      return { pc, sdp };
     },
   }).pipe(Effect.timeout("12 seconds"));
   yield* send({ TYPE: "P2P_ANSWER", SESSION_ID: offer.SESSION_ID, SDP: sdp });
@@ -81,6 +90,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (offer: Offer, send: Send
         await session.channel.write(offer.SESSION_ID);
       },
     });
+    yield* Effect.logInfo("Convene peer connected", selectedPeerTypes(pc));
     while (true) {
       const { label, channel } = yield* Queue.take(incoming);
       if (label !== "HTTP" && label !== "WS") {
