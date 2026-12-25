@@ -174,8 +174,14 @@ export async function openConvenePeer(input: {
       { runner_id: input.runnerId, environment_id: input.environmentId, sdp },
       signal,
     );
-    if (!response.ok)
+    if (!response.ok) {
+      if (response.status === 409) {
+        const failure = await response.json().catch(() => null);
+        if (failure?.success === false && failure.error?.code === "RELAY_DIRECT_UNAVAILABLE")
+          throw new ConvenePeerUnavailable();
+      }
       throw Object.assign(new Error("Peer authorization failed"), { httpStatus: response.status });
+    }
     const { success, data } = await response.json();
     if (success !== true || data?.session_id !== session_id || typeof data.sdp !== "string")
       throw new Error("Invalid peer answer");
