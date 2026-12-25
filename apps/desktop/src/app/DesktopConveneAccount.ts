@@ -39,6 +39,7 @@ export class DesktopConveneAccountError extends Schema.TaggedError<DesktopConven
 export class DesktopConveneAccount extends Context.Service<
   DesktopConveneAccount,
   {
+    readonly liveConnections: Effect.Effect<ReadonlyMap<string, string>>;
     readonly get: Effect.Effect<Account | null, DesktopConveneAccountError>;
     readonly signIn: (base: string) => Effect.Effect<Account | null, DesktopConveneAccountError>;
     readonly signOut: Effect.Effect<void, DesktopConveneAccountError>;
@@ -81,6 +82,8 @@ const make = Effect.gen(function* () {
     string,
     {
       readonly sessionId: string;
+      readonly connectionId: string;
+      readonly expiresAt: number;
       readonly local: Awaited<ReturnType<typeof openConveneDesktopSession>>;
     }
   >();
@@ -157,6 +160,14 @@ const make = Effect.gen(function* () {
   }
 
   return DesktopConveneAccount.of({
+    liveConnections: Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      return new Map(
+        [...sessions.values()].flatMap(({ connectionId, expiresAt, local }) =>
+          expiresAt > now && local.isOpen() ? [[connectionId, local.httpBaseUrl]] : [],
+        ),
+      );
+    }),
     get: run(async () => publicAccount(await runPromise(readAccount))),
     signIn: Effect.fn("DesktopConveneAccount.signIn")((baseValue: string) =>
       run(async (signal) => {
@@ -172,7 +183,9 @@ const make = Effect.gen(function* () {
           base,
           "C3 Code Desktop",
           async (url) => {
-            await runPromise(shell.openExternal(url));
+            if (!(await runPromise(shell.openExternal(url)))) {
+              throw new Error("Could not open the system browser.");
+            }
           },
           AbortSignal.any([signal, AbortSignal.timeout(180_000)]),
         );
@@ -198,6 +211,7 @@ const make = Effect.gen(function* () {
     ),
     signOut: run(async () => {
       const account = await requireAccount();
+      await Promise.all([...sessions.values()].map(({ local }) => local.drain()));
       clearLocalSessions();
       try {
         await conveneDesktopApi(account.base).logout(account);
@@ -209,10 +223,15 @@ const make = Effect.gen(function* () {
     list: run(() =>
       withAccount(async (account, token) => {
         const runners = await conveneDesktopApi(account.base).list(token);
-        return runners.map((runner) => ({
-          ...runner,
-          transport: runner.transport === "CLOUD" ? "CLOUD" : null,
-        }));
+        const now = await runPromise(Clock.currentTimeMillis);
+        return runners.map((runner) => {
+          const session = sessions.get(runner.runner_id);
+          return {
+            ...runner,
+            transport: runner.transport === "CLOUD" ? "CLOUD" : null,
+            sessionOpen: !!session && session.expiresAt > now && session.local.isOpen(),
+          };
+        });
       }),
     ),
     open: Effect.fn("DesktopConveneAccount.open")((runnerId: string) =>
@@ -228,9 +247,15 @@ const make = Effect.gen(function* () {
           const route = await api.open(runnerId, token);
           try {
             const local = await openConveneDesktopSession({ ...route, allowedOrigins });
-            sessions.set(runnerId, { sessionId: route.sessionId, local });
+            const connectionId = `convene-desktop:${account.deviceId}:${runnerId}`;
+            sessions.set(runnerId, {
+              sessionId: route.sessionId,
+              connectionId,
+              expiresAt: route.expiresAt,
+              local,
+            });
             return {
-              connectionId: `convene-desktop:${account.deviceId}:${runnerId}`,
+              connectionId,
               httpBaseUrl: local.httpBaseUrl,
               accessToken: local.accessToken,
               transport: "CLOUD",
@@ -246,7 +271,7 @@ const make = Effect.gen(function* () {
       run(async () => {
         const existing = sessions.get(runnerId);
         if (!existing) return;
-        existing.local.close();
+        await existing.local.drain();
         await withAccount(async (account, token) => {
           await conveneDesktopApi(account.base).close(existing.sessionId, token);
         });

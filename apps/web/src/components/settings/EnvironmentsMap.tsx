@@ -5,6 +5,7 @@ import {
   connectionRouteKind,
   connectionRouteLabelText,
   connectionRoutes,
+  desktopTxyMode,
   routeHttpBaseUrl,
 } from "@t3tools/client-runtime/connection";
 import {
@@ -309,20 +310,24 @@ function useFleetGraph() {
     const connected = environment.connection.phase === "connected";
     const active = connected ? Option.getOrNull(prepared[index] ?? Option.none()) : null;
     const offersLinks = offersLinkedEnvironments(environment.serverConfig);
+    const routes = connectionRoutes(environment.entry);
+    const hidesRoutes = routes.some((route) => desktopTxyMode(route) !== undefined);
     return {
       environmentId: environment.environmentId,
       label: environment.label,
       machine: machineById.get(environment.environmentId)?.machine ?? null,
       phase: environment.connection.phase,
       enabled: environment.entry.enabled,
-      routes: connectionRoutes(environment.entry).map((route) => ({
-        id: connectionRouteId(route.target),
-        kind: connectionRouteKind(route),
-        ...(connectionRouteKind(route) === "tailnet" &&
-        routeHttpBaseUrl(route)?.startsWith("https:") === true
-          ? { label: connectionRouteLabelText(route, m) }
-          : {}),
-      })),
+      routes: hidesRoutes
+        ? []
+        : routes.map((route) => ({
+            id: connectionRouteId(route.target),
+            kind: connectionRouteKind(route),
+            ...(connectionRouteKind(route) === "tailnet" &&
+            routeHttpBaseUrl(route)?.startsWith("https:") === true
+              ? { label: connectionRouteLabelText(route, m) }
+              : {}),
+          })),
       activeRouteId: active === null ? null : connectionRouteId(active.target),
       refusedRouteIds: environment.refusedRouteIds,
       offersLinks,

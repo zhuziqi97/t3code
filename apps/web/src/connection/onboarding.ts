@@ -1,4 +1,4 @@
-import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { ConnectionOnboarding, EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
@@ -41,5 +41,32 @@ export const reachesEnvironment = createRuntimeCommand(connectionAtomRuntime, {
   execute: (input: { readonly host: string; readonly environmentId: EnvironmentId }) =>
     ConnectionOnboarding.ConnectionOnboarding.pipe(
       Effect.flatMap((onboarding) => onboarding.reaches(input)),
+    ),
+});
+
+export const connectConveneComputer = createRuntimeCommand(connectionAtomRuntime, {
+  label: "web:connection:open-convene-computer",
+  scheduler: onboardingScheduler,
+  concurrency: {
+    mode: "serial",
+    key: (input: ConnectionOnboarding.TxyConnectionInput) => input.connectionId,
+  },
+  execute: (input: ConnectionOnboarding.TxyConnectionInput) =>
+    ConnectionOnboarding.ConnectionOnboarding.pipe(
+      Effect.flatMap((onboarding) => onboarding.registerTxy(input)),
+    ),
+});
+
+export const closeConveneComputer = createRuntimeCommand(connectionAtomRuntime, {
+  label: "web:connection:close-convene-computer",
+  scheduler: onboardingScheduler,
+  concurrency: {
+    mode: "serial",
+    key: (input: { readonly environmentId: EnvironmentId; readonly connectionId: string }) =>
+      input.connectionId,
+  },
+  execute: (input: { readonly environmentId: EnvironmentId; readonly connectionId: string }) =>
+    EnvironmentRegistry.EnvironmentRegistry.pipe(
+      Effect.flatMap((registry) => registry.closeTxy(input.environmentId, input.connectionId)),
     ),
 });

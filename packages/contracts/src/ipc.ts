@@ -1180,6 +1180,7 @@ export const DesktopConveneComputerSchema = Schema.Struct({
   client_version: Schema.NullOr(Schema.String),
   last_seen_at: Schema.NullOr(Schema.String),
   transport: Schema.NullOr(Schema.Literal("CLOUD")),
+  sessionOpen: Schema.Boolean,
 });
 export type DesktopConveneComputer = typeof DesktopConveneComputerSchema.Type;
 

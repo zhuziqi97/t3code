@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as Electron from "electron";
 
 import * as DesktopConnectionCatalogStore from "../../app/DesktopConnectionCatalogStore.ts";
+import { DesktopConveneAccount } from "../../app/DesktopConveneAccount.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import * as SshOnboardingClaims from "../SshOnboardingClaims.ts";
@@ -14,7 +15,14 @@ export const getConnectionCatalog = DesktopIpc.makeIpcMethod({
   result: Schema.NullOr(Schema.String),
   handler: Effect.fn("desktop.ipc.connectionCatalog.get")(function* () {
     const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
-    return Option.getOrNull(yield* store.get);
+    const catalog = yield* store.get;
+    if (Option.isNone(catalog)) return null;
+    const account = yield* DesktopConveneAccount;
+    const liveConnections = yield* account.liveConnections;
+    return yield* DesktopConnectionCatalogStore.catalogForDesktopRenderer(
+      catalog.value,
+      liveConnections,
+    );
   }),
 });
 

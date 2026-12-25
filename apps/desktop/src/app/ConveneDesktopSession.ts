@@ -189,13 +189,26 @@ export async function openConveneDesktopSession(input: {
     throw new Error("Could not start the desktop session listener.");
   }
   localHost = `127.0.0.1:${address.port}`;
+  const close = () => {
+    server.close();
+    for (const socket of sockets) socket.destroy();
+    tickets.clear();
+  };
   return {
     httpBaseUrl: `http://${localHost}${upstream.pathname}`,
     accessToken: localToken,
-    close: () => {
-      server.close();
-      for (const socket of sockets) socket.destroy();
-      tickets.clear();
-    },
+    isOpen: () => server.listening,
+    close,
+    drain: () =>
+      new Promise<void>((resolve) => {
+        // Let the renderer's normal WebSocket close reach the Runner before tearing down the lease.
+        const deadline = AbortSignal.timeout(750);
+        deadline.addEventListener("abort", close, { once: true });
+        server.close(() => {
+          deadline.removeEventListener("abort", close);
+          tickets.clear();
+          resolve();
+        });
+      }),
   };
 }

@@ -1,7 +1,15 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ConnectionCatalogDocument } from "@t3tools/client-runtime/platform";
+import {
+  BearerConnectionCredential,
+  BearerConnectionProfile,
+  BearerConnectionTarget,
+} from "@t3tools/client-runtime/connection";
+import {
+  ConnectionCatalogDocument,
+  EMPTY_CONNECTION_CATALOG_DOCUMENT,
+} from "@t3tools/client-runtime/platform";
 import { EnvironmentId, type PersistedSavedEnvironmentRecord } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
@@ -21,6 +29,9 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
 const decodeConnectionCatalog = Schema.decodeEffect(
+  Schema.fromJsonString(ConnectionCatalogDocument),
+);
+const encodeConnectionCatalog = Schema.encodeEffect(
   Schema.fromJsonString(ConnectionCatalogDocument),
 );
 const encodeLegacySavedEnvironments = Schema.encodeEffect(
@@ -105,6 +116,82 @@ const withStore = <A, E, R>(
   }).pipe(Effect.provide(NodeServices.layer));
 
 describe("DesktopConnectionCatalogStore", () => {
+  it.effect(
+    "keeps live desktop sessions on renderer reload and drops obsolete sessions after main restarts",
+    () =>
+      Effect.gen(function* () {
+        const environmentId = EnvironmentId.make("home");
+        const desktopId = "convene-desktop:device:runner";
+        const directId = "paired-home";
+        const desktopUrl = "http://127.0.0.1:19680/clients/runner/_sessions/session/";
+        const desktopTarget = new BearerConnectionTarget({
+          environmentId,
+          label: "Home",
+          connectionId: desktopId,
+        });
+        const directTarget = new BearerConnectionTarget({
+          environmentId,
+          label: "Home",
+          connectionId: directId,
+        });
+        const desktopProfile = new BearerConnectionProfile({
+          environmentId,
+          label: "Home",
+          connectionId: desktopId,
+          httpBaseUrl: desktopUrl,
+          wsBaseUrl: desktopUrl.replace("http:", "ws:") + "ws",
+          authorization: "convene",
+          desktopTxy: "paired-lan",
+        });
+        const directProfile = new BearerConnectionProfile({
+          environmentId,
+          label: "Home",
+          connectionId: directId,
+          httpBaseUrl: "http://192.168.0.2:3773",
+          wsBaseUrl: "ws://192.168.0.2:3773/ws",
+        });
+        const desktopCredential = {
+          connectionId: desktopId,
+          credential: new BearerConnectionCredential({ token: "desktop-local" }),
+        };
+        const directCredential = {
+          connectionId: directId,
+          credential: new BearerConnectionCredential({ token: "direct" }),
+        };
+        const encoded = yield* encodeConnectionCatalog({
+          ...EMPTY_CONNECTION_CATALOG_DOCUMENT,
+          targets: [desktopTarget, directTarget],
+          profiles: [desktopProfile, directProfile],
+          credentials: [desktopCredential, directCredential],
+          pinnedEnvironmentIds: [environmentId],
+          lastConnectedRoutes: [{ environmentId, routeId: desktopId }],
+        });
+        assert.strictEqual(
+          yield* DesktopConnectionCatalogStore.catalogForDesktopRenderer(
+            encoded,
+            new Map([[desktopId, desktopUrl]]),
+          ),
+          encoded,
+        );
+        const reloaded = yield* DesktopConnectionCatalogStore.catalogForDesktopRenderer(
+          encoded,
+          new Map(),
+        );
+        const catalog = yield* decodeConnectionCatalog(reloaded);
+        assert.deepStrictEqual(catalog.targets, [directTarget]);
+        assert.deepStrictEqual(catalog.profiles, [directProfile]);
+        assert.deepStrictEqual(catalog.credentials, [directCredential]);
+        assert.deepStrictEqual(catalog.pinnedEnvironmentIds, [environmentId]);
+        assert.deepStrictEqual(catalog.lastConnectedRoutes, []);
+        assert.strictEqual(
+          yield* DesktopConnectionCatalogStore.catalogForDesktopRenderer(
+            encoded,
+            new Map([[desktopId, desktopUrl + "replacement"]]),
+          ),
+          reloaded,
+        );
+      }),
+  );
   const emptyCatalog =
     '{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[],"disabledEnvironmentIds":[]}';
 

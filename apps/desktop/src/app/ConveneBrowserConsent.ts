@@ -13,10 +13,10 @@ export async function requestConveneConsent(
   const code_challenge = NodeCrypto.createHash("sha256").update(code_verifier).digest("base64url");
   const consent = Promise.withResolvers<string | null>();
   const server = NodeHttp.createServer((request, response) => {
-    const callback = new URL(request.url ?? "", "http://127.0.0.1");
+    const callback = URL.parse(request.url ?? "", "http://127.0.0.1");
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Connection", "close");
-    if (request.method !== "GET" || callback.pathname !== "/callback") {
+    if (request.method !== "GET" || callback?.pathname !== "/callback") {
       response.writeHead(404).end();
       return;
     }
