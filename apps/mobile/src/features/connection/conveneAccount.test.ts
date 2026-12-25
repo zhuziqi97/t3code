@@ -300,6 +300,64 @@ const platformOpenRoute = {
   no_heartbeat: true,
 };
 
+it("keeps denied computers stopped until a targeted reconnect earns a fresh grant", async () => {
+  const other = "10000000-0000-4000-8000-000000000014";
+  let restored = false;
+  const requests = stubPlatform(({ path, body }) => {
+    if (path === runnerPath)
+      return ok(
+        [fallbackRunner, other].map((runner_id) => ({
+          runner_id,
+          name: runner_id,
+          online: true,
+          transport: "CLOUD",
+          connection_id: cloudSession,
+          client_version: null,
+          last_seen_at: null,
+        })),
+      );
+    if (path === runnerPath + "/open") {
+      if ((body as { runner_id: string }).runner_id === other)
+        return new Response(null, { status: 401 });
+      if (!restored) return new Response(null, { status: 403 });
+      return ok({ ...cloudOpenRoute, strict_cloud: true });
+    }
+    if (path === activationPath) return Response.json({ access_token: "convene-mobile-session" });
+    throw new Error(path);
+  });
+  const api = conveneApi(account.base);
+  const denied = new Map<string, 401 | 403>();
+  const refresh = async (retry?: string) =>
+    refreshRunnerConnections(
+      await api.list(credential.access_token),
+      new Map(),
+      new Set(),
+      (runner) => api.openStrictCloud(runner.runner_id, credential.access_token),
+      () => {},
+      denied,
+      retry,
+    );
+  const opens = () =>
+    requests.filter(({ path }) => path === runnerPath + "/open").map(({ body }) => body);
+  await refresh();
+  expect(denied).toEqual(
+    new Map([
+      [fallbackRunner, 403],
+      [other, 401],
+    ]),
+  );
+  await refresh(fallbackRunner);
+  expect(denied.get(fallbackRunner)).toBe(403);
+  restored = true;
+  await refresh();
+  expect(opens()).toHaveLength(3);
+  expect(await refresh(fallbackRunner)).toEqual(new Map([[other, 401]]));
+  expect(denied).toEqual(new Map([[other, 401]]));
+  expect(opens()).toHaveLength(4);
+  expect(opens().at(-1)).toEqual({ runner_id: fallbackRunner, transport: "CLOUD" });
+  expect(requests.at(-1)).toMatchObject({ path: activationPath, bearer: null });
+});
+
 it("requests a strict mobile lease and uses only the handoff for activation", async () => {
   const calls = stubPlatform(({ path }) => {
     if (path === runnerPath + "/open") return ok({ ...cloudOpenRoute, strict_cloud: true });
