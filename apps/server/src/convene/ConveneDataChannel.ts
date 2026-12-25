@@ -34,7 +34,11 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
   baseUrl: string,
   control: typeof ConveneDataControl.Type,
   report?: (result: typeof ConveneDataResult.Type) => Effect.Effect<void, Socket.SocketError>,
-  options?: { readonly receivedAt: bigint; readonly noHeartbeat: boolean },
+  options?: {
+    readonly receivedAt: bigint;
+    readonly noHeartbeat: boolean;
+    readonly peer?: Socket.Socket;
+  },
 ) {
   const started = options?.receivedAt ?? (yield* Clock.currentTimeNanos);
   let stage: typeof ConveneDataResult.Type.STAGE = "token";
@@ -61,18 +65,23 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
         code: "INVALID_PARAMS",
       });
     const cloud = control.DATA_URL !== undefined;
-    const url = new URL(
-      control.DATA_URL ?? `${baseUrl.replace(/\/$/, "")}/api/v1/execution-runners/data`,
-    );
-    if (!cloud) url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const token = cloud ? control.BIND_TOKEN : yield* platform.accessToken;
-    yield* mark("token_ready");
-    stage = "connect";
-    const rawSocket = yield* Effect.acquireRelease(
-      Effect.sync(() => new NodeWS.WebSocket(url)),
-      (socket) => Effect.sync(() => ConveneSocket.close(socket)),
-    );
-    const socket = yield* ConveneSocket.make(rawSocket);
+    let rawSocket: NodeWS.WebSocket | undefined;
+    let socket = options?.peer;
+    let token: string | undefined;
+    if (!socket) {
+      const url = new URL(
+        control.DATA_URL ?? `${baseUrl.replace(/\/$/, "")}/api/v1/execution-runners/data`,
+      );
+      if (!cloud) url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      token = cloud ? control.BIND_TOKEN : yield* platform.accessToken;
+      yield* mark("token_ready");
+      stage = "connect";
+      rawSocket = yield* Effect.acquireRelease(
+        Effect.sync(() => new NodeWS.WebSocket(url)),
+        (socket) => Effect.sync(() => ConveneSocket.close(socket)),
+      );
+      socket = yield* ConveneSocket.make(rawSocket);
+    }
     const writer = yield* socket.writer;
     const { pull } = yield* socket.reader;
     yield* mark("socket_open");
@@ -90,27 +99,30 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
       }),
       Effect.andThen(
         Effect.callback<void>((resume) => {
-          if (rawSocket.readyState >= NodeWS.WebSocket.CLOSING) {
+          const ws = rawSocket;
+          if (!ws || ws.readyState >= NodeWS.WebSocket.CLOSING) {
             resume(Effect.void);
             return;
           }
           const closed = () => resume(Effect.void);
-          rawSocket.once("close", closed);
-          return Effect.sync(() => rawSocket.off("close", closed));
+          ws.once("close", closed);
+          return Effect.sync(() => ws.off("close", closed));
         }),
       ),
       Effect.tap(() => mark("socket_closed")),
     );
-    stage = "authenticate";
-    yield* send({ TYPE: "AUTHENTICATE", TOKEN: token });
-    stage = "bind";
-    yield* send({
-      TYPE: "BIND_DATA_CHANNEL",
-      REQUEST_ID: control.REQUEST_ID,
-      CONNECTION_ID: control.CONNECTION_ID,
-      ...observation(),
-    });
-    yield* mark("bind_sent");
+    if (!options?.peer) {
+      stage = "authenticate";
+      yield* send({ TYPE: "AUTHENTICATE", TOKEN: token });
+      stage = "bind";
+      yield* send({
+        TYPE: "BIND_DATA_CHANNEL",
+        REQUEST_ID: control.REQUEST_ID,
+        CONNECTION_ID: control.CONNECTION_ID,
+        ...observation(),
+      });
+      yield* mark("bind_sent");
+    }
     stage = "request";
     const frames = yield* pull;
     yield* mark("request_received");
@@ -162,7 +174,7 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
       return;
     }
     const request = yield* decodeHttpOpen(first);
-    if (cloud && request.ACCESS !== "WEB")
+    if ((cloud || options?.peer) && request.ACCESS !== "WEB")
       return yield* new ConveneIntegrationError({
         operation: "data-channel",
         code: "INVALID_PARAMS",

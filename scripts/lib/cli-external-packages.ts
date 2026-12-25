@@ -13,6 +13,7 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "@transcribe-cpp/",
   "koffi",
   "node-datachannel",
+  "detect-libc",
   "@node-datachannel/",
   "@koromix/",
   // The dictation cleanup worker requires it from disk and it loads per-platform binaries.

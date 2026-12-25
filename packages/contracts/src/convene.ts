@@ -376,3 +376,25 @@ export class ConveneIntegrationError extends Schema.TaggedError<ConveneIntegrati
     return `Convene ${this.operation} failed (${this.code}).`;
   }
 }
+
+export const CONVENE_P2P_CAPABILITY = "P2P_V1";
+export const ConvenePeerControl = Schema.Union([
+  Schema.Struct({
+    TYPE: Schema.Literal("P2P_OFFER"),
+    SESSION_ID: leaseUuid,
+    RUNNER_ID: Schema.NonEmptyString,
+    ENVIRONMENT_ID: Schema.NonEmptyString,
+    SDP: Schema.NonEmptyString,
+    EXPIRES_AT: Schema.NonEmptyString,
+    ICE_SERVERS: Schema.optional(Schema.Array(Schema.String.check(Schema.isPattern(/^stun:/u)))),
+  }),
+  Schema.Struct({ TYPE: Schema.Literal("P2P_CANCEL"), SESSION_ID: leaseUuid }),
+]);
+export const ConvenePeerResult = Schema.Union([
+  Schema.Struct({
+    TYPE: Schema.Literal("P2P_ANSWER"),
+    SESSION_ID: leaseUuid,
+    SDP: Schema.NonEmptyString,
+  }),
+  Schema.Struct({ TYPE: Schema.Literal("P2P_REJECT"), SESSION_ID: leaseUuid }),
+]);

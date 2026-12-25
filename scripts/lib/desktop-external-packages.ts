@@ -7,6 +7,7 @@ const DESKTOP_RUNTIME_EXTERNAL_PREFIXES = [
   "ffi-rs",
   "koffi",
   "node-datachannel",
+  "detect-libc",
   "@node-datachannel/",
   "@koromix/",
   "@yuuang/",
