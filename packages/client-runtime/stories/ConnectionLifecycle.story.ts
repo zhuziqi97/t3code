@@ -1,11 +1,81 @@
 import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
 import { describe, it } from "@effect/vitest";
 
+import {
+  BearerConnectionCredential,
+  BearerConnectionProfile,
+  BearerConnectionRegistration,
+} from "../src/connection/catalog.ts";
+import { BearerConnectionTarget } from "../src/connection/model.ts";
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection } = Story;
 
 describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
+  it.effect.each(["available", "timeout", "denied", "unbound"] as const)(
+    "desktop TXY with independently paired LAN: %s",
+    (condition) => {
+      const lan = "http://192.168.1.51:3773";
+      const relay = "http://127.0.0.1:40123";
+      const box = Story.Host.define("env-desktop", {
+        label: "Home",
+        httpBaseUrl: lan,
+        aliasOrigins: [relay],
+        acceptedBearerTokens: ["direct-token", "convene-desktop-local-fixture"],
+      });
+      const target = new BearerConnectionTarget({
+        environmentId: box.environmentId,
+        label: "Home",
+        connectionId: "convene-desktop:device:runner",
+      });
+      return Story.make({
+        name: "desktop-txy-" + condition,
+        initialNetworkStatus: "offline",
+        hosts: [box],
+      })(
+        Connection.setEndpoint(box, { origin: lan, httpSilent: condition === "timeout" }),
+        Story.Client.registerBearer(box, {
+          bearerToken: condition === "denied" ? "revoked" : "direct-token",
+        }),
+        Story.Client.register(
+          "desktop TXY",
+          new BearerConnectionRegistration({
+            target,
+            profile: new BearerConnectionProfile({
+              connectionId: target.connectionId,
+              label: target.label,
+              environmentId: target.environmentId,
+              httpBaseUrl: relay,
+              wsBaseUrl: "ws://127.0.0.1:40123/ws",
+              authorization: "convene",
+              desktopTxy: condition === "unbound" ? "only" : "paired-lan",
+              conveneNoHeartbeat: true,
+            }),
+            credential: new BearerConnectionCredential({ token: "convene-desktop-local-fixture" }),
+          }),
+        ),
+        Story.Client.awaitPhase(box, "offline"),
+        Story.settle(1),
+        Story.Network.setStatus("online"),
+        Connection.stepUntil(box, {
+          step: "1 second",
+          maxSteps: 20,
+          phase: condition === "denied" ? "blocked" : "connected",
+        }),
+        condition === "denied"
+          ? Connection.expectState(box, {
+              failure: { tag: "ConnectionBlockedError", reason: "authentication" },
+            })
+          : Connection.expectState(box, {
+              prepared:
+                condition === "timeout" || condition === "unbound"
+                  ? { httpBaseUrl: relay, bearerToken: "convene-desktop-local-fixture" }
+                  : { httpBaseUrl: lan, bearerToken: "direct-token" },
+            }),
+      );
+    },
+  );
+
   it.effect(
     "ignores offline for primary, gates relay while offline, honors retryNow, and prioritizes disconnect over wakeups",
     () => {
