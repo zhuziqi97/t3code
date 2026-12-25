@@ -1,6 +1,8 @@
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  EnvironmentId,
   EventId,
   MessageId,
   RunId,
@@ -234,6 +236,9 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
       latestApplicationSequence: Effect.succeed(0),
       streamApplicationEvents: () => Stream.empty,
       streamProjectedApplicationEvents: () => Stream.empty,
+    }),
+    Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+      getEnvironmentId: Effect.succeed(EnvironmentId.make("test-environment")),
     }),
     Layer.mock(ConveneNative.ConveneNative)({}),
   );
@@ -569,6 +574,9 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
       FetchHttpClient.layer,
       Layer.mock(EnvironmentAuth.EnvironmentAuth)({ revokeSession: () => Effect.succeed(true) }),
       Layer.mock(ProjectionStore.ProjectionStoreV2)({ getThread: () => Effect.succeed(thread) }),
+      Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("test-environment")),
+      }),
       Layer.mock(ConveneNative.ConveneNative)({}),
       Layer.mock(ConvenePlatform.ConvenePlatform)({
         readConnection: Effect.succeedSome({
@@ -878,6 +886,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
               if (message.TYPE === "HELLO") {
                 helloCount++;
                 hello = message.PAYLOAD as Record<string, unknown>;
+                assert.deepEqual(hello.CAPABILITIES, ["P2P_V1"]);
                 assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 4 }]);
                 yield* send({
                   TYPE: "OPEN_DATA_CHANNEL",
@@ -1162,6 +1171,9 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
                 return reverse ? items.toReversed() : items;
               }),
         changes: Stream.fromPubSub(workspaceChanges),
+      }),
+      Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("test-environment")),
       }),
       Layer.mock(ConveneNative.ConveneNative)({}),
       Layer.mock(ConveneConfiguration.ConveneConfiguration)({

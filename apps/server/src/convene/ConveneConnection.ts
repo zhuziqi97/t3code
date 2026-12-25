@@ -1,6 +1,7 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import {
   CONVENE_SUPPORTED_PROTOCOLS,
+  CONVENE_P2P_CAPABILITY,
   ConveneDataControl,
   ConveneIntegrationError,
   GitCommandError,
@@ -41,6 +42,8 @@ import packageJson from "../../package.json" with { type: "json" };
 import { CONVENE_BUILD_INFO } from "../conveneBuildInfo.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
 import * as ConveneMcp from "./ConveneMcp.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ConvenePeer from "./ConvenePeer.ts";
 import * as ConveneDataChannel from "./ConveneDataChannel.ts";
 import * as ConveneWeb from "./ConveneWeb.ts";
 import * as ConveneWorkspaces from "./ConveneWorkspaces.ts";
@@ -440,9 +443,20 @@ const start = Effect.fn("ConveneConnection.start")(function* (
           }),
         );
       });
+      const identity = yield* ServerEnvironment.ServerEnvironmentIdentity;
+      const available = yield* Effect.promise(() =>
+        import("node-datachannel").then(
+          () => true,
+          () => false,
+        ),
+      );
+      const peer = available
+        ? ConvenePeer.make(paired.runnerId, yield* identity.getEnvironmentId, send)
+        : undefined;
       yield* send({ TYPE: "AUTHENTICATE", TOKEN: token });
       yield* sendMessage("HELLO", {
         CLIENT_TYPE: "t3",
+        ...(peer ? { CAPABILITIES: [CONVENE_P2P_CAPABILITY] } : {}),
         CLIENT_VERSION: packageJson.version,
         INSTANCE_ID: direct.instanceId,
         RUNNER_BUILD_ID:
@@ -506,6 +520,10 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             if (typeof frame !== "string" && !(frame instanceof Uint8Array)) continue;
             const text = typeof frame === "string" ? frame : new TextDecoder().decode(frame);
             const raw = yield* decodeMessageType(text);
+            if (raw.TYPE === "P2P_OFFER" || raw.TYPE === "P2P_CANCEL") {
+              if (ack && peer) yield* peer(text).pipe(Effect.provide(webContext));
+              continue;
+            }
             if (raw.TYPE === "OPEN_DATA_CHANNEL" || raw.TYPE === "CANCEL_DATA_CHANNEL") {
               const decoded = yield* decodeDataControl(text).pipe(Effect.option);
               if (
