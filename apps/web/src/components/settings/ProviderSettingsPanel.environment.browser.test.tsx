@@ -1,5 +1,12 @@
 import { RegistryContext } from "@effect/atom-react";
 import {
+  AVAILABLE_CONNECTION_STATE,
+  BearerConnectionProfile,
+  BearerConnectionTarget,
+  ConnectionBlockedError,
+  type SupervisorConnectionState,
+} from "@t3tools/client-runtime/connection";
+import {
   DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
   ProviderDriverKind,
@@ -8,15 +15,19 @@ import {
   type ServerProvider,
   type UnifiedSettings,
 } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import type { EnvironmentPresentation } from "~/state/environments";
 import { act, render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({
+  environments: null as unknown as Atom.Writable<ReadonlyArray<EnvironmentPresentation>>,
+  connection: null as unknown as Atom.Writable<AsyncResult.AsyncResult<SupervisorConnectionState>>,
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
   providerAuthQuery: null as unknown,
   providerAuth: null as ProviderAuthState | null,
@@ -37,6 +48,40 @@ const state = vi.hoisted(() => ({
   mutateProviderInstance: vi.fn(),
   confirm: vi.fn<() => Promise<boolean>>(),
 }));
+
+vi.mock(import("~/state/environments"), async (original) => {
+  const { useAtomValue } = await import("@effect/atom-react");
+  const { Atom } = await import("effect/reactivity");
+  state.environments = Atom.make<ReadonlyArray<EnvironmentPresentation>>([]).pipe(Atom.keepAlive);
+  return {
+    ...(await original()),
+    useEnvironments: () => {
+      const environments = [...useAtomValue(state.environments)];
+      return {
+        isReady: true,
+        networkStatus: "online",
+        environments,
+        presentationById: new Map(
+          environments.map((environment) => [environment.environmentId, environment]),
+        ),
+      };
+    },
+    usePrimaryEnvironmentId: () => null,
+  };
+});
+vi.mock(import("~/connection/catalog"), async (original) => {
+  const actual = await original();
+  const { AsyncResult, Atom } = await import("effect/reactivity");
+  state.connection = Atom.make<AsyncResult.AsyncResult<SupervisorConnectionState>>(
+    AsyncResult.initial(),
+  ).pipe(Atom.keepAlive);
+  return {
+    environmentCatalog: {
+      ...actual.environmentCatalog,
+      stateAtom: (() => state.connection) as typeof actual.environmentCatalog.stateAtom,
+    },
+  };
+});
 
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
@@ -170,7 +215,7 @@ vi.mock(import("../ProviderUpdatesAction"), async (original) => ({
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { providerManualRefreshStampAtom } from "../../state/server";
-import { EnvironmentProviderSettings } from "./ProviderSettingsPanel";
+import { EnvironmentProviderSettings, ProviderSettingsPanel } from "./ProviderSettingsPanel";
 
 const environmentId = EnvironmentId.make("remote-device");
 const codexId = ProviderInstanceId.make("codex");
@@ -249,6 +294,75 @@ async function setup() {
 }
 
 describe("EnvironmentProviderSettings routing", () => {
+  it("keeps Convene connection details out of provider settings and preserves ordinary diagnostics", async () => {
+    await setup();
+    const managedId = EnvironmentId.make("convene-computer");
+    const ordinaryId = EnvironmentId.make("ordinary-computer");
+    const address = "http://127.0.0.1:19689/";
+    const detail = `Remote environment endpoint ${address} is unavailable. T3 Connect may be blocked.`;
+    function sample(id: EnvironmentId, managed: boolean): EnvironmentPresentation {
+      const identity = { connectionId: String(id), environmentId: id, label: String(id) };
+      return {
+        environmentId: id,
+        label: identity.label,
+        displayUrl: address,
+        relayManaged: false,
+        pinned: false,
+        entry: {
+          target: new BearerConnectionTarget(identity),
+          profile: Option.some(
+            new BearerConnectionProfile({
+              ...identity,
+              httpBaseUrl: address,
+              wsBaseUrl: "ws://127.0.0.1:19689/ws",
+              ...(managed ? { authorization: "convene", desktopTxy: "only" } : {}),
+            }),
+          ),
+          enabled: true,
+        },
+        connection: { phase: "reconnecting", error: detail, traceId: null },
+        serverConfig: null,
+        refusedRouteIds: [],
+      };
+    }
+    const managed = sample(managedId, true);
+    const ordinary = sample(ordinaryId, false);
+    const providerPanel = (selected: EnvironmentId) => (
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <ProviderSettingsPanel environmentId={selected} scoped />
+      </RegistryContext.Provider>
+    );
+    await act(async () => appAtomRegistry.set(state.environments, [managed, ordinary]));
+    await using screen = await render(providerPanel(managedId));
+    await expect.element(page.getByText("Failed to connect. Reconnecting...")).toBeVisible();
+    await expect.element(page.getByText(detail, { exact: true })).not.toBeInTheDocument();
+
+    await act(async () => {
+      appAtomRegistry.set(
+        state.connection,
+        AsyncResult.success({
+          ...AVAILABLE_CONNECTION_STATE,
+          phase: "blocked",
+          lastFailure: new ConnectionBlockedError({ reason: "authentication", detail }),
+        }),
+      );
+      appAtomRegistry.set(state.environments, [
+        { ...managed, connection: { ...managed.connection, phase: "error" } },
+        ordinary,
+      ]);
+    });
+    await expect
+      .element(page.getByText("The environment rejected the authentication request."))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("Refresh the list in My computers to reconnect."))
+      .toBeVisible();
+    await expect.element(page.getByText(detail, { exact: true })).not.toBeInTheDocument();
+
+    await screen.rerender(providerPanel(ordinaryId));
+    await expect.element(page.getByText(detail, { exact: true })).toBeVisible();
+  });
+
   it("does not substitute another account when the requested instance was removed", async () => {
     await setup();
     await setProviders([provider()]);

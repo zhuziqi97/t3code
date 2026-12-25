@@ -16,6 +16,7 @@ vi.mock("../components/settings/SettingsScopeContext", async (original) => ({
   ...(await original<typeof import("../components/settings/SettingsScopeContext")>()),
   useSettingsScope: () => ({
     environment: null,
+    environments: [],
     scope: state.named ? { kind: "environment", label: "开发电脑 / Raw laptop" } : { kind: "all" },
   }),
 }));
