@@ -32,6 +32,7 @@ export interface DesktopPreviewOverlay {
 export interface ThreadPreviewState {
   snapshot: PreviewSessionSnapshot | null;
   sessions: Record<string, PreviewSessionSnapshot>;
+  endedServerTabs: Record<string, PreviewSessionSnapshot>;
   /** Tabs intentionally closed by this client. Stale list snapshots must not resurrect them. */
   suppressedTabIds: ReadonlySet<string>;
   /** Tabs this client is closing whose page stays mounted until the server confirms. */
@@ -48,6 +49,7 @@ export interface ThreadPreviewState {
 const EMPTY_THREAD_PREVIEW_STATE: ThreadPreviewState = Object.freeze({
   snapshot: null,
   sessions: {},
+  endedServerTabs: {},
   suppressedTabIds: new Set<string>(),
   closingTabIds: new Set<string>(),
   activeTabId: null,
@@ -168,6 +170,27 @@ const removeSession = (current: ThreadPreviewState, tabId: string): ThreadPrevie
   };
 };
 
+function withoutEndedServerTab(current: ThreadPreviewState, tabId: string): ThreadPreviewState {
+  if (!current.endedServerTabs[tabId]) return current;
+  const { [tabId]: _ended, ...endedServerTabs } = current.endedServerTabs;
+  return { ...current, endedServerTabs };
+}
+
+export function discardEndedPreviewTab(ref: ScopedThreadRef, tabId: string): void {
+  updateThreadPreviewState(ref, (current) => withoutEndedServerTab(current, tabId));
+}
+
+export function markPreviewTabGone(ref: ScopedThreadRef, tabId: string): void {
+  updateThreadPreviewState(ref, (current) => {
+    const snapshot = current.sessions[tabId];
+    if (snapshot?.runtime !== "server" || current.closingTabIds.has(tabId)) return current;
+    return {
+      ...removeSession(current, tabId),
+      endedServerTabs: { ...current.endedServerTabs, [tabId]: snapshot },
+    };
+  });
+}
+
 export function useThreadPreviewState(ref: ScopedThreadRef | null | undefined): ThreadPreviewState {
   const atom = ref ? previewStateAtom(scopedThreadKey(ref)) : emptyPreviewStateAtom;
   return useAtomValue(atom);
@@ -237,7 +260,7 @@ export function applyPreviewServerEvent(ref: ScopedThreadRef, event: PreviewEven
           };
         }
         case "closed": {
-          const closed = removeSession(current, event.tabId);
+          const closed = withoutEndedServerTab(removeSession(current, event.tabId), event.tabId);
           if (!closed.suppressedTabIds.has(event.tabId)) return closed;
           const suppressedTabIds = new Set(closed.suppressedTabIds);
           suppressedTabIds.delete(event.tabId);
@@ -331,6 +354,20 @@ export function reconcilePreviewServerSessions(
       recentlySeenUrls = rememberSnapshotUrl(recentlySeenUrls, next);
     }
 
+    // An empty list can be normal on the same server. A new epoch means the old browser
+    // processes are gone, but the open panel tabs can still offer an explicit reopen.
+    const endedServerTabs =
+      !sameServer && current.serverEpoch !== null
+        ? {
+            ...current.endedServerTabs,
+            ...Object.fromEntries(
+              Object.entries(current.sessions).filter(
+                ([tabId, tab]) =>
+                  tab.runtime === "server" && !sessions[tabId] && !current.closingTabIds.has(tabId),
+              ),
+            ),
+          }
+        : current.endedServerTabs;
     const fallback = latestSnapshot(sessions);
     const activeTabId =
       current.activeTabId && sessions[current.activeTabId]
@@ -365,6 +402,7 @@ export function reconcilePreviewServerSessions(
     return {
       ...current,
       sessions,
+      endedServerTabs,
       suppressedTabIds,
       activeTabId,
       snapshot,

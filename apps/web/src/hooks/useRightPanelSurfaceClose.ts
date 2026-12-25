@@ -16,7 +16,11 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 import { focusPanelTerminalAfterClose } from "../lib/terminalFocus";
 import { readLocalApi } from "../localApi";
-import { readThreadPreviewState, setActivePreviewTab } from "../previewStateStore";
+import {
+  discardEndedPreviewTab,
+  readThreadPreviewState,
+  setActivePreviewTab,
+} from "../previewStateStore";
 import {
   selectActiveRightPanelSurface,
   selectThreadRightPanelState,
@@ -55,14 +59,18 @@ export function useRightPanelSurfaceClose(input: {
   );
 
   const releaseSurfaceResources = (ref: ScopedThreadRef, surface: RightPanelSurface) => {
-    // Without preview access, server state remains until an authorized close or restart.
-    if (canOperatePreview && surface.kind === "preview" && surface.resourceId) {
-      void closePreviewSession({
-        closePreview,
-        snapshot: readThreadPreviewState(ref).sessions[surface.resourceId] ?? null,
-        tabId: surface.resourceId,
-        threadRef: ref,
-      });
+    if (surface.kind === "preview" && surface.resourceId) {
+      const state = readThreadPreviewState(ref);
+      if (state.endedServerTabs[surface.resourceId]) {
+        discardEndedPreviewTab(ref, surface.resourceId);
+      } else if (canOperatePreview) {
+        void closePreviewSession({
+          closePreview,
+          snapshot: state.sessions[surface.resourceId] ?? null,
+          tabId: surface.resourceId,
+          threadRef: ref,
+        });
+      }
     }
     if (
       surface.kind === "terminal" &&

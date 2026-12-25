@@ -14,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  AuthPreviewOperateScope,
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
@@ -48,6 +49,9 @@ import { ensureLocalApi } from "~/localApi";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { getClientSettings } from "~/hooks/useSettings";
 import {
+  discardEndedPreviewTab,
+  markPreviewTabGone,
+  readThreadPreviewState,
   previewNavStatus,
   rememberPreviewUrl,
   updatePreviewServerSnapshot,
@@ -96,6 +100,7 @@ import { PreviewFileNotShown, PreviewUnreachable } from "./PreviewUnreachable";
 import type { MessageResolver } from "~/i18n/messages";
 import { revealInFileExplorerLabel } from "./fileExplorerLabel";
 import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
 import {
   alternatePreviewRuntime,
@@ -226,6 +231,12 @@ export function PreviewView({
   const composerRef = useComposerHandleContext();
   const environmentHttpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
   const open = useAtomCommand(previewEnvironment.open);
+  const reopen = useAtomCommand(previewEnvironment.open, { reportFailure: false });
+  const canOperateBrowser = useEnvironmentScope(threadRef.environmentId, AuthPreviewOperateScope);
+  const [reopeningTabId, setReopeningTabId] = useState<string | null>(null);
+  const [reopenFailure, setReopenFailure] = useState<{ tabId: string; message: string } | null>(
+    null,
+  );
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const environmentLabel = useEnvironment(threadRef.environmentId)?.label ?? null;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -248,7 +259,9 @@ export function PreviewView({
         ? runtimeTabId
         : findActiveBrowserRecordingRuntimeTabId(threadRef, tabId)
       : null;
-  const snapshot = tabId ? (previewState.sessions[tabId] ?? null) : null;
+  const activeSnapshot = tabId ? previewState.sessions[tabId] : undefined;
+  const endedTab = tabId && !activeSnapshot ? previewState.endedServerTabs[tabId] : undefined;
+  const snapshot = activeSnapshot ?? endedTab ?? null;
   const nativeServerTab = useRendersServerTabNatively(threadRef.environmentId, snapshot);
   const isServerTab = snapshot?.runtime === "server" && !nativeServerTab;
   const serverOwnsRendering = snapshot?.runtime === "server";
@@ -269,7 +282,8 @@ export function PreviewView({
     );
   }, [serverToolbarShown]);
   const [serverControlledTabId, setServerControlledTabId] = useState<string | null>(null);
-  const serverInputDisabled = isServerTab && serverControlledTabId !== runtimeTabId;
+  const serverInputDisabled =
+    endedTab !== undefined || (isServerTab && serverControlledTabId !== runtimeTabId);
   const [serverStreamSettledTabId, setServerStreamSettledTabId] = useState<string | null>(null);
   // A desktop page that mounted before its tab went headless leaves its stale state here.
   const desktopOverlay =
@@ -277,14 +291,18 @@ export function PreviewView({
   const layoutZoomFactor = useBrowserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
   const navStatus = previewNavStatus(snapshot, desktopOverlay);
   const url = navStatus._tag === "Idle" ? "" : navStatus.url;
-  const loading = desktopOverlay?.loading ?? navStatus._tag === "Loading";
+  const loading = !endedTab && (desktopOverlay?.loading ?? navStatus._tag === "Loading");
   const canGoBack = desktopOverlay?.canGoBack ?? snapshot?.canGoBack ?? false;
   const canGoForward = desktopOverlay?.canGoForward ?? snapshot?.canGoForward ?? false;
   const refreshDisabled = navStatus._tag === "Idle";
-  const isUnreachable = !oldDesktopTab && navStatus._tag === "LoadFailed";
-  const showEmptyState = oldDesktopTab || navStatus._tag === "Idle";
+  const isUnreachable = !endedTab && !oldDesktopTab && navStatus._tag === "LoadFailed";
+  const showEmptyState = !endedTab && (oldDesktopTab || navStatus._tag === "Idle");
   const serverStreamPending =
-    isServerTab && !showEmptyState && !isUnreachable && serverStreamSettledTabId !== runtimeTabId;
+    !endedTab &&
+    isServerTab &&
+    !showEmptyState &&
+    !isUnreachable &&
+    serverStreamSettledTabId !== runtimeTabId;
   const controller = desktopOverlay?.controller ?? "none";
   const viewport = snapshot?.viewport ?? FILL_PREVIEW_VIEWPORT;
   const serverLockedAspectRatio = lockedViewportAspectRatio(serverAspectRatio, viewport);
@@ -380,6 +398,46 @@ export function PreviewView({
           ? gt`Enter an http or https URL.`
           : (thrownErrorMessage(error, messages) ?? gt`An error occurred.`),
       });
+    }
+  };
+
+  const handleReopen = async () => {
+    if (!endedTab || !canOperateBrowser || reopeningTabId !== null) return;
+    const { tabId: endedId, navStatus, profileId, viewport, zoomFactor, colorScheme } = endedTab;
+    setReopeningTabId(endedId);
+    setReopenFailure(null);
+    try {
+      const result = await openPreviewSession({
+        openPreview: reopen,
+        threadRef,
+        runtime: "server",
+        ...(navStatus._tag === "Idle" ? {} : { url: navStatus.url }),
+        ...(profileId === undefined ? {} : { profileId }),
+        ...(viewport === undefined ? {} : { viewport }),
+        ...(zoomFactor === undefined ? {} : { zoomFactor }),
+        ...(colorScheme === undefined ? {} : { colorScheme }),
+      });
+      if (result._tag === "Success") {
+        if (!readThreadPreviewState(threadRef).endedServerTabs[endedId]) {
+          await closePreviewSession({
+            closePreview,
+            snapshot: result.value,
+            tabId: result.value.tabId,
+            threadRef,
+          });
+          return;
+        }
+        useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
+        discardEndedPreviewTab(threadRef, endedId);
+      } else if (!isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        setReopenFailure({
+          tabId: endedId,
+          message: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+        });
+      }
+    } finally {
+      setReopeningTabId(null);
     }
   };
 
@@ -1081,12 +1139,12 @@ export function PreviewView({
         onRefresh={handleRefresh}
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
-        onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
+        onOpenInBrowser={tabId && !endedTab ? handleOpenInBrowser : undefined}
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
         captureDisabled={!desktopOverlay || isUnreachable}
         recording={recordingRuntimeTabId !== null}
         onPictureInPicture={
-          tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
+          tabId && !endedTab && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
         }
         pictureInPictureDisabled={
           isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
@@ -1114,6 +1172,7 @@ export function PreviewView({
             <PreviewMoreMenu
               enabled={
                 runtimeTabId !== null &&
+                !endedTab &&
                 (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
               }
               actions={moreMenuActions}
@@ -1141,7 +1200,28 @@ export function PreviewView({
       />
 
       <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
-        {runtimeTabId && snapshot && isServerTab ? (
+        {endedTab ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("browser.tabEnded")}
+            </p>
+            {reopenFailure?.tabId === endedTab.tabId ? (
+              <p role="alert" className="max-w-sm text-sm text-destructive">
+                {reopenFailure.message}
+              </p>
+            ) : null}
+            {canOperateBrowser ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={reopeningTabId !== null}
+                onClick={() => void handleReopen()}
+              >
+                {t("browser.reopenTab")}
+              </Button>
+            ) : null}
+          </div>
+        ) : runtimeTabId && snapshot && isServerTab ? (
           <>
             {viewport._tag !== "fill" && !showEmptyState && !isUnreachable ? (
               <div className="absolute inset-x-0 top-0 z-10">
@@ -1181,6 +1261,7 @@ export function PreviewView({
                 visible={visible}
                 onFirstFrame={() => setServerStreamSettledTabId(runtimeTabId)}
                 onNoFrames={() => setServerStreamSettledTabId(runtimeTabId)}
+                onGone={() => markPreviewTabGone(threadRef, snapshot.tabId)}
                 onControl={(control) =>
                   setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
                 }

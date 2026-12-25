@@ -4734,6 +4734,8 @@ export const en = {
   "browser.installing": "Installing the browser component. Try again shortly.",
   "browser.unpacking": "Unpacking the browser component. Try again shortly.",
   "browser.connectionFailed": "Could not connect to the browser.",
+  "browser.tabEnded": "This browser tab has closed.",
+  "browser.reopenTab": "Reopen tab",
   "browser.launchFailed": "The browser could not start.",
   "browser.installFailed": "The browser component could not be installed.",
   "browser.unsupportedHost": "The browser is unavailable on this host.",

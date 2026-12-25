@@ -409,6 +409,34 @@ describe("startAgentOpenedPreviews", () => {
     expect(floatingTabId()).toBe("tab_agent");
   });
 
+  it("keeps an open browser tab available for explicit recovery after the server restarts", () => {
+    using _following = following();
+    const tab = serverTab();
+    reconcilePreviewServerSessions(ref, { sessions: [tab], serverEpoch, revision: 1 });
+    useRightPanelStore.getState().openBrowser(ref, tab.tabId);
+
+    reconcilePreviewServerSessions(ref, { sessions: [], serverEpoch: "server-b", revision: 0 });
+
+    expect(browserTabs()).toEqual(["browser:tab_a"]);
+    const after = readThreadPreviewState(ref);
+    expect(after.sessions).toEqual({});
+    expect(after.endedServerTabs).toEqual({ [tab.tabId]: tab });
+    expect(floatingTabId()).toBeNull();
+  });
+
+  it("does not offer recovery for a tab closed locally before the server restarts", () => {
+    using _following = following();
+    const tab = serverTab();
+    reconcilePreviewServerSessions(ref, { sessions: [tab], serverEpoch, revision: 1 });
+    useRightPanelStore.getState().openBrowser(ref, tab.tabId);
+    beginPreviewSessionClose(ref, tab.tabId);
+
+    reconcilePreviewServerSessions(ref, { sessions: [], serverEpoch: "server-b", revision: 0 });
+
+    expect(browserTabs() ?? []).toEqual([]);
+    expect(readThreadPreviewState(ref).endedServerTabs).toEqual({});
+  });
+
   it("reveals an existing tab only for a new reveal request", () => {
     using _following = following();
     const tab = serverTab({ revealRequest: { id: "r1", force: false } });

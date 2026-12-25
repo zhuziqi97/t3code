@@ -107,6 +107,7 @@ export function followPreviewSessions(
 ): void {
   if (readEnvironmentSupportsServerBrowser(threadRef.environmentId) && !state.listLoaded) return;
   const sessions = Object.values(state.sessions);
+  const endedTabIds = Object.keys(state.endedServerTabs).filter((tabId) => !state.sessions[tabId]);
   // A closed popup returns to the tab that opened it, while that tab is still open.
   const openerTabIds = new Map<string, string>();
   for (const closed of Object.values(previous?.sessions ?? {})) {
@@ -118,16 +119,19 @@ export function followPreviewSessions(
     threadRef,
   );
   const panelTabId = panelSurface?.kind === "preview" ? panelSurface.resourceId : null;
-  useRightPanelStore.getState().reconcileBrowserSurfaces(
-    threadRef,
-    sessions.map((session) => session.tabId),
-    new Set(
-      sessions
-        .filter((session) => isHiddenFromPanel(session, state.closingTabIds))
-        .map((session) => session.tabId),
-    ),
-    openerTabIds,
-  );
+  useRightPanelStore
+    .getState()
+    .reconcileBrowserSurfaces(
+      threadRef,
+      [...sessions.map((session) => session.tabId), ...endedTabIds],
+      new Set([
+        ...sessions
+          .filter((session) => isHiddenFromPanel(session, state.closingTabIds))
+          .map((session) => session.tabId),
+        ...endedTabIds,
+      ]),
+      openerTabIds,
+    );
   if (panelTabId && !state.sessions[panelTabId]) {
     // The preview store picks its own fallback tab, which can differ from the panel's.
     const next = selectActiveRightPanelSurface(
@@ -188,6 +192,7 @@ function followThread(threadKey: string, threadRef: ScopedThreadRef): () => void
     }
     if (
       before.sessions !== next.sessions ||
+      before.endedServerTabs !== next.endedServerTabs ||
       before.listLoaded !== next.listLoaded ||
       before.closingTabIds !== next.closingTabIds
     ) {

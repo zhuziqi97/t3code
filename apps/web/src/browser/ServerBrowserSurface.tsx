@@ -204,6 +204,7 @@ export function ServerBrowserSurface(props: {
   readonly controlPosition?: "top" | "bottom";
   readonly onFirstFrame?: () => void;
   readonly onNoFrames?: () => void;
+  readonly onGone?: () => void;
   readonly onViewport?: (viewport: PreviewStreamViewport) => void;
   readonly onControl?: (control: PreviewStreamControl | null) => void;
   readonly onPopup?: (tabId: string) => void;
@@ -221,6 +222,7 @@ export function ServerBrowserSurface(props: {
     controlPosition = "top",
     onFirstFrame,
     onNoFrames,
+    onGone,
     onViewport,
     onControl,
     onPopup,
@@ -277,12 +279,15 @@ export function ServerBrowserSurface(props: {
   const [connectionError, setConnectionError] = useState<"unauthorized" | "connection" | null>(
     null,
   );
+  const [gone, setGone] = useState(false);
+  const tabGone = useEffectEvent(() => onGone?.());
   const [streamStatus, setStreamStatus] = useState<PreviewStreamStatus | null>(null);
   const { access } = usePreviewStreamAccess(environmentId, {
-    retry: visible && connectionError !== "unauthorized",
+    retry: visible && !gone && connectionError !== "unauthorized",
   });
   const [hostSetup, setHostSetup] = useState<PreviewStreamHostSetup | null>(null);
   const streamBlocked = Boolean(
+    gone ||
     connectionError ||
     hostSetup ||
     streamStatus?.state === "failed" ||
@@ -645,6 +650,10 @@ export function ServerBrowserSurface(props: {
           setControl(null);
           controlChanged(null);
           clearInput();
+        },
+        onGone: () => {
+          setGone(true);
+          tabGone();
         },
         onHostSetup: setHostSetup,
         onUnavailable: setUnavailable,
@@ -1221,6 +1230,13 @@ export function ServerBrowserSurface(props: {
         <div className="pointer-events-none visible absolute inset-0 z-20 flex items-center justify-center bg-background p-3 text-center">
           <p role="status" className="text-xs text-muted-foreground">
             {t("browser.preparing")}
+          </p>
+        </div>
+      ) : null}
+      {visible && gone ? (
+        <div className="visible absolute inset-0 z-20 flex items-center justify-center bg-background p-3">
+          <p role="alert" className="text-xs text-muted-foreground">
+            {t("browser.tabEnded")}
           </p>
         </div>
       ) : null}

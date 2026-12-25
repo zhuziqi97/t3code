@@ -4484,6 +4484,8 @@ export const zh: Partial<Messages> = {
   "browser.installing": "正在安装浏览器组件，请稍后重试。",
   "browser.unpacking": "正在解压浏览器组件，请稍后重试。",
   "browser.connectionFailed": "无法连接到浏览器。",
+  "browser.tabEnded": "此浏览器标签页已关闭。",
+  "browser.reopenTab": "重新打开标签页",
   "browser.launchFailed": "浏览器无法启动。",
   "browser.installFailed": "浏览器组件安装失败。",
   "browser.unsupportedHost": "此执行主机暂不支持浏览器。",

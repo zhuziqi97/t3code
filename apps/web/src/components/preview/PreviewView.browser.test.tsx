@@ -112,6 +112,7 @@ vi.mock(import("~/previewStateStore"), async (original) => ({
   rememberPreviewUrl: mocks.rememberPreviewUrl,
   useThreadPreviewState: (() => ({
     activeTabId: "tab-1",
+    endedServerTabs: {},
     serverEpoch: mocks.serverEpoch,
     desktopByTabId: {
       "tab-1": {

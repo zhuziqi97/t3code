@@ -185,6 +185,17 @@ it("keeps the stream during preparation and exposes a translated launch failure 
   expect(state.create).toHaveBeenCalledTimes(2);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
+it("shows a closed tab instead of reconnecting the gone stream", async () => {
+  await using _lifecycle = await setupLifecycle();
+
+  await act(async () => state.events!.onGone?.());
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "This browser tab has closed.",
+  );
+  expect(state.create).toHaveBeenCalledTimes(1);
+  expect(state.stop).toHaveBeenCalledTimes(1);
+});
+
 it.each(["connection", "unauthorized"] as const)(
   "bounds %s failures and clears the counter on explicit reconnect",
   async (reason) => {
