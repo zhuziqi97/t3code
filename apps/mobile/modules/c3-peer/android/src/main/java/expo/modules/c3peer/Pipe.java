@@ -66,8 +66,12 @@ final class Pipe implements PeerBridge.Stream, DataChannel.Observer {
   }
 
   public Frame read(int seconds) throws IOException {
+    return readMillis(seconds * 1000L);
+  }
+
+  Frame readMillis(long millis) throws IOException {
     try {
-      Frame frame = seconds == 0 ? queue.take() : queue.poll(seconds, TimeUnit.SECONDS);
+      Frame frame = millis == 0 ? queue.take() : queue.poll(millis, TimeUnit.MILLISECONDS);
       if (frame == END) throw new IOException("Peer closed");
       if (frame != null) pending.addAndGet(-frame.bytes.length);
       return frame;

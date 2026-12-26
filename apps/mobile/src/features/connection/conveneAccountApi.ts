@@ -148,9 +148,13 @@ async function requestConvene<T>(
   read: (response: Response) => Promise<T>,
   method = body ? "POST" : "GET",
   timeoutMs = 12_000,
+  signal?: AbortSignal,
 ): Promise<T> {
   const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(), timeoutMs);
+  const abort = () => timeout.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort);
+  const timer = setTimeout(abort, timeoutMs);
   try {
     const response = await fetch(url, {
       method,
@@ -167,6 +171,7 @@ async function requestConvene<T>(
     return await read(response);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -176,6 +181,7 @@ export function fetchConvene<T>(
   token?: string,
   method?: "DELETE",
   timeoutMs?: number,
+  signal?: AbortSignal,
 ): Promise<T> {
   return requestConvene(
     url,
@@ -206,6 +212,7 @@ export function fetchConvene<T>(
     },
     method,
     timeoutMs,
+    signal,
   );
 }
 
@@ -281,6 +288,14 @@ const PushPreferences = Schema.Struct({
 export type ConvenePushPreferences = typeof PushPreferences.Type;
 const decodePreferences = Schema.decodeUnknownSync(PushPreferences);
 
+type CandidateBatch = {
+  session_id: string;
+  connection_id: string;
+  seq: number;
+  candidates: readonly { candidate: string; mid: string }[];
+  end: boolean;
+};
+
 export function conveneApi(base: string) {
   const root = base + "/api/v1/mobile";
   return {
@@ -310,22 +325,47 @@ export function conveneApi(base: string) {
       return decodePreferences(result);
     },
     offer: (
-      body: { runner_id: string; environment_id: string; session_id: string; sdp: string },
+      body: {
+        runner_id: string;
+        environment_id: string;
+        session_id: string;
+        sdp: string;
+        trickle?: true;
+        connection_id?: string;
+      },
       token: string,
+      signal: AbortSignal,
     ) =>
-      fetchConvene<{ session_id: string; sdp: string; expires_at: string }>(
-        root + "/p2p/offer",
+      fetchConvene<{
+        session_id: string;
+        sdp: string;
+        expires_at: string;
+        trickle?: true;
+        connection_id?: string;
+      }>(root + "/p2p/offer", body, token, undefined, 18_000, signal),
+    candidates: (body: CandidateBatch, token: string, signal: AbortSignal) =>
+      fetchConvene<Omit<CandidateBatch, "candidates"> & { accepted: boolean }>(
+        root + "/p2p/candidates",
         body,
         token,
         undefined,
-        18_000,
+        15_000,
+        signal,
       ),
-    cancel: (session_id: string, token: string) =>
-      fetchConvene(root + "/p2p/cancel", { session_id }, token),
+    cancel: async (session_id: string, token: string) => {
+      const result = await fetchConvene<{ message: string }>(
+        root + "/p2p/cancel",
+        { session_id },
+        token,
+        undefined,
+        5000,
+      );
+      if (!result?.message) throw new Error("Missing cancellation confirmation");
+    },
     list: async (token: string, capabilities = false) =>
       decodeConveneRunners(
         await fetchConvene<unknown>(
-          root + (capabilities ? "/runners?capabilities=true" : "/runners"),
+          root + (capabilities ? "/runners?capabilities=true&trickle=true" : "/runners"),
           undefined,
           token,
         ),
