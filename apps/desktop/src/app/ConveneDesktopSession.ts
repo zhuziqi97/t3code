@@ -41,7 +41,11 @@ function relayMedia(method: string | undefined, path: string, url: URL, direct: 
 
 export async function openConveneDesktopSession(
   input: { readonly allowedOrigins: ReadonlyArray<string> } & (
-    | { readonly httpBaseUrl: string; readonly accessToken: string }
+    | {
+        readonly httpBaseUrl: string;
+        readonly accessToken: string;
+        readonly onDescriptorDenied: () => Promise<void>;
+      }
     | {
         readonly peer: ConveneDesktopPeer;
         readonly recover: (signal: AbortSignal) => Promise<ConveneDesktopPeer | undefined>;
@@ -49,6 +53,7 @@ export async function openConveneDesktopSession(
   ),
 ) {
   let peer = "peer" in input ? input.peer : undefined;
+  let onDescriptorDenied = "peer" in input ? undefined : input.onDescriptorDenied;
   const lifetime = new AbortController();
   let recovering: Promise<void> | undefined;
   let expiry: AbortSignal | undefined;
@@ -121,14 +126,13 @@ export async function openConveneDesktopSession(
       response.writeHead(401).end();
       return;
     }
+    const descriptor =
+      authenticated &&
+      request.method === "GET" &&
+      destination.path === "/.well-known/t3/environment";
     if (peer?.closed.aborted && "peer" in input) {
       // Only the supervisor's authenticated discovery can resume a binding. Never queue writes.
-      if (
-        !server.listening ||
-        !authenticated ||
-        request.method !== "GET" ||
-        destination.path !== "/.well-known/t3/environment"
-      ) {
+      if (!server.listening || !descriptor) {
         response.writeHead(503).end();
         return;
       }
@@ -196,6 +200,14 @@ export async function openConveneDesktopSession(
       (incoming) => {
         writeConveneResponse(response, incoming.statusCode ?? 502, incoming.headers);
         incoming.on("error", () => response.destroy());
+        if (descriptor && (incoming.statusCode === 401 || incoming.statusCode === 403)) {
+          // Revocation closes the loopback sockets. Deliver the original denial first.
+          response.once("finish", () => {
+            if (!server.listening || !onDescriptorDenied) return;
+            void onDescriptorDenied().catch(() => {});
+            onDescriptorDenied = undefined;
+          });
+        }
         incoming.pipe(response);
       },
     );

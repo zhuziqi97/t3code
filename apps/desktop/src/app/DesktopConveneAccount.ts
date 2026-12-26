@@ -440,7 +440,24 @@ const make = Effect.gen(function* () {
             const route = await api.open(runnerId, token);
             try {
               signal.throwIfAborted();
-              const local = await openConveneDesktopSession({ ...route, allowedOrigins });
+              const local = await openConveneDesktopSession({
+                ...route,
+                allowedOrigins,
+                onDescriptorDenied: () =>
+                  runPromise(
+                    run(async () => {
+                      const session = sessions.get(runnerId);
+                      if (session?.lease !== route || !session.local.isOpen()) return;
+                      const current = await requireAccount();
+                      if (
+                        current.deviceId === account.deviceId &&
+                        current.base === account.base &&
+                        route.expiresAt > (await runPromise(Clock.currentTimeMillis))
+                      )
+                        await refreshAccount(current);
+                    }),
+                  ),
+              });
               return register(local, "CLOUD", route);
             } catch (error) {
               await api.close(route.sessionId, token).catch(() => {});
