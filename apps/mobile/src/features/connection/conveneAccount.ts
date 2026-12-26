@@ -112,6 +112,7 @@ let view: AccountView = {
   homeLanding: null,
   issue: null,
 };
+let revokedEnvironments = new Set<EnvironmentId>();
 let saved: ConveneAccountStorage = {};
 let loading: Promise<void> | undefined;
 let refreshInFlight: Promise<void> | undefined;
@@ -172,6 +173,14 @@ export function takeConveneHomeLanding() {
 
 export function useConveneAccount() {
   return useSyncExternalStore(subscribe, snapshot);
+}
+
+export function useRevokedConveneEnvironment(environmentId: EnvironmentId | null) {
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      view.issue === "revoked" && environmentId !== null && revokedEnvironments.has(environmentId),
+  );
 }
 
 function publish(changes: Partial<AccountView>) {
@@ -252,6 +261,7 @@ function setAccount(
   issue: AccountView["issue"] = null,
   homeLanding: AccountView["homeLanding"] = null,
 ) {
+  if (issue !== "revoked") revokedEnvironments.clear();
   access.credential = null;
   inboxSummary.setAccount(account);
   for (const relay of view.relays.values()) void relay.closePeer?.();
@@ -796,6 +806,8 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
     if (version !== epoch) return;
     const account = saved.account;
     if (!account && !saved.revoking?.length && retiredRoutes.size === 0) return;
+    // A parallel session check can remove the route before the account refresh reports revocation.
+    const priorRelays = view.relays;
     publish({ refreshing: true });
     try {
       if (account) {
@@ -863,6 +875,9 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
       if (version !== epoch) return;
       const issue = connectionFailure(error);
       if (account && issue === "revoked") {
+        revokedEnvironments = new Set(
+          Array.from(priorRelays.values(), (relay) => relay.environmentId),
+        );
         await retire(account, "revoked", false);
         await retryRetiredRoutes();
       } else {

@@ -1,4 +1,6 @@
 import * as Dialog from "../../components/ui/Dialog";
+import { useRevokedConveneEnvironment } from "../connection/conveneAccount";
+import { openSettings } from "../settings/settings-navigation";
 import { useConveneIdeAction } from "./useConveneIdeAction";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -328,6 +330,7 @@ function ThreadRouteButton(props: {
 
 function ThreadUnavailableScreen(props: {
   readonly reason: ThreadUnavailableReason;
+  readonly environmentId: EnvironmentId;
   readonly environment: string;
   readonly onReconnect: () => void;
   readonly onOpenConnections: () => void;
@@ -335,6 +338,22 @@ function ThreadUnavailableScreen(props: {
 }) {
   const gt = useGT();
   const { environment } = props;
+  const navigation = useNavigation();
+  const revoked = useRevokedConveneEnvironment(props.environmentId);
+  if (props.reason === "unknown-environment" && revoked) {
+    return (
+      <ThreadRouteMessage
+        title={gt`Thread unavailable`}
+        detail={gt`This phone's Convene authorization ended. Sign in to connect again.`}
+      >
+        <ThreadRouteButton
+          tone="primary"
+          label={gt`My computers`}
+          onPress={() => openSettings(navigation, "SettingsEnvironments")}
+        />
+      </ThreadRouteMessage>
+    );
+  }
   if (props.reason === "unknown-environment") {
     return (
       <ThreadRouteMessage
@@ -725,6 +744,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
 
   return withInspectorHeader(
     <ThreadUnavailableScreen
+      environmentId={environmentId}
       reason={threadUnavailableReason({
         environmentRegistered: routeEnvironmentRuntime !== null,
         environmentEnabled: routeEnvironmentPresentation?.entry.enabled !== false,
