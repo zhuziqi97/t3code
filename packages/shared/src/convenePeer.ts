@@ -135,6 +135,14 @@ export class ConvenePeerUnavailable extends Schema.TaggedError<ConvenePeerUnavai
   {},
 ) {}
 
+function isPeerDenial(error: unknown): error is Error & { httpStatus: 401 | 403 } {
+  return (
+    error instanceof Error &&
+    "httpStatus" in error &&
+    (error.httpStatus === 401 || error.httpStatus === 403)
+  );
+}
+
 export async function openConvenePeer(input: {
   runnerId: string;
   environmentId: string;
@@ -261,6 +269,10 @@ export async function openConvenePeer(input: {
             { connection_id, seq, candidates, end },
             signal,
           );
+          if (response.status === 401 || response.status === 403)
+            throw Object.assign(new Error("Peer candidates rejected"), {
+              httpStatus: response.status,
+            });
           if (!response.ok) throw new Error("Peer candidates rejected");
           const { success, data } = await response.json();
           signal.throwIfAborted();
@@ -277,7 +289,9 @@ export async function openConvenePeer(input: {
         })
         .catch((cause: unknown) => {
           // A lost batch response is not a transient discovery failure during recovery.
-          throw new Error("Peer candidate confirmation failed", { cause });
+          const error = new Error("Peer candidate confirmation failed", { cause });
+          if (isPeerDenial(cause)) throw Object.assign(error, { httpStatus: cause.httpStatus });
+          throw error;
         }),
     ]);
     signal.throwIfAborted();
@@ -308,12 +322,7 @@ export async function openConvenePeer(input: {
         httpStatus: cancelled.status,
       });
     if (offered && !cancelled?.ok) {
-      if (
-        error instanceof Error &&
-        "httpStatus" in error &&
-        (error.httpStatus === 401 || error.httpStatus === 403)
-      )
-        throw error;
+      if (isPeerDenial(error)) throw error;
       throw new Error("Peer cancellation unconfirmed", { cause: error });
     }
     if (offerTimedOut && error instanceof DOMException && error.name === "AbortError")
