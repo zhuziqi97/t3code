@@ -178,8 +178,7 @@ export function useConveneAccount() {
 export function useRevokedConveneEnvironment(environmentId: EnvironmentId | null) {
   return useSyncExternalStore(
     subscribe,
-    () =>
-      view.issue === "revoked" && environmentId !== null && revokedEnvironments.has(environmentId),
+    () => view.account === null && environmentId !== null && revokedEnvironments.has(environmentId),
   );
 }
 
