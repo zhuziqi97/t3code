@@ -2,6 +2,7 @@ import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import {
   CONVENE_SUPPORTED_PROTOCOLS,
   CONVENE_P2P_CAPABILITY,
+  CONVENE_TRICKLE_CAPABILITY,
   ConveneDataControl,
   ConveneIntegrationError,
   GitCommandError,
@@ -456,7 +457,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       yield* send({ TYPE: "AUTHENTICATE", TOKEN: token });
       yield* sendMessage("HELLO", {
         CLIENT_TYPE: "t3",
-        ...(peer ? { CAPABILITIES: [CONVENE_P2P_CAPABILITY] } : {}),
+        ...(peer ? { CAPABILITIES: [CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY] } : {}),
         CLIENT_VERSION: packageJson.version,
         INSTANCE_ID: direct.instanceId,
         RUNNER_BUILD_ID:
@@ -520,8 +521,13 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             if (typeof frame !== "string" && !(frame instanceof Uint8Array)) continue;
             const text = typeof frame === "string" ? frame : new TextDecoder().decode(frame);
             const raw = yield* decodeMessageType(text);
-            if (raw.TYPE === "P2P_OFFER" || raw.TYPE === "P2P_CANCEL") {
-              if (ack && peer) yield* peer(text).pipe(Effect.provide(webContext));
+            if (
+              raw.TYPE === "P2P_OFFER" ||
+              raw.TYPE === "P2P_CANCEL" ||
+              raw.TYPE === "P2P_CANDIDATES"
+            ) {
+              if (ack && peer)
+                yield* peer(text, ack.CONNECTION_ID).pipe(Effect.provide(webContext));
               continue;
             }
             if (raw.TYPE === "OPEN_DATA_CHANNEL" || raw.TYPE === "CANCEL_DATA_CHANNEL") {

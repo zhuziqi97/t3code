@@ -16,6 +16,8 @@ import * as Socket from "effect/socket/Socket";
 import * as ConveneDataChannel from "./ConveneDataChannel.ts";
 
 type Offer = Extract<typeof ConvenePeerControl.Type, { TYPE: "P2P_OFFER" }>;
+type Batch = Extract<typeof ConvenePeerControl.Type, { TYPE: "P2P_CANDIDATES" }>;
+type Session = { accept?: (batch: Batch) => boolean };
 type Send = (result: typeof ConvenePeerResult.Type) => Effect.Effect<void, Socket.SocketError>;
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(ConvenePeerControl));
 
@@ -54,7 +56,11 @@ function makeSocket(channel: PeerChannel) {
 
 const peerError = (cause: unknown) =>
   new Socket.SocketError({ reason: new Socket.SocketWriteError({ cause }) });
-const serve = Effect.fn("ConvenePeer.serve")(function* (offer: Offer, send: Send) {
+const serve = Effect.fn("ConvenePeer.serve")(function* (
+  offer: Offer,
+  send: Send,
+  sessionState: Session,
+) {
   const owner = yield* Effect.acquireRelease(
     Effect.sync(() => new AbortController()),
     (c) => Effect.sync(() => c.abort()),
@@ -78,7 +84,36 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (offer: Offer, send: Send
       return { pc, sdp };
     },
   }).pipe(Effect.timeout("12 seconds"));
-  yield* send({ TYPE: "P2P_ANSWER", SESSION_ID: offer.SESSION_ID, SDP: sdp });
+  let ready = !offer.TRICKLE;
+  if (offer.TRICKLE) {
+    let next = 1;
+    sessionState.accept = (batch) => {
+      if (
+        owner.signal.aborted ||
+        ready ||
+        batch.CONNECTION_ID !== offer.CONNECTION_ID ||
+        batch.SEQ !== next ||
+        (!batch.END && !batch.CANDIDATES.length)
+      )
+        return false;
+      try {
+        for (const { CANDIDATE, MID } of batch.CANDIDATES) pc.addRemoteCandidate(CANDIDATE, MID);
+      } catch {
+        return false;
+      }
+      next++;
+      ready = batch.END;
+      return true;
+    };
+  }
+  yield* send({
+    TYPE: "P2P_ANSWER",
+    SESSION_ID: offer.SESSION_ID,
+    SDP: sdp,
+    ...(offer.TRICKLE && offer.CONNECTION_ID
+      ? { TRICKLE: true, CONNECTION_ID: offer.CONNECTION_ID }
+      : {}),
+  });
   const receive = Effect.gen(function* () {
     const session = yield* Queue.take(incoming).pipe(Effect.timeout("30 seconds"));
     if (session.label !== "session") return;
@@ -93,7 +128,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (offer: Offer, send: Send
     yield* Effect.logInfo("Convene peer connected", selectedPeerTypes(pc));
     while (true) {
       const { label, channel } = yield* Queue.take(incoming);
-      if (label !== "HTTP" && label !== "WS") {
+      if (!ready || (label !== "HTTP" && label !== "WS")) {
         channel.close();
         continue;
       }
@@ -118,35 +153,61 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (offer: Offer, send: Send
 });
 
 export function make(runnerId: string, environmentId: string, send: Send) {
-  const sessions = new Map<string, Fiber.Fiber<void, unknown>>();
-  return Effect.fn("ConvenePeer.control")(function* (text: string) {
+  const sessions = new Map<
+    string,
+    { fiber: Fiber.Fiber<void, unknown>; state: Session; expiresAt: number }
+  >();
+  return Effect.fn("ConvenePeer.control")(function* (text: string, connectionId: string) {
     const decoded = decode(text);
     if (Option.isNone(decoded)) return;
     const control = decoded.value;
     const id = control.SESSION_ID;
     const active = sessions.get(id);
     if (control.TYPE === "P2P_CANCEL") {
-      if (active) yield* Fiber.interrupt(active);
+      if (active) yield* Fiber.interrupt(active.fiber);
       return;
     }
+    const now = yield* Clock.currentTimeMillis;
+    if (control.TYPE === "P2P_CANDIDATES") {
+      const accepted =
+        control.CONNECTION_ID === connectionId &&
+        active !== undefined &&
+        active.expiresAt > now &&
+        active.state.accept?.(control) === true;
+      if (!accepted && active) yield* Fiber.interrupt(active.fiber);
+      return yield* send({
+        TYPE: "P2P_CANDIDATES_ACK",
+        SESSION_ID: id,
+        CONNECTION_ID: control.CONNECTION_ID,
+        SEQ: control.SEQ,
+        END: control.END,
+        ACCEPTED: accepted,
+      });
+    }
     const reject = send({ TYPE: "P2P_REJECT", SESSION_ID: id });
-    const ttl = Date.parse(control.EXPIRES_AT) - (yield* Clock.currentTimeMillis);
+    const expiresAt = Date.parse(control.EXPIRES_AT);
+    const ttl = expiresAt - now;
     if (
       active ||
+      control.CONNECTION_ID !== (control.TRICKLE ? connectionId : undefined) ||
       control.RUNNER_ID !== runnerId ||
       control.ENVIRONMENT_ID !== environmentId ||
       !(ttl > 0)
     )
       return yield* reject;
+    const state: Session = {};
     let answered = false;
-    const fiber = yield* serve(control, (result) =>
-      send(result).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            answered = true;
-          }),
+    const fiber = yield* serve(
+      control,
+      (result) =>
+        send(result).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              answered = true;
+            }),
+          ),
         ),
-      ),
+      state,
     ).pipe(
       Effect.scoped,
       Effect.timeout(ttl),
@@ -154,6 +215,6 @@ export function make(runnerId: string, environmentId: string, send: Send) {
       Effect.ensuring(Effect.sync(() => sessions.delete(id))),
       Effect.forkScoped,
     );
-    sessions.set(id, fiber);
+    sessions.set(id, { fiber, state, expiresAt });
   });
 }

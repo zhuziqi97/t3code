@@ -2,6 +2,8 @@
 import * as Schema from "effect/Schema";
 import type { DataChannel, PeerConnection } from "node-datachannel";
 
+import { gatherTrickle } from "./convenePeerIce.ts";
+
 type Frame = string | Uint8Array;
 type Kind = "HTTP" | "WS";
 
@@ -140,8 +142,12 @@ export async function openConvenePeer(input: {
   accessToken: string;
   signal: AbortSignal;
   iceServers?: readonly string[];
+  trickleConnectionId?: string;
 }) {
   const session_id = crypto.randomUUID();
+  const connection_id = input.trickleConnectionId;
+  let confirmed = connection_id === undefined;
+  let expiresAt = Infinity;
   const session = new AbortController();
   const signal = session.signal;
   const endpoint = input.baseUrl.replace(/\/$/, "") + "/api/v1/desktop/p2p/";
@@ -175,24 +181,32 @@ export async function openConvenePeer(input: {
   try {
     const pc = await createPeer(signal, input.iceServers);
     pc.onStateChange((state) => {
-      if (state === "failed" || state === "closed") {
+      if (!signal.aborted && (state === "failed" || state === "closed")) {
         unavailable ||= state === "failed" && pc.iceState() === "failed";
         close();
       }
     });
     let channel: PeerChannel | undefined;
-    const sdp = await gatherPeer(pc, signal, () => {
+    const start = () => {
       channel = peerChannel(pc.createDataChannel("session"), signal);
-    });
+    };
+    const trickle =
+      connection_id === undefined ? undefined : await gatherTrickle(pc, signal, start);
+    const sdp = trickle?.sdp ?? (await gatherPeer(pc, signal, start));
     if (!channel) throw new Error("Missing session channel");
     offered = true;
     const response = await post(
       "offer",
-      { runner_id: input.runnerId, environment_id: input.environmentId, sdp },
+      {
+        runner_id: input.runnerId,
+        environment_id: input.environmentId,
+        sdp,
+        ...(trickle ? { trickle: true, connection_id } : {}),
+      },
       signal,
     );
     if (!response.ok) {
-      if (response.status === 409) {
+      if (!trickle && response.status === 409) {
         const failure = await response.json().catch(() => null);
         if (failure?.success === false && failure.error?.code === "RELAY_DIRECT_UNAVAILABLE")
           throw new ConvenePeerUnavailable();
@@ -202,7 +216,10 @@ export async function openConvenePeer(input: {
     const { success, data } = await response.json();
     if (success !== true || data?.session_id !== session_id || typeof data.sdp !== "string")
       throw new Error("Invalid peer answer");
-    const ttl = Date.parse(data.expires_at) - Date.now();
+    if (trickle && (data.trickle !== true || data.connection_id !== connection_id))
+      throw new Error("Peer negotiation mismatch");
+    expiresAt = Date.parse(data.expires_at);
+    const ttl = expiresAt - Date.now();
     if (!(ttl > 0)) throw new Error("Peer authorization expired");
     signal.throwIfAborted();
     pc.onIceStateChange((state) => {
@@ -213,21 +230,64 @@ export async function openConvenePeer(input: {
     });
     pc.setRemoteDescription(data.sdp, "answer");
     clearTimeout(timer);
-    timer = setTimeout(() => {
+    const cutoff = () => {
       unavailable = pc.iceState() === "checking";
       close();
-    }, 15000);
-    await channel.ready();
-    if ((await channel.read()) !== session_id) throw new Error("Peer session mismatch");
+    };
+    timer = setTimeout(
+      () => {
+        // Starting ICE sooner must not take away the previous late-connect window.
+        const extra = Math.min(trickle?.savedMs ?? 0, expiresAt - Date.now());
+        if (confirmed && extra > 0 && pc.iceState() === "checking") {
+          timer = setTimeout(cutoff, extra);
+        } else cutoff();
+      },
+      Math.min(15000, ttl),
+    );
+    const identify = async (channel: PeerChannel) => {
+      await channel.ready();
+      if ((await channel.read()) !== session_id) throw new Error("Peer session mismatch");
+      signal.throwIfAborted();
+      channel.closed.throwIfAborted();
+      channel.closed.addEventListener("abort", close, { once: true });
+      trickle?.seal();
+    };
+    await Promise.all([
+      identify(channel),
+      trickle
+        ?.upload(async (seq, candidates, end) => {
+          const response = await post(
+            "candidates",
+            { connection_id, seq, candidates, end },
+            signal,
+          );
+          if (!response.ok) throw new Error("Peer candidates rejected");
+          const { success, data } = await response.json();
+          signal.throwIfAborted();
+          if (
+            success !== true ||
+            data?.accepted !== true ||
+            data.session_id !== session_id ||
+            data.connection_id !== connection_id ||
+            data.seq !== seq ||
+            data.end !== end
+          )
+            throw new Error("Peer candidate confirmation mismatch");
+          confirmed = end;
+        })
+        .catch((cause: unknown) => {
+          // A lost batch response is not a transient discovery failure during recovery.
+          throw new Error("Peer candidate confirmation failed", { cause });
+        }),
+    ]);
     signal.throwIfAborted();
-    channel.closed.throwIfAborted();
-    channel.closed.addEventListener("abort", close, { once: true });
+    if (expiresAt <= Date.now()) throw new Error("Peer authorization expired");
     clearTimeout(timer);
-    timer = setTimeout(close, Date.parse(data.expires_at) - Date.now());
+    timer = setTimeout(close, expiresAt - Date.now());
     return {
       close,
       closed: signal,
-      expiresAt: Date.parse(data.expires_at),
+      expiresAt,
       selectedPair: selectedPeerTypes(pc),
       async open(kind: Kind, abort: AbortSignal) {
         signal.throwIfAborted();
@@ -242,15 +302,19 @@ export async function openConvenePeer(input: {
     // A lost answer can leave the Runner authorized. Finish bounded cancellation
     // before the next discovery can start a replacement offer.
     input.signal.throwIfAborted();
-    if (!unavailable) {
+    if (!unavailable || connection_id !== undefined) {
       const cancelled = await cancellation;
       input.signal.throwIfAborted();
-      if (cancelled?.status === 401 || cancelled?.status === 403)
+      if (
+        (connection_id !== undefined && offered && !cancelled?.ok) ||
+        cancelled?.status === 401 ||
+        cancelled?.status === 403
+      )
         throw new Error("Peer cancellation refused", { cause: error });
     }
     if (offerTimedOut && error instanceof DOMException && error.name === "AbortError")
       throw new DOMException("Peer offer timed out", "TimeoutError");
-    if (unavailable) throw new ConvenePeerUnavailable();
+    if (unavailable && confirmed && expiresAt > Date.now()) throw new ConvenePeerUnavailable();
     throw error;
   }
 }
