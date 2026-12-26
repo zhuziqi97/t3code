@@ -15,7 +15,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { closeConveneComputer, connectConveneComputer } from "../../connection/onboarding";
@@ -84,31 +84,49 @@ export function DesktopConveneComputers({
   const [bindings, setBindings] = useState<Bindings>(NO_BINDINGS);
   const [loadingAccount, setLoadingAccount] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"revoked" | "denied" | "temporary" | null>(null);
   const inFlight = useRef(false);
   const register = useAtomCommand(connectConveneComputer, { reportFailure: false });
   const disconnect = useAtomCommand(closeConveneComputer, { reportFailure: false });
   const setEnabled = useAtomCommand(environmentCatalog.setEnabled, { reportFailure: false });
 
+  // Initial discovery can revoke the device before React commits the loaded account.
+  const currentAccount = useRef<DesktopConveneAccount | null>(null);
+  function updateAccount(next: DesktopConveneAccount | null) {
+    currentAccount.current = next;
+    setAccount(next);
+    setBindings(next ? readBindings(next.deviceId) : NO_BINDINGS);
+  }
+
+  const onAccountLoaded = useEffectEvent(updateAccount);
+  const handleRevoked = useEffectEvent((deviceId: string) => {
+    if (currentAccount.current?.deviceId !== deviceId) return;
+    setBase(currentAccount.current.base);
+    updateAccount(null);
+    setRunners([]);
+    setFailure("revoked");
+  });
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load the desktop-owned account and directory when this settings section mounts.
   useEffect(() => {
     let mounted = true;
+    const unsubscribe = bridge.onRevoked(handleRevoked);
     void (async () => {
       try {
         const current = await bridge.get();
         if (!mounted || current === null) return;
-        setAccount(current);
-        setBindings(readBindings(current.deviceId));
+        onAccountLoaded(current);
         const computers = await bridge.list();
         if (mounted) setRunners(computers);
       } catch {
-        if (mounted) setFailed(true);
+        if (mounted) setFailure((current) => current ?? "temporary");
       } finally {
         if (mounted) setLoadingAccount(false);
       }
     })();
     return () => {
       mounted = false;
+      unsubscribe();
     };
   }, [bridge]);
 
@@ -145,11 +163,11 @@ export function DesktopConveneComputers({
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     try {
       await action();
     } catch {
-      setFailed(true);
+      setFailure((current) => current ?? "temporary");
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -159,8 +177,7 @@ export function DesktopConveneComputers({
   async function signIn() {
     const next = await bridge.signIn(base);
     if (!next) return;
-    setAccount(next);
-    setBindings(readBindings(next.deviceId));
+    updateAccount(next);
     setRunners(await bridge.list());
   }
 
@@ -176,9 +193,8 @@ export function DesktopConveneComputers({
   async function signOut() {
     for (const runtime of verifiedConnections.values()) await removeLocalConnection(runtime);
     await bridge.signOut();
-    setAccount(null);
+    updateAccount(null);
     setRunners([]);
-    setBindings(NO_BINDINGS);
   }
 
   async function open(runner: DesktopConveneComputer) {
@@ -190,6 +206,10 @@ export function DesktopConveneComputers({
       runnerId,
       ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
     });
+    if (route === null) {
+      setFailure("denied");
+      return;
+    }
     try {
       const result = await register({
         ...route,
@@ -240,9 +260,15 @@ export function DesktopConveneComputers({
   return (
     <SettingsSection id="convene-desktop-computers" title={gt`My computers`} variant="plain">
       <div className="space-y-4 p-4">
-        {failed ? (
+        {failure ? (
           <Alert variant="error">
-            <AlertDescription>{gt`Could not complete this Convene action. Try again.`}</AlertDescription>
+            <AlertDescription>
+              {failure === "revoked"
+                ? gt`Your Convene authorization expired. Sign in again.`
+                : failure === "denied"
+                  ? gt`Access to this computer was denied.`
+                  : gt`Could not complete this Convene action. Try again.`}
+            </AlertDescription>
           </Alert>
         ) : null}
         {loadingAccount ? (

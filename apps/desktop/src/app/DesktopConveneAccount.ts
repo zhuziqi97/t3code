@@ -17,6 +17,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
+import { ElectronWindow } from "../electron/ElectronWindow.ts";
+import { CONVENE_REVOKED_CHANNEL } from "../ipc/channels.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import { getDesktopOrigin } from "../electron/ElectronProtocol.ts";
 import { requestConveneConsent } from "./ConveneBrowserConsent.ts";
@@ -33,7 +35,7 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 export class DesktopConveneAccountError extends Schema.TaggedError<DesktopConveneAccountError>()(
   "DesktopConveneAccountError",
-  { detail: Schema.String },
+  { detail: Schema.String, denied: Schema.optionalKey(Schema.Boolean) },
 ) {
   override get message() {
     return this.detail;
@@ -63,10 +65,26 @@ function publicAccount(account: StoredConveneAccount | null): Account | null {
 
 const isHttpError = Schema.is(ConveneDesktopHttpError);
 const isPeerUnavailable = Schema.is(ConvenePeerUnavailable);
-const isUnauthorized = (cause: unknown) =>
+const isUnauthorized = (cause: unknown): cause is ConveneDesktopHttpError =>
   isHttpError(cause) && (cause.status === 401 || cause.status === 403);
 
 const temporaryStatuses = new Set([408, 429, 500, 502, 503, 504]);
+function isPeerDenial(error: unknown) {
+  return (
+    error instanceof Error &&
+    "httpStatus" in error &&
+    (error.httpStatus === 401 || error.httpStatus === 403)
+  );
+}
+
+function isDenial(error: unknown) {
+  return (
+    isUnauthorized(error) ||
+    isPeerDenial(error) ||
+    (error instanceof Error && isPeerDenial(error.cause))
+  );
+}
+
 const networkErrors = new Set([
   "ECONNRESET",
   "ECONNREFUSED",
@@ -115,6 +133,7 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const storage = yield* ElectronSafeStorage.ElectronSafeStorage;
+  const windows = yield* ElectronWindow;
   const shell = yield* ElectronShell.ElectronShell;
   const lock = yield* Semaphore.make(1);
   const accountPath = path.join(env.stateDir, "convene-desktop-account");
@@ -172,6 +191,7 @@ const make = Effect.gen(function* () {
       try: action,
       catch: (cause) =>
         new DesktopConveneAccountError({
+          denied: isDenial(cause),
           detail: isHttpError(cause)
             ? cause.message
             : "Could not complete the Convene account request.",
@@ -184,35 +204,49 @@ const make = Effect.gen(function* () {
     return account;
   }
 
+  async function refreshAccount(account: StoredConveneAccount) {
+    try {
+      access = await conveneDesktopApi(account.base).refresh(account);
+      return access;
+    } catch (error) {
+      if (!isUnauthorized(error)) throw error;
+      if (error.invalidCredentials) {
+        clearLocalSessions();
+        await runPromise(fs.remove(accountPath, { force: true }));
+        await runPromise(windows.sendAll(CONVENE_REVOKED_CHANNEL, account.deviceId));
+      }
+      throw new Error("Could not verify desktop authorization.", { cause: error });
+    }
+  }
+
   async function withAccount<A>(
     action: (account: StoredConveneAccount, token: string) => Promise<A>,
   ) {
     const account = await requireAccount();
-    if (
-      !access ||
-      Date.parse(access.expires_at) <= (await runPromise(Clock.currentTimeMillis)) + 5_000
-    ) {
-      try {
-        access = await conveneDesktopApi(account.base).refresh(account);
-      } catch (error) {
-        if (isUnauthorized(error)) clearLocalSessions();
-        throw error;
-      }
+    const token =
+      access && Date.parse(access.expires_at) > (await runPromise(Clock.currentTimeMillis)) + 5_000
+        ? access
+        : await refreshAccount(account);
+    try {
+      return await action(account, token.access_token);
+    } catch (error) {
+      // A denied Runner does not imply the desktop device was revoked. Never replay the action.
+      if (isDenial(error)) await refreshAccount(account);
+      throw error;
     }
-    return await action(account, access.access_token);
   }
 
   // Serialize credential refresh with sign-out, without holding the account lock during ICE.
   const recoveryToken = (account: StoredConveneAccount, signal: AbortSignal) =>
     runPromise(
-      run(() =>
-        withAccount(async (current, token) => {
+      run(async () => {
+        signal.throwIfAborted();
+        return withAccount(async (current, token) => {
           if (current.deviceId !== account.deviceId || current.base !== account.base)
             throw new Error("Desktop binding changed.");
           return token;
-        }).catch(retryRecovery),
-      ),
-      { signal },
+        }).catch(retryRecovery);
+      }),
     );
 
   return DesktopConveneAccount.of({
@@ -352,6 +386,7 @@ const make = Effect.gen(function* () {
                     let generation = capable.connection_id;
                     const recover = async (abort: AbortSignal) => {
                       const accessToken = await recoveryToken(account, abort);
+                      abort.throwIfAborted();
                       if (accessToken === undefined) return undefined;
                       const runner = (await api.list(accessToken)).find(
                         (entry) => entry.runner_id === runnerId,
@@ -375,7 +410,23 @@ const make = Effect.gen(function* () {
                     const local = await openConveneDesktopSession({
                       peer,
                       allowedOrigins,
-                      recover: (abort) => recover(abort).catch(retryRecovery),
+                      recover: (abort) =>
+                        recover(abort).catch(async (error: unknown) => {
+                          if (!abort.aborted && isDenial(error)) {
+                            await runPromise(
+                              run(async () => {
+                                if (abort.aborted) throw error;
+                                const current = await requireAccount();
+                                if (
+                                  current.deviceId === account.deviceId &&
+                                  current.base === account.base
+                                )
+                                  await refreshAccount(current);
+                              }),
+                            );
+                          }
+                          return retryRecovery(error);
+                        }),
                     });
                     return register(local, "P2P");
                   } catch (cause) {

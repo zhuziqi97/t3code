@@ -1200,11 +1200,12 @@ export type DesktopConveneOpenComputer = typeof DesktopConveneOpenComputerSchema
 
 export interface DesktopBridge {
   readonly conveneAccount?: {
+    readonly onRevoked: (listener: (deviceId: string) => void) => () => void;
     readonly get: () => Promise<DesktopConveneAccount | null>;
     readonly signIn: (base: string) => Promise<DesktopConveneAccount | null>;
     readonly signOut: () => Promise<void>;
     readonly list: () => Promise<ReadonlyArray<DesktopConveneComputer>>;
-    readonly open: (input: DesktopConveneOpenComputer) => Promise<DesktopConveneConnection>;
+    readonly open: (input: DesktopConveneOpenComputer) => Promise<DesktopConveneConnection | null>;
     readonly close: (runnerId: string) => Promise<void>;
   };
   isCustomFrontend?: () => boolean;
