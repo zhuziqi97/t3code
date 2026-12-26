@@ -13,13 +13,17 @@ class C3PeerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("C3Peer")
 
-    AsyncFunction("offer") Coroutine { id: String, servers: List<String> ->
+    AsyncFunction("offer") Coroutine { id: String, servers: List<String>, trickle: Boolean ->
       withContext(Dispatchers.IO) {
-        val peer = Peer(requireNotNull(appContext.reactContext).applicationContext, id, servers)
+        val peer = Peer(requireNotNull(appContext.reactContext).applicationContext, id, servers, trickle)
         peers[id] = peer
         peer.offer()
       }
     }
+    AsyncFunction("nextBatch") Coroutine { id: String ->
+      withContext(Dispatchers.IO) { requireNotNull(peers[id]).gathering.next() }
+    }
+    Function("confirm") { id: String -> requireNotNull(peers[id]).confirm() }
     AsyncFunction("connect") Coroutine { id: String, answer: String, deadline: Double, token: String ->
       withContext(Dispatchers.IO) {
         requireNotNull(peers[id]).connect(answer, deadline.toLong(), token)

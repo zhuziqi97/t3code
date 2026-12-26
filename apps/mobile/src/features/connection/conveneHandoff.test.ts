@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 import { mobilePresentationState } from "./environmentStatusText";
-import { openMobileRoute, type PeerState } from "./convenePeer";
+import { openMobileRoute, type PeerState, type MobilePeer } from "./convenePeer";
 import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -664,6 +664,7 @@ it("only hands a verified Android peer attempt to strict CLOUD after explicit un
     expires_at: "2099-01-01T00:00:00Z",
   };
   const api = {
+    candidates: vi.fn(),
     offer: vi.fn(async () => grant),
     cancel: vi.fn(async () => undefined),
     openStrictCloud: vi.fn(async () => ({
@@ -674,6 +675,8 @@ it("only hands a verified Android peer attempt to strict CLOUD after explicit un
     })),
   };
   const peer = {
+    confirm: vi.fn(),
+    nextBatch: vi.fn(),
     offer: vi.fn(async () => "offer"),
     connect: vi.fn(async () => "http://127.0.0.1:1234/"),
     close: vi.fn(async () => undefined),
@@ -696,7 +699,17 @@ it("only hands a verified Android peer attempt to strict CLOUD after explicit un
   expect(api.openStrictCloud).toHaveBeenCalledTimes(2);
   api.openStrictCloud.mockClear();
   const route = await openMobileRoute(input);
-  expect(peer.offer).toHaveBeenCalledWith("session", input.runner.ice_servers);
+  expect(peer.offer).toHaveBeenCalledWith("session", input.runner.ice_servers, false);
+  expect(api.offer.mock.calls[0]).toEqual([
+    {
+      runner_id: runner.runner_id,
+      environment_id: "verified",
+      session_id: "session",
+      sdp: "offer",
+    },
+    "account",
+    expect.any(AbortSignal),
+  ]);
   expect(route.transport).toBe("P2P");
   expect(peer.connect).toHaveBeenCalledWith(
     "session",
@@ -804,4 +817,117 @@ it("recovers an established Android peer only after ICE failure or confirmed Run
   await refresh(replacement);
   expect(denied.get(id)).toBe(403);
   expect(connect).toHaveBeenCalledTimes(3);
+});
+
+it("gates Android handoff on ordered acknowledgements and confirmed cancellation", async () => {
+  const grant = {
+    session_id: "session",
+    connection_id: "online",
+    trickle: true as const,
+    sdp: "answer",
+    expires_at: "2099-01-01T00:00:00Z",
+  };
+  const candidate = { candidate: "candidate:1 1 UDP 1 192.0.2.1 1234 typ host", mid: "0" };
+  const finalAck = Promise.withResolvers<void>();
+  const sent = Promise.withResolvers<void>();
+  const cancelled = Promise.withResolvers<void>();
+  const cancelStarted = Promise.withResolvers<void>();
+  const connect = Promise.withResolvers<string>();
+  const peer = {
+    offer: vi.fn(async () => "sdp"),
+    nextBatch: vi
+      .fn(async () => ({ candidates: [] as (typeof candidate)[], end: true }))
+      .mockResolvedValueOnce({ candidates: [candidate], end: false }),
+    confirm: vi.fn(() => connect.resolve("ice-failed")),
+    connect: vi.fn(() => connect.promise),
+    state: () => "active",
+    close: vi.fn(async () => {}),
+  } satisfies MobilePeer;
+  const api = {
+    offer: vi.fn(async () => grant),
+    candidates: vi.fn(async (batch: { seq: number; end: boolean }) => {
+      if (batch.end) {
+        sent.resolve();
+        await finalAck.promise;
+      }
+      return { ...grant, ...batch, accepted: true };
+    }),
+    cancel: vi.fn(() => {
+      cancelStarted.resolve();
+      return cancelled.promise;
+    }),
+    openStrictCloud: vi.fn(async () => ({
+      ...grant,
+      transport: "CLOUD" as const,
+      access_token: "relay",
+      http_base_url: "https://relay.example/",
+    })),
+  };
+  const input = {
+    runner: { ...runner, capabilities: ["P2P_V1", "P2P_TRICKLE_V1"] },
+    environmentId: "verified",
+    api,
+    peer,
+    token: "account",
+    current: () => true,
+    signal: new AbortController().signal,
+    uuid: () => grant.session_id,
+  };
+  const route = openMobileRoute(input);
+  await sent.promise;
+  expect(api.offer).toHaveBeenCalledWith(
+    expect.objectContaining({ trickle: true, connection_id: "online" }),
+    "account",
+    expect.any(AbortSignal),
+  );
+  expect(api.candidates.mock.calls.map(([batch]) => batch)).toEqual([
+    { session_id: "session", connection_id: "online", seq: 1, end: false, candidates: [candidate] },
+    { session_id: "session", connection_id: "online", seq: 2, end: true, candidates: [] },
+  ]);
+  expect(peer.confirm).not.toHaveBeenCalled();
+  finalAck.resolve();
+  await cancelStarted.promise;
+  expect(peer.confirm).toHaveBeenCalledOnce();
+  expect(api.openStrictCloud).not.toHaveBeenCalled();
+  cancelled.resolve();
+  await expect(route).resolves.toMatchObject({ transport: "CLOUD" });
+
+  api.openStrictCloud.mockClear();
+  api.offer.mockResolvedValueOnce({ ...grant, connection_id: "other" });
+  await expect(openMobileRoute(input)).rejects.toMatchObject({ _tag: "ConnectionBlockedError" });
+  expect(peer.connect).toHaveBeenCalledOnce();
+  for (const mismatch of [
+    { seq: 2 },
+    { end: false },
+    { accepted: false },
+    { session_id: "other" },
+    { connection_id: "other" },
+  ]) {
+    peer.connect.mockResolvedValueOnce("http://127.0.0.1:1234/");
+    api.candidates.mockResolvedValueOnce({
+      ...grant,
+      seq: 1,
+      end: true,
+      accepted: true,
+      ...mismatch,
+    });
+    await expect(openMobileRoute(input)).rejects.toThrow("Peer candidate confirmation mismatch");
+  }
+  peer.connect.mockResolvedValueOnce("http://127.0.0.1:1234/");
+  api.candidates.mockRejectedValueOnce(new TypeError("Network request failed"));
+  await expect(openMobileRoute(input)).rejects.toMatchObject({ _tag: "ConnectionBlockedError" });
+  expect(peer.confirm).toHaveBeenCalledOnce();
+  const unavailable = new ConveneHttpError({
+    status: 409,
+    code: "RELAY_DIRECT_UNAVAILABLE",
+    message: "changed",
+  });
+  api.offer.mockRejectedValueOnce(unavailable);
+  await expect(openMobileRoute(input)).rejects.toMatchObject({ _tag: "ConnectionBlockedError" });
+  api.offer.mockRejectedValueOnce(unavailable);
+  api.cancel.mockRejectedValueOnce(new TypeError("Network request failed"));
+  await expect(
+    openMobileRoute({ ...input, runner: { ...input.runner, connection_id: null } }),
+  ).rejects.toThrow("Peer cancellation not confirmed");
+  expect(api.openStrictCloud).not.toHaveBeenCalled();
 });

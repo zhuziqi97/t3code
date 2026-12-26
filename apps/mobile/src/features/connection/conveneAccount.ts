@@ -416,7 +416,10 @@ export function consumeConveneAuthCallback(url: string): Promise<boolean> {
       await api.logout(device_id, refreshToken);
       throw new Error("Convene did not approve access to messages and issues");
     }
-    if (attempt === authAttempt) epoch += 1;
+    if (attempt === authAttempt) {
+      epoch += 1;
+      for (const pending of opening.values()) pending.abort();
+    }
     const stored = await serialize(async () => {
       if (attempt !== authAttempt) return false;
       const prior = saved.account;

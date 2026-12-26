@@ -1,6 +1,7 @@
 package expo.modules.c3peer;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.util.Log;
 import java.io.IOException;
 import java.util.*;
@@ -23,7 +24,11 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
 
   static final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
   private final PeerConnection pc;
-  private final CompletableFuture<Void> gathered = new CompletableFuture<>();
+  final IceGathering gathering = new IceGathering();
+  private final boolean trickle;
+  private final CompletableFuture<Void> confirmed = new CompletableFuture<>();
+  private ScheduledFuture<?> cutoff;
+  private long gatherDeadline;
   private final Set<Pipe> pipes = ConcurrentHashMap.newKeySet();
   private final Pipe session;
   private final String id;
@@ -32,7 +37,9 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   private ScheduledFuture<?> expiry;
   private PeerBridge bridge;
 
-  Peer(Context context, String id, List<String> servers) {
+  Peer(Context context, String id, List<String> servers, boolean trickle) {
+    this.trickle = trickle;
+    if (!trickle) confirmed.complete(null);
     this.id = id;
     List<IceServer> ice = new ArrayList<>();
     for (String server : servers) {
@@ -74,23 +81,40 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
 
   String offer() throws Exception {
     Description local = new Description();
-    pc.setLocalDescription(local);
-    local.get(5, TimeUnit.SECONDS);
-    long start = android.os.SystemClock.elapsedRealtime();
-    try {
-      gathered.get(3, TimeUnit.SECONDS);
-    } catch (TimeoutException ignored) {
+    synchronized (this) {
+      if (!state.equals("active")) throw new IOException();
+      pc.setLocalDescription(local);
     }
-    Log.i("C3Peer", "Gather ms=" + (android.os.SystemClock.elapsedRealtime() - start));
+    local.get(5, TimeUnit.SECONDS);
+    long start = SystemClock.elapsedRealtime();
+    synchronized (this) {
+      if (!state.equals("active")) throw new IOException();
+      gatherDeadline = start + 3000;
+      cutoff = timer.schedule(this::seal, 3000, TimeUnit.MILLISECONDS);
+    }
+    try {
+      gathering.awaitOffer();
+    } catch (TimeoutException ignored) {
+      seal();
+    }
     synchronized (this) {
       if (!state.equals("active")) throw new IOException();
       String sdp = pc.getLocalDescription().description;
-      if (!java.util.regex.Pattern.compile(
-              "(?im)^a=candidate:\\S+ 1 udp \\d+ \\S+ [1-9]\\d* typ (host|srflx|prflx)\\b")
-          .matcher(sdp)
-          .find()) throw new IOException("No local candidate");
+      gathering.offered(sdp, SystemClock.elapsedRealtime());
+      Log.i("C3Peer", "Gather ms=" + (SystemClock.elapsedRealtime() - start));
       return sdp;
     }
+  }
+
+  private synchronized void seal() {
+    if (!state.equals("active")) return;
+    if (cutoff != null) cutoff.cancel(false);
+    gathering.seal(pc.getLocalDescription().description,
+        Math.min(SystemClock.elapsedRealtime(), gatherDeadline));
+  }
+
+  void confirm() {
+    confirmed.complete(null);
   }
 
   String connect(String answer, long deadline, String token) throws Exception {
@@ -101,15 +125,23 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
           remote, new SessionDescription(SessionDescription.Type.ANSWER, answer));
     }
     remote.get(5, TimeUnit.SECONDS);
-    long start = android.os.SystemClock.elapsedRealtime();
+    long start = SystemClock.elapsedRealtime();
     Pipe.Frame hello;
     try {
       hello = session.read(15);
+      if (hello == null && trickle && confirmed.isDone()) {
+        long extra;
+        synchronized (this) {
+          extra = state.equals("active") && pc.iceConnectionState() == IceConnectionState.CHECKING
+              ? Math.min(gathering.savedMs(), deadline - System.currentTimeMillis()) : 0;
+        }
+        if (extra > 0) hello = session.readMillis(extra);
+      }
     } catch (IOException e) {
       if (state.equals("ice-failed")) return "ice-failed";
       throw e;
     } finally {
-      Log.i("C3Peer", "ICE/session ms=" + (android.os.SystemClock.elapsedRealtime() - start));
+      Log.i("C3Peer", "ICE/session ms=" + (SystemClock.elapsedRealtime() - start));
     }
     synchronized (this) {
       if (hello == null
@@ -118,6 +150,13 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
       if (!state.equals("active") || hello == null || deadline <= System.currentTimeMillis())
         throw new IOException("Peer identity unavailable");
       if (hello.binary || !id.equals(hello.text())) return "session-mismatch";
+    }
+    if (trickle) seal();
+    // A fast identity must not extend the answer's budget while a batch is outstanding.
+    confirmed.get(15_000 - (SystemClock.elapsedRealtime() - start), TimeUnit.MILLISECONDS);
+    synchronized (this) {
+      if (!state.equals("active") || deadline <= System.currentTimeMillis())
+        throw new IOException("Peer grant ended");
       bridge = new PeerBridge(this::channel, token);
       bridge.start(0, true);
       expiry.cancel(false);
@@ -145,7 +184,9 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
       state = reason;
       if (expiry != null) expiry.cancel(false);
     }
-    gathered.completeExceptionally(new IOException());
+    if (cutoff != null) cutoff.cancel(false);
+    gathering.close();
+    confirmed.completeExceptionally(new IOException());
     for (Pipe pipe : pipes) pipe.close();
     if (bridge != null) bridge.stop();
     pc.dispose();
@@ -166,7 +207,7 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   }
 
   public void onIceGatheringChange(IceGatheringState state) {
-    if (state == IceGatheringState.COMPLETE) gathered.complete(null);
+    if (state == IceGatheringState.COMPLETE) timer.execute(this::seal);
   }
 
   private static String type(IceCandidate candidate) {
@@ -185,7 +226,9 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
 
   public void onIceConnectionReceivingChange(boolean active) {}
 
-  public void onIceCandidate(IceCandidate candidate) {}
+  public void onIceCandidate(IceCandidate candidate) {
+    if (trickle) gathering.candidate(candidate.sdp, candidate.sdpMid);
+  }
 
   public void onIceCandidatesRemoved(IceCandidate[] candidates) {}
 
