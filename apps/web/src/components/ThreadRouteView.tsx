@@ -6,10 +6,11 @@ import {
   type ThreadSyncError,
   visibilityParentKey,
 } from "@t3tools/client-runtime/state/threads";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
-import { T, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
@@ -23,6 +24,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
+import { revokedDesktopEnvironments } from "../state/convene";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -250,7 +252,7 @@ export function ThreadRouteView({
       redirect = <Navigate to="/" replace />;
     }
   } else if (renderState === "unreachable" || (offShellBlocked && environmentUnreachable)) {
-    view = <UnreachableEnvironmentState />;
+    view = <UnreachableEnvironmentState environmentId={target.threadRef.environmentId} />;
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;
   } else if (loadFailure !== null) {
@@ -303,7 +305,9 @@ function ThreadLoadFailedState({ error }: { error: ThreadSyncError }) {
   );
 }
 
-function UnreachableEnvironmentState() {
+export function UnreachableEnvironmentState({ environmentId }: { environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const revoked = useAtomValue(revokedDesktopEnvironments).has(environmentId);
   return (
     <Empty className="flex-1">
       <EmptyHeader>
@@ -311,12 +315,19 @@ function UnreachableEnvironmentState() {
           <T>Thread unavailable</T>
         </EmptyTitle>
         <EmptyDescription>
-          <T>This thread is on an environment this app is not connected to.</T>
+          {revoked ? (
+            gt`Your Convene authorization expired. Sign in again.`
+          ) : (
+            <T>This thread is on an environment this app is not connected to.</T>
+          )}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button render={<Link to="/settings/connections" />} size="sm">
-          <T>Open Environments</T>
+        <Button
+          render={<Link to={revoked ? "/settings/convene" : "/settings/connections"} />}
+          size="sm"
+        >
+          {revoked ? gt`Sign in with Convene` : <T>Open Environments</T>}
         </Button>
       </EmptyContent>
     </Empty>

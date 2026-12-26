@@ -464,7 +464,7 @@ describe("thread pop-out windows", () => {
     expect(state.run).toHaveBeenCalledTimes(1);
     expect(state.run).toHaveBeenLastCalledWith({
       environmentId: selected,
-      input: { cwd: "/work/main-project", editor: "vscode", position: {} },
+      input: { cwd: "/work/main-project", editor: "vscode" },
     });
   });
 });

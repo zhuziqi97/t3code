@@ -1,6 +1,7 @@
 import {
   connectionRouteId,
   connectionRoutes,
+  desktopTxyMode,
   ConnectionOnboarding,
   EnvironmentRegistry,
 } from "@t3tools/client-runtime/connection";
@@ -10,8 +11,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Effect from "effect/Effect";
 import { connectionAtomRuntime } from "./runtime";
+import { revokedDesktopEnvironments } from "../state/convene";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 const onboardingScheduler = createAtomCommandScheduler();
@@ -79,7 +82,10 @@ export const closeConveneComputer = createRuntimeCommand(connectionAtomRuntime, 
 
 export const removeRevokedDesktopConnections = createRuntimeCommand(connectionAtomRuntime, {
   label: "web:connection:remove-revoked-desktop-connections",
-  execute: Effect.fn("Web.removeRevokedDesktopConnections")(function* (deviceId: string) {
+  execute: Effect.fn("Web.removeRevokedDesktopConnections")(function* (
+    deviceId: string,
+    atoms: AtomRegistry.AtomRegistry,
+  ) {
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
     const entries = yield* SubscriptionRef.get(registry.entries);
     for (const [id, entry] of entries) {
@@ -87,6 +93,9 @@ export const removeRevokedDesktopConnections = createRuntimeCommand(connectionAt
       for (const route of routes) {
         const connectionId = connectionRouteId(route.target);
         if (!connectionId.startsWith(`convene-desktop:${deviceId}:`)) continue;
+        if (entry.enabled && desktopTxyMode(route) !== undefined) {
+          atoms.update(revokedDesktopEnvironments, (ids) => new Set(ids).add(id));
+        }
         // Removing the managed route must not dial a saved address on the same machine.
         if (routes.length > 1 && entry.enabled) yield* registry.setEnabled(id, false);
         yield* registry.closeTxy(id, connectionId);

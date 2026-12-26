@@ -1,3 +1,4 @@
+import { useAtomSet } from "@effect/atom-react";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   type DesktopBridge,
@@ -20,6 +21,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { closeConveneComputer, connectConveneComputer } from "../../connection/onboarding";
+import { revokedDesktopEnvironments } from "../../state/convene";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/settingsLayout";
@@ -87,6 +89,7 @@ export function DesktopConveneComputers({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<"revoked" | "denied" | "temporary" | null>(null);
   const inFlight = useRef(false);
+  const setRevoked = useAtomSet(revokedDesktopEnvironments);
   const register = useAtomCommand(connectConveneComputer, { reportFailure: false });
   const disconnect = useAtomCommand(closeConveneComputer, { reportFailure: false });
   const setEnabled = useAtomCommand(environmentCatalog.setEnabled, { reportFailure: false });
@@ -178,6 +181,7 @@ export function DesktopConveneComputers({
   async function signIn() {
     const next = await bridge.signIn(base);
     if (!next) return;
+    setRevoked(new Set<EnvironmentId>());
     updateAccount(next);
     setRunners(await bridge.list());
   }

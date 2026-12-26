@@ -1,4 +1,5 @@
 import { ZipArchiveView } from "./ZipArchiveView";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
@@ -19,12 +20,14 @@ import { useAtomValue } from "@effect/atom-react";
 import type { AssetResource } from "@t3tools/contracts/assets";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProjectReadFileError, type ProjectReadFileResult } from "@t3tools/contracts/project";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { FILE_COMMENT_SECTION_TITLE } from "@t3tools/shared/reviewCommentFormat";
 import { videoMimeType } from "@t3tools/shared/video";
 import {
   filePreviewKind,
+  isFilePreviewDecodeError,
   isWorkspaceBrowserPreviewPath,
   isWorkspaceImagePreviewPath,
   mediaMimeTypeFromExtension,
@@ -841,11 +844,23 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     fileData === null && (needsDecodedText || !isProjectReadFileError(fileQuery.failure))
       ? shownDecodedText
       : null;
-  const decodedTextPending =
-    needsDecodedText &&
-    decodedText === null &&
-    !AsyncResult.isFailure(decodedTextResult) &&
-    !AsyncResult.isFailure(decodedTextUrlResult);
+  let fileError = fileQuery.error;
+  if (needsDecodedText && decodedText === null) {
+    const readError = Option.getOrNull(AsyncResult.error(decodedTextResult));
+    if (isFilePreviewDecodeError(readError?.cause)) {
+      fileError = download
+        ? gt`Download the file to open it in another app.`
+        : gt`This file cannot be displayed as text.`;
+    } else if (
+      AsyncResult.isFailure(decodedTextResult) ||
+      AsyncResult.isFailure(decodedTextUrlResult)
+    ) {
+      const urlError = Option.getOrNull(AsyncResult.error(decodedTextUrlResult));
+      fileError = errorDisplayMessage(readError ?? urlError, messages) ?? fileQuery.error;
+    } else {
+      fileError = null;
+    }
+  }
   // Until the full text arrives, the 1 MB preview shows with its partial-file notice.
   const fileContents = fullText ?? fileData?.contents ?? decodedText?.text ?? null;
   const fileTruncated =
@@ -1288,7 +1303,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           resolveVideoUri={assetPreview.refresh}
           fileContents={fileContents}
           download={needsDecodedText ? download?.action : undefined}
-          fileError={decodedTextPending ? null : fileQuery.error}
+          fileError={fileError}
           initialLine={targetLine}
           relativePath={relativePath}
           threadId={threadId}

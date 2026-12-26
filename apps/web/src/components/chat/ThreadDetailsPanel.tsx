@@ -251,6 +251,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               environmentId={props.environmentId}
               availableEditors={props.availableEditors}
               openInCwd={props.gitCwd}
+              workspace={{
+                projectId: props.projectId,
+                threadId: props.threadId,
+                workspacePath: props.gitCwd,
+              }}
               enableShortcut={props.openInShortcutEnabled}
               displayMode="panel"
             />

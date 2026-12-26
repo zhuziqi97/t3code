@@ -1,6 +1,11 @@
+import { RegistryContext } from "@effect/atom-react";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { revokedDesktopEnvironments } from "../../state/convene";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { UnreachableEnvironmentState } from "../ThreadRouteView";
 import { type DesktopBridge } from "@t3tools/contracts/ipc";
 import { expect, it, vi } from "vite-plus/test";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { DesktopConveneComputers } from "./DesktopConveneComputers";
 
 function fixture() {
@@ -12,7 +17,7 @@ function fixture() {
     base: "https://qa.invalid",
   };
   const bridge = {
-    get: async () => account,
+    get: vi.fn<NonNullable<DesktopBridge["conveneAccount"]>["get"]>().mockResolvedValue(account),
     list: async () =>
       ["Home", "Office"].map((name) => ({
         name,
@@ -81,4 +86,36 @@ it("returns to sign-in if the initial directory request discovers revocation", a
   });
   await expect.element(screen.getByText("Convene 授权已失效，请重新登录。")).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "使用 Convene 登录" })).toBeVisible();
+});
+
+it("guides only the revoked computer to Convene until sign-in succeeds", async () => {
+  const home = EnvironmentId.make("home");
+  const office = EnvironmentId.make("office");
+  const { bridge } = fixture();
+  const registry = AtomRegistry.make();
+  const view = (environmentId: EnvironmentId) => (
+    <RegistryContext.Provider value={registry}>
+      <UnreachableEnvironmentState environmentId={environmentId} />
+      <DesktopConveneComputers bridge={bridge} environments={[]} />
+    </RegistryContext.Provider>
+  );
+  bridge.get.mockResolvedValue(null);
+  await using screen = await render(view(home));
+  const ordinary = screen.getByRole("link", { name: "Open Environments" });
+  await expect.element(ordinary).toBeVisible();
+  await act(() => registry.set(revokedDesktopEnvironments, new Set([home])));
+  await expect
+    .element(screen.getByRole("link", { name: "Sign in with Convene" }))
+    .toHaveAttribute("href", "/settings/convene");
+  await screen.rerender(view(office));
+  await expect.element(ordinary).toBeVisible();
+  await screen.rerender(view(home));
+  bridge.signIn.mockResolvedValue({
+    deviceId: "new",
+    username: "Owner",
+    displayName: null,
+    base: "https://qa.invalid",
+  });
+  await screen.getByRole("button", { name: "Sign in with Convene" }).click();
+  await expect.element(ordinary).toBeVisible();
 });
