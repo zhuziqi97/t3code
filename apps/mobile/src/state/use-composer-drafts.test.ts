@@ -1084,6 +1084,33 @@ describe("mobile composer drafts", () => {
     expect(getComposerDraftSnapshot(key).attachments).toHaveLength(2);
   });
 
+  it("clears local drafts without calling the removed environment to delete uploads", async () => {
+    const load = vi.spyOn(threadOutboxManager, "load").mockResolvedValue(true);
+    onTestFinished(() => load.mockRestore());
+    await waitForComposerDraftsLoaded();
+    const environmentId = EnvironmentId.make("removed");
+    const file = {
+      type: "file" as const,
+      id: "local",
+      name: "notes.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 42,
+      fileUri: "file:///documents/t3-composer-attachments/notes.pdf",
+      uploadEnvironmentId: environmentId,
+      uploadedAttachmentId: "pending",
+    };
+    appAtomRegistry.set(composerDraftsAtom, {
+      "removed:thread": { text: "signed out", attachments: [file] },
+      "other:thread": DRAFT,
+    });
+
+    await clearComposerDraftsEnvironment(environmentId);
+
+    expect(appAtomRegistry.get(composerDraftsAtom)).toEqual({ "other:thread": DRAFT });
+    expect(composerAttachmentCleanupMocks.remove).toHaveBeenCalledWith(file.fileUri);
+    expect(composerAttachmentCleanupMocks.releaseUploads).not.toHaveBeenCalled();
+  });
+
   it.each(["file", "image"] as const)(
     "keeps signed-out %s attachments through cleanup and restart, and restores only the owning account",
     async (type) => {

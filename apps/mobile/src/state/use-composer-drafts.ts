@@ -1076,6 +1076,7 @@ function isComposerAttachmentUploadReferenced(
 
 export async function releaseUnusedComposerAttachmentFiles(
   attachments: ReadonlyArray<DraftComposerAttachment>,
+  removedEnvironmentId?: EnvironmentId,
 ): Promise<void> {
   const candidates = new Set(
     attachments.flatMap((attachment) =>
@@ -1084,8 +1085,11 @@ export async function releaseUnusedComposerAttachmentFiles(
   );
   const uploadCandidates = new Map<EnvironmentId, Set<string>>();
   for (const attachment of attachments) {
+    // Removal holds the environment lease lock. A delete RPC would wait for that
+    // same lock, so let the server expire pending uploads for the removed environment.
     if (
       attachment.uploadEnvironmentId === undefined ||
+      attachment.uploadEnvironmentId === removedEnvironmentId ||
       attachment.uploadedAttachmentId === undefined
     ) {
       continue;
@@ -2300,7 +2304,7 @@ export async function clearComposerDraftsEnvironment(environmentId: EnvironmentI
   await persistenceQueue.run(() =>
     writePersistedComposerState(next, appAtomRegistry.get(stickyComposerModelSelectionAtom)),
   );
-  await releaseUnusedComposerAttachmentFiles(removedAttachments);
+  await releaseUnusedComposerAttachmentFiles(removedAttachments, environmentId);
 }
 
 const composerDraftAtom = Atom.family((draftKey: string) =>
