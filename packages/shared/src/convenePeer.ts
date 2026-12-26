@@ -299,18 +299,22 @@ export async function openConvenePeer(input: {
     };
   } catch (error) {
     close();
-    // A lost answer can leave the Runner authorized. Finish bounded cancellation
-    // before the next discovery can start a replacement offer.
+    // Neither a relay grant nor a recovery offer may race the previous authorization.
     input.signal.throwIfAborted();
-    if (!unavailable || connection_id !== undefined) {
-      const cancelled = await cancellation;
-      input.signal.throwIfAborted();
+    const cancelled = await cancellation;
+    input.signal.throwIfAborted();
+    if (cancelled?.status === 401 || cancelled?.status === 403)
+      throw Object.assign(new Error("Peer cancellation refused", { cause: error }), {
+        httpStatus: cancelled.status,
+      });
+    if (offered && !cancelled?.ok) {
       if (
-        (connection_id !== undefined && offered && !cancelled?.ok) ||
-        cancelled?.status === 401 ||
-        cancelled?.status === 403
+        error instanceof Error &&
+        "httpStatus" in error &&
+        (error.httpStatus === 401 || error.httpStatus === 403)
       )
-        throw new Error("Peer cancellation refused", { cause: error });
+        throw error;
+      throw new Error("Peer cancellation unconfirmed", { cause: error });
     }
     if (offerTimedOut && error instanceof DOMException && error.name === "AbortError")
       throw new DOMException("Peer offer timed out", "TimeoutError");
