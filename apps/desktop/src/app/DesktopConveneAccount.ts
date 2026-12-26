@@ -1,3 +1,5 @@
+import type { ConveneRunner } from "@t3tools/client-runtime/convene-computer-directory";
+import { CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY } from "@t3tools/contracts";
 import type {
   DesktopConveneAccount as Account,
   DesktopConveneComputer,
@@ -325,18 +327,18 @@ const make = Effect.gen(function* () {
                 (runner) =>
                   runner.runner_id === runnerId &&
                   runner.online &&
-                  runner.capabilities?.includes("P2P_V1"),
+                  runner.capabilities?.includes(CONVENE_P2P_CAPABILITY),
               );
               if (capable) {
-                const connect = (
-                  accessToken: string,
-                  iceServers: readonly string[],
-                  signal: AbortSignal,
-                ) =>
+                const connect = (accessToken: string, target: ConveneRunner, signal: AbortSignal) =>
                   openConvenePeer({
                     runnerId,
                     environmentId: expectedEnvironmentId,
-                    iceServers,
+                    iceServers: target.ice_servers ?? [],
+                    ...(target.connection_id &&
+                    target.capabilities?.includes(CONVENE_TRICKLE_CAPABILITY)
+                      ? { trickleConnectionId: target.connection_id }
+                      : {}),
                     baseUrl: account.base,
                     accessToken,
                     signal,
@@ -344,7 +346,7 @@ const make = Effect.gen(function* () {
                     if (isPeerUnavailable(cause)) return undefined;
                     throw cause;
                   });
-                const peer = await connect(token, capable.ice_servers ?? [], signal);
+                const peer = await connect(token, capable, signal);
                 if (peer) {
                   try {
                     let generation = capable.connection_id;
@@ -363,10 +365,10 @@ const make = Effect.gen(function* () {
                       if (
                         !generation ||
                         !runner?.connection_id ||
-                        !runner.capabilities?.includes("P2P_V1")
+                        !runner.capabilities?.includes(CONVENE_P2P_CAPABILITY)
                       )
                         throw new Error("No replacement Runner connection.");
-                      const next = await connect(accessToken, runner.ice_servers ?? [], abort);
+                      const next = await connect(accessToken, runner, abort);
                       if (next) generation = runner.connection_id;
                       return next;
                     };

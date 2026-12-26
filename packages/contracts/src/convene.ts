@@ -378,6 +378,7 @@ export class ConveneIntegrationError extends Schema.TaggedError<ConveneIntegrati
 }
 
 export const CONVENE_P2P_CAPABILITY = "P2P_V1";
+export const CONVENE_TRICKLE_CAPABILITY = "P2P_TRICKLE_V1";
 export const ConveneIceServers = Schema.Array(
   Schema.String.check(
     Schema.makeFilter(
@@ -389,6 +390,16 @@ export const ConveneIceServers = Schema.Array(
     ),
   ),
 );
+const trickleOffer = {
+  TRICKLE: Schema.optionalKey(Schema.Literal(true)),
+  CONNECTION_ID: Schema.optionalKey(leaseUuid),
+};
+const candidateBatch = {
+  SESSION_ID: leaseUuid,
+  CONNECTION_ID: leaseUuid,
+  SEQ: Schema.Int.check(Schema.isGreaterThan(0)),
+  END: Schema.Boolean,
+};
 export const ConvenePeerControl = Schema.Union([
   Schema.Struct({
     TYPE: Schema.Literal("P2P_OFFER"),
@@ -398,6 +409,14 @@ export const ConvenePeerControl = Schema.Union([
     SDP: Schema.NonEmptyString,
     EXPIRES_AT: Schema.NonEmptyString,
     ICE_SERVERS: Schema.optional(ConveneIceServers),
+    ...trickleOffer,
+  }),
+  Schema.Struct({
+    TYPE: Schema.Literal("P2P_CANDIDATES"),
+    ...candidateBatch,
+    CANDIDATES: Schema.Array(
+      Schema.Struct({ CANDIDATE: Schema.NonEmptyString, MID: Schema.NonEmptyString }),
+    ),
   }),
   Schema.Struct({ TYPE: Schema.Literal("P2P_CANCEL"), SESSION_ID: leaseUuid }),
 ]);
@@ -406,6 +425,12 @@ export const ConvenePeerResult = Schema.Union([
     TYPE: Schema.Literal("P2P_ANSWER"),
     SESSION_ID: leaseUuid,
     SDP: Schema.NonEmptyString,
+    ...trickleOffer,
+  }),
+  Schema.Struct({
+    TYPE: Schema.Literal("P2P_CANDIDATES_ACK"),
+    ...candidateBatch,
+    ACCEPTED: Schema.Boolean,
   }),
   Schema.Struct({ TYPE: Schema.Literal("P2P_REJECT"), SESSION_ID: leaseUuid }),
 ]);

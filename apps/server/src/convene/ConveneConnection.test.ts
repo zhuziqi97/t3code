@@ -886,7 +886,7 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
               if (message.TYPE === "HELLO") {
                 helloCount++;
                 hello = message.PAYLOAD as Record<string, unknown>;
-                assert.deepEqual(hello.CAPABILITIES, ["P2P_V1"]);
+                assert.deepEqual(hello.CAPABILITIES, ["P2P_V1", "P2P_TRICKLE_V1"]);
                 assert.deepEqual(hello.SUPPORTED_PROTOCOLS, [{ MAJOR: 1, MAX_MINOR: 4 }]);
                 yield* send({
                   TYPE: "OPEN_DATA_CHANNEL",
