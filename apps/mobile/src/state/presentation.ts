@@ -8,15 +8,25 @@ import {
   createEnvironmentSummaryAtoms,
 } from "@t3tools/client-runtime/state/presentation";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
+import { mobilePresentationState } from "../features/connection/environmentStatusText";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
 
 export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
-  stateAtom: environmentCatalog.stateAtom,
+  stateAtom: Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => {
+      const result = get(environmentCatalog.stateAtom(environmentId));
+      if (!AsyncResult.isSuccess(result) || !result.value.lastFailure) return result;
+      const entry = get(environmentCatalog.catalogValueAtom).entries.get(environmentId);
+      return entry
+        ? AsyncResult.map(result, (state) => mobilePresentationState(entry, state))
+        : result;
+    }),
+  ),
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });
 

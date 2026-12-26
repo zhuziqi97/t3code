@@ -1,3 +1,14 @@
+import {
+  AVAILABLE_CONNECTION_STATE,
+  BearerConnectionProfile,
+  BearerConnectionTarget,
+  ConnectionBlockedError,
+  ConnectionTransientError,
+  connectionErrorText,
+  presentConnectionState,
+} from "@t3tools/client-runtime/connection";
+import * as Option from "effect/Option";
+import { mobilePresentationState } from "./environmentStatusText";
 import { openMobileRoute, type PeerState } from "./convenePeer";
 import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -296,6 +307,63 @@ it("renews an expired CLOUD relay after a transient open failure without droppin
   }
 });
 
+it("keeps managed endpoints out of mobile errors without hiding approval or changing diagnostics", () => {
+  const target = new BearerConnectionTarget({
+    environmentId,
+    connectionId: "convene-device:test",
+    label: "Home",
+  });
+  const httpBaseUrl = "http://127.0.0.1:12345/private/";
+  const profile = new BearerConnectionProfile({
+    environmentId,
+    connectionId: target.connectionId,
+    label: target.label,
+    httpBaseUrl,
+    wsBaseUrl: "ws://127.0.0.1:12345/private/",
+    authorization: "convene",
+    mobileTxy: "only",
+  });
+  const entry = { target, profile: Option.some(profile), enabled: true };
+  const detail = "Timeout at " + httpBaseUrl + " Check T3 Connect.";
+  const state = {
+    ...AVAILABLE_CONNECTION_STATE,
+    phase: "backoff" as const,
+    lastFailure: new ConnectionTransientError({
+      reason: "timeout",
+      detail,
+      i18nMessage: [detail],
+      traceId: "trace",
+    }),
+  };
+  const retrying = presentConnectionState(mobilePresentationState(entry, state));
+  expect(retrying).toMatchObject({ phase: "reconnecting", traceId: "trace" });
+  expect(connectionErrorText(retrying)).toBe("This computer is temporarily unavailable.");
+  expect(state.lastFailure.message).toBe(detail);
+  const other = { ...entry, profile: Option.none() };
+  expect(mobilePresentationState(other, state)).toBe(state);
+  const mixed = { ...other, alternateRoutes: [entry] };
+  expect(presentConnectionState(mobilePresentationState(mixed, state))).toEqual(retrying);
+  const approval = {
+    ...state,
+    lastFailure: new ConnectionTransientError({
+      reason: "approval-pending",
+      detail: "Approve 1234",
+    }),
+  };
+  expect(mobilePresentationState(entry, approval)).toBe(approval);
+  const blocked = presentConnectionState(
+    mobilePresentationState(entry, {
+      ...state,
+      phase: "blocked",
+      lastFailure: new ConnectionBlockedError({
+        reason: "authentication",
+        detail: "Refresh the list in My computers to reconnect.",
+      }),
+    }),
+  );
+  expect(connectionErrorText(blocked)).toBe("Check this computer’s status in My computers.");
+});
+
 it("does not present a stale relay as connected or a relay error as phone revocation", () => {
   const id = runner.runner_id;
   const state = {
@@ -310,7 +378,22 @@ it("does not present a stale relay as connected or a relay error as phone revoca
   expect(conveneComputerStatus(offline, id)).toBe("not-connected");
   expect(conveneComputerStatus({ ...offline, issue: "network" }, id)).toBe("network");
   expect(conveneComputerStatus({ ...state, issue: "unavailable" }, id)).toBe("unavailable");
-  expect(conveneComputerStatus({ ...state, unreachable: new Map([[id, 401]]) }, id)).toBe(401);
+  expect(conveneComputerStatus({ ...state, unreachable: new Map([[id, 401]]) }, id)).toBe("denied");
+  const refused = { ...state, unreachable: new Map([[id, 403]]) };
+  expect(conveneComputerStatus(refused, id)).toBe("denied");
+  expect(conveneComputerStatus({ ...refused, issue: "network" }, id)).toBe("network");
+  expect(
+    conveneComputerStatus(
+      {
+        ...refused,
+        relays: new Map([
+          [id, { environmentId, cloudStatus: "reconnecting", expiresAt: Number.MAX_SAFE_INTEGER }],
+        ]),
+      },
+      id,
+    ),
+  ).toBe("denied");
+  expect(conveneComputerStatus({ ...state, unreachable: new Map([[id, 503]]) }, id)).toBe(503);
   expect(conveneComputerStatus({ ...state, unreachable: new Map([[id, null]]) }, id)).toBe(
     "unavailable",
   );

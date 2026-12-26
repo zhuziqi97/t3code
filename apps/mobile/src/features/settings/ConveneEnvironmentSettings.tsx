@@ -157,18 +157,21 @@ export function ConveneEnvironmentSettings() {
                   ? off
                   : diagnosis === "not-connected" || diagnosis === "alternate"
                     ? gt`Not connected`
-                    : diagnosis === "network"
-                      ? gt`Network connection failed`
-                      : typeof diagnosis === "number"
-                        ? gt`Connection unavailable (HTTP ${{ status: diagnosis }})`
-                        : diagnosis === "unavailable"
-                          ? gt`Connection unavailable`
-                          : diagnosis === "online"
-                            ? gt`Online`
-                            : diagnosis === "reconnecting"
-                              ? gt`Reconnecting…`
-                              : gt`Connecting…`;
+                    : diagnosis === "denied"
+                      ? gt`Access denied. Select Reconnect to try again.`
+                      : diagnosis === "network"
+                        ? gt`Network connection failed`
+                        : typeof diagnosis === "number"
+                          ? gt`Connection unavailable (HTTP ${{ status: diagnosis }})`
+                          : diagnosis === "unavailable"
+                            ? gt`Connection unavailable`
+                            : diagnosis === "online"
+                              ? gt`Online`
+                              : diagnosis === "reconnecting"
+                                ? gt`Reconnecting…`
+                                : gt`Connecting…`;
               const degraded =
+                diagnosis === "denied" ||
                 diagnosis === "network" ||
                 diagnosis === "unavailable" ||
                 typeof diagnosis === "number";
