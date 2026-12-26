@@ -6,6 +6,7 @@ import {
   type ServerConfig,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { msg } from "gt-i18n";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -20,7 +21,7 @@ import {
   type EnvironmentServerConfig,
 } from "../connection/presentation.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
-import { hasRelayRoute } from "../connection/routes.ts";
+import { connectionRoutes, desktopTxyMode, hasRelayRoute } from "../connection/routes.ts";
 
 function mapsEqual<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boolean {
   if (left.size !== right.size) {
@@ -71,6 +72,29 @@ function orderedCatalogEntries(
   entries: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>,
 ): ReadonlyArray<readonly [EnvironmentId, ConnectionCatalogEntry]> {
   return orderPinnedEnvironmentsFirst([...entries.entries()], ([, entry]) => entry.pinned === true);
+}
+
+function presentEnvironmentConnection(
+  entry: ConnectionCatalogEntry,
+  state: SupervisorConnectionState,
+): EnvironmentConnectionPresentation {
+  const connection = presentConnectionState(state);
+  if (
+    connection.error === null ||
+    connection.awaitingApproval ||
+    connection.phase === "unsupported" ||
+    !connectionRoutes(entry).some((route) => desktopTxyMode(route) !== undefined)
+  ) {
+    return connection;
+  }
+  const reason = state.lastFailure?.reason;
+  const error =
+    reason === "authentication"
+      ? msg("The environment rejected the authentication request.")
+      : reason === "permission"
+        ? msg("The environment credential does not grant the required access.")
+        : msg("Environment unavailable");
+  return { ...connection, error, i18nError: [error] };
 }
 
 function sameConnection(
@@ -133,7 +157,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
           ? { phase: "unsupported", error: entry.unsupportedReason, traceId: null }
           : state === AVAILABLE_CONNECTION_STATE && entry.enabled
             ? { phase: "connecting", error: null, traceId: null }
-            : presentConnectionState(state);
+            : presentEnvironmentConnection(entry, state);
       const next = {
         entry,
         connection:
