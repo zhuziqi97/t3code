@@ -5,14 +5,14 @@ import { i18n } from "~/i18n";
 import { RegistryContext } from "@effect/atom-react";
 import {
   AuthSettingsWriteScope,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
   type AuthEnvironmentScope,
   type AuthSessionState,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 type SessionResult = AsyncResult.AsyncResult<AuthSessionState, Error>;

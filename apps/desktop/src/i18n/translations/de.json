@@ -1,31 +1,17 @@
 {
   "eb7a98801da6a8d7": "Dieses T3-Home ist nicht verfügbar",
   "a296e790f9a214aa": ["Zu ", ["requestedApp"], " wechseln?"],
-  "0ce4afa127b42905": [
-    "Beim Wechsel wird ",
-    ["runningApp"],
-    " geschlossen. Befehle in lokalen Terminals werden beendet, und laufende Agenten können unterbrochen werden."
-  ],
+  "0ce4afa127b42905": ["Beim Wechsel wird ", ["runningApp"], " geschlossen. Befehle in lokalen Terminals werden beendet, und laufende Agenten können unterbrochen werden."],
   "ca6445ddae9080f7": ["Zu ", ["requestedApp"], " wechseln"],
   "a1f25b9eb19f653d": ["Wechsel zu ", ["requestedApp"], " nicht möglich"],
   "e596d72661bcd5cc": "Prüfe, ob die App noch installiert ist und du sie öffnen darfst.",
-  "bc6141a0927f0417": [
-    "Nach dieser Meldung wird ",
-    ["runningApp"],
-    " geschlossen. Öffne ",
-    ["requestedApp"],
-    " selbst, um fortzufahren."
-  ],
+  "bc6141a0927f0417": ["Nach dieser Meldung wird ", ["runningApp"], " geschlossen. Öffne ", ["requestedApp"], " selbst, um fortzufahren."],
   "64e0499bb84f2dbc": "Gib die Basis-URL eines laufenden T3 Code-Entwicklungsservers auf diesem Gerät, im LAN oder im Tailnet ein.",
   "be9c862bf6362cf6": "Gib den vollständigen Pfad zu einem Build-Ordner mit index.html ein.",
   "2fcf62b16083c240": "Die Frontend-Einstellung konnte nicht gespeichert werden",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Nach einer neueren Version wird gesucht…",
-  "be924a534cb8ecc5": [
-    "Version ",
-    ["version"],
-    " ist verfügbar. Sie enthält möglicherweise eine Korrektur."
-  ],
+  "be924a534cb8ecc5": ["Version ", ["version"], " ist verfügbar. Sie enthält möglicherweise eine Korrektur."],
   "72dea87608e4858d": ["Auf ", ["version"], " aktualisieren"],
   "6c20f0e321c37953": [["version"], " wird heruntergeladen."],
   "c94fd55a1205c79a": [["version"], " wird heruntergeladen (", ["percent"], " %)."],
@@ -43,26 +29,8 @@
     ["flag"],
     "`. Öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "da633553704329ef": [
-    "Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ",
-    ["pid"],
-    ", Port ",
-    ["port"],
-    ", Version ",
-    ["version"],
-    "). Stoppe ihn mit `",
-    ["command"],
-    "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
-  ],
-  "8d2a42527fff502b": [
-    "Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ",
-    ["pid"],
-    ", Port ",
-    ["port"],
-    "). Stoppe ihn mit `",
-    ["command"],
-    "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
-  ],
+  "da633553704329ef": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], ", Version ", ["version"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."],
+  "8d2a42527fff502b": ["Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ", ["pid"], ", Port ", ["port"], "). Stoppe ihn mit `", ["command"], "` und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."],
   "8d0e24a49eef1cd1": "Prüfe den Entwicklungsserver und versuche es erneut.",
   "84da4a267b180590": "Baue die Web-App in diesen Ordner. Das Fenster lädt neu, sobald index.html erscheint.",
   "248cca9d2ff58753": "Eigenes Frontend nicht verfügbar",
@@ -123,17 +91,7 @@
   "2a756fa33474e953": "Neu starten",
   "ff98238d55935e08": "Suche nach Updates fehlgeschlagen",
   "fd5639b545281ae6": "Es konnte nicht nach Updates gesucht werden.",
-  "e370358afa225f8f": [
-    "Dieser ",
-    ["build"],
-    "-Build kann sich über den Kanal ",
-    ["saved"],
-    " nicht selbst aktualisieren. Stelle den Update-Kanal wieder auf ",
-    ["build"],
-    " um oder nutze Review neben Update-Kanal, um den Wechsel zu ",
-    ["saved"],
-    " erneut zu versuchen."
-  ],
+  "e370358afa225f8f": ["Dieser ", ["build"], "-Build kann sich über den Kanal ", ["saved"], " nicht selbst aktualisieren. Stelle den Update-Kanal wieder auf ", ["build"], " um oder nutze Review neben Update-Kanal, um den Wechsel zu ", ["saved"], " erneut zu versuchen."],
   "1f5f812f6dfbddce": "Ein unbekannter Fehler ist aufgetreten. Bitte versuche es später erneut.",
   "21f3082feec7a4a3": "Updates nicht verfügbar",
   "f50c240922fc42a6": "Automatische Updates sind derzeit nicht verfügbar.",
@@ -203,24 +161,11 @@
   "50423d47fe8e463f": "Diese Kopie kann keine Updates installieren. Starte das AppImage direkt oder installiere unter Ubuntu oder Debian das .deb-Paket.",
   "9836bb67559ddebc": "Downloads öffnen",
   "7c9d5e7e2c649b84": "C3 Code konnte nicht gestartet werden",
-  "39cff59b75591d52": [
-    ["version"],
-    " wird heruntergeladen. C3 Code startet neu, wenn der Download fertig ist."
-  ],
-  "a9478756840b55d5": [
-    ["version"],
-    " wird heruntergeladen (",
-    ["percent"],
-    " %). C3 Code startet neu, wenn der Download fertig ist."
-  ],
+  "39cff59b75591d52": [["version"], " wird heruntergeladen. C3 Code startet neu, wenn der Download fertig ist."],
+  "a9478756840b55d5": [["version"], " wird heruntergeladen (", ["percent"], " %). C3 Code startet neu, wenn der Download fertig ist."],
   "70e01a96b26d6331": "Die verwaltete Richtlinie deiner Organisation hat den Start von C3 Code verhindert. Sende die folgenden Details an deinen IT-Administrator.",
   "be5c0fab67e064ce": "C3 Code konnte nicht starten",
-  "6d8a9612933db040": [
-    "Version ",
-    ["version"],
-    ". C3 Code versucht es im Hintergrund erneut. Logs: ",
-    ["logDir"]
-  ],
+  "6d8a9612933db040": ["Version ", ["version"], ". C3 Code versucht es im Hintergrund erneut. Logs: ", ["logDir"]],
   "796cc48625f17300": "C3 Code verwendet für diesen Start das Windows-Backend und versucht es beim nächsten App-Start erneut mit WSL.",
   "2bba6a3d850c5d9a": "Es wird auf das Windows-Backend ausgewichen, damit C3 Code sich öffnen kann. Aktiviere das WSL-Backend unter Einstellungen > Freigabe & Zugriff wieder, sobald die WSL-Distribution repariert ist.",
   "3ccd2a434040f920": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `t3 update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `t3 service uninstall` aus und installiere ihn optional mit `t3 service install` aus einer aktuellen CLI neu. Verwende `npx t3@latest`, wenn `t3` fehlt oder veraltet ist, und übergib jedem Befehl `--base-dir` mit dem T3-Home des Dienstes. Öffne C3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln.",
@@ -262,5 +207,10 @@
   "1bbd1b98cf56b82f": "macOS hat C3 Code den Zugriff auf dein Mikrofon verweigert",
   "a4c6ef2bc6dcf9cf": "macOS hat C3 Code den Zugriff auf deine Kamera verweigert",
   "881609e0bafba559": "C3 Code konnte diese Genehmigung nicht speichern, daher bleibt die Seite blockiert. Prüfe, ob die Festplatte voll ist und ob ihr Datenordner beschreibbar ist, und versuche es dann erneut.",
-  "ea6da3f0064f9e66": "Erlaube C3 Code unter Systemeinstellungen › Datenschutz & Sicherheit und starte C3 Code dann neu."
+  "ea6da3f0064f9e66": "Erlaube C3 Code unter Systemeinstellungen › Datenschutz & Sicherheit und starte C3 Code dann neu.",
+  "7ac6c5e098aabe51": "WSL hat nicht rechtzeitig auf die Anfrage von wslpath geantwortet.",
+  "98f22d2462790e6b": "Lokale Umgebung ausschalten?",
+  "d477df43f982cd14": "Der Hintergrunddienst läuft bereits, daher kann T3 Code keinen eigenen Server starten. Der Dienst läuft weiter, und du kannst dich unter Einstellungen → Umgebungen mit ihm verbinden.",
+  "ef38662af2745542": "Ausschalten und öffnen",
+  "e7526290d42a763c": [["appName"], " öffnen"]
 }

@@ -1,4 +1,4 @@
-import { ConveneIntegrationError } from "@t3tools/contracts";
+import { ConveneIntegrationError } from "@t3tools/contracts/convene";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";

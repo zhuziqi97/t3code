@@ -1,10 +1,6 @@
-import {
-  ConveneNativeRequest,
-  isListedThreadLineage,
-  type ConveneNativeResult,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { ConveneNativeRequest, type ConveneNativeResult } from "@t3tools/contracts/convene";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -48,7 +44,7 @@ export class ConveneNative extends Context.Service<
   }
 >()("t3/convene/ConveneNative") {}
 
-const decodeNativeRequest = Schema.decodeEffect(ConveneNativeRequest);
+const decodeNativeRequest = Schema.decodeUnknownEffect(ConveneNativeRequest);
 const isNativeError = Schema.is(ConveneNativeError);
 const supportedDrivers = new Set(["codex", "claudeAgent"]);
 

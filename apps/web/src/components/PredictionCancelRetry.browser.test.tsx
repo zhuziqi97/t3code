@@ -1,14 +1,12 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderThreadId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
+import { type ComposerPredictionInput } from "@t3tools/contracts/composerPrediction";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import "~/index.css";
 import * as Effect from "effect/Effect";
 import { createMemoryHistory } from "@tanstack/react-router";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  type OrchestrationV2ProviderThread,
-  type ComposerPredictionInput,
-  WS_METHODS,
-} from "@t3tools/contracts";
+
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

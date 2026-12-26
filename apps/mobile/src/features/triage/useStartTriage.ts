@@ -1,10 +1,10 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { CONVENE_DESKTOP_IDENTITY } from "@t3tools/shared/conveneDesktopIdentity";
@@ -72,7 +72,7 @@ export function useStartTriage() {
     const scratch = await openScratch({ environmentId, input: {} });
     if (scratch._tag === "Failure") {
       if (!isAtomCommandInterrupted(scratch)) {
-        pipe(
+        Function.pipe(
           squashAtomCommandFailure(scratch),
           (failure) => errorMessage(failure, i18n.t("triage.scratchUnavailable")),
           fail,
@@ -83,7 +83,7 @@ export function useStartTriage() {
     const prepared = await prepare(environmentId);
     if (prepared._tag === "Failure") {
       if (!isAtomCommandInterrupted(prepared)) {
-        pipe(
+        Function.pipe(
           squashAtomCommandFailure(prepared),
           (failure) => errorMessage(failure, i18n.t("triage.prepareFailed")),
           fail,

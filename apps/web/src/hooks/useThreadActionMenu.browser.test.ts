@@ -2,13 +2,10 @@ import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
 import { createElement, useLayoutEffect } from "react";
 
-import {
-  AuthOrchestrationOperateScope,
-  EnvironmentId,
-  ThreadId,
-  type ContextMenuItem,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ContextMenuItem } from "@t3tools/contracts/ipc";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ThreadActionMenuId } from "../components/threadActionMenu.logic";

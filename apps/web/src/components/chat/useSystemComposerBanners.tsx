@@ -1,3 +1,8 @@
+import {
+  connectionRouteId,
+  connectionRoutes,
+  desktopTxyMode,
+} from "@t3tools/client-runtime/connection";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useTranslate } from "../../i18n";
 
@@ -5,13 +10,8 @@ import { msg, useGT, useMessages } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { type EnvironmentId } from "@t3tools/contracts";
-import {
-  connectionRouteId,
-  connectionRoutes,
-  desktopTxyMode,
-  type EnvironmentConnectionPresentation,
-} from "@t3tools/client-runtime/connection";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -23,6 +23,8 @@ import { WifiOffIcon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
 import { closeConveneComputer } from "../../connection/onboarding";
+import { serverUpdateStageLabel } from "../ServerUpdateAction.logic";
+import { retryClerkLoad } from "../clerk/clerkLoadFailure";
 import { ConnectionDiagnosisHeadline } from "../settings/ConnectionDiagnosisDetails";
 import { isDesktopLocalConnectionTarget } from "../../connection/desktopLocal";
 import {
@@ -35,8 +37,8 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { ENVIRONMENT_RECONNECT_WARNING_GRACE_MS } from "../ChatView.logic";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
-import { ServerUpdateAction } from "../ServerUpdateAction";
-import { serverUpdateStageLabel } from "../ServerUpdateAction.logic";
+import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
+import { ServerUpdateAction, ServerUpdateErrorText } from "../ServerUpdateAction";
 import { useAutoBalanceUpdateBanner } from "./useAutoBalanceUpdateBanner";
 import { ComposerServerUpdateIcon } from "./ComposerServerUpdateStatus";
 import {
@@ -258,6 +260,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
       (unavailableConnection.phase === "connecting" ||
         unavailableConnection.phase === "reconnecting");
     const awaitingApproval = unavailableConnection?.awaitingApproval === true;
+    const signInMissing = unavailableConnection?.signInMissing === true;
     const suppressUnavailableBanner =
       environmentReconnecting &&
       !awaitingApproval &&
@@ -274,21 +277,43 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         icon: <WifiOffIcon />,
         title: awaitingApproval
           ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is waiting to approve this device`
-          : environmentReconnecting
-            ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
-            : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
+          : signInMissing
+            ? gt`T3 Connect sign-in did not load`
+            : environmentReconnecting
+              ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
+              : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
         description: awaitingApproval ? (
           (unavailableConnection.error ?? undefined)
         ) : managedRoutes.length ? (
           unavailableConnection.phase === "error" ? (
             gt`In My computers, refresh the list and click Connect. If you see Disconnect, click it first.`
           ) : undefined
+        ) : signInMissing ? (
+          gt`Reload to reconnect ${{ environment: activeEnvironmentUnavailableState.label }}.`
         ) : activeEnvironment ? (
           <ConnectionDiagnosisHeadline environment={activeEnvironment} />
         ) : undefined,
         // Actions are right-aligned, so the retry button stays last and stays mounted: Disconnect
         // appearing later or an attempt starting must never slide Disconnect under the cursor.
-        actions: (
+        actions: signInMissing ? (
+          <>
+            {disconnectAction}
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={!signInMissing && unavailableConnection.phase === "connecting"}
+              onClick={() =>
+                signInMissing
+                  ? retryClerkLoad()
+                  : void handleReconnectActiveEnvironmentStable(
+                      activeEnvironmentUnavailableState.environmentId,
+                    )
+              }
+            >
+              {signInMissing ? gt`Reload` : environmentReconnecting ? gt`Retry now` : gt`Reconnect`}
+            </Button>
+          </>
+        ) : (
           <EnvironmentReconnectActions
             phase={unavailableConnection.phase}
             disconnectAction={disconnectAction}
@@ -324,9 +349,11 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
               ? gt`Could not update server`
               : gt`Updating server`,
         description:
-          serverUpdateState.status === "failed"
-            ? serverUpdateState.message
-            : serverUpdateStageLabel(serverUpdateState.stage, t),
+          serverUpdateState.status === "failed" ? (
+            <ServerUpdateErrorText message={serverUpdateFailureText(serverUpdateState, messages)} />
+          ) : (
+            serverUpdateStageLabel(serverUpdateState.stage, t)
+          ),
         actions: !updateFailed ? (
           disconnectAction
         ) : !versionMismatch ||

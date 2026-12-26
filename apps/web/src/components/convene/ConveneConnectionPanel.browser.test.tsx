@@ -1,15 +1,18 @@
+import {
+  ConveneIntegrationError,
+  type ConveneManageResult,
+  type ConveneStatus,
+} from "@t3tools/contracts/convene";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import "~/index.css";
 import { act, fakeTimers, render as renderTestUi, type Screen } from "../../../test/render";
 import { RegistryContext } from "@effect/atom-react";
-import {
-  ConveneIntegrationError,
-  EnvironmentId,
-  type ConveneManageResult,
-  type ConveneStatus,
-} from "@t3tools/contracts";
+
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { expect, it, vi } from "vite-plus/test";
 

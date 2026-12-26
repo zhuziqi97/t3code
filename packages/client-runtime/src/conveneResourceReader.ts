@@ -1,4 +1,5 @@
-import { EnvironmentAuthorizationError, type ConveneResourceReadResult } from "@t3tools/contracts";
+import { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
+import { type ConveneResourceReadResult } from "@t3tools/contracts/conveneResource";
 import * as Schema from "effect/Schema";
 
 const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);

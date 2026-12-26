@@ -1,7 +1,7 @@
 import {
   DESKTOP_PREVIEW_ACTIVITY_TRIGGER,
   type DesktopPreviewActivityHandler,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { flushSync } from "react-dom";
 import { create } from "zustand";
 

@@ -1,4 +1,4 @@
-import { ConveneLeaseControl, type ConveneDataResult } from "@t3tools/contracts";
+import { ConveneLeaseControl, type ConveneDataResult } from "@t3tools/contracts/convene";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

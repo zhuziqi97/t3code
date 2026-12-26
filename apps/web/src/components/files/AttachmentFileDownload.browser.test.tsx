@@ -1,5 +1,7 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type DesktopFileDownloadInput } from "@t3tools/contracts/ipc";
 import { render, stubGlobal } from "../../../test/render";
-import { EnvironmentId, type DesktopFileDownloadInput } from "@t3tools/contracts";
+
 import { expect, it, vi } from "vite-plus/test";
 import "~/index.css";
 

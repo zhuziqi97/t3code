@@ -1,6 +1,9 @@
 import { RegistryContext } from "@effect/atom-react";
-import { EnvironmentId, type AssetCreateUrlResult, type ProjectEntry } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type AssetCreateUrlResult } from "@t3tools/contracts/assets";
+import { type ProjectEntry } from "@t3tools/contracts/project";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";

@@ -4,12 +4,12 @@
 
 No. A harness turns an LLM into an agent (tools, execution loop, and results)—like Claude Code's Agent SDK or Codex App Server. T3 Code drives those harnesses through one fast interface; it does not work without at least one installed agent.
 
-Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers). (Longer read: [What is a harness?](https://t3.gg/blog/post/what-is-a-harness))
+Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers). (Longer read: [What is a harness?](https://t3.gg/blog/post/what-is-a-harness))
 
 ## Why use T3 Code instead of Claude Code or the Codex app?
 
 - **Bring your own subscription**: Use Claude, Codex, and every other agent you already have installed in one place.
-- **Remote-first**: Run `t3 up` on any box and drive it from anywhere.
+- **Remote-first**: Run `c3-code up` on any box and drive it from anywhere.
 - **Native mobile app**: Approve steps, review PRs, and steer threads from iOS and Android.
 - **Open source (MIT)**: Fork the source code under your own branding if you ever want something different.
 
@@ -35,11 +35,11 @@ Since v0.1.7, Claude in T3 Code drains your 5-hour limit at the same rate as Cla
 
 ## How do I use T3 Code remotely?
 
-Your agents run wherever the T3 Code server runs (desktop, server, or VPS). Run `t3 up` on that machine and connect via T3 Connect, LAN, Tailscale, or [app.t3.codes](https://app.t3.codes). See [Remote access](./remote-access.md).
+Your agents run wherever the T3 Code server runs (desktop, server, or VPS). Run `c3-code up` on that machine and connect via T3 Connect, LAN, Tailscale, or the Convene web app. See [Remote access](./remote-access.md).
 
 ## How do I use T3 Code on my phone?
 
-Install the [iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Android](https://play.google.com/store/apps/details?id=com.t3tools.t3code) app and connect it to your computer with T3 Connect or a pairing link. The phone is a remote control—your host computer runs the agents and must stay on. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
+For Android, sign in to Convene and download C3 Code from **Help → Client**. Keep the computer running while you work on your phone. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
 
 ## Why does T3 Connect keep disconnecting?
 
@@ -69,7 +69,7 @@ configure where to export them. See [Diagnostics](./telemetry.md).
 
 ## Worktrees are eating my disk. How do I clean them up?
 
-Enable automatic cleanup or run **Delete now** in **Settings → Worktrees → Cleanup**. See [Storage cleanup](./project-settings.md#storage-cleanup).
+Enable automatic cleanup in **Settings → Worktrees → Cleanup**, or run **Delete now** in **Settings → Maintenance → Cleanup**. See [Storage cleanup](./project-settings.md#storage-cleanup).
 
 ## Is there voice input?
 
@@ -81,4 +81,4 @@ Yes, all three (desktop app and CLI). Note: there is no standalone `t3` binary f
 
 ## Why is my provider not showing up?
 
-Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Binary path** in **Settings → Providers** if needed.
+Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Command** in **Settings → Providers** if needed.

@@ -1,15 +1,11 @@
-import { DEFAULT_SERVER_SETTINGS, ProjectId } from "@t3tools/contracts";
-import { defaultModelSelectionsAreMixed } from "./modelSelection";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import {
-  DEFAULT_CLIENT_SETTINGS,
   DEFAULT_UNIFIED_SETTINGS,
   type UnifiedSettings,
+  DEFAULT_SERVER_SETTINGS,
+  DEFAULT_CLIENT_SETTINGS,
 } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "@t3tools/shared/model";
@@ -23,7 +19,9 @@ import {
   resolveAppModelSelectionForInstance,
   resolveAppModelSelectionState,
   resolveEffectiveDefaultModelSelection,
+  defaultModelSelectionsAreMixed,
 } from "./modelSelection";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
 
 const getAppModelOptionsForInstance = getAllAppModelOptionsForInstance;
 

@@ -1,5 +1,6 @@
+import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
-import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { randomUUID } from "../lib/utils";

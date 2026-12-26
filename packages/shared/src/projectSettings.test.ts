@@ -1,9 +1,6 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "./model.ts";
 import {
@@ -124,6 +121,32 @@ describe("resolveProjectSettings", () => {
       expect(resolved.sources.defaultModelSelection).toBe("project");
     },
   );
+
+  it("keeps environment writer and review models when the override's provider is disabled", () => {
+    const envSelection = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.6-mini");
+    const disabledSelection = createModelSelection(ProviderInstanceId.make("claudeAgent"), "opus");
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      sourceControlWriterModelSelection: envSelection,
+      reviewGuideModelSelection: envSelection,
+      providerInstances: {
+        [ProviderInstanceId.make("claudeAgent")]: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          enabled: false,
+        },
+      },
+      projectSettingsOverrides: {
+        [projectId]: {
+          sourceControlWriterModelSelection: disabledSelection,
+          reviewGuideModelSelection: disabledSelection,
+        },
+      },
+    });
+    const resolved = resolveProjectSettings(settings, projectId);
+    expect(resolved.settings.sourceControlWriterModelSelection).toEqual(envSelection);
+    expect(resolved.sources.sourceControlWriterModelSelection).toBe("environment");
+    expect(resolved.settings.reviewGuideModelSelection).toEqual(envSelection);
+    expect(resolved.sources.reviewGuideModelSelection).toBe("environment");
+  });
 
   it.each([
     ["hidden", ["gpt-5.6-terra", "gpt-5.6-sol"], []],

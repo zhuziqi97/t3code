@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
-
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 vi.mock("./useConveneComposerSearch", () => ({
   useConveneComposerSearch: () => ({ items: [], message: null, pending: false, target: null }),
 }));

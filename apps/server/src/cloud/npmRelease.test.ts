@@ -1,8 +1,9 @@
 import { expect, it } from "@effect/vitest";
-import { type ManagedPolicyDocument } from "@t3tools/contracts";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as NpmRelease from "./npmRelease.ts";

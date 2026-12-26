@@ -1,5 +1,7 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ConveneResourceReadResult } from "@t3tools/contracts/conveneResource";
 import { expect, it, vi } from "vite-plus/test";
-import { EnvironmentId, ThreadId, type ConveneResourceReadResult } from "@t3tools/contracts";
+
 import * as resources from "./conveneResourceStore";
 
 const sourceThreadRef = {

@@ -1,5 +1,5 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
 import { i18n } from "~/i18n";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
 type ExternalLinkContextMenuAction =
   | "open-in-preview"

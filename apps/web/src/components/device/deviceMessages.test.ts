@@ -1,9 +1,9 @@
+import { deviceToolInstallMessage, type DeviceServiceState } from "@t3tools/contracts/device";
 import { createI18n } from "@t3tools/client-runtime/i18n";
 import { resolveChineseMessage } from "../../../test/gtCatalog";
 import { expect, it } from "vite-plus/test";
 import { formatDeviceMessage } from "./deviceMessages";
 import { platformSetupStatus } from "./DeviceSetup";
-import { deviceToolInstallMessage, type DeviceServiceState } from "@t3tools/contracts";
 
 it("translates current host guidance while preserving SDK paths and unrecognized diagnostics", () => {
   const t = createI18n({ lng: "zh" }).t;

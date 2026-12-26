@@ -1,16 +1,20 @@
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { TFunction } from "i18next";
 import { formatDiagnosticsMessage } from "./diagnosticsMessages";
-
 import { i18n, useTranslate } from "../../i18n";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
 import { ProcessSignalActions } from "./ProcessSignalActions";
 import { resolveUsageAccess } from "@t3tools/client-runtime/state/usage-access";
-import { environmentSession } from "../../state/session";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { AuthEnvironmentMaintainScope } from "@t3tools/contracts";
+import { environmentSession, readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import {
+  AuthOrchestrationOperateScope,
+  AuthEnvironmentMaintainScope,
+} from "@t3tools/contracts/auth";
+import type {
+  ServerProcessDiagnosticsEntry,
+  ServerProcessResourceHistorySummary,
+  ServerProcessSignal,
+} from "@t3tools/contracts/server";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
   AlertTriangleIcon,
@@ -27,14 +31,8 @@ import {
 import { useRef, useState, type ReactNode } from "react";
 import { getMessages, msg, T, useGT, useMessages, Var } from "gt-react";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
-import type {
-  ServerProcessDiagnosticsEntry,
-  ServerProcessResourceHistorySummary,
-  ServerProcessSignal,
-} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-
 import { formatBytes } from "../../lib/formatBytes";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
@@ -47,11 +45,15 @@ import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { toastManager } from "../ui/toast";
-import { formatDiagnosticsDuration, formatShortProcessName } from "./DiagnosticsSettings.logic";
+import {
+  formatDiagnosticsDuration,
+  formatProcessName,
+  formatShortProcessName,
+} from "./DiagnosticsSettings.logic";
 import { ExpandableText } from "./ExpandableText";
 import { ResourceTelemetryDiagnostics } from "./ResourceTelemetryDiagnostics";
 import { formatCpuPercent, formatCpuTime } from "./ResourceTelemetryDiagnostics.logic";
-import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import { SettingsLoadingNotice, SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { TelemetryExportSettings } from "./TelemetryExportSettings";
@@ -242,14 +244,6 @@ function TraceIdCell({ traceId }: { traceId: string }) {
   );
 }
 
-function formatProcessName(command: string): string {
-  const firstToken = command.trim().split(/\s+/)[0];
-  if (!firstToken) return command;
-  const normalized = firstToken.replace(/^['"]|['"]$/g, "");
-  const segments = normalized.split(/[\\/]/).filter(Boolean);
-  return segments.at(-1) ?? normalized;
-}
-
 function formatProcessType(process: ServerProcessDiagnosticsEntry, t: TFunction): string {
   if (process.depth > 0) return t("diagnostics.process.child");
   if (/\b(codex|claude|opencode|cursor)\b/i.test(process.command))
@@ -267,7 +261,7 @@ function ProcessNameCell({
   onToggle: (pid: number) => void;
 }) {
   const t = useTranslate();
-  const name = formatProcessName(process.command);
+  const name = formatProcessName(process);
   const hasChildren = process.childPids.length > 0;
 
   return (
@@ -296,7 +290,11 @@ function ProcessNameCell({
       )}
       <span className="size-1.5 shrink-0 rounded-full bg-success/80" />
       <SharedTooltipTrigger
-        render={<span className="min-w-0 truncate font-medium text-foreground">{name}</span>}
+        render={
+          <span dir="ltr" className="min-w-0 truncate font-medium text-foreground">
+            {name}
+          </span>
+        }
         label={process.command}
         variant="code"
       />
@@ -410,7 +408,11 @@ function ProcessDiagnosticsTable({
                 </td>
                 <td className="px-3 py-2 align-middle text-muted-foreground">
                   <SharedTooltipTrigger
-                    render={<span className="block truncate">{process.command}</span>}
+                    render={
+                      <span dir="ltr" className="block truncate">
+                        {process.command}
+                      </span>
+                    }
                     label={process.command}
                     variant="code"
                   />
@@ -451,7 +453,7 @@ function ResourceHistoryProcessNameCell({
   visualDepth: number;
 }) {
   const gt = useGT();
-  const name = formatShortProcessName(process.command);
+  const name = formatShortProcessName(process);
 
   return (
     <div
@@ -469,7 +471,11 @@ function ResourceHistoryProcessNameCell({
         )}
       />
       <SharedTooltipTrigger
-        render={<span className="min-w-0 truncate font-medium text-foreground">{name}</span>}
+        render={
+          <span dir="ltr" className="min-w-0 truncate font-medium text-foreground">
+            {name}
+          </span>
+        }
         label={process.command}
         variant="code"
       />
@@ -637,7 +643,11 @@ function ProcessResourceHistoryTable({
                 </td>
                 <td className="px-3 py-2 align-middle text-muted-foreground">
                   <SharedTooltipTrigger
-                    render={<span className="block truncate">{process.command}</span>}
+                    render={
+                      <span dir="ltr" className="block truncate">
+                        {process.command}
+                      </span>
+                    }
                     label={process.command}
                     variant="code"
                   />
@@ -730,7 +740,7 @@ function DiagnosticsSettingsBody() {
   const gt = useGT();
   const m = useMessages();
   const countFormat = new Intl.NumberFormat(useFormattingLocale());
-  const { environment } = useSettingsScope();
+  const { environment, configPending } = useSettingsScope();
   const environmentId = environment?.environmentId ?? null;
   const canMaintainEnvironment = useEnvironmentScope(environmentId, AuthEnvironmentMaintainScope);
   const observability = environment?.serverConfig?.observability;
@@ -932,6 +942,14 @@ function DiagnosticsSettingsBody() {
   const traceDiagnosticsPartialFailure = data
     ? Option.getOrElse(data.partialFailure, () => false)
     : false;
+
+  if (environmentId === null && configPending) {
+    return (
+      <SettingsPageContainer>
+        <SettingsLoadingNotice />
+      </SettingsPageContainer>
+    );
+  }
 
   if (!canReadDiagnostics) {
     return (

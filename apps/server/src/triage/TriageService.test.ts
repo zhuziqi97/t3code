@@ -1,13 +1,16 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { GitCommandError, ServerPrepareTriageInput } from "@t3tools/contracts";
+import { GitCommandError } from "@t3tools/contracts/git";
+import { ServerPrepareTriageInput } from "@t3tools/contracts/server";
 import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
@@ -170,6 +173,7 @@ it.effect("does not trust a folder without its own .git, even inside a repo at t
     const { triage, commands } = yield* makeTriage();
 
     yield* triage.prepare({ client: {} });
+    yield* triage.drain;
 
     assert.notInclude(commands, "rev-parse");
     assert.include(yield* readContext, "is not a complete checkout");
@@ -180,9 +184,14 @@ it.effect("keeps preparing with unknown source when only main is available", () 
   Effect.gen(function* () {
     const { triage, commands } = yield* makeTriage(() => Effect.succeed(MAIN));
     yield* triage.prepare({ client: {} });
+    yield* triage.drain;
     assert.deepEqual(commands, ["ls-remote"]);
     assert.include(yield* readContext, "source is unknown, not main");
+  }).pipe(Effect.provide(TestLayer)),
+);
 
+it.effect("does not resolve a development build by its release tag", () =>
+  Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const dev = yield* makeTriage().pipe(
       Effect.provideService(ServerConfig.ServerConfig, {
@@ -193,5 +202,164 @@ it.effect("keeps preparing with unknown source when only main is available", () 
     yield* dev.triage.prepare({ client: {} });
     assert.deepEqual(dev.commands, []);
     assert.include(yield* readContext, "development server has no packaged source commit");
+  }).pipe(Effect.provide(TestLayer)),
+);
+
+it.effect("removes clean clones of earlier builds from the source cache", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const source = `${config.baseDir}/source`;
+    yield* fs.makeDirectory(`${source}/${RELEASE_COMMIT}/.git`, { recursive: true });
+    yield* fs.makeDirectory(`${source}/24a5119/.git`, { recursive: true });
+    const { triage } = yield* makeTriage();
+
+    yield* triage.prepare({ client: {} });
+    yield* triage.drain;
+
+    assert.deepEqual((yield* fs.readDirectory(source)).toSorted(), [RELEASE_COMMIT]);
+  }).pipe(Effect.provide(TestLayer)),
+);
+
+it.effect("opens triage without waiting to check or remove clones of earlier builds", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const source = `${config.baseDir}/source`;
+    yield* fs.makeDirectory(`${source}/${RELEASE_COMMIT}/.git`, { recursive: true });
+    yield* fs.makeDirectory(`${source}/24a5119/.git`, { recursive: true });
+    // Held until triage opens: on large clones this check takes seconds.
+    const staleCheckDone = yield* Deferred.make<void>();
+    const { triage } = yield* makeTriage((command) =>
+      command === "status"
+        ? Deferred.await(staleCheckDone).pipe(Effect.as(""))
+        : Effect.succeed(
+            command === "ls-remote"
+              ? `${RELEASE_COMMIT}\trefs/tags/v${packageJson.version}\n`
+              : command === "rev-parse"
+                ? `${RELEASE_COMMIT}\n`
+                : "",
+          ),
+    );
+
+    const { prompt } = yield* triage.prepare({ client: {} });
+    yield* Deferred.succeed(staleCheckDone, undefined);
+
+    assert.include(prompt, "triage-playbook.md");
+  }).pipe(Effect.provide(TestLayer)),
+);
+
+it.effect("keeps the release pinned while a later session opens during pruning", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const source = `${config.baseDir}/source`;
+    yield* fs.makeDirectory(`${source}/${RELEASE_COMMIT}/.git`, { recursive: true });
+    yield* fs.makeDirectory(`${source}/24a5119/.git`, { recursive: true });
+    const checking = yield* Deferred.make<void>();
+    const reused = yield* Deferred.make<void>();
+    const { triage, commands } = yield* makeTriage((command) =>
+      command === "status"
+        ? Deferred.succeed(checking, undefined).pipe(
+            Effect.andThen(Deferred.await(reused)),
+            Effect.as(""),
+          )
+        : Effect.succeed(
+            command === "ls-remote"
+              ? `${RELEASE_COMMIT}\trefs/tags/v${packageJson.version}\n`
+              : command === "rev-parse"
+                ? `${RELEASE_COMMIT}\n`
+                : "",
+          ),
+    );
+    yield* triage.prepare({ client: {} });
+    yield* Deferred.await(checking);
+    yield* triage.prepare({ client: {} });
+    yield* Deferred.succeed(reused, undefined);
+    yield* triage.drain;
+
+    assert.equal(commands.filter((command) => command === "ls-remote").length, 1);
+    assert.deepEqual(yield* fs.readDirectory(source), [RELEASE_COMMIT]);
+  }).pipe(Effect.provide(TestLayer)),
+);
+
+it.effect("keeps clones of earlier builds that hold local work", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const git = yield* GitVcsDriver.GitVcsDriver;
+    const source = `${config.baseDir}/source`;
+    const run = (cwd: string, ...args: string[]) =>
+      git
+        .execute({
+          operation: "test",
+          cwd,
+          args: [
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            ...args,
+          ],
+        })
+        .pipe(Effect.map((result) => result.stdout.trim()));
+    const makeClone = Effect.fn(function* (
+      name: string,
+      setup: (cwd: string) => Effect.Effect<unknown, PlatformError.PlatformError | GitCommandError>,
+    ) {
+      const staging = yield* fs.makeTempDirectory({ directory: config.baseDir });
+      yield* run(staging, "init", "--quiet");
+      yield* fs.writeFileString(`${staging}/file.txt`, name);
+      yield* run(staging, "add", "file.txt");
+      yield* run(staging, "commit", "--quiet", "-m", "a");
+      const commit = yield* run(staging, "rev-parse", "HEAD");
+      yield* fs.rename(staging, `${source}/${commit}`);
+      yield* setup(`${source}/${commit}`);
+      return commit;
+    });
+    yield* fs.makeDirectory(source, { recursive: true });
+    const stashed = yield* makeClone("stashed", (cwd) =>
+      fs.writeFileString(`${cwd}/file.txt`, "b").pipe(Effect.andThen(run(cwd, "stash", "--quiet"))),
+    );
+    const untracked = yield* makeClone("untracked", (cwd) =>
+      run(cwd, "config", "status.showUntrackedFiles", "no").pipe(
+        Effect.andThen(fs.writeFileString(`${cwd}/repro.txt`, "x")),
+      ),
+    );
+    const tagged = yield* makeClone("tagged", (cwd) =>
+      run(cwd, "checkout", "--quiet", "--detach").pipe(
+        Effect.andThen(run(cwd, "commit", "--quiet", "--allow-empty", "-m", "repro")),
+        Effect.andThen(run(cwd, "tag", "repro")),
+        Effect.andThen(run(cwd, "checkout", "--quiet", "-")),
+      ),
+    );
+    const linked = `${config.baseDir}/linked`;
+    const withWorktree = yield* makeClone("worktree", (cwd) =>
+      run(cwd, "worktree", "add", "--quiet", "--detach", linked).pipe(
+        Effect.andThen(run(linked, "commit", "--quiet", "--allow-empty", "-m", "repro")),
+      ),
+    );
+    yield* makeClone("clean", () => Effect.void);
+    yield* fs.makeDirectory(`${source}/${RELEASE_COMMIT}/.git`, { recursive: true });
+    const { triage } = yield* makeTriage((command, input) =>
+      ["status", "rev-list", "worktree"].includes(command)
+        ? git.execute(input).pipe(Effect.map((result) => result.stdout))
+        : Effect.succeed(
+            command === "ls-remote"
+              ? `${RELEASE_COMMIT}\trefs/tags/v${packageJson.version}\n`
+              : `${RELEASE_COMMIT}\n`,
+          ),
+    );
+
+    yield* triage.prepare({ client: {} });
+    yield* triage.drain;
+
+    assert.deepEqual(
+      (yield* fs.readDirectory(source)).toSorted(),
+      [RELEASE_COMMIT, stashed, untracked, tagged, withWorktree].toSorted(),
+    );
+    assert.notEqual(yield* run(linked, "rev-parse", "HEAD"), withWorktree);
   }).pipe(Effect.provide(TestLayer)),
 );

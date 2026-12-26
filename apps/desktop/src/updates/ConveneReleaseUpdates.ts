@@ -1,5 +1,5 @@
 import { conveneDownloadsPage } from "@t3tools/shared/cliRelease";
-import type { ConveneDesktopUpdate, DesktopUpdateState } from "@t3tools/contracts";
+import type { ConveneDesktopUpdate, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import * as DateTime from "effect/DateTime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -11,7 +11,8 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";

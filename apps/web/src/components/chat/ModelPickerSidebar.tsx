@@ -1,7 +1,7 @@
 import { T } from "gt-react";
 import { useTranslate } from "../../i18n";
 import { Toolbar } from "@base-ui/react/toolbar";
-import { type ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { memo, type Dispatch, type SetStateAction, useLayoutEffect, useRef, useState } from "react";
 import { msg, useMessages } from "gt-react";
 import { PlusIcon, StarIcon } from "lucide-react";

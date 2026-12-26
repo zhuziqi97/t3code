@@ -1,10 +1,11 @@
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import "~/index.css";
 import { page } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 
 import { changeLanguage } from "../../i18n";
 import { stubGlobal } from "../../../test/render";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+
 import { expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({

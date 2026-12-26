@@ -5,14 +5,13 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { expect, it, vi } from "vite-plus/test";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import { AuthDiagnosticsReadScope, type SessionGrantInput } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthDiagnosticsReadScope,
-  EnvironmentId,
-  type SessionGrantInput,
   type ServerTraceDiagnosticsResult,
   type ServerProcessDiagnosticsResult,
   type ServerProcessResourceHistoryResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 
 const state = vi.hoisted(() => ({
   revision: 0,

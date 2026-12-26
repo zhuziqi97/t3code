@@ -3,7 +3,7 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { useState, type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 vi.mock("./settingsLayout", async (original) => ({
   ...(await original<typeof import("./settingsLayout")>()),
@@ -58,7 +58,7 @@ it("keeps an uncommitted executable path through language changes and commits th
       definition={definition}
       value={{ forkOwned: "keep" }}
       idPrefix="controlled"
-      variant="card"
+
       onChange={onChange}
     />,
   );
@@ -94,7 +94,7 @@ it("uses translated sign-in choices while persisting their original enum values"
         definition={definition}
         value={value}
         idPrefix="controlled"
-        variant="dialog"
+
         onChange={(next) => {
           onChange(next);
           setValue(next);
@@ -135,7 +135,7 @@ it("keeps local ACP argument rows and commits a literal argument after switching
       definition={definition}
       value={{ source: "local", commandPath: "dsh", commandArgs: [] }}
       idPrefix="controlled"
-      variant="settings"
+
       onChange={onChange}
     />,
   );

@@ -1,5 +1,5 @@
 import { conveneDownloadsPage } from "@t3tools/shared/cliRelease";
-import type { ConveneDesktopUpdate, DesktopRuntimeInfo } from "@t3tools/contracts";
+import type { ConveneDesktopUpdate, DesktopRuntimeInfo } from "@t3tools/contracts/ipc";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
 

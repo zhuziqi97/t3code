@@ -1,4 +1,6 @@
-import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+
 import { COMPACTION_SUGGESTION_MIN_TOKENS } from "@t3tools/shared/claudeCompaction";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { msg } from "gt-react";

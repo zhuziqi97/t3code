@@ -1,13 +1,9 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProjectReadFileError, type ProjectReadFileResult } from "@t3tools/contracts/project";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
-import {
-  EnvironmentId,
-  ProjectReadFileError,
-  ThreadId,
-  type ProjectReadFileResult,
-} from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { expect, it, vi } from "vite-plus/test";
 

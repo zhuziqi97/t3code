@@ -5,9 +5,8 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderInstanceConfig,
-  type ServerProvider,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import { type ServerProvider, type ServerProviderModel } from "@t3tools/contracts/server";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { createModelSelection, readCustomModelEntries } from "@t3tools/shared/model";
 
@@ -18,8 +17,14 @@ import {
   resolveAppModelSelectionForInstance,
 } from "../../modelSelection";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
-import { ProviderInstanceCard } from "./ProviderInstanceCard";
-import { providerClients } from "./providerDriverMeta";
+import { ProviderModelsSection } from "./ProviderModelsSection";
+import {
+  readInstanceCustomModels,
+  withCustomModels,
+} from "@t3tools/client-runtime/custom-model-editor";
+import { providerModelsForDisplay } from "@t3tools/client-runtime/provider-models";
+import { page } from "vite-plus/test/browser";
+import * as localApi from "../../localApi";
 
 const instanceId = ProviderInstanceId.make("antigravity_work");
 const driver = ProviderDriverKind.make("antigravity");
@@ -51,14 +56,14 @@ let instance: ProviderInstanceConfig;
 
 async function renderEditor() {
   await root.rerender(
-    <ProviderInstanceCard
+    <ProviderModelsSection
       instanceId={instanceId}
-      instance={instance}
-      driverOption={providerClients.get(driver)}
-      liveProvider={liveProvider}
-      mode="editor"
-      onUpdate={async (next) => {
-        instance = JSON.parse(JSON.stringify(next)) as ProviderInstanceConfig;
+      driverKind={driver}
+      models={providerModelsForDisplay(liveProvider.models, readInstanceCustomModels(instance))}
+      customModels={readInstanceCustomModels(instance)}
+      canManageCustomModels
+      onChange={async (next) => {
+        instance = withCustomModels(instance, next);
         await renderEditor();
         return true;
       }}
@@ -91,10 +96,7 @@ async function fill(input: HTMLInputElement, value: string) {
 
 async function addModel(slug: string) {
   await click("Add custom model");
-  await fill(
-    container.querySelector<HTMLInputElement>(`#provider-instance-${instanceId}-custom-model`)!,
-    slug,
-  );
+  await fill(page.getByLabelText("Model ID").element() as HTMLInputElement, slug);
   await click("Add");
 }
 
@@ -142,7 +144,8 @@ describe("Antigravity custom models in settings and selectors", () => {
     instance = { driver, config: { customModels: [] } };
     await act(async () => renderEditor());
     await addModel(nativeId);
-    await click(`Edit ${nativeId}`);
+    await page.getByRole("button", { name: /More actions for/ }).click();
+    await page.getByText("Edit name and options").click();
     const nameInput = container.querySelector<HTMLInputElement>(
       `#provider-instance-${instanceId}-custom-model-name`,
     )!;
@@ -163,7 +166,9 @@ describe("Antigravity custom models in settings and selectors", () => {
       ),
     ).toBe(nativeId);
 
-    await click(`Remove ${nativeId}`);
+    using _confirm = vi.spyOn(localApi.ensureLocalApi().dialogs, "confirm").mockResolvedValue(true);
+    await page.getByRole("button", { name: /More actions for/ }).click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
     expect(modelRows()).toHaveLength(1);
     expect(modelRows()[0]!.textContent).toContain(nativeModel.name);
     expect(pickerOptions().find((model) => model.slug === nativeId)?.name).toBe(nativeModel.name);

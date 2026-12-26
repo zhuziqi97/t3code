@@ -2,8 +2,9 @@ import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 
 import { expect, it, vi } from "vite-plus/test";
-import { DEFAULT_SERVER_SETTINGS, EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 
 const state = vi.hoisted(() => ({

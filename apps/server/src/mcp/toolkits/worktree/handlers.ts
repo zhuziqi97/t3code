@@ -1,4 +1,5 @@
-import { CommandId, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Option from "effect/Option";
 import * as Project from "../../../project/ProjectService.ts";
 import { readThread, unavailable, newCommandId } from "../../threadAccess.ts";

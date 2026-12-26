@@ -8,18 +8,18 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   projectCloneDisplayName,
-  type EnvironmentId,
   type ProjectCloneSnapshot,
-  type ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/projectClone";
+
 import { useEffect, useRef } from "react";
 import { getMessages, msg } from "gt-react";
 
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useRemoveClonedProject } from "../hooks/useRemoveClonedProject";
-import { useEnvironments } from "../state/environments";
+import { useEnvironmentIdentities } from "../state/environments";
 import {
   isProjectCloneToastSilenced,
   silenceProjectCloneToasts,
@@ -34,12 +34,9 @@ import { toastManager } from "./ui/toast";
 import { stackedThreadToast } from "./ui/toastHelpers";
 
 export function ProjectCloneToastCoordinator() {
-  const { environments } = useEnvironments();
-  return environments.map((environment) => (
-    <EnvironmentCloneToasts
-      key={environment.environmentId}
-      environmentId={environment.environmentId}
-    />
+  const environments = useEnvironmentIdentities();
+  return environments.map(({ environmentId }) => (
+    <EnvironmentCloneToasts key={environmentId} environmentId={environmentId} />
   ));
 }
 

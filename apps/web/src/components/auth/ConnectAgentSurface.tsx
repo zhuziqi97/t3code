@@ -6,9 +6,9 @@ import {
   AuthMcpApprovalError,
   AuthMcpClientAccess,
   AuthMcpAuthorizationRequest,
-  isRuntimeModeAbove,
   parseMcpApprovalCode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
 import { managedRuntimeModeCeilingMessage } from "@t3tools/client-runtime/contract-labels";
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { isLoopbackHost } from "@t3tools/shared/preview";
@@ -16,7 +16,7 @@ import { EyeIcon, type LucideIcon } from "lucide-react";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { msg, T, useGT, useMessages, type Msg } from "gt-react";
+import { msg, T, Var, useGT, useMessages, type Msg } from "gt-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -63,7 +63,12 @@ function redirectsToThisComputer(redirectHost: string): boolean {
 
 type Loaded =
   | { readonly status: "loading" }
-  | { readonly status: "invalid"; readonly message: string | null; readonly unsafeRedirect?: true }
+  | {
+      readonly status: "invalid";
+      readonly message: string | null;
+      readonly unsafeRedirect?: true;
+      readonly deviceCode?: string | undefined;
+    }
   | { readonly status: "ready"; readonly details: AuthMcpApprovalDetails };
 
 const isApprovalError = Schema.is(AuthMcpApprovalError);
@@ -71,7 +76,12 @@ const isApprovalError = Schema.is(AuthMcpApprovalError);
 export type McpApprovalAnswer<A> =
   | { readonly kind: "ok"; readonly value: A }
   | { readonly kind: "redirect"; readonly url: string }
-  | { readonly kind: "error"; readonly message: string | null };
+  | {
+      readonly kind: "error";
+      readonly message: string | null;
+      /** Set when the environment is waiting for its owner to approve this device. */
+      readonly deviceCode?: string;
+    };
 
 /** Where the consent page reads the sign-in request and sends the decision. */
 export interface McpApprovalTransport {
@@ -178,7 +188,7 @@ export function McpConsent({
       }
       setLoaded(
         answer.kind === "error"
-          ? { status: "invalid", message: answer.message }
+          ? { status: "invalid", message: answer.message, deviceCode: answer.deviceCode }
           : { status: "ready", details: answer.value },
       );
     });
@@ -243,14 +253,29 @@ export function McpConsent({
     return (
       <StandalonePage>
         <ConnectAgentHeading
-          title={t("agentConnect.invalid")}
+          title={
+            loaded.deviceCode === undefined ? t("agentConnect.invalid") : gt`Waiting for approval`
+          }
           description={
             loaded.unsafeRedirect
               ? t("agentConnect.unsafeRedirect")
               : (loaded.message ?? t("agentConnect.unreachable"))
           }
         />
-        <p className="mt-4 text-sm text-muted-foreground">{t("agentConnect.restart")}</p>
+        <p className="mt-4 text-sm text-muted-foreground">
+          {loaded.deviceCode === undefined ? (
+            t("agentConnect.restart")
+          ) : (
+            <T>
+              On a device already connected to this environment, open Settings → Sharing & access
+              and approve the code. Or run{" "}
+              <code>
+                t3 auth connect-device approve <Var>{loaded.deviceCode}</Var>
+              </code>{" "}
+              on the environment's machine. Then reload this page.
+            </T>
+          )}
+        </p>
         {footer}
       </StandalonePage>
     );

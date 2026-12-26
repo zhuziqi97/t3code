@@ -1,4 +1,4 @@
-import type { ProjectCloneSnapshot } from "@t3tools/contracts";
+import type { ProjectCloneSnapshot } from "@t3tools/contracts/projectClone";
 import type { TFunction } from "i18next";
 import { i18n } from "../i18n";
 

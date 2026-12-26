@@ -1,9 +1,9 @@
+import { type DesktopUpdateState } from "@t3tools/contracts/ipc";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
 import { type ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { DesktopUpdateState } from "@t3tools/contracts";
 
 const RELEASES_URL = "https://github.com/acme/c3-test/releases";
 vi.mock("./desktopUpdate.logic", async (original) => {

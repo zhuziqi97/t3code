@@ -1,7 +1,7 @@
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../test/render";
 
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({ menu: vi.fn(), command: vi.fn(), toast: vi.fn() }));

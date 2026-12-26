@@ -1,9 +1,14 @@
+import { EditorId } from "@t3tools/contracts/editor";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+
+import { ThreadDetailsControl } from "./ThreadDetailsControl";
+
+import { memo, use, useRef } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { OPEN_FAVORITE_EDITOR_ATTRIBUTE } from "./OpenInPickerShortcut";
 import { useTranslate } from "../../i18n";
-import { ThreadDetailsControl } from "./ThreadDetailsControl";
-import { EditorId, type EnvironmentId, type ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { memo, use, useRef } from "react";
+
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   usePreferredEditor,
@@ -15,17 +20,7 @@ import { editorLabelForPlatform } from "../../editorLabels";
 import { ChevronDownIcon, FolderClosedIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 
 import { Group, GroupSeparator } from "../ui/group";
-import {
-  Menu,
-  MenuItem,
-  MenuItemLabel,
-  MenuPopup,
-  MenuShortcut,
-  MenuSub,
-  MenuSubTrigger,
-  MenuSubPopup,
-  MenuTrigger,
-} from "../ui/menu";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuShortcut, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
@@ -64,7 +59,7 @@ import {
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./threadDetailsPanelStyles";
-import { useOpenFavoriteEditorShortcut } from "./OpenInPickerShortcut";
+
 import { toastManager } from "../ui/toast";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useComposerMenuState } from "./useComposerMenuState";
@@ -207,7 +202,6 @@ export const OpenInPicker = memo(function OpenInPicker({
   availableEditors,
   openInCwd,
   openInCwdIsFile = false,
-  presentation = "toolbar",
   compact = false,
   enableShortcut = true,
   displayMode = "toolbar",
@@ -219,7 +213,6 @@ export const OpenInPicker = memo(function OpenInPicker({
   availableEditors: ReadonlyArray<EditorId>;
   openInCwd: string | null;
   openInCwdIsFile?: boolean;
-  presentation?: "toolbar" | "menu";
   compact?: boolean;
   enableShortcut?: boolean;
   displayMode?: "toolbar" | "panel";
@@ -249,15 +242,6 @@ export const OpenInPicker = memo(function OpenInPicker({
       });
     return result._tag === "Success";
   };
-  useOpenFavoriteEditorShortcut({
-    enabled: enableShortcut,
-    environmentId,
-    keybindings,
-    availableEditors,
-    openInCwd,
-    workspace,
-    isFile: openInCwdIsFile,
-  });
   const openFavoriteEditorShortcutLabel = shortcutLabelForCommand(
     keybindings,
     "editor.openFavorite",
@@ -282,13 +266,11 @@ export const OpenInPicker = memo(function OpenInPicker({
         const reason = action.unavailableReason(value);
         return (
           <MenuItem
-            density={presentation === "menu" ? "touch" : "default"}
             disabled={!openInCwd || reason !== null}
             title={reason ?? undefined}
             key={value}
             onClick={() => {
               setPreferredEditor(value);
-              if (presentation === "menu") void openInEditor(value);
             }}
           >
             <Icon aria-hidden="true" className={getOpenInIconClass(kind)} />
@@ -304,32 +286,6 @@ export const OpenInPicker = memo(function OpenInPicker({
       })}
     </>
   );
-  if (presentation === "menu") {
-    return (
-      <>
-        <MenuItem
-          density="touch"
-          title={unavailableReason ?? primaryOption?.label}
-          disabled={!openInCwd || unavailableReason !== null}
-          onClick={() => openInEditor(preferredEditor)}
-        >
-          <SquareArrowOutUpRightIcon className="size-4" />
-          <MenuItemLabel>{primaryLabel}</MenuItemLabel>
-          {openFavoriteEditorShortcutLabel && (
-            <MenuShortcut>{openFavoriteEditorShortcutLabel}</MenuShortcut>
-          )}
-        </MenuItem>
-        <MenuSub>
-          <MenuSubTrigger density="touch">
-            <SquareArrowOutUpRightIcon className="size-4" />
-            <MenuItemLabel>{t("chat.editor.choose")}</MenuItemLabel>
-          </MenuSubTrigger>
-          <MenuSubPopup>{editorItems}</MenuSubPopup>
-        </MenuSub>
-      </>
-    );
-  }
-
   const primaryControlLabel = compact ? t("chat.editor.preferred") : primaryLabel;
   const primaryControl = (
     <ThreadDetailsControl
@@ -341,7 +297,9 @@ export const OpenInPicker = memo(function OpenInPicker({
       panel={isPanel}
       disabled={!openInCwd || unavailableReason !== null}
       title={unavailableReason ?? primaryOption?.label}
-      {...(enableShortcut && !backgroundThread ? { [OPEN_FAVORITE_EDITOR_ATTRIBUTE]: "" } : {})}
+      {...(enableShortcut && openInCwd && !backgroundThread
+        ? { [OPEN_FAVORITE_EDITOR_ATTRIBUTE]: "" }
+        : {})}
       onClick={() => {
         if (!preferredEditor) return;
         const label =

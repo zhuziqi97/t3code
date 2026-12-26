@@ -1,13 +1,13 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   conveneResourceTransportFailure,
   createConveneResourceReader,
   isConveneResourceLink,
   type ConveneResourceReaderState,
 } from "@t3tools/client-runtime/convene-resource-reader";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useState } from "react";
 import { Linking, Modal, Pressable, View } from "react-native";
 import * as Clipboard from "expo-clipboard";

@@ -1,3 +1,11 @@
+import {
+  formatProviderOptionName,
+  formatProviderOptionChoiceLabel,
+  formatProviderOptionDescription,
+  getLocalizedProviderOptionCurrentLabel,
+} from "@t3tools/client-runtime/provider-option-labels";
+import { useTranslate } from "../../i18n";
+import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 import { getSelectedTraits, getTraitsSectionVisibility } from "./TraitsPicker.logic";
 import { resolveModelForCapabilities } from "../../providerModels";
 import {
@@ -8,24 +16,13 @@ import {
   selectableProviderOptionChoices,
   isReasoningSelect,
 } from "@t3tools/client-runtime/model-traits";
-import {
-  formatProviderOptionName,
-  formatProviderOptionChoiceLabel,
-  formatProviderOptionDescription,
-  getLocalizedProviderOptionCurrentLabel,
-} from "@t3tools/client-runtime/provider-option-labels";
-import { useTranslate } from "../../i18n";
-import {
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  type ScopedThreadRef,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
-import { getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
-import { T, type M } from "gt-react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
+import { isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
+import { type M, T } from "gt-react";
 import { memo } from "react";
 import { GaugeIcon } from "lucide-react";
 import {

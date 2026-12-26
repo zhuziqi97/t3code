@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
 vi.mock("~/hooks/useSettings", async (original) => ({
@@ -5,8 +6,8 @@ vi.mock("~/hooks/useSettings", async (original) => ({
   useClientSettings: () => undefined,
 }));
 import { changeLanguage } from "../../test/changeLanguage";
-import { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode, type ReactNode } from "react";
 
 import { describe, expect, it, vi } from "vite-plus/test";

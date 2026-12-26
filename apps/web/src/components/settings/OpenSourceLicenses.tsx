@@ -10,11 +10,11 @@ import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
-import { Atom } from "effect/reactivity";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as Atom from "effect/reactivity/Atom";
 import { getMessages, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useState } from "react";
-
 import {
   decodeThirdPartyLicenseManifest,
   filterThirdPartyLicenseEntries,
@@ -24,12 +24,12 @@ import {
 } from "@t3tools/shared/thirdPartyLicenses";
 import { isElectron } from "../../env";
 import { webAssetBasePath } from "../../webBasePath";
-
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 class LicenseManifestLoadError extends Schema.TaggedError<LicenseManifestLoadError>()(
   "LicenseManifestLoadError",

@@ -1,12 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
 import { ProviderSettingsPanel } from "../components/settings/ProviderSettingsPanel";
-import { isConveneManagedProviderEnvironment } from "../components/settings/ProviderSettingsPanel.logic";
+import {
+  SettingsLoadingNotice,
+  SettingsPageContainer,
+} from "../components/settings/settingsLayout";
 import { useSettingsScope } from "../components/settings/SettingsScopeContext";
 import { useTranslate } from "../i18n";
+import { isConveneManagedProviderEnvironment } from "../components/settings/ProviderSettingsPanel.logic";
 
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 const decodeProviderInstanceId = Schema.decodeUnknownOption(ProviderInstanceId);
@@ -14,7 +18,7 @@ const decodeProviderInstanceId = Schema.decodeUnknownOption(ProviderInstanceId);
 function SettingsProvidersRoute() {
   const t = useTranslate();
   const target = Route.useSearch();
-  const { environment: connected, environments, scope } = useSettingsScope();
+  const { environment: connected, environments, scope, configPending } = useSettingsScope();
   const environment =
     connected ??
     (scope.kind === "environment"
@@ -24,6 +28,13 @@ function SettingsProvidersRoute() {
             isConveneManagedProviderEnvironment(candidate),
         )
       : undefined);
+  if (!environment && configPending) {
+    return (
+      <SettingsPageContainer>
+        <SettingsLoadingNotice />
+      </SettingsPageContainer>
+    );
+  }
   if (!environment) {
     return (
       <p className="p-8 text-sm text-muted-foreground">
@@ -36,7 +47,7 @@ function SettingsProvidersRoute() {
   return (
     <ProviderSettingsPanel
       environmentId={environment.environmentId}
-      {...(target.instanceId ? { instanceId: target.instanceId } : {})}
+      instanceId={target.instanceId}
       projectIds={
         scope.kind === "project" || scope.kind === "checkout"
           ? scope.members
@@ -44,7 +55,6 @@ function SettingsProvidersRoute() {
               .map((member) => member.id)
           : []
       }
-      scoped
     />
   );
 }

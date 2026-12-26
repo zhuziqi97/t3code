@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ThreadStructureTurnItem } from "@t3tools/client-runtime/state/shell";
-import { OrchestrationV2ProviderTurnTokenUsage } from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
-import { formatContextWindowCompactionMessage } from "../components/chat/compaction.logic";
-import * as DateTime from "effect/DateTime";
 import {
   ContextTransferId,
-  NodeId,
-  ProviderTurnId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderThreadId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+  NodeId,
+  ProviderTurnId,
+} from "@t3tools/contracts/baseSchemas";
+import { OrchestrationV2ProviderTurnTokenUsage } from "@t3tools/contracts/orchestrationV2";
+import * as Schema from "effect/Schema";
+import { formatContextWindowCompactionMessage } from "../components/chat/compaction.logic";
+import * as DateTime from "effect/DateTime";
 import { makeThreadProjectionFixture } from "../test-fixtures";
 import { shouldOfferResumeCompaction } from "../components/chat/ContextWindowMeter.logic";
 import {
@@ -22,6 +20,7 @@ import {
   formatContextWindowTokens,
   latestProviderTurnTokenUsage,
 } from "./contextWindow";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const decodeTokenUsage = Schema.decodeSync(OrchestrationV2ProviderTurnTokenUsage);
 
@@ -270,7 +269,7 @@ describe("latestProviderTurnTokenUsage", () => {
     });
     const latest = latestProviderTurnTokenUsage([
       usage(300_000, "2026-06-20T12:00:00.000Z"),
-      { providerThreadId },
+      { providerThreadId, tokenUsage: undefined },
       usage(90_000, "2026-06-20T09:00:00.000Z"),
     ]);
     expect(latest?.usedTokens).toBe(300_000);
@@ -453,9 +452,15 @@ describe("formatContextWindowTokens", () => {
     ).toEqual(["1.1k", "1.2k", "1.2k", "10k", "999k", "1m", "10m"]);
   });
 
-  it("uses the formatting locale's decimal separator for fractional values", () => {
+  it("uses the formatting locale's decimal separator and digits", () => {
     expect(
       [1_500, 12_000, 1_500_000].map((value) => formatContextWindowTokens(value, "de")),
     ).toEqual(["1,5k", "12k", "1,5m"]);
+    const fa = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1, useGrouping: false });
+    expect([null, 500, 200_000].map((value) => formatContextWindowTokens(value, "fa-IR"))).toEqual([
+      "–",
+      fa.format(500),
+      `${fa.format(200)}k`,
+    ]);
   });
 });

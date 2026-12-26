@@ -3,7 +3,8 @@ import type {
   ModelParameterValue,
   SDKModel,
 } from "@cursor/sdk";
-import type { ModelSelection, ServerProviderModel } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 
 const CURSOR_SDK_PARAMETER_TO_PROVIDER_OPTION: Readonly<Record<string, string>> = {
@@ -40,6 +41,17 @@ export function cursorSdkParameterPriority(parameterId: string): number {
   }
 }
 
+function findCursorModel(
+  models: ReadonlyArray<ServerProviderModel>,
+  modelId: string | null,
+): ServerProviderModel | undefined {
+  if (modelId === null) return undefined;
+  return (
+    models.find((model) => model.slug === modelId) ??
+    models.find((model) => model.aliases?.includes(modelId))
+  );
+}
+
 export function cursorContextWindowTokens(
   modelSelection: ModelSelection,
   models: ReadonlyArray<ServerProviderModel>,
@@ -48,9 +60,10 @@ export function cursorContextWindowTokens(
   const explicit = modelSelection.options?.find((option) => option.id === "contextWindow");
   let value = explicit?.value;
   if (explicit === undefined) {
-    const descriptor = models
-      .find((model) => model.slug === modelSelection.model)
-      ?.capabilities?.optionDescriptors?.find((option) => option.id === "contextWindow");
+    const descriptor = findCursorModel(
+      models,
+      modelSelection.model,
+    )?.capabilities?.optionDescriptors?.find((option) => option.id === "contextWindow");
     value = getProviderOptionCurrentValue(descriptor);
   }
   const match = /^(\d+)([km])$/i.exec(typeof value === "string" ? value.trim() : "");
@@ -83,8 +96,7 @@ export function cursorSdkModelSelection(
 ): CursorSdkModelSelection {
   const explicit = modelSelection.options ?? [];
   const descriptors =
-    models.find((model) => model.slug === modelSelection.model)?.capabilities?.optionDescriptors ??
-    [];
+    findCursorModel(models, modelSelection.model)?.capabilities?.optionDescriptors ?? [];
   // Some Cursor plans reject runs that leave a catalog parameter unset; T3 keeps Fast off until picked.
   const defaults = descriptors.flatMap((descriptor) => {
     if (explicit.some((option) => option.id === descriptor.id)) return [];
@@ -99,10 +111,18 @@ export function cursorSdkModelSelection(
   const sdkModel =
     modelId === null
       ? undefined
-      : sdkModels.find((model) => model.id === modelId || model.aliases?.includes(modelId));
+      : (sdkModels.find((model) => model.id === modelId) ??
+        sdkModels.find((model) => model.aliases?.includes(modelId)));
   return {
     id: modelId === null || modelId === "auto" ? "default" : modelId,
     ...(params.length === 0 ? {} : { params }),
     ...(cursorSdkMaxMode(sdkModel, params) ? { maxMode: true } : {}),
   };
+}
+
+const CURSOR_SDK_EFFORT_PARAMETERS = new Set(["effort", "reasoning", "reasoning_effort"]);
+
+/** The effort level a run sends, under whichever name the model gives it. */
+export function cursorSdkReasoningEffort(selection: CursorSdkModelSelection): string | undefined {
+  return selection.params?.find((param) => CURSOR_SDK_EFFORT_PARAMETERS.has(param.id))?.value;
 }

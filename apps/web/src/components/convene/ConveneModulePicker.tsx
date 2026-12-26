@@ -1,5 +1,7 @@
+import { type ConveneMcpScope, type ConveneProjectOptions } from "@t3tools/contracts/convene";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useTranslate } from "../../i18n";
-import type { ConveneMcpScope, ConveneProjectOptions, EnvironmentId } from "@t3tools/contracts";
+
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useEffect, useState } from "react";
 import { FolderIcon, LayersIcon } from "lucide-react";

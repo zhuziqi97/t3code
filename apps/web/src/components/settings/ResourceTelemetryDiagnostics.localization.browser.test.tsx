@@ -6,13 +6,13 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   type ResourceTelemetrySnapshot,
   type ResourceTelemetryProcess,
   type ResourceTelemetryHistory,
   type ResourceTelemetryHistoryInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/resourceTelemetry";
 
 const state = vi.hoisted(() => ({
   data: null as ResourceTelemetrySnapshot | null,

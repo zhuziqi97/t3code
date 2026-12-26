@@ -1,5 +1,7 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
-import { EnvironmentId, ProjectId, type PullRequestDetailView } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type PullRequestDetailView } from "@t3tools/contracts/pullRequest";
+
 import { useRef, useState } from "react";
 import { act, fakeTimers, render } from "../../../test/render";
 import * as Cause from "effect/Cause";

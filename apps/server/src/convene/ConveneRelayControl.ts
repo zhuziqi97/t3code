@@ -4,7 +4,7 @@ import {
   CONVENE_NO_HEARTBEAT_CAPABILITY,
   CONVENE_SESSION_LEASE_CAPABILITY,
   ConveneIntegrationError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/convene";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

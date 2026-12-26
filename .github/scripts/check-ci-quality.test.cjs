@@ -20,6 +20,7 @@ function fixture() {
   results.changes.outputs = {
     source_sha: sha,
     build: "true",
+    desktop_launch: "true",
     test: "true",
     test_web: "true",
     test_server: "true",
@@ -84,6 +85,8 @@ test("allows PRs to skip an unaffected desktop build while still running lint", 
   input.results.build = { result: "skipped", outputs: {} };
   assert.throws(() => assertCiQuality(input));
   input.results.changes.outputs.build = "false";
+  assert.throws(() => assertCiQuality(input));
+  input.results.changes.outputs.desktop_launch = "false";
   assert.doesNotThrow(() => assertCiQuality(input));
   input.results.lint = { result: "skipped", outputs: {} };
   assert.throws(() => assertCiQuality(input), /CI job did not pass: lint/);

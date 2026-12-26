@@ -1,16 +1,18 @@
+import { mSource } from "gt-react";
+import {
+  formatCompactRelativeTime,
+  formatExpiresInLabel,
+  formatRelativeTimeLabel,
+  msUntilRelativeTimeChange,
+  relativeTimeElapsedMs,
+} from "@t3tools/client-runtime/relative-time";
 import { formatHourShort } from "@t3tools/shared/usageFormat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   formatDayAwareTimestamp,
-  formatElapsedDurationLabel,
-  formatExpiresInLabel,
-  formatRelativeTime,
-  formatRelativeTimeLabel,
   formatShortTimestamp,
   formatUpcomingTimestamp,
-  msUntilRelativeTimeChange,
-  relativeTimeElapsedMs,
   resolveTimestampLocale,
 } from "./timestampFormat";
 // Node re-resolves the default zone when TZ is assigned, like a renderer after the OS zone changes.
@@ -285,15 +287,17 @@ describe("formatUpcomingTimestamp", () => {
 });
 
 describe("invalid timestamp inputs", () => {
-  it("returns an empty timestamp instead of throwing", () => {});
+  it("returns empty day-aware and upcoming timestamps instead of throwing", () => {
+    expect(formatDayAwareTimestamp("not-a-date", "12-hour")).toBe("");
+    expect(formatUpcomingTimestamp("not-a-date", "12-hour")).toBe("");
+  });
 
   it("returns an empty short timestamp instead of throwing", () => {
     expect(formatShortTimestamp("not-a-date", "12-hour")).toBe("");
   });
 
   it("returns an empty relative time label instead of a NaN label", () => {
-    expect(formatRelativeTime("not-a-date")).toBeNull();
-    expect(formatRelativeTimeLabel("not-a-date")).toBe("");
+    expect(formatRelativeTimeLabel("not-a-date", mSource)).toBe("");
   });
 
   it("has no relative time boundary for an invalid timestamp", () => {
@@ -302,10 +306,8 @@ describe("invalid timestamp inputs", () => {
   });
 
   it("returns an empty elapsed duration instead of a NaN label", () => {
-    expect(formatElapsedDurationLabel("not-a-date")).toBe("");
+    expect(formatCompactRelativeTime("not-a-date", mSource)).toBe("");
   });
-
-  it("returns an empty relative time until label instead of a NaN label", () => {});
 
   it("returns an empty expires-in label instead of a NaN label", () => {
     expect(formatExpiresInLabel("not-a-date")).toBe("");
@@ -338,29 +340,21 @@ describe("relative time boundaries", () => {
   });
 });
 
-describe("formatElapsedDurationLabel", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-07T12:00:00.000Z"));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("returns just now when the instant is current or in the future", () => {
-    expect(formatElapsedDurationLabel("2026-04-07T12:00:00.000Z")).toBe("just now");
-    expect(formatElapsedDurationLabel("2026-04-07T12:01:00.000Z")).toBe("just now");
-  });
-
-  it("formats seconds, minutes, hours, and days", () => {
-    expect(formatElapsedDurationLabel("2026-04-07T11:59:45.000Z")).toBe("15s");
-    expect(formatElapsedDurationLabel("2026-04-07T11:45:00.000Z")).toBe("15m");
-    expect(formatElapsedDurationLabel("2026-04-07T06:00:00.000Z")).toBe("6h");
-    expect(formatElapsedDurationLabel("2026-04-03T12:00:00.000Z")).toBe("4d");
+describe("compact relative labels", () => {
+  it.each([
+    [0, "now"],
+    [60, "now"],
+    [-15, "now"],
+    [-900, "15m"],
+    [-21600, "6h"],
+    [-345600, "4d"],
+  ] as const)("formats a %i second difference", (offset, label) => {
+    const now = Date.parse("2026-04-07T12:00:00.000Z");
+    expect(
+      formatCompactRelativeTime(new Date(now + offset * 1000).toISOString(), mSource, now),
+    ).toBe(label);
   });
 });
-
 it("updates Chinese date and relative labels immediately while preserving clock preferences", async () => {
   const { setActiveLocale } = await import("./i18n/messages");
   const { resolveChineseMessage } = await import("../test/gtCatalog");
@@ -372,8 +366,6 @@ it("updates Chinese date and relative labels immediately while preserving clock 
     formatDayAwareTimestamp,
     formatUpcomingTimestamp,
     formatShortTimestamp,
-    formatElapsedDurationLabel,
-    formatExpiresInLabel,
   } = await import("./timestampFormat");
   try {
     setActiveLocale("zh");
@@ -393,9 +385,7 @@ it("updates Chinese date and relative labels immediately while preserving clock 
       "2026年10月8日 14:04",
     );
     expect(formatShortTimestamp(yesterday, "12-hour")).toContain("下午");
-    expect(formatElapsedDurationLabel(yesterday, now.getTime(), resolveChineseMessage)).toBe(
-      "1 天",
-    );
+    expect(formatCompactRelativeTime(yesterday, resolveChineseMessage, now.getTime())).toBe("1 天");
     expect(formatExpiresInLabel(tomorrow, now.getTime(), resolveChineseMessage)).toBe("1 天后到期");
     setActiveLocale("en");
     expect(formatDayAwareTimestamp(yesterday, "24-hour", now.getTime())).toBe("yesterday at 14:04");
@@ -403,4 +393,22 @@ it("updates Chinese date and relative labels immediately while preserving clock 
   } finally {
     setActiveLocale("en");
   }
+});
+
+describe("timestamps in an explicit time zone", () => {
+  // 23:00 UTC on July 1 is 7 PM on July 1 in New York, whatever the host zone.
+  const now = Date.parse("2026-07-01T23:00:00.000Z");
+  const zone = "America/New_York";
+
+  it("picks relative days from the calendar in that zone", () => {
+    expect(formatUpcomingTimestamp("2026-07-02T00:30:00.000Z", "12-hour", now, zone)).not.toMatch(
+      /tomorrow/,
+    );
+    expect(formatUpcomingTimestamp("2026-07-02T05:30:00.000Z", "12-hour", now, zone)).toMatch(
+      /^tomorrow at /,
+    );
+    expect(formatDayAwareTimestamp("2026-07-01T03:30:00.000Z", "12-hour", now, zone)).toMatch(
+      /^yesterday at /,
+    );
+  });
 });

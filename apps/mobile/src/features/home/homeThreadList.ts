@@ -1,9 +1,10 @@
 import type { HomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 export {
   buildHomeProjectScopes,
   findHomeProjectScope,
+  homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   resolveHomeProjectFilterScope,
   sortHomeProjectScopes,

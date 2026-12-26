@@ -1,8 +1,9 @@
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useTranslate } from "../../i18n";
 import { Link } from "@tanstack/react-router";
 import { Link2Icon, LoaderCircleIcon, UnplugIcon } from "lucide-react";
-import { AsyncResult } from "effect/reactivity";
-import type { EnvironmentId } from "@t3tools/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { SidebarMenuButton, SidebarMenuItem, useSidebar } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";

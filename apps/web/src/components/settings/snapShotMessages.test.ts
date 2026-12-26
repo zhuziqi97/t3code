@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { snapShotModifierPairLabel } from "@t3tools/contracts";
+import { snapShotModifierPairLabel } from "@t3tools/contracts/settings";
 import { i18n } from "../../i18n";
 import { formatSnapShotMessage } from "./snapShotMessages";
 

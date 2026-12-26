@@ -345,6 +345,7 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
     let sessionId: string | null = null;
     let protocolVersion: string | null = null;
     let statelessDiscoverySucceeded = false;
+    let sessionGeneration = 0;
     const running = new Set<Fiber.Fiber<void>>();
     // 2026-07-28 cancels a request by closing its HTTP stream; the server ignores `notifications/cancelled`.
     const sessionless = new Map<unknown, Fiber.Fiber<void>>();
@@ -374,10 +375,12 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
         const version = protocolVersionClaimOf(envelope);
         const isInitialize = method === "initialize";
         if (isInitialize) {
+          sessionGeneration += 1;
           sessionId = null;
           protocolVersion = null;
           statelessDiscoverySucceeded = false;
         }
+        const requestGeneration = sessionGeneration;
         const stateless =
           typeof method === "string" &&
           (version === STATELESS_MCP_PROTOCOL_VERSION ||
@@ -427,7 +430,8 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
         }
         const legacyInitialize = isInitialize && !stateless;
         // A ping can arrive on the initialize stream before its result.
-        if (legacyInitialize) sessionId = response.headers.get("mcp-session-id");
+        if (legacyInitialize && requestGeneration === sessionGeneration)
+          sessionId = response.headers.get("mcp-session-id");
         const relayResponse = Stream.runForEach(
           responsePayloads(response, bridgeError),
           (payload) =>
@@ -440,9 +444,13 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
                   reply.error === undefined &&
                   reply.result !== undefined
                 ) {
-                  if (legacyInitialize) {
+                  if (legacyInitialize && requestGeneration === sessionGeneration) {
                     protocolVersion = protocolVersionOf(reply);
-                  } else if (method === "server/discover" && stateless) {
+                  } else if (
+                    method === "server/discover" &&
+                    stateless &&
+                    requestGeneration === sessionGeneration
+                  ) {
                     statelessDiscoverySucceeded = true;
                   } else if (method === "tools/list" && options.antigravityToolList !== undefined) {
                     yield* writeMessage({
@@ -460,7 +468,8 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): Effect.
           ? relayResponse.pipe(
               Effect.ensuring(
                 Effect.sync(() => {
-                  if (protocolVersion === null) sessionId = null;
+                  if (requestGeneration === sessionGeneration && protocolVersion === null)
+                    sessionId = null;
                 }),
               ),
             )

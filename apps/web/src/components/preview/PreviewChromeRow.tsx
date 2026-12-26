@@ -1,13 +1,7 @@
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useTranslate } from "~/i18n";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Camera,
-  ExternalLink,
-  MousePointerClick,
-  PictureInPicture2,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, ExternalLink, PictureInPicture2 } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -225,30 +219,27 @@ export function PreviewChromeRow({
         </InputGroup>
 
         {onPickElement ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant={pickActive ? "secondary" : "ghost"}
-                  size="icon-xs"
-                  onClick={onPickElement}
-                  disabled={pickDisabled}
-                  aria-label={t(
-                    pickActive ? "browser.cancelAnnotation" : "browser.annotatePreview",
-                  )}
-                  aria-pressed={pickActive ? "true" : "false"}
-                  type="button"
-                />
-              }
-            >
-              <MousePointerClick className={cn(pickActive && "text-primary")} />
-            </TooltipTrigger>
-            <TooltipPopup>
-              {pickDisabled && pickDisabledReason
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant={pickActive ? "secondary" : "ghost"}
+                size="icon-xs"
+                onClick={pickDisabled ? undefined : onPickElement}
+                aria-disabled={pickDisabled || undefined}
+                aria-description={
+                  pickDisabled && pickDisabledReason ? pickDisabledReason : undefined
+                }
+                aria-label={t(pickActive ? "browser.cancelAnnotation" : "browser.annotatePreview")}
+                aria-pressed={pickActive ? "true" : "false"}
+                type="button"
+              />
+            }
+            label={
+              pickDisabled && pickDisabledReason
                 ? pickDisabledReason
-                : t(pickActive ? "browser.cancelAnnotationShortcut" : "browser.annotationHint")}
-            </TooltipPopup>
-          </Tooltip>
+                : t(pickActive ? "browser.cancelAnnotationShortcut" : "browser.annotationHint")
+            }
+          />
         ) : null}
         {onCapture ? (
           <Tooltip>

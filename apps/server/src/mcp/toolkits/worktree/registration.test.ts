@@ -17,7 +17,7 @@ import * as IssueService from "../../../issue/IssueService.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { idleThreadProjection, liveThreadShell } from "../../McpToolAccess.testkit.ts";
-import type { OrchestrationV2ServerCommand } from "@t3tools/contracts";
+import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
@@ -32,16 +32,19 @@ import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 import * as DeviceService from "../../../device/DeviceService.ts";
 import * as ServerConfig from "../../../config.ts";
 import { expect, it } from "@effect/vitest";
-import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as EnvironmentTheme from "../../../environmentTheme.ts";
 import * as PullRequestService from "../../../pullRequest/PullRequestService.ts";
 import * as Schema from "effect/Schema";
-import { HttpBody, HttpClient, HttpRouter } from "effect/http";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpRouter from "effect/http/HttpRouter";
 
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as GitWorkflowService from "../../../git/GitWorkflowService.ts";
@@ -144,6 +147,9 @@ it.effect("production mcp layer lists worktree tools over http", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const dispatched: OrchestrationV2ServerCommand[] = [];
+      const closes: Array<
+        Parameters<ThreadManagementService.ThreadManagementService["Service"]["closeThread"]>[0]
+      > = [];
       const registryService = yield* McpSessionRegistry.McpSessionRegistry;
       const layerRoutes = McpHttpServer.layer.pipe(
         Layer.provide(Layer.succeed(McpSessionRegistry.McpSessionRegistry, registryService)),
@@ -173,6 +179,11 @@ it.effect("production mcp layer lists worktree tools over http", () =>
             getThreadShell: (id) => Effect.succeed(liveThreadShell(id)),
             getProjectThreadRecords: ({ threadId }) =>
               Effect.succeed(idleThreadProjection(liveThreadShell(threadId))),
+            closeThread: (input) =>
+              Effect.sync(() => {
+                closes.push(input);
+                return { sequence: 1 };
+              }),
             dispatch: (command) =>
               Effect.sync(() => {
                 dispatched.push(command);
@@ -271,9 +282,13 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         error: { code: -32602 },
       });
       expect(dispatched).toEqual([]);
+      expect(closes).toEqual([]);
       const own = yield* organize({ action: "archive" });
       expect(own, JSON.stringify(own)).toMatchObject({ result: { isError: false } });
-      expect(dispatched).toMatchObject([{ type: "thread.archive", threadId: "thread-scratch" }]);
+      expect(dispatched).toEqual([]);
+      expect(closes).toMatchObject([
+        { action: "archive", threadId: "thread-scratch", byOwnAgent: true },
+      ]);
 
       // MCP requires every tool input schema to be a top-level object schema.
       // A non-object schema (e.g. the anyOf produced by an empty

@@ -3,7 +3,8 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { RegistryContext } from "@effect/atom-react";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 const deviceState = Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial());
@@ -11,10 +12,10 @@ import * as Cause from "effect/Cause";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_UNIFIED_SETTINGS,
-  EnvironmentId,
-  type DeviceServiceState,
   type UnifiedSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type DeviceServiceState } from "@t3tools/contracts/device";
 
 const api = vi.hoisted(() => ({
   configure: vi.fn(),

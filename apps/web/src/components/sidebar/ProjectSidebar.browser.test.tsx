@@ -1,5 +1,6 @@
 import { DndContext, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   presentThreadShell,
   type EnvironmentThreadShell,

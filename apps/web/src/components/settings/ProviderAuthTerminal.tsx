@@ -1,5 +1,5 @@
-import { i18n, useTranslate } from "../../i18n";
-import type { ProviderAuthResponse } from "@t3tools/contracts";
+import type { ProviderAuthResponse } from "@t3tools/contracts/providerSetup";
+import { useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
 import { webGhosttyHost } from "../../terminal/ghostty/host";
@@ -16,13 +16,9 @@ export default function ProviderAuthTerminal({
   readonly outputOffset?: number | undefined;
   readonly onResponse: (response: Extract<ProviderAuthResponse, { type: "terminal" }>) => void;
 }) {
-  const t = useTranslate();
+  const gt = useGT();
   const [surface, setSurface] = useState<GhosttyTerminalSurface | null>(null);
   const written = useRef(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- updates the Ghostty terminal's DOM accessibility labels when the locale or surface changes
-  useEffect(() => {
-    surface?.setAccessibleLabels(t("terminal.inputLabel"), t("terminal.scrollbackLabel"));
-  }, [surface, t]);
   const [error, setError] = useState<string | null>(null);
   // The surface captures its callbacks once at creation.
   const respond = useStableCallback(onResponse);
@@ -41,10 +37,6 @@ export default function ProviderAuthTerminal({
     void GhosttyTerminalSurface.create(element, {
       host: webGhosttyHost,
       theme: terminalThemeFromApp(element),
-      accessibleLabels: {
-        input: i18n.t("terminal.inputLabel"),
-        scrollback: i18n.t("terminal.scrollbackLabel"),
-      },
       font: { size: 13 },
       onData: (data) => respond({ type: "terminal", data }),
       onBinary: (data) => respond({ type: "terminal", data, binary: true }),
@@ -56,7 +48,7 @@ export default function ProviderAuthTerminal({
         if (/^https?:\/\//i.test(url))
           void ensureLocalApi()
             .shell.openExternal(url)
-            .catch(() => setError("provider.setup.openProviderLinkFailed"));
+            .catch(() => setError(gt`Could not open the provider link.`));
       },
     })
       .then((terminal) => {
@@ -65,14 +57,10 @@ export default function ProviderAuthTerminal({
           return;
         }
         created = terminal;
-        terminal.setAccessibleLabels(
-          i18n.t("terminal.inputLabel"),
-          i18n.t("terminal.scrollbackLabel"),
-        );
         written.current = 0;
         setSurface(terminal);
       })
-      .catch(() => setError("provider.setup.terminalLoadFailed"));
+      .catch(() => setError(gt`Could not load the sign-in terminal. Cancel and retry sign-in.`));
     return () => {
       disposed = true;
       created?.dispose();
@@ -83,12 +71,12 @@ export default function ProviderAuthTerminal({
     <>
       <div
         ref={mountSurface}
-        aria-label={t("provider.setup.signInTerminal")}
+        aria-label={gt`Provider sign-in terminal`}
         className="relative h-64 overflow-hidden rounded-md border border-border"
       />
       {error ? (
-        <p role="alert" className="text-destructive">
-          {t(error)}
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {error}
         </p>
       ) : null}
     </>

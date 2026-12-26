@@ -3,15 +3,14 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   type ProviderAuthState,
   type ProviderInstallState,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/providerSetup";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const state = vi.hoisted(() => ({
   auth: null as ProviderAuthState | null,

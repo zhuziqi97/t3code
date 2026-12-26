@@ -1,9 +1,11 @@
+import { type ConvenePairing } from "@t3tools/contracts/convene";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-react";
 import { useTranslate } from "../../i18n";
 import { useAtomValue } from "@effect/atom-react";
-import { type ConvenePairing, type EnvironmentId } from "@t3tools/contracts";
+
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useId, useState } from "react";
 import { CopyIcon, LoaderCircleIcon } from "lucide-react";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";

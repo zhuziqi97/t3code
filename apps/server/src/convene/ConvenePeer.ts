@@ -1,4 +1,4 @@
-import { ConvenePeerControl, type ConvenePeerResult } from "@t3tools/contracts";
+import { ConvenePeerControl, type ConvenePeerResult } from "@t3tools/contracts/convene";
 import {
   createPeer,
   gatherPeer,

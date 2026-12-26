@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { EnvironmentId, ProjectId, type ConveneResourceSearchResult } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ConveneResourceSearchResult } from "@t3tools/contracts/conveneResource";
 import {
   conveneComposerTarget,
   conveneGuidelineProviderStatus,

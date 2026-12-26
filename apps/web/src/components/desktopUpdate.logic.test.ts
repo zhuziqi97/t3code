@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import {
   getArm64IntelBuildWarningDescription,
   getDesktopUpdateInstallConfirmationMessage,
@@ -6,8 +7,7 @@ import {
 } from "./desktopUpdate.logic";
 import { formatDesktopUpdateMessage } from "@t3tools/client-runtime/i18n";
 import { describe, expect, it } from "vite-plus/test";
-import { i18n } from "../i18n";
-import type { DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 import {
   canCheckForUpdate,

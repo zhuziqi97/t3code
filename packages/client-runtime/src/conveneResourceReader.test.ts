@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import type { ConveneResourceReadResult } from "@t3tools/contracts";
+import type { ConveneResourceReadResult } from "@t3tools/contracts/conveneResource";
 import {
   createConveneResourceReader,
   type ConveneResourceReaderState,

@@ -1,4 +1,7 @@
-import type { BrowserImportFailureReason, BrowserImportSource } from "@t3tools/contracts";
+import type {
+  BrowserImportFailureReason,
+  BrowserImportSource,
+} from "@t3tools/contracts/browserImport";
 import type { TFunction } from "i18next";
 import { i18n } from "../../i18n";
 

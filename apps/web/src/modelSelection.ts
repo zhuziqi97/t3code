@@ -1,12 +1,13 @@
+import { DEFAULT_TEXT_GENERATION_MODEL } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
-  DEFAULT_TEXT_GENERATION_MODEL,
-  type ModelSelection,
-  type ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
   type ServerSettings,
-} from "@t3tools/contracts";
+  type ClientSettings,
+  UnifiedSettings,
+} from "@t3tools/contracts/settings";
 import {
   type CustomModelDefinition,
   readCustomModelEntries,
@@ -15,7 +16,6 @@ import {
   resolveSelectableModel,
   resolveNativeDefaultModelSelection,
 } from "@t3tools/shared/model";
-import { type ClientSettings, UnifiedSettings } from "@t3tools/contracts/settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import * as Equal from "effect/Equal";
 import { hasRuntimeModelCatalog, isRuntimeModelDefaultAlias } from "./providerModels";
@@ -26,10 +26,9 @@ import {
   resolveDefaultProviderModelSelection,
   resolveProjectDefaultProviderModelSelection,
 } from "./providerInstances";
-import { sortModelsForProviderInstance } from "./modelOrdering";
+import { sortModelsForProviderInstance } from "@t3tools/client-runtime/model-ordering";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 
-export const MAX_CUSTOM_MODEL_LENGTH = 256;
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
 
 // Legacy per-driver buckets would leak custom-instance models into stock instances.
@@ -55,6 +54,7 @@ export interface AppModelOption {
   subProvider?: string;
   aliases?: ReadonlyArray<string>;
   badge?: "new";
+  notice?: string;
   isCustom: boolean;
   isDefault?: boolean;
   isLegacy?: boolean;
@@ -93,6 +93,7 @@ function toAppModelOption(
   if (shortName) option.shortName = shortName;
   if (model.subProvider) option.subProvider = model.subProvider;
   if (model.aliases) option.aliases = model.aliases;
+  if (model.notice) option.notice = model.notice;
   if (model.badge) option.badge = model.badge;
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
@@ -231,6 +232,7 @@ export function getCustomModelOptionsByInstance(
   providers: ReadonlyArray<ServerProvider>,
   selectedInstanceId?: ProviderInstanceId | null,
   selectedModel?: string | null,
+  listOptions?: { readonly keepHiddenSelection?: boolean },
 ): ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>> {
   const out = new Map<ProviderInstanceId, ReadonlyArray<ModelEsque>>();
   for (const entry of deriveProviderInstanceEntries(providers)) {
@@ -240,6 +242,7 @@ export function getCustomModelOptionsByInstance(
         settings,
         entry,
         entry.instanceId === selectedInstanceId ? selectedModel : null,
+        listOptions,
       ),
     );
   }

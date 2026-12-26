@@ -1,9 +1,10 @@
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { TestClock } from "effect/testing";
+
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ModelManifest from "./ModelManifest.ts";
 

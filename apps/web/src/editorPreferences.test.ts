@@ -1,13 +1,13 @@
 import {
   AuthOrchestrationOperateScope,
   EnvironmentAuthorizationError,
-  EnvironmentId,
-  ProjectId,
-  EDITORS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { assert, beforeEach, expect, it, vi } from "vite-plus/test";
+import { useOpenInPreferredEditor, usePreferredEditor, useEditorAction } from "./editorPreferences";
+import { EDITORS } from "@t3tools/contracts/editor";
 
 const state = vi.hoisted(() => ({
   allowed: new Set<string>(),
@@ -49,8 +49,6 @@ vi.mock("./hooks/useLocalStorage", () => ({
   setLocalStorageItem: state.setPreference,
   useLocalStorage: () => [state.getPreference(), state.setPreference],
 }));
-
-import { useOpenInPreferredEditor, usePreferredEditor, useEditorAction } from "./editorPreferences";
 
 const primary = EnvironmentId.make("primary");
 const secondary = EnvironmentId.make("secondary");

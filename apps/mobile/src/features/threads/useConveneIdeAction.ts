@@ -1,13 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AuthFilesystemWriteScope,
-  AuthTerminalOperateScope,
-  type EnvironmentId,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthFilesystemWriteScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { conveneIdeLink } from "@t3tools/client-runtime/convene-ide-link";
-import { Atom, AsyncResult } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Linking } from "react-native";
 import { useTranslate } from "../../i18n";
 import { conveneEnvironment } from "../../state/convene";

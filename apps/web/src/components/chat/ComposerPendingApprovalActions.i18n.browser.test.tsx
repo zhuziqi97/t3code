@@ -1,7 +1,7 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
-import { RuntimeRequestId } from "@t3tools/contracts";
 
 import { expect, it, vi } from "vite-plus/test";
 import { changeLanguage } from "../../../test/changeLanguage";

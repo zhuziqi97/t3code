@@ -1,4 +1,7 @@
-import { parseConveneMobileIssueUri, type ConveneMobileMessage } from "@t3tools/contracts";
+import {
+  parseConveneMobileIssueUri,
+  type ConveneMobileMessage,
+} from "@t3tools/contracts/conveneMobile";
 import { createConvenePlatformApi, inboxTarget } from "../convene/platformApi";
 import { formatConveneInboxTimestamp } from "../convene/formatConveneTimestamp";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";

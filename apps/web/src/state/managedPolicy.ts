@@ -1,10 +1,10 @@
-import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { mSource, msg } from "gt-react";
-
 import type { MessageResolver } from "../i18n/messages";
-
 import { serverEnvironment } from "./server";
 import { usePrimaryEnvironmentId } from "./environments";
 

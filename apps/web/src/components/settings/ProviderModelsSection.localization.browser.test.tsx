@@ -3,7 +3,7 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { createModelCapabilities, type CustomModelDefinition } from "@t3tools/shared/model";
 
 import { changeLanguage } from "../../i18n";

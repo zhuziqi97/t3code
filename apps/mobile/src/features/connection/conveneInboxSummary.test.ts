@@ -1,4 +1,4 @@
-import type { ConveneMobileInboxSummary } from "@t3tools/contracts";
+import type { ConveneMobileInboxSummary } from "@t3tools/contracts/conveneMobile";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { ConveneHttpError } from "./conveneAccountApi";

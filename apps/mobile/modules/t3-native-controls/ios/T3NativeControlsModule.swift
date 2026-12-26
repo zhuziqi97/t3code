@@ -46,6 +46,7 @@ public final class T3NativeControlsModule: Module {
       Prop("tabTitles") { (view: T3SidebarTabBarView, value: [String: String]) in view.tabTitles = value }
       Prop("messageBadge") { (view: T3SidebarTabBarView, value: String) in view.messageBadge = value }
       Prop("selectedTab") { (view: T3SidebarTabBarView, value: String) in view.selectedTab = value }
+      Prop("tabLabels") { (view: T3SidebarTabBarView, value: [String: String]) in view.tabLabels = value }
       Prop("selectedColor") { (view: T3SidebarTabBarView, value: UIColor) in view.selectedColor = value }
       Prop("showsCompose") { (view: T3SidebarTabBarView, value: Bool) in view.showsCompose = value }
       Prop("composeLabel") { (view: T3SidebarTabBarView, value: String) in view.composeLabel = value }
@@ -70,6 +71,14 @@ public final class T3NativeControlsModule: Module {
 
     AsyncFunction("signDpop") { (privateKey: Data, signingInput: Data) in
       try T3DpopKeys.sign(privateKey: privateKey, signingInput: signingInput)
+    }
+
+    AsyncFunction("compressText") { (text: String) in
+      try (Data(text.utf8) as NSData).compressed(using: .lzfse) as Data
+    }
+
+    AsyncFunction("decompressText") { (data: Data) in
+      String(bytes: try (data as NSData).decompressed(using: .lzfse) as Data, encoding: .utf8)
     }
 
     AsyncFunction("presentVideo") { (url: URL, title: String, sourceIdentifier: String, identifier: String, promise: Promise) in
@@ -97,9 +106,10 @@ public final class T3NativeControlsModule: Module {
       presenter.present(picker, animated: true)
     }.runOnQueue(.main)
 
-    AsyncFunction("presentFile") { (url: URL, title: String, sourceIdentifier: String, identifier: String, promise: Promise) in
-      try self.presentFile(url: url, title: title, sourceIdentifier: sourceIdentifier,
-                           identifier: identifier, promise: promise)
+    AsyncFunction("presentFile") { (url: URL, title: String, sourceIdentifier: String, identifier: String, webLink: Bool, promise: Promise) in
+      let file = try self.makeFilePresentation(
+        sourceIdentifier: sourceIdentifier, identifier: identifier, promise: promise)
+      self.presentFile(file, url: url, title: title, webLink: webLink)
     }.runOnQueue(.main)
 
     // A nil URL is still resolving in JS and arrives later through updateFile.
@@ -361,11 +371,9 @@ public final class T3NativeControlsModule: Module {
     filePreviewActivity.withLock { finishedFilePreview = identifier }
   }
 
-  private func presentFile(url: URL, title: String, sourceIdentifier: String,
-                           identifier: String, promise: Promise) throws {
-    let file = try makeFilePresentation(sourceIdentifier: sourceIdentifier, identifier: identifier, promise: promise)
+  private func presentFile(_ file: T3NativeFilePresentation, url: URL, title: String, webLink: Bool) {
     guard let presenter = appContext?.utilities?.currentViewController() else { file.dismiss(); return }
-    file.present(url: url, title: title, from: presenter)
+    file.present(url: url, title: title, webLink: webLink, from: presenter)
   }
 
   private func dismissFilePresentation(identifier: String) {

@@ -1,4 +1,5 @@
-import { ConveneIceServers, type EnvironmentId } from "@t3tools/contracts";
+import { ConveneIceServers } from "@t3tools/contracts/convene";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 
 const Runner = Schema.Struct({

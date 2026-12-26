@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
-import type { ModelSelection, ProviderOptionDescriptor } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import {
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,

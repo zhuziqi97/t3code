@@ -1,13 +1,21 @@
-import { useTranslate } from "../../i18n";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
-import { useMessages } from "gt-react";
-
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  isProviderSignedIn,
+  isProviderSignInActive,
+  providerNames,
+} from "@t3tools/client-runtime/provider-sign-in";
+import {
+  isProviderCheckPending,
+  isProviderSnapshotHealthy,
+} from "@t3tools/client-runtime/state/provider-instance-display";
+import { useGT, useMessages } from "gt-react";
 import { useEnvironmentQuery } from "../../state/query";
-import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import { WizardFooter, WizardPanel } from "../ui/wizard";
-import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
+import { ProviderAuthenticationSection, SignInStatus } from "./ProviderAuthenticationSection";
 import { ProviderSetupSection } from "./ProviderSetupSection";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsRow } from "./settingsLayout";
@@ -23,22 +31,31 @@ export function ProviderWizardAuthenticationStep({
   readonly instanceId: ProviderInstanceId;
   readonly onFinish: () => void;
 }) {
-  const t = useTranslate();
-  const providers =
-    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const provider = providers.find((candidate) => candidate.instanceId === instanceId);
+  const gt = useGT();
+  const provider = useAtomValue(providersIgnoringCheckedAtAtom(environmentId), (providers) =>
+    providers.find((candidate) => candidate.instanceId === instanceId),
+  );
   const query = useEnvironmentQuery(
     serverEnvironment.providerAuthState({ environmentId, input: { instanceId } }),
     useMessages(),
   );
   const auth = query.data;
-  const active =
-    auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
-  const signedIn =
-    provider?.auth.status === "authenticated" ||
-    (provider?.auth.status === "unknown" && auth?.phase === "succeeded");
-  const isDiscovering = !signedIn && !query.error && auth?.methods === undefined;
+  const active = isProviderSignInActive(auth);
+  const signedIn = provider !== undefined && isProviderSignedIn(provider, auth);
+  const checking =
+    provider === undefined ||
+    isProviderCheckPending(provider) ||
+    (provider.installed && !signedIn && !query.error && auth?.methods === undefined);
   const canAuthenticate = (auth?.methods?.length ?? 0) > 0;
+  const needsAccount =
+    provider !== undefined &&
+    !checking &&
+    (canAuthenticate ||
+      active ||
+      signedIn ||
+      provider.auth.status === "unauthenticated" ||
+      !isProviderSnapshotHealthy(provider));
+  const done = signedIn || (!checking && !needsAccount);
 
   return (
     <>
@@ -53,10 +70,9 @@ export function ProviderWizardAuthenticationStep({
               provider={provider}
               enabled={provider.enabled}
               readOnly={false}
-              onEnable={() => undefined}
               displayName={provider.displayName ?? provider.driver}
             />
-          ) : provider && (canAuthenticate || signedIn) ? (
+          ) : provider && needsAccount ? (
             <ProviderAuthenticationSection
               environmentId={environmentId}
               environmentLabel={environmentLabel}
@@ -66,35 +82,22 @@ export function ProviderWizardAuthenticationStep({
                 setup: {
                   ...provider.setup,
                   canInstall: provider.setup?.canInstall ?? false,
-                  canAuthenticate,
+                  canAuthenticate:
+                    canAuthenticate ||
+                    (auth?.methods === undefined && provider.setup?.canAuthenticate === true),
                 },
               }}
               readOnly={false}
             />
           ) : (
             <SettingsRow
-              title={t("provider.setup.account")}
+              title={gt`Account`}
               description={
-                isDiscovering
-                  ? t("provider.setup.discoveringSignIn")
-                  : (query.error ?? auth?.message ?? t("provider.setup.externalSetup"))
-              }
-              control={
-                isDiscovering ? (
-                  <Button disabled size="sm" variant="outline">
-                    {t("provider.setup.signIn")}
-                  </Button>
-                ) : provider?.setup?.documentationUrl ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    render={
-                      <a href={provider.setup.documentationUrl} target="_blank" rel="noreferrer" />
-                    }
-                  >
-                    {t("provider.setup.openDocs")}
-                  </Button>
-                ) : undefined
+                checking ? (
+                  <SignInStatus busy>{gt`Checking how to sign in…`}</SignInStatus>
+                ) : (
+                  gt`No sign-in needed. ${{ provider: providerNames(provider!).name }} is ready.`
+                )
               }
             />
           )}
@@ -103,11 +106,11 @@ export function ProviderWizardAuthenticationStep({
       <WizardFooter>
         <Button
           size="sm"
-          variant={signedIn ? "default" : "outline"}
+          variant={done ? "default" : "outline"}
           disabled={active}
           onClick={onFinish}
         >
-          {signedIn ? t("provider.setup.done") : t("provider.setup.skip")}
+          {done ? gt`Done` : gt`Skip for now`}
         </Button>
       </WizardFooter>
     </>

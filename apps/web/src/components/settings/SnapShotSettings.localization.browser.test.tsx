@@ -2,16 +2,18 @@ import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 import { RegistryContext } from "@effect/atom-react";
-import { AtomRegistry } from "effect/reactivity";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { expect, it, vi } from "vite-plus/test";
 import {
   DEFAULT_CLIENT_SETTINGS,
   type ClientSettings,
   type ClientSettingsPatch,
+} from "@t3tools/contracts/settings";
+import {
   type DesktopSnapShotState,
   type DesktopCaptureConfigPreview,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
 
 const api = vi.hoisted(() => ({

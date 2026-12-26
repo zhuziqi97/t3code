@@ -3,8 +3,9 @@ import { useTranslate, i18n } from "../../i18n";
 import { HOSTED_APP_CHANNEL } from "~/branding";
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
-import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts/keybindings";
+import { languageSearchTerms } from "@t3tools/client-runtime/locales";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   sourceControlClients,
@@ -18,6 +19,7 @@ import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { commandLabel, keybindingCommandSearchLabels } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
+import { SUPPORTED_LOCALES } from "../../i18n/locales";
 
 export type SettingsPath =
   | "/settings/convene"
@@ -65,11 +67,10 @@ export interface SettingsSearchItem {
   readonly scope?: SettingsSearchScope;
   readonly desktopOnly?: boolean;
   readonly macOnly?: boolean;
+  readonly nonMacOnly?: boolean;
   readonly windowsOnly?: boolean;
   readonly releaseChannelOnly?: boolean;
   readonly secretProvidersOnly?: boolean;
-  /** Shown when Tools is available on a connected environment. */
-  readonly mcpGatewayOnly?: boolean;
   readonly cloudOnly?: boolean;
   readonly environmentOnly?: boolean;
   readonly providerSettingsOnly?: boolean;
@@ -81,6 +82,8 @@ export interface SettingsSearchItem {
   readonly managedTunnelOnly?: boolean;
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
+  readonly deleteOldToolCallsOnly?: boolean;
+  readonly agentFeedbackOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -98,6 +101,8 @@ export interface SettingsSearchAvailability {
   readonly managedTunnelActive?: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
+  readonly hasDeleteOldToolCallsEnvironment?: boolean;
+  readonly hasAgentFeedbackEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -129,7 +134,9 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
   "/settings/voice": msg("Voice"),
-  "/settings/archived": msg("Archive"),
+  "/settings/archived": msg({
+    context: "noun, settings page of archived threads",
+  })`Archive`,
 };
 
 /** Sidebar labels; an entry of its own lets a translator shorten one below its page title. */
@@ -186,15 +193,16 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
 ];
 
-/** Secrets shows only when an environment enables secret providers. */
-export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
-  return hasSecretProvidersEnvironment ? ALL_SETTINGS_NAV_GROUPS : NAV_GROUPS_WITHOUT_SECRETS;
-}
-
+/** Built once, so the sidebar gets a stable list. */
 const NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) => ({
   ...group,
   paths: group.paths.filter((path) => path !== "/settings/secrets"),
 }));
+
+/** Sidebar groups. Secrets shows only when some environment's server enables secret providers. */
+export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
+  return hasSecretProvidersEnvironment ? ALL_SETTINGS_NAV_GROUPS : NAV_GROUPS_WITHOUT_SECRETS;
+}
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
   return `keybinding-${command}` as const;
@@ -382,6 +390,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Project overview"),
     to: "/settings/projects",
     searchTerms: [
+      msg("Project icon"),
+      msg("Checkouts"),
       msg("Pin"),
       msg("Pinned projects come first in project pickers."),
       msg("name icon emoji image checkout remove delete"),
@@ -705,7 +715,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "open-threads-at-last-user-message",
     title: msg("Open threads at your last message"),
     to: "/settings/chat",
-    searchTerms: [msg("scroll position anchor jump bottom end last message reply start reading")],
+    searchTerms: [
+      msg("Opening threads"),
+      msg("scroll position anchor jump bottom end last message reply start reading"),
+    ],
   },
   {
     id: "tool-call-visibility",
@@ -771,28 +784,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "mcp-gateway-beta",
-    title: msg("MCP gateway"),
-    to: "/settings/labs",
-    scope: "environment-defaults",
-    searchTerms: [msg("beta mcp server gateway sign in oauth token claude codex connector proxy")],
-  },
-  {
-    id: "simlock-hosts",
-    title: msg("Simlock device hosts (alpha)"),
-    to: "/settings/labs",
-    scope: "environment-defaults",
-    searchTerms: [
-      msg("beta alpha simlock callstack simulator emulator ios android pool lease gateway"),
-    ],
-  },
-  {
     id: "worktree-fast-checkout",
     title: msg("Fast worktree checkout"),
     to: "/settings/labs",
     scope: "environment",
     fastWorktreeCheckoutOnly: true,
     searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
+  },
+  {
+    id: "delete-old-tool-calls",
+    title: msg("Delete old tool calls"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    deleteOldToolCallsOnly: true,
+    searchTerms: [msg("beta database size disk storage cleanup retention tool output reasoning")],
   },
   {
     id: "voice-transcription-destination",
@@ -810,6 +815,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/voice",
     searchTerms: [
       msg("tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback"),
+      msg("Speech provider"),
+      msg("Models"),
+      msg({ context: "text-to-speech model setting" })`Model`,
+      msg("Speed"),
+      msg("Skip code blocks"),
+      msg({ context: "noun, a sample of the voice" })`Preview`,
+      msg("Word timing"),
     ],
   },
   {
@@ -829,6 +841,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Transcription language"),
     to: "/settings/voice",
     searchTerms: [msg("speech voice translate english auto detect")],
+  },
+  {
+    id: "speech-translate-to-english",
+    title: msg("Translate to English"),
+    to: "/settings/voice",
   },
   {
     id: "speech-dictionary",
@@ -905,7 +922,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "speech-hardware",
     title: msg("Transcription hardware and model unloading"),
     to: "/settings/voice",
-    searchTerms: [msg("speech voice stt advanced gpu cpu acceleration memory unload idle")],
+    searchTerms: [
+      msg("Unload model"),
+      msg("Model memory"),
+      msg("speech voice stt advanced gpu cpu acceleration memory unload idle"),
+    ],
   },
   {
     id: "speech-streaming",
@@ -926,6 +947,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Test model"),
     to: "/settings/voice",
     searchTerms: [msg("test voice speech model transcription recognition")],
+  },
+  {
+    id: "keep-running-in-tray",
+    title: msg("Keep running in tray"),
+    to: "/settings/labs",
+    searchTerms: [
+      msg("beta system tray background close window minimize hide server agents remote"),
+      "托盘 关闭窗口 后台运行 驻留",
+    ],
+    desktopOnly: true,
+    nonMacOnly: true,
   },
   {
     id: "auto-settle-inactive-threads",
@@ -987,6 +1019,19 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "notifications-only-when-needed",
+    title: msg("Only when a thread needs you"),
+    to: "/settings/general",
+    searchTerms: [msg("notification sound quiet completion finished approval input failure")],
+  },
+  {
+    id: "host-request-notifications",
+    title: msg("T3 Connect join requests"),
+    to: "/settings/general",
+    desktopOnly: true,
+    searchTerms: [msg("Notifications"), msg("Add machine")],
+  },
+  {
     id: "in-app-notifications",
     title: msg("In-app notifications"),
     to: "/settings/general",
@@ -1004,6 +1049,7 @@ export const SETTINGS_SEARCH_ITEMS = [
       msg(
         "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
       ),
+      ...languageSearchTerms(SUPPORTED_LOCALES),
     ],
   },
   {
@@ -1115,10 +1161,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Open subagents and side chats in"),
     to: "/settings/chat",
     searchTerms: [
+      msg("Subagents and side chats"),
       msg(
         "subagent side chat linked thread click right panel side panel main view command ctrl middle click",
       ),
     ],
+  },
+  {
+    id: "file-link-open-target",
+    title: msg("Open file links in"),
+    to: "/settings/chat",
+    searchTerms: [msg("click file path chip preview dialog popup modal right panel side panel")],
   },
   {
     id: "provider-update-checks",
@@ -1431,18 +1484,18 @@ export const SETTINGS_SEARCH_ITEMS = [
       "ACP 注册表 本地命令 实例 ID 强调色 颜色 参数 可执行文件 原生会话 导入",
       msg("ChatGPT account"),
       msg(
-        "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+        "agents cli codex claude cursor grok fx kiro opencode github copilot antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
       ),
     ],
   },
   {
     id: "usage-providers",
-    title: msg("Usage providers"),
+    title: msg("Usage sources"),
     to: "/settings/providers",
     searchTerms: [
       "用量来源 用量服务 服务地址 管理密钥 额度 配额 添加服务 移除服务",
       msg(
-        "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
+        "usage providers CLIProxyAPI CLI proxy hub HTTP quota subscription limits management key bearer token add edit remove",
       ),
     ],
     providerSettingsOnly: true,
@@ -1496,6 +1549,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     environmentOnly: true,
     // One entry: Found in your agents is hidden from connections that can't add servers.
     searchTerms: [
+      msg("Found in your agents"),
       msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
       msg("import mcp servers claude codex grok cursor kiro antigravity config"),
     ],
@@ -1650,7 +1704,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "browser-search-engine",
     title: msg("Search engine"),
     to: "/settings/browser",
-    searchTerms: [msg("address bar duckduckgo google bing brave kagi ecosia custom url")],
+    searchTerms: [
+      msg("Custom search URL"),
+      msg("address bar duckduckgo google bing brave kagi ecosia custom url"),
+    ],
   },
   {
     id: "pull-request-links-open-in-app",
@@ -1820,6 +1877,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("tracked folders multi repo workspace code-workspace rescan add folder")],
   },
   {
+    id: "all-clients",
+    title: msg("Clients on every environment"),
+    to: "/settings/access",
+    searchTerms: [msg("devices browsers sessions access revoke last connected everywhere")],
+  },
+  {
     id: "environment-icon",
     title: msg("Environment icon"),
     to: "/settings/access",
@@ -1879,11 +1942,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     localEnvironmentOnly: true,
     title: msg("T3 Connect"),
     to: "/settings/access",
-    targetId: "connections-environment",
-    searchTerms: [
-      "隧道 远程 云端 其他设备 中继客户端 安装中继",
-      msg("managed tunnel cloud other devices remote tunnels limit t3 chat"),
-    ],
+    targetId: "access-settings",
+    searchTerms: [msg("managed tunnel cloud other devices remote tunnels limit t3 chat")],
     desktopOnly: true,
     cloudOnly: true,
   },
@@ -1899,7 +1959,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "connect-device-approval",
     title: msg("Require approval for new devices"),
     to: "/settings/access",
-    targetId: "connections-environment",
+    targetId: "access-settings",
     searchTerms: [
       msg("t3 connect devices approve deny trust revoke pairing code security account"),
     ],
@@ -1911,11 +1971,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     localEnvironmentOnly: true,
     title: msg("Hold webhooks while offline"),
     to: "/settings/access",
-    targetId: "connections-environment",
-    searchTerms: [
-      "离线 队列 自动化 暂存",
-      msg("webhook automations offline queue mailbox t3 connect"),
-    ],
+    targetId: "access-settings",
+    searchTerms: [msg("webhook automations offline queue mailbox t3 connect")],
     cloudOnly: true,
     managedTunnelOnly: true,
   },
@@ -1924,18 +1981,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     localEnvironmentOnly: true,
     title: msg("Publish agent activity"),
     to: "/settings/access",
-    targetId: "connections-environment",
-    searchTerms: [
-      "移动 通知 推送 实时活动",
-      msg("mobile push notifications live activities cloud tunnel"),
-    ],
+    targetId: "access-settings",
+    searchTerms: [msg("mobile push notifications live activities cloud tunnel")],
     cloudOnly: true,
   },
   {
     id: "preview-tunnel",
     title: msg("Preview tunnel"),
     to: "/settings/access",
-    targetId: "connections-environment",
+    targetId: "access-settings",
     searchTerms: [
       msg("localhost loopback port forwarding open on this device browser tabs stream security"),
     ],
@@ -2206,6 +2260,8 @@ export function filterAvailableSettingsSearchItems(
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
+      (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&
+      (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );
@@ -2221,6 +2277,7 @@ export function settingsForThisPlatform(
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
+      (!item.nonMacOnly || !isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),
   );
 }

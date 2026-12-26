@@ -1,3 +1,5 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
 import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
 import "~/index.css";
 import { act, render } from "../../../test/render";
@@ -6,9 +8,9 @@ import { toastManager } from "../ui/toast";
 
 import { type Discovery } from "@t3tools/client-runtime/relay";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import { EnvironmentId, ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
+
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 

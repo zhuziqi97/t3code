@@ -1,18 +1,21 @@
-import { getProviderUpdateRunToastView } from "./ProviderUpdateLaunchNotification.logic";
-import { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
+import { getProviderUpdateRunToastView } from "@t3tools/client-runtime/provider-update-all";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { m } from "../i18n/messages";
+import { canUpdateProvider } from "@t3tools/client-runtime/provider-update";
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 import {
   canOneClickUpdateProviderCandidate,
-  getProviderUpdateSidebarPillView,
   isProviderUpdateCandidate,
-  isProviderSettingsUpdateCandidate,
-  reuseProviderUpdateCandidates,
   type ProviderUpdateCandidate,
+} from "@t3tools/client-runtime/provider-update-all";
+import {
+  getProviderUpdateSidebarPillView,
+  reuseProviderUpdateCandidates,
 } from "./ProviderUpdateLaunchNotification.logic";
 
 const t = m;
@@ -96,7 +99,7 @@ describe("provider update launch notification logic", () => {
     expect(refreshedB.map((candidate) => candidate.instanceId)).toEqual(["codex-b"]);
   });
 
-  it("offers one-click updates for a managed runtime that has no update command", () => {
+  it("keeps managed updates available alongside an instance with a command", () => {
     const candidate = updateCandidate({
       driver: driver("antigravity"),
       latestVersion: "1.5.18",
@@ -138,20 +141,24 @@ describe("provider update launch notification logic", () => {
         }),
       ]),
     ).toBe(true);
-    expect(
-      canOneClickUpdateProviderCandidate(candidate, [
-        candidate,
-        provider({
-          driver: driver("claudeAgent"),
-          instanceId: instanceId("claude_work"),
-          version: "2.1.123",
-          latestVersion: "2.1.123",
-          advisoryStatus: "current",
-          canUpdate: false,
-          updateCommand: null,
-        }),
-      ]),
-    ).toBe(true);
+  });
+  it("offers one-click updates for a managed runtime that has no update command", () => {
+    const candidate = updateCandidate({
+      driver: driver("antigravity"),
+      latestVersion: "1.5.18",
+      updateCommand: null,
+    });
+    const manual = updateCandidate({
+      driver: driver("antigravity"),
+      latestVersion: "1.5.18",
+      canUpdate: false,
+      updateCommand: null,
+    });
+
+    expect(canOneClickUpdateProviderCandidate(candidate, [candidate])).toBe(true);
+    expect(canOneClickUpdateProviderCandidate(manual, [manual])).toBe(false);
+    expect(canUpdateProvider(candidate)).toBe(true);
+    expect(canUpdateProvider(manual)).toBe(false);
   });
 
   it("disables the inline update action while a provider update is already running", () => {
@@ -459,7 +466,7 @@ it("does not offer incompatible latest versions and restores suggestions after p
     };
     const expected = latestVersionStatus === "supported" || latestVersionStatus === "unknown";
     expect(isProviderUpdateCandidate(snapshot)).toBe(expected);
-    expect(isProviderSettingsUpdateCandidate(snapshot)).toBe(expected);
+    expect(canUpdateProvider(snapshot)).toBe(expected);
   }
 });
 

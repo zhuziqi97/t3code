@@ -1,7 +1,8 @@
+import { type OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { getMessages } from "gt-react";
-import type { OrchestrationV2ShellSnapshot } from "@t3tools/contracts";
+
 import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/connections";
-import { AtomRegistry } from "effect/reactivity";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { AnyRouter } from "@tanstack/react-router";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";

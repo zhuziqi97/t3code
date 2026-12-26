@@ -1,15 +1,14 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  type ProviderOptionDescriptor,
+  type ProviderOptionSelection,
+} from "@t3tools/contracts/model";
+import { type ServerProviderModel } from "@t3tools/contracts/server";
 import "~/index.css";
 import { act, render } from "../../../test/render";
 import { useState } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
 
 const state = vi.hoisted(() => ({ save: vi.fn(), prompt: vi.fn(), persist: vi.fn() }));
 vi.mock("../../composerDraftStore", async (original) => ({

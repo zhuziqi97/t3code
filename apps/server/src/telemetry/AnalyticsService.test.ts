@@ -21,6 +21,7 @@ it.effect("never sends analytics even when upstream environment variables enable
         inputTokens: 10,
       }),
     );
+    assert.equal((yield* analytics.setTier({ tier: "full" })).effectiveTier, "off");
     yield* TestClock.adjust("1 minute");
     yield* analytics.flush;
     assert.equal(requests, 0);

@@ -1,13 +1,13 @@
-import { useTranslate } from "../../i18n";
-import { type EnvironmentId, sessionGrantsScope } from "@t3tools/contracts";
-import { authScopePresentation } from "./authScopePresentation";
-
+import { sessionGrantsScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   AUTH_SCOPE_OPTIONS,
   sessionPermissionsUnavailableMessage,
 } from "@t3tools/shared/authScopeOptions";
 import { useMessages } from "gt-react";
 import { useEnvironmentSessionState } from "~/state/session";
+import { useTranslate } from "../../i18n";
+import { authScopePresentation } from "./authScopePresentation";
 
 export function SessionPermissions({
   environmentId,

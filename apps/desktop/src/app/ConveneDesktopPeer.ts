@@ -5,7 +5,7 @@ import type * as NodeHttp from "node:http";
 import type * as NodeStream from "node:stream";
 
 import * as NodeWS from "@effect/platform-node/NodeWS";
-import { ConveneHttpOpen } from "@t3tools/contracts";
+import { ConveneHttpOpen } from "@t3tools/contracts/convene";
 import type { openConvenePeer } from "@t3tools/shared/convenePeer";
 import * as Schema from "effect/Schema";
 

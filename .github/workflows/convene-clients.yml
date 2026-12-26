@@ -14,12 +14,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APP_VERSION: 0.1.17-3
+  APP_VERSION: 0.1.18-1
 
 jobs:
   quality:
     name: Candidate quality
     permissions:
+      actions: read
       contents: read
       id-token: write
     uses: ./.github/workflows/ci.yml

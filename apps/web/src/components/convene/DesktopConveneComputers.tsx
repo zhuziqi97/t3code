@@ -1,3 +1,9 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  type DesktopBridge,
+  type DesktopConveneAccount,
+  type DesktopConveneComputer,
+} from "@t3tools/contracts/ipc";
 import {
   connectionRouteId,
   connectionRoutes,
@@ -7,13 +13,8 @@ import {
   conveneComputerDirectory,
   type ConveneRunnerPreference,
 } from "@t3tools/client-runtime/convene-computer-directory";
-import {
-  EnvironmentId,
-  type DesktopBridge,
-  type DesktopConveneAccount,
-  type DesktopConveneComputer,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -258,6 +258,26 @@ describe("DesktopTray", () => {
       }),
   );
 
+  it.effect("stops recovering the tray when disabled and restores it when enabled", () =>
+    Effect.gen(function* () {
+      const h = setup("linux");
+      yield* Effect.gen(function* () {
+        const service = yield* DesktopTray.DesktopTray;
+        const state = yield* DesktopState.DesktopState;
+        yield* service.configure(() => {});
+        assert.isTrue(yield* Ref.get(state.closeToTray));
+        yield* service.syncLanguage({ ...DEFAULT_CLIENT_SETTINGS, keepRunningInTray: false });
+        assert.isFalse(yield* Ref.get(state.closeToTray));
+        assert.isTrue(native.trays[0]!.destroyed);
+        yield* service.recover;
+        assert.lengthOf(native.trays, 1);
+        yield* service.syncLanguage({ ...DEFAULT_CLIENT_SETTINGS, keepRunningInTray: true });
+        assert.isTrue(yield* Ref.get(state.closeToTray));
+        assert.lengthOf(native.trays, 2);
+      }).pipe(Effect.provide(h.layer));
+    }),
+  );
+
   it.effect("restores a taskbar entry if Linux loses its tray while the window is hidden", () =>
     Effect.gen(function* () {
       const h = setup("linux");
@@ -324,6 +344,7 @@ describe("DesktopTray", () => {
         Effect.gen(function* () {
           const service = yield* DesktopTray.DesktopTray;
           const state = yield* DesktopState.DesktopState;
+          yield* service.configure(() => {});
           const closed = yield* service
             .closeMain(h.window as unknown as Electron.BrowserWindow)
             .pipe(Effect.forkChild({ startImmediately: true }));

@@ -1,10 +1,12 @@
 import type {
   AcpRegistryPrepareResult,
   AcpRegistryPrepareInput,
-  EnvironmentId,
+} from "@t3tools/contracts/acpRegistry";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
   ProviderInstanceConfig,
   ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
 import { mSource, msg, type M } from "gt-i18n";
 import { squashAtomCommandFailure, type AtomCommandResult } from "./state/runtime.ts";
 

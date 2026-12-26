@@ -1,10 +1,22 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EDITORS, type EditorId } from "@t3tools/contracts/editor";
+import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
+import { joinDiffFilePath, resolveDiffPathForWorkspace } from "./diffFileActions";
 import {
-  EDITORS,
-  type ContextMenuSource,
-  type ContextMenuItem,
-  type EditorId,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+  revealInFileExplorerLabelForKind,
+  revealInFileExplorerLabelForOs,
+} from "~/components/preview/fileExplorerLabel";
+import { useFileCopy } from "./components/files/useFileCopy";
+import { useEditorMenuIcons } from "./editorMenuIcons";
+import { readLocalApi } from "./localApi";
+import { useRemoteOpenResolution } from "./remoteOpen";
+import { serverEnvironment } from "./state/server";
+import { shellEnvironment } from "./state/shell";
+import { useAtomCommand } from "./state/use-atom-command";
+import { toastManager } from "./components/ui/toast";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { useAtomValue } from "@effect/atom-react";
+import { msg, useMessages } from "gt-react";
 import {
   useEditorAction,
   usePreferredEditor,
@@ -13,22 +25,6 @@ import {
 } from "./editorPreferences";
 import type { TFunction } from "i18next";
 import { i18n, useTranslate } from "./i18n";
-import { useMessages } from "gt-react";
-
-import { joinDiffFilePath, resolveDiffPathForWorkspace } from "./diffFileActions";
-import {
-  revealInFileExplorerLabelForKind,
-  revealInFileExplorerLabelForOs,
-} from "~/components/preview/fileExplorerLabel";
-import { readLocalApi } from "./localApi";
-import { useRemoteOpenResolution } from "./remoteOpen";
-import { useEditorMenuIcons } from "./editorMenuIcons";
-import { serverEnvironment } from "./state/server";
-import { shellEnvironment } from "./state/shell";
-import { useAtomCommand } from "./state/use-atom-command";
-import { toastManager } from "./components/ui/toast";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { useAtomValue } from "@effect/atom-react";
 
 export type FileContextMenuAction =
   | "reveal-in-folder"
@@ -163,6 +159,8 @@ export function useFileContextMenu(
     editorUnavailableReason: editorAction.unavailableReason,
   };
 
+  const copyFile = useFileCopy(environmentId);
+
   const activate = async (
     action: FileContextMenuAction,
     target: FileContextMenuTarget,
@@ -239,10 +237,20 @@ export function useFileContextMenu(
       },
       t,
     );
-    if (items.length === 0 || api === undefined) return;
-    const clicked = await api.contextMenu.show(items, position, source);
+    const absolutePath = resolveFileContextMenuAbsolutePath(target);
+    const canCopy = copyFile !== null && absolutePath !== null && target.isDirectory !== true;
+    const menu = [
+      ...items,
+      ...(canCopy ? [{ id: "copy-file" as const, label: resolve(msg("Copy file")) }] : []),
+    ];
+    if (menu.length === 0 || api === undefined) return;
+    const clicked = await api.contextMenu.show(menu, position, source);
     if (clicked === null) return;
-    await activate(clicked as FileContextMenuAction, target);
+    if (clicked === "copy-file") {
+      if (canCopy) copyFile(target.workspaceRoot ?? absolutePath, absolutePath);
+      return;
+    }
+    await activate(clicked, target);
   };
 
   return {

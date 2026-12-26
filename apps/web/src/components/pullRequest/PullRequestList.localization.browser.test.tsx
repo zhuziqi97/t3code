@@ -1,9 +1,9 @@
+import { type PullRequestListFilters } from "@t3tools/contracts/pullRequest";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { useGT } from "gt-react";
 import { useState } from "react";
 
-import type { PullRequestListFilters } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { changeLanguage, useTranslate } from "../../i18n";
@@ -109,6 +109,7 @@ it("changes an open filter menu and keeps the selected raw review value", async 
 });
 
 const emptyProps = {
+  searchErrors: [],
   query: "",
   filtered: false,
   searching: false,

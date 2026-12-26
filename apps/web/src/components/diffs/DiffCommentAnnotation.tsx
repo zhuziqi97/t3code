@@ -1,8 +1,10 @@
-import { useMessages } from "gt-react";
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+
+import { useGT, useMessages } from "gt-react";
 import { reviewCommentRangeText } from "~/lib/composerContextRecords";
-import { useGT } from "gt-react";
+
 import { useTranslate } from "../../i18n";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+
 import { MessageCircle, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 

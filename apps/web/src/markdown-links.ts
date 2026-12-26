@@ -1,14 +1,6 @@
-import type { Element } from "hast";
-import { defaultUrlTransform } from "react-markdown";
-import { isConveneResourceLink } from "@t3tools/client-runtime/convene-resource-reader";
-import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
-import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
-import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { isLocalEditorFileUrl } from "@t3tools/contracts";
+import { isLocalEditorFileUrl } from "@t3tools/contracts/editor";
 import { fileBasename, isAbsolutePath, workspaceRelativeFilePath } from "@t3tools/shared/path";
 import {
-  isInlineMarkdownRasterImage,
-  isWindowsDrivePathHref,
   inlineCodeFilePathCandidate,
   isRelativeFilePath,
   normalizeMarkdownLinkDestination,
@@ -16,20 +8,8 @@ import {
   resolveMarkdownFileLink,
 } from "@t3tools/shared/markdownLinks";
 import { parseFileUrlHref, splitFilePathPosition } from "@t3tools/shared/fileLinks";
-
 import { formatWorkspaceRelativePath } from "./filePathDisplay";
 import { isTerminalLinkActivation } from "@t3tools/terminal-ghostty/links";
-
-export function markdownUrlTransform(href: string, key: string, node: Element) {
-  if (key === "src" && node.tagName === "img" && isInlineMarkdownRasterImage(href)) return href;
-  if (isConveneResourceLink(href)) return href;
-  if (parseAssistantCitationHref(href)) return href;
-  if (parseComposerContextHref(href)) return href;
-  if (parseThreadLinkHref(href)) return href;
-  if (isWindowsDrivePathHref(href)) return href;
-  if (isLocalEditorFileHref(href)) return href;
-  return rewriteMarkdownFileUriHref(href) ?? defaultUrlTransform(href);
-}
 
 export interface MarkdownFileLinkMeta {
   filePath: string;
@@ -50,7 +30,7 @@ export function shouldOpenMarkdownFileLinkInEditor(
   return isTerminalLinkActivation(event, platform);
 }
 
-function rewriteMarkdownFileUriHref(href: string | undefined): string | null {
+export function rewriteMarkdownFileUriHref(href: string | undefined): string | null {
   if (!href) return null;
   const normalized = normalizeMarkdownLinkDestination(href);
   const target = parseFileUrlHref(normalized);

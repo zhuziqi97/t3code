@@ -1,7 +1,7 @@
+import { type DesktopBridge } from "@t3tools/contracts/ipc";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 import { DesktopConveneComputers } from "./DesktopConveneComputers";
-import type { DesktopBridge } from "@t3tools/contracts";
 
 function fixture() {
   let revoke: ((id: string) => void) | undefined;

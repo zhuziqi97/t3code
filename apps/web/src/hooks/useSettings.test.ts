@@ -1,21 +1,11 @@
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  ClientSettingsSchema,
+  DEFAULT_SERVER_SETTINGS,
   DEFAULT_CLIENT_SETTINGS,
   type ClientSettings,
+  ClientSettingsSchema,
 } from "@t3tools/contracts/settings";
-import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
-const persistenceMocks = vi.hoisted(() => ({
-  getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
-  setClientSettings: vi.fn<(settings: ClientSettings) => Promise<void>>(),
-}));
-
-vi.mock("~/localApi", () => ({
-  ensureLocalApi: () => ({ persistence: persistenceMocks }),
-}));
-
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
@@ -28,6 +18,16 @@ import {
   prepareModelPreferencesPatch,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import * as Schema from "effect/Schema";
+
+const persistenceMocks = vi.hoisted(() => ({
+  getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
+  setClientSettings: vi.fn<(settings: ClientSettings) => Promise<void>>(),
+}));
+
+vi.mock("~/localApi", () => ({
+  ensureLocalApi: () => ({ persistence: persistenceMocks }),
+}));
 
 const decodeClientSettings = Schema.decodeSync(ClientSettingsSchema);
 

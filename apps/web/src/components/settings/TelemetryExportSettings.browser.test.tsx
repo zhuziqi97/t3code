@@ -1,7 +1,10 @@
 import { render } from "../../../test/render";
-import { DEFAULT_SERVER_SETTINGS, type ServerObservability } from "@t3tools/contracts";
+import type { ServerObservability } from "@t3tools/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
+import { changeLanguage } from "../../../test/changeLanguage";
+import { StatBlock } from "./DiagnosticsSettings";
 
 const { state, updateSettings, checkOtlpEndpoint, checkOtlpEndpointCommand } = vi.hoisted(() => ({
   state: {
@@ -58,9 +61,6 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
   ...(await original()),
   useScopedSettings: ((select: (settings: typeof state) => unknown) => select(state)) as never,
 }));
-
-import { changeLanguage } from "../../../test/changeLanguage";
-import { StatBlock } from "./DiagnosticsSettings";
 
 it("names diagnostics stat details buttons in the selected language", async () => {
   await changeLanguage("zh");

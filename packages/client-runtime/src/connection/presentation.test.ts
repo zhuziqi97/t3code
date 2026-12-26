@@ -1,5 +1,6 @@
 import { createI18n } from "../i18n/index.ts";
-import { EnvironmentAuthInvalidError, EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentAuthInvalidError } from "@t3tools/contracts/environmentHttp";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { RelayEnvironmentLinkLimitExceededError } from "@t3tools/contracts/relay";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";

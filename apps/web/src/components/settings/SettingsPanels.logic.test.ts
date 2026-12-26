@@ -3,7 +3,7 @@ import { backgroundActivitySharedPolicySettings } from "./SettingsPanels.logic";
 import { getChangedBrowserSettingLabels } from "./SettingsPanels.logic";
 import { m } from "../../i18n/messages";
 import { getChangedTypographySettingLabels } from "./SettingsPanels.logic";
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 
 import * as Duration from "effect/Duration";
 import { describe, expect, it } from "vite-plus/test";

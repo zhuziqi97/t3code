@@ -7,8 +7,10 @@ import {
   createEnvironmentPresentationAtoms,
   createEnvironmentSummaryAtoms,
 } from "@t3tools/client-runtime/state/presentation";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { createMcpFailuresAtom } from "@t3tools/client-runtime/tools-settings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { environmentCatalog } from "../connection/catalog";
 import { mobilePresentationState } from "../features/connection/environmentStatusText";
@@ -29,6 +31,8 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   ),
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });
+
+export const mcpFailuresByEnvironmentAtom = createMcpFailuresAtom(environmentPresentations);
 
 export const { connectedEnvironmentIdsAtom, identitiesAtom: environmentIdentitiesAtom } =
   createEnvironmentSummaryAtoms({

@@ -1,31 +1,17 @@
 {
   "eb7a98801da6a8d7": "Den här T3-hemkatalogen är inte tillgänglig",
   "a296e790f9a214aa": ["Byt till ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Vid bytet stängs ",
-    ["runningApp"],
-    ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."
-  ],
+  "0ce4afa127b42905": ["Vid bytet stängs ", ["runningApp"], ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."],
   "ca6445ddae9080f7": ["Byt till ", ["requestedApp"]],
   "a1f25b9eb19f653d": ["Det går inte att byta till ", ["requestedApp"]],
   "e596d72661bcd5cc": "Kontrollera att appen fortfarande är installerad och att du har behörighet att öppna den.",
-  "bc6141a0927f0417": [
-    "Efter det här meddelandet stängs ",
-    ["runningApp"],
-    ". Öppna ",
-    ["requestedApp"],
-    " själv för att fortsätta."
-  ],
+  "bc6141a0927f0417": ["Efter det här meddelandet stängs ", ["runningApp"], ". Öppna ", ["requestedApp"], " själv för att fortsätta."],
   "64e0499bb84f2dbc": "Ange rotadressen till en aktiv T3 Code-utvecklingsserver på den här enheten, i ditt lokala nätverk eller i ditt tailnet.",
   "be9c862bf6362cf6": "Ange hela sökvägen till en byggmapp med index.html.",
   "2fcf62b16083c240": "Det gick inte att spara valet av gränssnitt",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Söker efter en nyare version…",
-  "be924a534cb8ecc5": [
-    "Version ",
-    ["version"],
-    " är tillgänglig. Den kan innehålla en korrigering."
-  ],
+  "be924a534cb8ecc5": ["Version ", ["version"], " är tillgänglig. Den kan innehålla en korrigering."],
   "72dea87608e4858d": ["Uppdatera till ", ["version"]],
   "6c20f0e321c37953": ["Laddar ner ", ["version"], "."],
   "c94fd55a1205c79a": ["Laddar ner ", ["version"], " (", ["percent"], " %)."],
@@ -43,26 +29,8 @@
     ["flag"],
     "` till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "da633553704329ef": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
-  "8d2a42527fff502b": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
+  "da633553704329ef": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
+  "8d2a42527fff502b": ["T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `", ["command"], "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
   "8d0e24a49eef1cd1": "Kontrollera utvecklingsservern och försök igen.",
   "84da4a267b180590": "Bygg webbappen till den här mappen. Fönstret laddas om när index.html dyker upp.",
   "248cca9d2ff58753": "Eget gränssnitt är inte tillgängligt",
@@ -123,17 +91,7 @@
   "2a756fa33474e953": "Starta om",
   "ff98238d55935e08": "Sökningen efter uppdateringar misslyckades",
   "fd5639b545281ae6": "Kunde inte söka efter uppdateringar.",
-  "e370358afa225f8f": [
-    "Den här ",
-    ["build"],
-    "-versionen kan inte uppdatera sig själv från spåret ",
-    ["saved"],
-    ". Byt tillbaka uppdateringsspåret till ",
-    ["build"],
-    ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ",
-    ["saved"],
-    " igen."
-  ],
+  "e370358afa225f8f": ["Den här ", ["build"], "-versionen kan inte uppdatera sig själv från spåret ", ["saved"], ". Byt tillbaka uppdateringsspåret till ", ["build"], ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ", ["saved"], " igen."],
   "1f5f812f6dfbddce": "Ett okänt fel inträffade. Försök igen senare.",
   "21f3082feec7a4a3": "Uppdateringar är inte tillgängliga",
   "f50c240922fc42a6": "Automatiska uppdateringar är inte tillgängliga just nu.",
@@ -203,26 +161,11 @@
   "50423d47fe8e463f": "Den här kopian kan inte installera uppdateringar. Kör AppImage-filen direkt eller installera .deb-paketet på Ubuntu eller Debian.",
   "9836bb67559ddebc": "Öppna nedladdningssidan",
   "7c9d5e7e2c649b84": "C3 Code kunde inte starta",
-  "39cff59b75591d52": [
-    "Laddar ner ",
-    ["version"],
-    ". C3 Code startar om när nedladdningen är klar."
-  ],
-  "a9478756840b55d5": [
-    "Laddar ner ",
-    ["version"],
-    " (",
-    ["percent"],
-    " %). C3 Code startar om när nedladdningen är klar."
-  ],
+  "39cff59b75591d52": ["Laddar ner ", ["version"], ". C3 Code startar om när nedladdningen är klar."],
+  "a9478756840b55d5": ["Laddar ner ", ["version"], " (", ["percent"], " %). C3 Code startar om när nedladdningen är klar."],
   "70e01a96b26d6331": "Din organisations hanterade policy hindrade C3 Code från att starta. Skicka informationen nedan till din IT-administratör.",
   "be5c0fab67e064ce": "C3 Code kunde inte starta",
-  "6d8a9612933db040": [
-    "Version ",
-    ["version"],
-    ". C3 Code försöker igen i bakgrunden. Loggar: ",
-    ["logDir"]
-  ],
+  "6d8a9612933db040": ["Version ", ["version"], ". C3 Code försöker igen i bakgrunden. Loggar: ", ["logDir"]],
   "796cc48625f17300": "C3 Code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
   "2bba6a3d850c5d9a": "Faller tillbaka på Windows-backend så att C3 Code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
   "3ccd2a434040f920": "En annan C3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan C3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
@@ -235,13 +178,7 @@
     ["version"],
     "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna C3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "e83b9e870403b11a": [
-    "C3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna C3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
+  "e83b9e870403b11a": ["C3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ", ["pid"], ", port ", ["port"], "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna C3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."],
   "1cda922e2203d5bd": [
     "En annan C3 Code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
@@ -264,5 +201,10 @@
   "1bbd1b98cf56b82f": "macOS har blockerat C3 Code från att använda din mikrofon",
   "a4c6ef2bc6dcf9cf": "macOS har blockerat C3 Code från att använda din kamera",
   "881609e0bafba559": "C3 Code kunde inte spara det här godkännandet, så sidan förblir blockerad. Kontrollera att disken inte är full och att datamappen är skrivbar och försök sedan igen.",
-  "ea6da3f0064f9e66": "Tillåt C3 Code i Systeminställningar › Integritet och säkerhet och starta sedan om C3 Code."
+  "ea6da3f0064f9e66": "Tillåt C3 Code i Systeminställningar › Integritet och säkerhet och starta sedan om C3 Code.",
+  "7ac6c5e098aabe51": "Tidsgränsen för wslpath överskreds i väntan på svar från WSL.",
+  "98f22d2462790e6b": "Stänga av den lokala miljön?",
+  "d477df43f982cd14": "Bakgrundstjänsten körs redan, så T3 Code kan inte starta sin egen server. Tjänsten fortsätter köras och du kan ansluta till den under Inställningar → Miljöer.",
+  "ef38662af2745542": "Stäng av och öppna",
+  "e7526290d42a763c": ["Öppna ", ["appName"]]
 }

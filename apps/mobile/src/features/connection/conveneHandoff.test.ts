@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import { mobilePresentationState } from "./environmentStatusText";
 import { openMobileRoute, type PeerState, type MobilePeer } from "./convenePeer";
 import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   conveneInitialAuthPath,
   pendingConveneAuth,

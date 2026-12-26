@@ -2,11 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { AcpRegistrySettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
@@ -1421,7 +1418,6 @@ describe("AcpRegistrySupport", () => {
       name: "Codex Darwin",
     } satisfies AcpRegistrySupport.AcpRegistryAgent;
 
-    const lookups: string[] = [];
     return Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const cacheDir = yield* fileSystem.makeTempDirectoryScoped({
@@ -1432,14 +1428,11 @@ describe("AcpRegistrySupport", () => {
         toolsDir: `${cacheDir}/tools`,
         registryUrl,
       }).pipe(
-        Effect.provideService(SpawnExecutableResolution, async (command) => {
-          lookups.push(command);
-          return "/bin/npm";
-        }),
+        // npm is not on PATH; its agents must still be listed.
+        Effect.provideService(SpawnExecutableResolution, async () => undefined),
       );
       const result = yield* resolver.search({ query: "codex" });
 
-      expect(lookups).toEqual(["npm"]);
       expect(result.agents.map((agent) => agent.id)).toEqual(["codex-acp", "other-agent"]);
       expect(result.agents[0]).toMatchObject({
         authors: ["OpenAI", "Zed Industries"],
@@ -1616,48 +1609,54 @@ describe("AcpRegistrySupport", () => {
     );
   });
 
-  it.effect("filters runner recipes that the environment cannot prepare", () => {
-    const runnerAgent = makeAgent({ npx: { package: "@example/acp@1.2.3" } });
-    const binaryAgent = {
-      ...makeAgent({
-        binary: {
-          "linux-x86_64": { archive: archiveUrl, cmd: "example-agent" },
-        },
-      }),
-      id: "binary-agent",
-      name: "Binary Agent",
-    } satisfies AcpRegistrySupport.AcpRegistryAgent;
-    return Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const cacheDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-acp-registry-runner-filter-",
-      });
-      const resolver = yield* AcpRegistrySupport.makeAcpRegistryCatalog({
-        cacheDir,
-        toolsDir: `${cacheDir}/tools`,
-        registryUrl,
-      });
-      const result = yield* resolver.search({ query: "" });
+  it.effect(
+    "lists compatible recipes and reports a missing package manager during preparation",
+    () => {
+      const runnerAgent = makeAgent({ npx: { package: "@example/acp@1.2.3" } });
+      const binaryAgent = {
+        ...makeAgent({
+          binary: {
+            "linux-x86_64": { archive: archiveUrl, cmd: "example-agent" },
+          },
+        }),
+        id: "binary-agent",
+        name: "Binary Agent",
+      } satisfies AcpRegistrySupport.AcpRegistryAgent;
+      return Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const cacheDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-acp-registry-missing-runner-",
+        });
+        const resolver = yield* AcpRegistrySupport.makeAcpRegistryCatalog({
+          cacheDir,
+          toolsDir: `${cacheDir}/tools`,
+          registryUrl,
+        });
+        const result = yield* resolver.search({ query: "" });
 
-      expect(result.agents.map((agent) => agent.id)).toEqual(["binary-agent"]);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        layerResolver(
-          (request) =>
-            Effect.succeed(
-              HttpClientResponse.fromWeb(
-                request,
-                new Response(
-                  JSON.stringify({ version: "1.0.0", agents: [runnerAgent, binaryAgent] }),
+        expect(result.agents.map((agent) => agent.id)).toEqual(["binary-agent", "example-agent"]);
+        const missing = yield* resolver.prepare({ agentId: runnerAgent.id }).pipe(Effect.flip);
+        expect(missing.reason).toBe("runner_unavailable");
+        expect(missing.detail).toContain("npm");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerResolver(
+            (request) =>
+              Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response(
+                    JSON.stringify({ version: "1.0.0", agents: [runnerAgent, binaryAgent] }),
+                  ),
                 ),
               ),
-            ),
-          { PATH: "" },
+            { PATH: "" },
+          ),
         ),
-      ),
-    );
-  });
+      );
+    },
+  );
 
   it.effect("discards registry agents with blank names or unsafe versions", () => {
     const distribution = {

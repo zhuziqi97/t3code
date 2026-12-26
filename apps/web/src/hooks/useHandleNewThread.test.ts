@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { EnvironmentId, ProjectId, RuntimeMode, ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import {
+  addPreparingComposerImages,
+  cancelPreparingComposerImages,
+} from "../components/chat/preparingComposerImages";
+import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
+import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
+import { handleDesktopAppActivationRequest } from "../desktopAppActivation";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 const testState = vi.hoisted(() => {
   let completeNavigation: () => void = () => undefined;
@@ -253,10 +262,12 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => null,
   useRouter: () => testState.router,
 }));
-vi.mock("react", () => ({
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
   useCallback: <T>(callback: T) => callback,
   useMemo: <T>(factory: () => T) => factory(),
 }));
+vi.mock("../components/ui/toast", () => ({ toastManager: { add: vi.fn() } }));
 vi.mock("../components/Sidebar.logic", () => ({
   orderItemsByPreferredIds: ({ items }: { items: unknown[] }) => items,
 }));
@@ -276,7 +287,9 @@ vi.mock("../lib/chatThreadActions", async (importOriginal) => ({
   hasExplicitComposerModelSelection: () => testState.draftHasExplicitModelPick,
   resolveNewThreadModelSelectionOverride: () => ({ instanceId: "codex", model: "project-model" }),
 }));
-vi.mock("../providerInstances", () => ({ resolveDefaultProviderModelSelection: () => null }));
+vi.mock("../providerInstances", () => ({
+  resolveProjectDefaultProviderModelSelection: () => null,
+}));
 vi.mock("../lib/t3ProjectFileDefaults", () => ({
   peekT3ProjectFile: () => undefined,
   readT3ProjectFile: () => testState.projectFileRead,
@@ -326,10 +339,6 @@ vi.mock("../uiStateStore", () => ({
   useUiStateStore: () => [],
 }));
 vi.mock("./useSettings", () => ({ getClientSettings: () => ({}) }));
-
-import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
-import { handleDesktopAppActivationRequest } from "../desktopAppActivation";
-import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 
 describe.each([
   ["new", null],
@@ -630,6 +639,31 @@ describe("useNewThreadHandler", () => {
     await expect(second).resolves.toEqual(await first);
     expect(testState.draftStore.setPrompt).not.toHaveBeenCalled();
     expect(testState.router.navigate).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a draft with a preparing screenshot on its original machine", async () => {
+    const draftId = "draft-image";
+    testState.reset({
+      draftId,
+      environmentId: "environment-primary",
+      promotedTo: null,
+      threadId: "thread-image",
+    });
+    const file = new File(["image"], "screenshot.png", { type: "image/png" });
+    addPreparingComposerImages(draftId, [{ id: "image", name: file.name, file, hidden: false }]);
+    try {
+      const opened = await useNewThreadHandler()(
+        { environmentId: "environment-ssh", projectId: "project-remote" } as never,
+        { prompt: "Review this issue" },
+      );
+      expect(opened?.draftId).toBe("draft-delayed");
+      expect(testState.draftStore.setPrompt).toHaveBeenCalledExactlyOnceWith(
+        "draft-delayed",
+        "Review this issue",
+      );
+    } finally {
+      cancelPreparingComposerImages(draftId);
+    }
   });
 
   it("seeds the prompt into the empty draft that is already open", async () => {

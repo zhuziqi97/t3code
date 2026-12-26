@@ -2,7 +2,7 @@ import {
   parseConveneMobileIssueUri,
   type ConveneMobileComment,
   type ConveneMobileIssue,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/conveneMobile";
 import { StackActions, useNavigation, useIsFocused } from "@react-navigation/native";
 import { Image } from "expo-image";
 import { msg, useGT, useMessages } from "gt-react-native";

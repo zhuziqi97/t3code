@@ -1,5 +1,13 @@
+import * as Cause from "effect/Cause";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  type ProviderAuthState,
+  type ProviderInstallState,
+} from "@t3tools/contracts/providerSetup";
+import { type ServerConfig } from "@t3tools/contracts/server";
 import { toastManager } from "../ui/toast";
 import { RegistryContext } from "@effect/atom-react";
+import type { AgentSessionProjectCandidate } from "@t3tools/contracts/agentSessions";
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -7,22 +15,15 @@ import {
   AuthRelayReadScope,
   AuthRelayWriteScope,
   AuthTerminalOperateScope,
-  EnvironmentId,
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type AgentSessionProjectCandidate,
   type AuthEnvironmentScope,
   type AuthSessionState,
-  type EnvironmentCloudLinkStateResult,
-  type ServerProvider,
-  type ProviderAuthState,
-  type ProviderInstallState,
-  type ServerConfig,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
-import * as Cause from "effect/Cause";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentCloudLinkStateResult } from "@t3tools/contracts/environmentHttp";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
@@ -1136,4 +1137,17 @@ it("says the phone is set up only once this computer is shared with the signed-i
   await share({ status: "reachable", checkedAt, readyConnections: 4, protocol: "quic" });
   await vi.waitFor(() => expect(pageText()).toContain("Your phone can reach this computer."));
   expect(pageText()).not.toContain("Check T3 Connect");
+});
+it("passes vertical scrolling over the import list on to the Welcome page", async () => {
+  using _now = setup();
+  await using _screen = await mountWelcome();
+  const review = [...document.querySelectorAll("button")].find((element) =>
+    element.textContent?.trim().startsWith("Review all"),
+  );
+  if (!review) throw new Error("Missing button: Review all");
+  await act(async () => review.click());
+
+  const list = document.querySelector("fieldset [data-slot=scroll-area-viewport]");
+  if (!(list instanceof HTMLElement)) throw new Error("Missing import list");
+  expect(getComputedStyle(list).overscrollBehaviorY).toBe("auto");
 });

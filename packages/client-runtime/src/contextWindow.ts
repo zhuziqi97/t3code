@@ -3,7 +3,7 @@ import type {
   OrchestrationV2ProviderTurn,
   OrchestrationV2ProviderTurnTokenUsage,
   OrchestrationV2ProviderThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import {
   deriveLatestContextWindowSnapshot,
   type ContextWindowSnapshot,
@@ -70,7 +70,7 @@ export function latestProviderTurnTokenUsage(
 
 const formats = new Map<string, Intl.NumberFormat>();
 
-function formatFraction(value: number, locale: string | undefined): string {
+function formatTokens(value: number, locale: string | undefined): string {
   const key = locale ?? "";
   let format = formats.get(key);
   if (!format) {
@@ -86,13 +86,13 @@ export function formatContextWindowTokens(value: number | null, locale?: string)
     return "–";
   }
   if (value < 1_000) {
-    return `${Math.round(value)}`;
+    return formatTokens(Math.round(value), locale);
   }
   if (value < 10_000) {
-    return `${formatFraction(Math.round(value / 100) / 10, locale)}k`;
+    return `${formatTokens(Math.round(value / 100) / 10, locale)}k`;
   }
   if (value < 999_500) {
-    return `${Math.round(value / 1_000)}k`;
+    return `${formatTokens(Math.round(value / 1_000), locale)}k`;
   }
-  return `${formatFraction(Math.round(value / 100_000) / 10, locale)}m`;
+  return `${formatTokens(Math.round(value / 100_000) / 10, locale)}m`;
 }

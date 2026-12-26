@@ -1,8 +1,5 @@
-import type {
-  ProviderInstanceId,
-  ProviderOptionChoice,
-  ProviderOptionDescriptor,
-} from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 import { findModelConfigOption } from "./runtimeModel.ts";

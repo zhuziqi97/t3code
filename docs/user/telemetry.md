@@ -10,6 +10,8 @@ host's **Publish agent activity** setting. It sends project and thread titles,
 activity state, and environment and thread IDs so linked devices can show
 notifications.
 
+<a id="export-diagnostics-to-your-own-opentelemetry-receiver"></a>
+
 ## Export diagnostics to your own receiver
 
 To send traces, metrics, or logs to an OpenTelemetry receiver, open
@@ -20,6 +22,8 @@ restart that environment's server. The receiver must be reachable from the serve
 saved endpoints are checked when the section opens. Checks send authentication headers only to
 the signal's currently running endpoint and do not follow redirects. To check a new endpoint
 that requires authentication, save it and restart the server first.
+
+## Environment variables and managed policies
 
 `T3CODE_OTLP_*_URL` and standard `OTEL_EXPORTER_OTLP_*` environment variables override the saved
 settings. An overridden signal shows **Set by environment** and names the variable that set it, and its

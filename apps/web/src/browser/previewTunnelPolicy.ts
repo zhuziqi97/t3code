@@ -3,9 +3,10 @@ import {
   connectionRoutes,
   isConveneRoute,
 } from "@t3tools/client-runtime/connection";
-import { allowsPreviewTunnel, type EnvironmentId } from "@t3tools/contracts";
+import { allowsPreviewTunnel } from "@t3tools/contracts/managedPolicy";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { environmentAtomList } from "~/state/environmentAtomList";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { RunId } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts/baseSchemas";
 import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
 import { assistantMessageShowsMeta, mobileRunEndFeedback } from "./assistantMessageMeta";
 

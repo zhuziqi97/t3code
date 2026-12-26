@@ -8,18 +8,19 @@ import {
   RunId,
   RuntimeRequestId,
   NodeId,
-  type OrchestrationV2DomainEvent,
   IsoDateTime,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderTurnId,
   ProviderSessionId,
   ThreadId,
-  type ApplicationStoredEvent,
-  type ConveneProjectConfiguration,
-  type OrchestrationV2AppThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2AppThread,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
+import type { ConveneProjectConfiguration } from "@t3tools/contracts/convene";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Clock from "effect/Clock";
@@ -40,13 +41,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as PlatformError from "effect/PlatformError";
 import * as TestClock from "effect/testing/TestClock";
 import * as Socket from "effect/socket/Socket";
-import {
-  FetchHttpClient,
-  HttpRouter,
-  HttpServer,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import packageJson from "../../package.json" with { type: "json" };
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
@@ -233,6 +232,8 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
     Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
     Layer.mock(ConveneWorkspaces.ConveneWorkspaces)({ changes: Stream.empty }),
     Layer.mock(EventStore.OrchestrationEventStore)({
+      eventLogId: "test",
+      holdsCursor: () => true,
       latestApplicationSequence: Effect.succeed(0),
       streamApplicationEvents: () => Stream.empty,
       streamProjectedApplicationEvents: () => Stream.empty,
@@ -611,6 +612,8 @@ it.live("gates a prepared worktree's first MCP lease on its matching control ACK
           ]),
       }),
       Layer.mock(EventStore.OrchestrationEventStore)({
+        eventLogId: "test",
+        holdsCursor: () => true,
         latestApplicationSequence: Effect.succeed(0),
         streamApplicationEvents: () => Stream.never,
         streamProjectedApplicationEvents: () => Stream.never,
@@ -1107,6 +1110,8 @@ it.live.each(controlCases)("control protocol 1.%s (timeout: %s)", ([minor, heart
           } as never),
       }),
       Layer.mock(EventStore.OrchestrationEventStore)({
+        eventLogId: "test",
+        holdsCursor: () => true,
         latestApplicationSequence: Effect.succeed(0),
         streamApplicationEvents: () => Stream.fromPubSub(projectChanges),
         streamProjectedApplicationEvents: ({ filter, project }) =>

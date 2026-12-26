@@ -1,11 +1,13 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
 
 import { expect, it, vi } from "vite-plus/test";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { nextTerminalAttachSeedState } from "@t3tools/client-runtime/state/terminal";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import type { GhosttyTerminalSurfaceOptions } from "@t3tools/terminal-ghostty/surface";
 
 const state = vi.hoisted(() => ({

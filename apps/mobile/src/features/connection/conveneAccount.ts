@@ -5,7 +5,8 @@ import {
 } from "@t3tools/client-runtime/connection";
 import type { ConveneRunnerPreference } from "@t3tools/client-runtime/convene-computer-directory";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { ConveneMobileInboxSummary, EnvironmentId } from "@t3tools/contracts";
+import type { ConveneMobileInboxSummary } from "@t3tools/contracts/conveneMobile";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Base64Url from "effect/encoding/Base64Url";
 import {
   createConveneAccess,
@@ -18,7 +19,8 @@ import {
 } from "./conveneAccess";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
 import { openMobileRoute, type MobilePeer, type PeerState } from "./convenePeer";

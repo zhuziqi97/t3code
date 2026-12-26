@@ -1,8 +1,8 @@
+import { type ServerLifecycleLegacyThreadMigrationPayload } from "@t3tools/contracts/server";
 import { useMessages } from "gt-react";
 import { useEffect, useLayoutEffect } from "react";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
-import type { ServerLifecycleLegacyThreadMigrationPayload } from "@t3tools/contracts";
 
 import { expect, it, vi } from "vite-plus/test";
 

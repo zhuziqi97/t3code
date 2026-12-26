@@ -1,11 +1,8 @@
 import { mSource } from "gt-react";
 import { formatDesktopUpdateMessage } from "@t3tools/client-runtime/i18n";
-import type {
-  DesktopBridge,
-  DesktopUpdateCheckResult,
-  DesktopUpdateState,
-} from "@t3tools/contracts";
-import type { M } from "gt-react";
+import { type DesktopUpdateCheckResult } from "@t3tools/contracts/ipc";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
+import { type M } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 
 import {

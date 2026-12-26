@@ -1,14 +1,12 @@
 import { presentThreadShell } from "./state/models.ts";
 import { v2ThreadShell } from "./state/orchestrationV2TestFixtures.ts";
 import { describe, expect, it, vi } from "vite-plus/test";
-import {
-  EnvironmentId,
-  ProviderInstanceId,
-  RunId,
-  ProviderThreadId,
-  ThreadId,
-} from "@t3tools/contracts";
-import type { ComposerPredictionInput, ComposerPredictionResult } from "@t3tools/contracts";
+import { EnvironmentId, RunId, ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ComposerPredictionInput,
+  ComposerPredictionResult,
+} from "@t3tools/contracts/composerPrediction";
 import {
   ComposerPredictionController,
   predictionAcceptsTab,

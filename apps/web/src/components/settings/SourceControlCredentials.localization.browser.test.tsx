@@ -1,15 +1,13 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
 import * as Option from "effect/Option";
-import {
-  EnvironmentId,
-  type SourceControlProviderAuth,
-  type UnifiedSettings,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type SourceControlProviderAuth } from "@t3tools/contracts/sourceControl";
+import { type UnifiedSettings } from "@t3tools/contracts/settings";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 
 const state = vi.hoisted(() => ({

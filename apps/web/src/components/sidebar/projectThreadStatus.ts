@@ -46,7 +46,7 @@ export function resolveProjectThreadStatus(thread: Input): ProjectThreadStatus |
   if (
     (statusLabel === "Completed" && runStatus !== "completed") ||
     (status === null &&
-      (runStatus === "interrupted" || runStatus === "cancelled") &&
+      (runStatus === "interrupted" || runStatus === "cancelled" || runStatus === "rolled_back") &&
       hasUnseenRunEnd(thread))
   ) {
     return {

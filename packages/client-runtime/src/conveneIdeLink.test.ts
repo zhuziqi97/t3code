@@ -1,9 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import {
-  ProjectId,
-  type ConveneProjectConfiguration,
-  type ConveneStatus,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ConveneProjectConfiguration, type ConveneStatus } from "@t3tools/contracts/convene";
 import { conveneIdeLink, conveneIdeFileTarget } from "./conveneIdeLink.ts";
 
 const projectId = ProjectId.make("native-project");

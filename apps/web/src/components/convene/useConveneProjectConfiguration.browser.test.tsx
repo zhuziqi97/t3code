@@ -1,8 +1,10 @@
+import { ProjectId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ConveneProjectConfiguration } from "@t3tools/contracts/convene";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
-import { ProjectId, EnvironmentId, type ConveneProjectConfiguration } from "@t3tools/contracts";
+
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { useLayoutEffect } from "react";
 import { expect, it, vi } from "vite-plus/test";

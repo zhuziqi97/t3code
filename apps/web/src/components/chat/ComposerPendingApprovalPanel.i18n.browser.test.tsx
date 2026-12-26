@@ -1,6 +1,8 @@
+import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { type ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
 import "~/index.css";
 import { act, render } from "../../../test/render";
-import { RuntimeRequestId, type ProviderRequestKind } from "@t3tools/contracts";
+
 import { expect, it, vi } from "vite-plus/test";
 import { changeLanguage } from "../../i18n";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";

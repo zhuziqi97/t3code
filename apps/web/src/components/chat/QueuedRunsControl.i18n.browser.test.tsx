@@ -1,7 +1,7 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import "~/index.css";
 import { act, render as renderTestUi } from "../../../test/render";
 
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { changeLanguage } from "../../i18n";
 
 import { expect, it, vi } from "vite-plus/test";

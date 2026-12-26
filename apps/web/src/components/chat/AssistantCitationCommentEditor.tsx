@@ -1,9 +1,18 @@
-import { useGT } from "gt-react";
-import { T } from "gt-react";
-import { type Ref, useImperativeHandle } from "react";
 import { useTranslate } from "../../i18n";
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
-import { use, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+  type AssistantCitation,
+} from "@t3tools/contracts/assistantCitations";
+import { T, useGT } from "gt-react";
+import {
+  use,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { isMacPlatform } from "~/lib/utils";

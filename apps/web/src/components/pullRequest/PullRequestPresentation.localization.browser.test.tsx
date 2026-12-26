@@ -1,7 +1,8 @@
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type PullRequestCheck } from "@t3tools/contracts/pullRequest";
 import { m } from "~/i18n/messages";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
-import type { EnvironmentId, ProjectId, PullRequestCheck } from "@t3tools/contracts";
 
 import { expect, it, vi } from "vite-plus/test";
 
@@ -92,7 +93,7 @@ it("changes lifecycle, conflict and review signals without translating branch or
           baseBranch="release/原文"
         />
         <PullRequestReviewDecisionGlyph decision="review-required" />
-        <PullRequestReviewOutcomeBadge outcome="changes-requested" />
+        <PullRequestReviewOutcomeBadge historical={false} outcome="changes-requested" />
         <PullRequestActorLabel
           actor={{ login: "octocat-raw", name: null, avatarUrl: null }}
           profileUrl="https://github.com/octocat-raw"

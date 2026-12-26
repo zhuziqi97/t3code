@@ -1,7 +1,7 @@
 import "~/index.css";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 import { changeLanguage } from "../../../test/changeLanguage";
 import { act, render } from "../../../test/render";

@@ -71,6 +71,9 @@ that operation. Convene desktop packages require manual installation and are not
 included in automatic download, restart or remote install steps. Check which
 machines the confirmation lists before starting other updates: those operations
 can interrupt their active agents and terminals.
+
+## Continue threads after restarts
+
 **Settings → Maintenance → Continue threads after restarts** is on by default.
 It resumes supported active threads after an update, crash, or machine
 restart. Changes are saved to connected environments that support this setting;
@@ -89,24 +92,24 @@ of an unfinished turn, the thread waits for your next message, even when crashes
 are more than five minutes apart. A completed turn or a planned shutdown resets
 that limit.
 
-Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings.
-
 ## Update providers
 
-Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Provider update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
+Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings.
 
-Turn on **Automatically update provider CLIs** in **Settings → Providers → Advanced** to install compatible updates per environment when no agent is working or waiting for your approval. A new release is installed once it has been out for a day, and a failed update is retried once a day later (requires provider update checks).
+Open **Settings → Providers** and click **Update** on a provider or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Provider update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
+
+Turn on **Automatically update provider CLIs** (**Automatic updates** on mobile) in **Settings → Providers → Advanced** to install compatible updates per environment when no agent is working or waiting for your approval. A new release is installed once it has been out for a day, and a failed update is retried once a day later (requires provider update checks).
 
 ## Mobile updates
 
-- Update connected environments and providers from **Settings → Environments** on mobile.
+- Update connected environments and providers from **Settings → Environments** on mobile. A provider's own page in **Settings → Providers** can also install a recommended version and copy the update command, and **Update all** at the top of **Providers** updates every provider that is behind on the environments you have selected. It leaves out environments you can only view and installations T3 Code can't update itself, and it is hidden while a project is selected.
 - For the official Android APK, use [Check for Android updates](#c3-code-for-android).
 
 ## Troubleshooting
 
 - **Version mismatch**: Update whichever side (app or server) the connection notice names.
 - **Failed update**: Retry once; confirm you updated the host machine (not just the client) and that only one server owns the T3 home directory.
-- **macOS Alpha → Beta**: Open `/Applications/T3 Code (Beta).app` manually and re-pin it to the Dock.
+- **Update refused**. If an older background service launcher prevents a remote upgrade, keep the current server running until you can work on the host. Follow the refusal's restart instructions. For a manual upgrade, stop the service, verify it has stopped and back up the database named in the message together with any adjacent `-wal` and `-shm` files. Use the same data directory and the configured Convene archive mirror for the update. Restart the service when the upgrade finishes.
 - **Desktop won't start?** If the recovery window reports an incompatible migration history, use the build that last wrote to the database or install a compatible update. Select **Update** if available or **Copy details** for a bug report.
 
 ## C3 Code for Android

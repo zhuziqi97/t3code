@@ -1,9 +1,10 @@
-import { i18n, useTranslate } from "../../i18n";
-import type { ServerProviderSkill } from "@t3tools/contracts";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { preloadPatchFile } from "@pierre/diffs/ssr";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { useGT } from "gt-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useRef, useState } from "react";
 import {
   ComposerPromptEditorTiptap as ComposerPromptEditor,
@@ -12,41 +13,43 @@ import {
 import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
 import { terminalThemeFromApp } from "../ThreadTerminalDrawer";
 import { useRenderedAppearance } from "../../hooks/useTheme";
-
+import { useTranslate } from "../../i18n";
 import { useDiffThemeName, type DiffThemeName } from "../../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import { hasCommandForKeyDown } from "~/shortcuts/dispatcher";
 import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
 import { webGhosttyHost } from "~/terminal/ghostty/host";
+import diffFontPreviewCss from "./diffFontPreview.css?inline";
 import { Skeleton } from "../ui/skeleton";
 
 const PREVIEW_SKILLS: ReadonlyArray<ServerProviderSkill> = [
   { name: "frontend-design", path: ".agents/skills/frontend-design/SKILL.md", enabled: true },
 ];
 
+const PROMPT_PREVIEW_TEXT =
+  "Use $frontend-design to fix the flaky test in " +
+  "[surface.test.ts](apps/web/src/terminal/ghostty/surface.test.ts) and align the header with " +
+  "[SettingsPanels.tsx](apps/web/src/components/settings/SettingsPanels.tsx) before shipping.";
+
 function noop() {}
 
 export function PromptFontPreview() {
+  const gt = useGT();
   const t = useTranslate();
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  // The sample's skill and file links use the composer's serialization. Once
-  // the user edits it, their draft stays verbatim across language changes.
-  const prompt = draft ?? t("appearance.font.promptSample");
-  const [cursor, setCursor] = useState<number | null>(null);
+  const [prompt, setPrompt] = useState(PROMPT_PREVIEW_TEXT);
+  const [cursor, setCursor] = useState(PROMPT_PREVIEW_TEXT.length);
   const onChange = (nextValue: string, nextCursor: number) => {
-    setDraft((current) =>
-      current === null && nextValue === i18n.t("appearance.font.promptSample") ? null : nextValue,
-    );
+    setPrompt(nextValue);
     setCursor(nextCursor);
   };
   return (
     <div className="mt-1 mb-2 rounded-lg border border-border bg-background px-3 py-2">
       <ComposerPromptEditor
-        ariaLabel={t("appearance.font.promptPreview")}
+        ariaLabel={gt`Prompt font preview`}
         editorRef={editorRef}
         value={prompt}
-        cursor={cursor ?? prompt.length}
+        cursor={cursor}
         contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
         skills={PREVIEW_SKILLS}
         disabled={false}
@@ -79,22 +82,6 @@ function loadDiffPreviewHtml(theme: DiffThemeName): Promise<readonly string[]> {
   }).then((results) => results.map((result) => result.prerenderedHTML));
 }
 
-// Unlayered shadow-root rules override Pierre surfaces with app code tokens to match the diff panel.
-const DIFF_PREVIEW_THEME_BRIDGE = `
-  :host {
-    color: var(--code-foreground);
-    background-color: var(--code-background);
-    --diffs-fg: var(--code-foreground);
-    --diffs-bg: var(--code-background);
-    --diffs-light-bg: var(--code-background);
-    --diffs-dark-bg: var(--code-background);
-  }
-  [data-diffs-header] {
-    background-color: var(--code-background);
-    color: var(--code-foreground);
-  }
-`;
-
 // Each host is keyed by its html, so the ref callback runs once per document.
 // React detaches a cleanup-less ref callback with null when an appearance switch drops the host.
 function StaticDiffHtml({ html }: { html: string }) {
@@ -103,7 +90,7 @@ function StaticDiffHtml({ html }: { html: string }) {
     const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
     shadow.innerHTML = html;
     const bridge = document.createElement("style");
-    bridge.textContent = DIFF_PREVIEW_THEME_BRIDGE;
+    bridge.textContent = diffFontPreviewCss;
     shadow.append(bridge);
   };
   return <div ref={attachHtml} />;
@@ -158,14 +145,10 @@ function previewTerminalFont(family: string, size: number): { family?: string; s
 }
 
 export function TerminalFontPreview({ family, size }: { family: string; size: number }) {
-  const t = useTranslate();
+  const gt = useGT();
   const mountRef = useRef<HTMLDivElement>(null);
   const [surface, setSurface] = useState<GhosttyTerminalSurface | null>(null);
   const [initialFont] = useState(() => previewTerminalFont(family, size));
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- updates the Ghostty preview's DOM accessibility labels when the locale or surface changes
-  useEffect(() => {
-    surface?.setAccessibleLabels(t("terminal.inputLabel"), t("terminal.scrollbackLabel"));
-  }, [surface, t]);
 
   // The box grows with the font so the whole transcript shows without scrolling.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies the font to the Ghostty preview surface and resizes its DOM box to fit the rows
@@ -224,10 +207,6 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
     void GhosttyTerminalSurface.create(mount, {
       host: webGhosttyHost,
       theme: terminalThemeFromApp(mount),
-      accessibleLabels: {
-        input: i18n.t("terminal.inputLabel"),
-        scrollback: i18n.t("terminal.scrollbackLabel"),
-      },
       font: initialFont,
       onData: echo,
       onBinary: noop,
@@ -243,8 +222,6 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
         return;
       }
       created = next;
-      next.setAccessibleLabels(i18n.t("terminal.inputLabel"), i18n.t("terminal.scrollbackLabel"));
-      // The theme and font may both have changed while the WASM surface loaded.
       next.write(TERMINAL_PREVIEW_TRANSCRIPT);
       setSurface(next);
     });
@@ -263,7 +240,7 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
       // The preview fits its transcript; wheel input belongs to the Settings page.
       onWheelCapture={(event) => event.stopPropagation()}
       className="relative mt-1 mb-2 h-52 overflow-hidden rounded-lg border border-border"
-      aria-label={t("terminal.fontPreview")}
+      aria-label={gt`Terminal font preview`}
     />
   );
 }

@@ -1,6 +1,7 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
 
 import { changeLanguage } from "../../i18n";
 import { describe, expect, it, vi } from "vite-plus/test";

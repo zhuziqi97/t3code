@@ -135,6 +135,14 @@ export class ConvenePeerUnavailable extends Schema.TaggedError<ConvenePeerUnavai
   {},
 ) {}
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function peerResponseData(body: unknown) {
+  return isRecord(body) && body.success === true && isRecord(body.data) ? body.data : undefined;
+}
+
 function isPeerDenial(error: unknown): error is Error & { httpStatus: 401 | 403 } {
   return (
     error instanceof Error &&
@@ -216,13 +224,22 @@ export async function openConvenePeer(input: {
     if (!response.ok) {
       if (!trickle && response.status === 409) {
         const failure = await response.json().catch(() => null);
-        if (failure?.success === false && failure.error?.code === "RELAY_DIRECT_UNAVAILABLE")
+        if (
+          isRecord(failure) &&
+          failure.success === false &&
+          isRecord(failure.error) &&
+          failure.error.code === "RELAY_DIRECT_UNAVAILABLE"
+        )
           throw new ConvenePeerUnavailable();
       }
       throw Object.assign(new Error("Peer authorization failed"), { httpStatus: response.status });
     }
-    const { success, data } = await response.json();
-    if (success !== true || data?.session_id !== session_id || typeof data.sdp !== "string")
+    const data = peerResponseData(await response.json());
+    if (
+      data?.session_id !== session_id ||
+      typeof data.sdp !== "string" ||
+      typeof data.expires_at !== "string"
+    )
       throw new Error("Invalid peer answer");
     if (trickle && (data.trickle !== true || data.connection_id !== connection_id))
       throw new Error("Peer negotiation mismatch");
@@ -274,10 +291,9 @@ export async function openConvenePeer(input: {
               httpStatus: response.status,
             });
           if (!response.ok) throw new Error("Peer candidates rejected");
-          const { success, data } = await response.json();
+          const data = peerResponseData(await response.json());
           signal.throwIfAborted();
           if (
-            success !== true ||
             data?.accepted !== true ||
             data.session_id !== session_id ||
             data.connection_id !== connection_id ||

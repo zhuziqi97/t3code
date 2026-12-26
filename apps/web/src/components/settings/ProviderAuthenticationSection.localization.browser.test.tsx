@@ -3,14 +3,13 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
-  EnvironmentId,
-  ProviderInstanceId,
-  ProviderDriverKind,
   type ProviderAuthState,
   type ProviderInstallState,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerSetup";
+import { type ServerProvider } from "@t3tools/contracts/server";
 
 const state = vi.hoisted(() => ({
   auth: null as ProviderAuthState | null,
@@ -189,16 +188,16 @@ it("suppresses a repeated source-language installation status after switching to
         provider={provider}
         enabled
         readOnly={false}
-        onEnable={vi.fn()}
       />,
     ),
   );
-  expect(container.textContent).toContain("已安装。");
+  expect(container.textContent).toContain("Provider supplied label");
+  expect(container.textContent).not.toContain("已安装。");
   expect(container.textContent).not.toContain("Installed.");
   await act(async () => {
     await changeLanguage("en");
   });
-  expect(container.textContent?.match(/Installed\./g)).toHaveLength(1);
+  expect(container.textContent).not.toContain("Installed.");
 });
 
 let renderStack: AsyncDisposableStack;

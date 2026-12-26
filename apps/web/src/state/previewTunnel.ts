@@ -1,5 +1,5 @@
 import { createPreviewTunnelUrlReader } from "@t3tools/client-runtime/state/previewTunnel";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { convenePreviewSessionAtom } from "../browser/previewTunnelPolicy";
 import { connectionAtomRuntime } from "../connection/runtime";

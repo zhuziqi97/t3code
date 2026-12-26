@@ -1,5 +1,5 @@
 import { CONVENE_DESKTOP_IDENTITY } from "@t3tools/shared/conveneDesktopIdentity";
-import { LanguagePreference } from "@t3tools/contracts";
+import { LanguagePreference } from "@t3tools/contracts/settings";
 import { resolveLanguage } from "@t3tools/client-runtime/i18n";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import * as Option from "effect/Option";
@@ -113,6 +113,9 @@ const WAYLAND_COLOR_MANAGER_FEATURE = "WaylandWpColorManagerV1";
 // Chromium 152 copies a whole font file into shared memory for every variable-font instance
 // it serves (Noto CJK collections are 30-55 MiB each); the legacy font path shares the file.
 const FONT_DATA_SERVICE_FEATURE = "FontDataServiceLinux";
+// Electron 44 leaves the signal behind a WebAssembly trap unhandled on Linux, which kills the page
+// (electron/electron#56025, fixed in 46). Without this feature V8 checks bounds in code instead.
+const WASM_TRAP_HANDLER_FEATURE = "WebAssemblyTrapHandler";
 
 const featureListNames = (value: string | null): ReadonlyArray<string> =>
   (value ?? "").split(",").flatMap((entry) => entry.trim().match(/^\*?([^<:]+)/)?.[1] ?? []);
@@ -165,6 +168,7 @@ export function resolveLinuxDisableFeaturesSwitch(input: {
   const disabled = featureListNames(input.disableFeatures);
   const additions = [
     FONT_DATA_SERVICE_FEATURE,
+    WASM_TRAP_HANDLER_FEATURE,
     ...(input.ozonePlatform === "wayland" &&
     isHyprlandSession(input.env) &&
     hasBrokenColorManager(input.readHyprctlVersionJson)

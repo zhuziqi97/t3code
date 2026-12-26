@@ -2,19 +2,16 @@ import { i18n } from "../../i18n";
 import { PermissionChecklist, PermissionContinueButton } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
 import { browserImportFailureMessage } from "@t3tools/client-runtime/contract-labels";
-import {
-  DEFAULT_BROWSER_PROFILE_ID,
-  type BROWSER_IMPORT_FAILURE_COPY,
-  type BrowserImportSource,
-} from "@t3tools/contracts";
+import type {
+  BROWSER_IMPORT_FAILURE_COPY,
+  BrowserImportSource,
+} from "@t3tools/contracts/browserImport";
 import { ArrowDownIcon, ArrowRightIcon, CheckIcon, HardDriveIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { MessageResolver } from "~/i18n/messages";
-
 import { cn, randomUUID } from "~/lib/utils";
-
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -45,6 +42,7 @@ import {
   type WizardTargetSelection,
   type WizardStep,
 } from "./browserImportWizard.logic";
+import { DEFAULT_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
 
 export type { WizardTarget } from "./browserImportWizard.logic";
 

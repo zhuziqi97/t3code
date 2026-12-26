@@ -4,7 +4,7 @@ import { act, render as renderTestUi, type Screen } from "../../test/render";
 import { createElement, useLayoutEffect } from "react";
 
 import { createMemoryHistory } from "@tanstack/react-router";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { useThreadActions } from "./useThreadActions";
@@ -13,7 +13,7 @@ import { toastManager } from "../components/ui/toast";
 import { useThreadUndoNotice } from "./showThreadUndoNotice";
 import { changeLanguage } from "../../test/changeLanguage";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const commands = vi.hoisted(() => ({
   pin: vi.fn(),

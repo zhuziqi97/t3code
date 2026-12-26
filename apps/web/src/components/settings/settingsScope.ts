@@ -1,12 +1,11 @@
-import { i18n } from "../../i18n";
-import type { TFunction } from "i18next";
-import type { EnvironmentId } from "@t3tools/contracts";
-
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   SidebarProjectGroupMember,
   SidebarProjectSnapshot,
 } from "../../sidebarProjectGrouping";
 import type { EnvironmentPresentation } from "../../state/environments";
+import { i18n } from "../../i18n";
+import type { TFunction } from "i18next";
 
 export interface SettingsScopeSearch {
   project?: string | undefined;

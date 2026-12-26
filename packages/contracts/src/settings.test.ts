@@ -356,6 +356,14 @@ describe("ClientSettings word wrap", () => {
   });
 });
 
+it("keeps C3 running by default and respects an explicit close preference", () => {
+  expect(decodeClientSettings({}).keepRunningInTray).toBe(true);
+  expect(decodeClientSettings({ keepRunningInTray: false }).keepRunningInTray).toBe(false);
+  expect(decodeClientSettingsPatch({ keepRunningInTray: false })).toEqual({
+    keepRunningInTray: false,
+  });
+});
+
 describe("ClientSettings language", () => {
   it("follows the host until the user picks a language", () => {
     expect(decodeClientSettings({}).languagePreference).toBe("system");

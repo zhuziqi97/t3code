@@ -1,13 +1,13 @@
 import type {
   ModelCapabilities,
-  ModelSelection,
-  ProviderInstanceId,
   ProviderOptionDescriptor,
   ProviderOptionSelection,
-  ServerProviderModel,
-} from "@t3tools/contracts";
-import { changeTraitOptions, type TraitOptionContext } from "@t3tools/client-runtime/model-traits";
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { getProviderOptionDescriptors, withImplicitFastModeDefault } from "@t3tools/shared/model";
+import { changeTraitOptions, type TraitOptionContext } from "@t3tools/client-runtime/model-traits";
 
 export function resolveProviderOptionDescriptors(input: {
   readonly capabilities: ModelCapabilities | null | undefined;

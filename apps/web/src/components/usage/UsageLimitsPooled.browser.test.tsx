@@ -1,12 +1,10 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import * as Cause from "effect/Cause";
 import { act, render } from "../../../test/render";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  UsageLimitSourceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -34,8 +32,6 @@ vi.mock("../../hooks/useSettings", async () => {
 });
 vi.mock("../chat/ProviderInstanceIcon", () => ({ ProviderInstanceIcon: () => null }));
 vi.mock("../settings/RedactedSensitiveText", () => ({ RedactedSensitiveText: () => null }));
-
-import "~/index.css";
 
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
 

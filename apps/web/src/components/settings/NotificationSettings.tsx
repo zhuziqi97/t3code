@@ -1,30 +1,23 @@
-import { useTranslate } from "../../i18n";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import { useState } from "react";
-
-import {
-  hasDesktopNotifications,
-  hasNotificationSound,
-  NOTIFICATION_MODE_LABELS,
-  unlockNotificationAudio,
-} from "../../threadNotifications";
+import { useGT, useMessages } from "gt-react";
+import { NOTIFICATION_MODE_LABELS } from "../../threadNotifications";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import { useNotificationMode } from "./useNotificationMode";
 
 export function NotificationSettings() {
-  const t = useTranslate();
   const searchableSetting = useSearchableSetting();
-  const mode = useScopedSettings((settings) => settings.notificationMode);
-  const updateSettings = useUpdateScopedSettings();
-  const [permissionMessage, setPermissionMessage] = useState<string | null>(null);
-  const [requesting, setRequesting] = useState(false);
+  const gt = useGT();
+  const m = useMessages();
+  const { mode, setMode, requesting, permissionMessage } = useNotificationMode();
 
   return (
     <SettingsRow
-      {...searchableSetting("thread-notifications", t)}
-      description={permissionMessage ? t(permissionMessage) : t("notifications.description")}
+      {...searchableSetting("thread-notifications")}
+      description={
+        permissionMessage ??
+        gt`System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while C3 Code is open.`
+      }
       control={
         <Select
           value={mode}
@@ -37,35 +30,16 @@ export function NotificationSettings() {
               value !== "notifications-and-sound"
             )
               return;
-            setPermissionMessage(null);
-            if (hasNotificationSound(value)) unlockNotificationAudio();
-            if (hasDesktopNotifications(value)) {
-              if (typeof Notification === "undefined" || !window.isSecureContext) {
-                setPermissionMessage("notifications.unsupported");
-                return;
-              }
-              setRequesting(true);
-              const permission = await settlePromise(() => Notification.requestPermission());
-              setRequesting(false);
-              if (permission._tag === "Failure") {
-                setPermissionMessage("notifications.unavailable");
-                return;
-              }
-              if (permission.value !== "granted") {
-                setPermissionMessage("notifications.denied");
-                return;
-              }
-            }
-            updateSettings({ notificationMode: value });
+            await setMode(value);
           }}
         >
-          <SelectTrigger size="sm" className="w-full sm:w-56" aria-label={t("notifications.label")}>
-            <SelectValue>{t(`options.notifications.${mode}`)}</SelectValue>
+          <SelectTrigger size="sm" className="w-full sm:w-56" aria-label={gt`Thread notifications`}>
+            <SelectValue>{m(NOTIFICATION_MODE_LABELS[mode])}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
-            {Object.entries(NOTIFICATION_MODE_LABELS).map(([value]) => (
+            {Object.entries(NOTIFICATION_MODE_LABELS).map(([value, label]) => (
               <SelectItem key={value} hideIndicator value={value}>
-                {t(`options.notifications.${value}`)}
+                {m(label)}
               </SelectItem>
             ))}
           </SelectPopup>

@@ -2,7 +2,7 @@ import { acquireBrowserSurfaceActivity } from "./browserSurfaceStore";
 import {
   DESKTOP_PREVIEW_ACTIVITY_TRIGGER,
   type DesktopPreviewActivityHandler,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { acquireBrowserSurface, useBrowserSurfaceStore } from "./browserSurfaceStore";

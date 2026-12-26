@@ -1,4 +1,4 @@
-import { T, useGT, useMessages } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -14,12 +14,7 @@ import {
   isLearned,
   pendingRouteOrder,
 } from "@t3tools/client-runtime/connection";
-import { type AuthSessionState, type EnvironmentId, sessionGrantsScope } from "@t3tools/contracts";
-import {
-  AUTH_SCOPE_OPTIONS,
-  sessionPermissionsUnavailableMessage,
-} from "@t3tools/shared/authScopeOptions";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -35,6 +30,7 @@ import { environmentSession } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { connectionTone } from "../connection/connectionTone";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
+import { SessionPermissions } from "./access/SessionPermissions";
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsSection } from "./components/SettingsSection";
 
@@ -66,7 +62,6 @@ export function EnvironmentRoutesSection({
   const prepared = useAtomValue(environmentSession.preparedConnectionValueAtom(environmentId));
   const refusedRouteIds =
     useAtomValue(environmentPresentations.presentationAtom(environmentId))?.refusedRouteIds ?? [];
-  const sessionResult = useAtomValue(environmentSession.sessionStateAtom(environmentId));
   const reorder = useAtomCommand(environmentCatalog.reorderRoutes, "route reorder");
   const removeRoute = useAtomCommand(environmentCatalog.removeRoute, "route removal");
   const [editing, setEditing] = useState(false);
@@ -146,10 +141,10 @@ export function EnvironmentRoutesSection({
         ) : undefined
       }
     >
-      <EnvironmentPermissions
+      <SessionPermissions
+        environmentId={environmentId}
         connected={activeRouteId !== null}
-        sessionResult={sessionResult}
-        showRouteExplanation
+        routeContext
       />
       {routes.map((route, index) => {
         const id = connectionRouteId(route.target);
@@ -192,71 +187,6 @@ export function EnvironmentRoutesSection({
       })}
       <SettingsActionRow icon="plus" label={gt`Add route`} onPress={onAddRoute} />
     </SettingsSection>
-  );
-}
-
-export function EnvironmentPermissions({
-  connected,
-  sessionResult,
-  showRouteExplanation = false,
-}: {
-  readonly connected: boolean;
-  readonly sessionResult: AsyncResult.AsyncResult<AuthSessionState, unknown>;
-  readonly showRouteExplanation?: boolean;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const [open, setOpen] = useState(false);
-  const session = AsyncResult.getOrElse(sessionResult, () => null);
-
-  return (
-    <>
-      <SettingsActionRow
-        icon="checkmark.circle"
-        label={gt`Your permissions`}
-        onPress={() => setOpen((value) => !value)}
-      />
-      {open ? (
-        <View className="gap-2 px-4 py-3">
-          {connected &&
-          sessionResult._tag !== "Failure" &&
-          !sessionResult.waiting &&
-          session?.authenticated ? (
-            <>
-              {showRouteExplanation ? (
-                <Text className="text-sm text-foreground-muted">
-                  <T>
-                    Applies to the route marked In use. Other routes may have different permissions
-                    and have not been checked.
-                  </T>
-                </Text>
-              ) : null}
-              {AUTH_SCOPE_OPTIONS.map(({ scope, title }) => (
-                <Text key={scope} className="text-sm text-foreground">
-                  {sessionGrantsScope(session, scope)
-                    ? gt`${{ scope: messages(title) }}: Allowed`
-                    : gt`${{ scope: messages(title) }}: Not granted`}
-                </Text>
-              ))}
-            </>
-          ) : (
-            <Text className="text-sm text-foreground-muted">
-              {sessionPermissionsUnavailableMessage(
-                {
-                  connected,
-                  failed: sessionResult._tag === "Failure",
-                  rejected:
-                    sessionResult._tag !== "Failure" &&
-                    !sessionResult.waiting &&
-                    session?.authenticated === false,
-                },
-                messages,
-              )}
-            </Text>
-          )}
-        </View>
-      ) : null}
-    </>
   );
 }
 

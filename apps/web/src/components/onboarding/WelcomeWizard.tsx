@@ -1,3 +1,23 @@
+import { useMessages } from "gt-react";
+import {
+  type AgentSessionProjectCandidate,
+  AgentSessionSource,
+} from "@t3tools/contracts/agentSessions";
+import {
+  type EnvironmentId,
+  type ProjectId,
+  CommandId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  type ProviderInstanceId,
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+} from "@t3tools/contracts/providerInstance";
+import { type ScopedProjectRef } from "@t3tools/contracts/environment";
+import { type ServerConfig, type ServerProvider } from "@t3tools/contracts/server";
+import { AuthTerminalOperateScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import { ProviderOperationActions } from "../ProviderOperationActions";
 import {
   LANGUAGE_LABELS,
@@ -10,30 +30,13 @@ import { APP_BASE_NAME } from "../../branding";
 import { openConveneProjectConfiguration } from "../convene/ConveneProjectDialog";
 import { useAuth } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  AgentSessionProjectCandidate,
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  ScopedProjectRef,
-  ServerConfig,
-  ServerProvider,
-} from "@t3tools/contracts";
+
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AgentSessionSource,
-  AuthTerminalOperateScope,
-  CommandId,
-  defaultInstanceIdForDriver,
-  AuthOrchestrationOperateScope,
-  isManagedDriverAllowed,
-  ProviderDriverKind,
-  ThreadId,
-} from "@t3tools/contracts";
+
 import * as Schema from "effect/Schema";
 import {
   ArrowRightIcon,
@@ -88,12 +91,12 @@ import {
 import { terminalEnvironment } from "../../state/terminal";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { connectPairing } from "../../connection/onboarding";
-import { getProviderSummary } from "../settings/providerStatus";
+import { getProviderSummary } from "@t3tools/client-runtime/provider-status";
 import { providerClients } from "../settings/providerDriverMeta";
 import { ChatGptWelcomeCoordinator } from "../settings/ChatGptWelcomeCoordinator";
 import { AddManagedCodexAccountDialog, CodexSetupSection } from "../settings/CodexSetupSection";
-import { readCodexSetupMode } from "../settings/CodexSetupSection.logic";
-import { buildProviderInstanceUpdatePatch } from "../settings/SettingsPanels.logic";
+import { readCodexSetupMode } from "@t3tools/client-runtime/provider-instance-settings";
+import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
 import { presentSavedCloudEnvironmentConnection } from "../cloud/cloudEnvironmentConnectionPresentation";
@@ -112,7 +115,7 @@ import { WizardPanel, WizardSteps, WizardPopup, WizardHeader } from "../ui/wizar
 import { Dialog } from "../ui/dialog";
 import { toastManager } from "../ui/toast";
 import { cn } from "../../lib/utils";
-import { formatRelativeTime } from "../../timestampFormat";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 
 type WizardStep = "connection" | "agents" | "convene" | "import";
 const NO_ENVIRONMENTS: readonly EnvironmentId[] = [];
@@ -989,7 +992,7 @@ function OnboardingCodexSetup({
   readonly onAutoStartConsumed: () => void;
 }) {
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  const update = useAtomCommand(serverEnvironment.updateSettings, "Codex setup settings");
+  const update = usePersistEnvironmentProviderInstanceMutation(environmentId);
   const instanceId =
     createdAccount?.instanceId ??
     provider?.instanceId ??
@@ -1008,23 +1011,18 @@ function OnboardingCodexSetup({
     instance.config.setupMode === "existing";
   const changeMode = (setupMode: "managed" | "existing") => {
     void update({
-      environmentId,
-      input: {
-        patch: buildProviderInstanceUpdatePatch({
-          settings,
-          instanceId,
-          instance: {
-            ...instance,
-            enabled: true,
-            config: {
-              ...(instance.config !== null && typeof instance.config === "object"
-                ? instance.config
-                : {}),
-              enabled: true,
-              setupMode,
-            },
-          },
-        }),
+      operation: "upsert",
+      instanceId,
+      instance: {
+        ...instance,
+        enabled: true,
+        config: {
+          ...(instance.config !== null && typeof instance.config === "object"
+            ? instance.config
+            : {}),
+          enabled: true,
+          setupMode,
+        },
       },
     });
   };
@@ -1072,7 +1070,7 @@ function AgentCard({
   // surrounding UI copy is.
   const displayName =
     provider?.displayName || (driver === "claudeAgent" ? "Claude Code" : (meta?.label ?? driver));
-  const summary = getProviderSummary(provider, t);
+  const summary = getProviderSummary(provider, useMessages(), t);
   const providerState = getOnboardingProviderState(provider);
 
   return (
@@ -1879,8 +1877,8 @@ function ImportRowMeta({
   readonly threadCount: number;
   readonly lastActiveAt: string | null;
 }) {
-  const relative = lastActiveAt === null ? null : formatRelativeTime(lastActiveAt);
-  const age = relative === null ? "" : relative.suffix === null ? "now" : relative.value;
+  const resolve = useMessages();
+  const age = lastActiveAt === null ? "" : formatCompactRelativeTime(lastActiveAt, resolve);
   return (
     <span className="ml-auto grid shrink-0 grid-cols-[1rem_1rem_1rem_2.5rem_2.25rem] items-center gap-x-1 text-xs text-muted-foreground tabular-nums">
       {AgentSessionSource.literals.map((source) => (

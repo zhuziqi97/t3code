@@ -1,5 +1,6 @@
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useTranslate } from "../../i18n";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+
 import { useLocation } from "@tanstack/react-router";
 import { create } from "zustand";
 import { lazy, Suspense } from "react";

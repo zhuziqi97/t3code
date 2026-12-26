@@ -28,6 +28,16 @@ const conveneBuildInfo = NodeFS.existsSync(buildInfoUrl)
       source_commit: string;
     })
   : null;
+const sourceDir = NodePath.join(import.meta.dirname, "src");
+const serverAssets = Object.fromEntries(
+  NodeFS.globSync("**/*.raw.{html,js,mjs,cjs}", { cwd: sourceDir })
+    .sort()
+    .map((file) => [
+      file.replaceAll("\\", "/"),
+      NodeFS.readFileSync(NodePath.join(sourceDir, file), "utf8"),
+    ]),
+);
+
 const repoEnv = loadRepoEnv();
 const serverManifestPath = NodePath.join(import.meta.dirname, "package.json");
 const buildVersion = process.env.APP_VERSION?.trim() || resolveConveneVersion(packageJson.version);
@@ -48,6 +58,7 @@ const packBootstrap = packMode === "1";
 const packExecutable = packBootstrap || packMode === "bundle";
 const cliAssetDir = process.env.T3CODE_CLI_ASSET_DIR ?? "";
 if (packExecutable && !cliAssetDir) throw new Error("Build the executable with build:exe.");
+const bundledOfficeEngines = new Set<string>();
 const SEA_TARGETS = {
   "darwin-arm64": { platform: "darwin", arch: "arm64" },
   "darwin-x64": { platform: "darwin", arch: "x64" },
@@ -107,13 +118,45 @@ export default mergeConfig(
             };
           },
         },
+        {
+          // T3 always launches the user's Copilot CLI. The SDK's in-process runtime is unused, and
+          // it imports koffi, which a single executable cannot load.
+          name: "t3code:copilot-in-process-runtime",
+          load: {
+            filter: { id: /copilot-sdk[\\/]dist[\\/]ffiRuntimeHost\.js$/ },
+            handler: () => ({ code: "export const FfiRuntimeHost = undefined;", moduleType: "js" }),
+          },
+        },
+        {
+          // The web client beside the bundle already ships these engines.
+          name: "t3code:office-engines",
+          transform: {
+            filter: { id: /@betteroffice/, code: /_bg\.wasm/ },
+            handler: (source) => ({
+              map: null,
+              code: source.replaceAll(
+                /new URL\("\.\/generated\/(?:edit\/)?((?:docx_edit|pptx_wasm|xlsx_wasm)_bg)\.wasm",import\.meta\.url\)/g,
+                (_, engine: string) => {
+                  bundledOfficeEngines.add(engine);
+                  const assets = 'new URL("./client/assets/",import.meta.url)';
+                  return `new URL(process.getBuiltinModule("node:fs").readdirSync(${assets}).find((name)=>name.startsWith("${engine}-")),${assets})`;
+                },
+              ),
+            }),
+          },
+          buildEnd() {
+            if (!packBootstrap && bundledOfficeEngines.size !== 3)
+              this.error("BetterOffice changed how it locates its engines.");
+          },
+        },
       ],
       // SEA embeds one entry; expose the workers as hidden subcommands.
+      // Desktop precompiles server.mjs. Shared chunks can also be named server-<hash>.mjs.
       entry: packBootstrap
         ? ["src/bin.ts"]
         : packExecutable
           ? ["src/binMain.ts"]
-          : ["src/bin.ts", "src/claude-history-worker.ts"],
+          : ["src/bin.ts", "src/claude-history-worker.ts", "src/server.ts"],
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
       sourcemap: !packExecutable,
       // V8 keeps every loaded module's source resident.
@@ -158,6 +201,13 @@ export default mergeConfig(
         __CONVENE_BUILD_ID__: JSON.stringify(conveneBuildInfo?.build_id ?? null),
         __CONVENE_SOURCE_COMMIT__: JSON.stringify(conveneBuildInfo?.source_commit ?? null),
         __T3CODE_CONVENE_VERSION__: JSON.stringify(buildVersion),
+        __T3CODE_SERVER_ASSETS__: JSON.stringify(serverAssets),
+        __T3CODE_PI_MCP_EXTENSION__: JSON.stringify(
+          NodeFS.readFileSync(
+            new URL("../../packages/provider-pi/src/server/mcpExtension.ts", import.meta.url),
+            "utf8",
+          ),
+        ),
         __T3CODE_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),
         __T3CODE_TELEMETRY_CHANNEL__: JSON.stringify(telemetryChannel),
         __T3CODE_BUILD_RELAY_URL__: JSON.stringify(repoEnv.T3CODE_RELAY_URL?.trim() ?? ""),

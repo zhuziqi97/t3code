@@ -1,9 +1,6 @@
-import type {
-  ConveneProjectConfiguration,
-  ConveneIdeRequest,
-  ConveneStatus,
-  ProjectId,
-} from "@t3tools/contracts";
+import type { ConveneProjectConfiguration, ConveneStatus } from "@t3tools/contracts/convene";
+import type { ConveneIdeRequest } from "@t3tools/contracts/conveneIde";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
 import { workspaceRelativeFilePath, normalizeProjectPathForComparison } from "@t3tools/shared/path";
 

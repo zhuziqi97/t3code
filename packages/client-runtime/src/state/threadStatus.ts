@@ -41,9 +41,7 @@ export type ThreadListRowStatusInput = ThreadListStatusInput & ThreadUnseenCompl
 export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolean {
   const completedAt = thread.latestRun?.completedAt;
   if (!completedAt) return false;
-  if (thread.latestRun?.status === "interrupted" || thread.latestRun?.status === "cancelled") {
-    return false;
-  }
+  if (thread.latestRun?.status !== "completed") return false;
   // A scheduled check that said nothing has no result to mark Done.
   if (thread.source?.latestRunQuiet === true) return false;
   const completedAtMs = Date.parse(completedAt);

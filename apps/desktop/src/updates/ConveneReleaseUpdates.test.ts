@@ -11,14 +11,12 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
-import {
-  HttpClient,
-  HttpClientResponse,
-  FetchHttpClient,
-  HttpRouter,
-  HttpServer,
-  HttpServerResponse,
-} from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
@@ -34,7 +32,7 @@ import type { ConveneRelease } from "./conveneRelease.ts";
 import type {
   DesktopTelemetryRequestDesktopUpdate,
   DesktopUpdateStatusReport,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/resourceTelemetry";
 
 const release = (version: string, build_id = version) => ({
   version,

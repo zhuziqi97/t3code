@@ -1,4 +1,4 @@
-import type { ProviderOptionDescriptor } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createI18n } from "./i18n/index.ts";

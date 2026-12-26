@@ -1,3 +1,4 @@
+import { type MessageKey } from "@t3tools/client-runtime/i18n";
 import {
   GitMergeIcon,
   GitPullRequestArrowIcon,
@@ -8,8 +9,7 @@ import {
   Unlink2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import type { PullRequestState } from "@t3tools/contracts";
-import type { MessageKey } from "@t3tools/client-runtime/i18n";
+import type { PullRequestState } from "@t3tools/contracts/pullRequest";
 
 export const PullRequestGlyph = {
   pullRequest: GitPullRequestArrowIcon,

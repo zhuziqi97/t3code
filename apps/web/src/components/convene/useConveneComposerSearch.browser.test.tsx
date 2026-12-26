@@ -1,8 +1,10 @@
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import "~/index.css";
 import { act, render } from "../../../test/render";
-import { EnvironmentId, ProjectId, ThreadId, type ServerProvider } from "@t3tools/contracts";
+
 import { expect, it, vi } from "vite-plus/test";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const model = vi.hoisted(() => ({
   search: vi.fn(),
@@ -76,6 +78,8 @@ function Harness(props: {
   return (
     <ComposerCommandMenu
       listId="convene-test"
+      composerFormRef={{ current: null }}
+      onDismiss={() => {}}
       items={search.items}
       resolvedTheme="light"
       isLoading={search.pending}

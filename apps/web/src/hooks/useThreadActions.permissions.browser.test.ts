@@ -1,29 +1,23 @@
-import { EnvironmentAuthorizationError } from "@t3tools/contracts";
 import {
+  EnvironmentAuthorizationError,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-
-import "~/index.css";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { readThreadDetailsExpanded, setThreadDetailsExpanded } from "../threadDetailsExpandedStore";
-
 import { act, render as renderTestUi, type Screen } from "../../test/render";
-
 import { createElement, useLayoutEffect } from "react";
+import { useThreadActions } from "./useThreadActions";
 
-import * as Cause from "effect/Cause";
-
-import { AsyncResult } from "effect/reactivity";
-
-import { describe, expect, it, vi } from "vite-plus/test";
+import "~/index.css";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -274,8 +268,6 @@ vi.mock("./useSettings", async (original) => ({
       confirmThreadUnpin: true,
     }),
 }));
-
-import { useThreadActions } from "./useThreadActions";
 
 function resetThreadPanelState() {
   useRightPanelStore.setState(useRightPanelStore.getInitialState(), true);

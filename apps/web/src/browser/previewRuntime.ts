@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, PreviewRuntime, PreviewSessionSnapshot } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
-
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PreviewRuntime, PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import * as Atom from "effect/reactivity/Atom";
 import { environmentCatalog } from "~/connection/catalog";
 import { isElectron } from "~/env";
 import { isPreviewSupportedInRuntime } from "~/previewStateStore";

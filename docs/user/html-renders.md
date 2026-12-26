@@ -6,6 +6,8 @@ Agents can render self-contained HTML visuals (charts, diagrams, tables, image c
 
 Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of these screenshots"). The rendered page appears above the agent's reply, adapts to your light/dark theme, and runs sandboxed away from your T3 Code session.
 
+- **Find in thread** searches the text saved when a visual is published. It jumps to the matching visual and outlines it. You cannot search visuals published before this version or on a server without the headless browser.
+
 Published images are embedded so they stay available if the source files move. With Full access, the agent can reference a local image by path. In other modes, the image must be embedded as a `data:` URI.
 
 Before publishing, agents check their work with screenshots from a small headless browser that T3 Code keeps for itself; it never uses a browser you installed. Desktop installers and platform CLI packages include this browser component. The first preview unpacks it into T3 Code's data folder without an additional download. Browser tabs on the same environment reuse it. Source development builds can download the component on first use. Some Linux hosts need [setup](remote-access.md#browser-host-setup) before it can start. Pages publish without it.

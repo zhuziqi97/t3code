@@ -1,10 +1,10 @@
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { act, type ComponentProps, type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
-import type { ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
-import type { ZipTreeRow } from "./zipTree";
+import type { ZipTreeRow } from "@t3tools/client-runtime/zip/tree";
 
 const files = vi.hoisted(() => new Map<string, Uint8Array>());
 const navigation = vi.hoisted(() => ({ remove: null as (() => void) | null }));
@@ -26,6 +26,7 @@ vi.mock("../../lib/attachmentDownload", () => ({
 vi.mock("../../lib/mobileBranding", () => ({ isConveneMobileBuild: true }));
 vi.mock("../../lib/conveneAssetHeaders", () => ({ conveneAssetHeaders: () => undefined }));
 vi.mock("../../state/assets", () => ({
+  useNewSession: () => undefined,
   useRefreshAssetUrl: () => server.refresh,
   refreshAssetUrl: server.original,
   useFreshAssetUrl: () => AsyncResult.success({ url: "file:///first.zip", authorizedAt: 0 }),
@@ -168,6 +169,9 @@ vi.mock("./EpubFilePreview", () => ({ EpubFilePreview: () => null }));
 vi.mock("./FileMarkdownPreview", () => ({ FileMarkdownPreview: () => null }));
 vi.mock("./WorkspaceFileWebPreview", () => ({ WorkspaceFileWebPreview: () => null }));
 vi.mock("../threads/HtmlRenderWebView", () => ({ HtmlRenderWebView: () => null }));
+vi.mock("../voice-input/VoiceInputProvider", () => ({
+  useGlobalVoiceInput: () => ({ pendingSendOwnerKey: null }),
+}));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({
     appearance: { codeWordBreak: false },
@@ -251,10 +255,11 @@ it("saves an oversized ZIP chat attachment with progress and cancellation, indep
     fileAttachments: { maxUploadBytes: 1024 },
   };
   const { fetch } = await import("expo/fetch");
+  const archive = Uint8Array.from(files.get("file:///first.zip")!);
   vi.mocked(fetch, { partial: true }).mockImplementation(async () => ({
     ok: true,
-    headers: new Headers(),
-    body: new Response(Uint8Array.from(files.get("file:///first.zip")!)).body,
+    headers: new Headers({ "content-length": String(archive.byteLength) }),
+    body: new Response(archive).body,
   }));
   await act(async () =>
     screen.root.render(
@@ -375,7 +380,7 @@ it.each([
       if (url === original) return { ok: false, status: 503, headers: new Headers() };
       return {
         ok: true,
-        headers: new Headers(),
+        headers: new Headers({ "content-length": String(files.get("file:///first.zip")!.length) }),
         body: new Response(Uint8Array.from(files.get("file:///first.zip")!)).body,
       };
     });
@@ -383,6 +388,7 @@ it.each([
     const authorization = Promise.withResolvers<void>();
     const refresh = vi.fn(async () => fresh).mockImplementationOnce(() => signed.promise);
 
+    let automaticRetry = button === "Try again";
     function WorkspacePreview() {
       const [uri, setUri] = useState<string | null>(original);
       return (
@@ -392,6 +398,10 @@ it.each([
           uri={uri}
           sizeBytes={sizeBytes}
           refresh={async () => {
+            if (automaticRetry) {
+              automaticRetry = false;
+              return null;
+            }
             setUri(null);
             const signedUrl = await refresh();
             setUri(signedUrl);
@@ -403,6 +413,7 @@ it.each([
     }
 
     await act(async () => screen.root.render(<WorkspacePreview />));
+    await act(async () => vi.runAllTimersAsync());
     const load = screen.container.querySelector<HTMLButtonElement>(`[aria-label="${button}"]`);
     await act(async () => load!.click());
     expect(refresh).toHaveBeenCalledOnce();
@@ -417,6 +428,7 @@ it.each([
     expect(calls).toEqual(
       button === "Try again"
         ? [
+            [original, true],
             [original, true],
             [fresh, false],
           ]

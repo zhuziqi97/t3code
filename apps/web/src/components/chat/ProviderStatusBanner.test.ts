@@ -1,8 +1,9 @@
+import { createI18n } from "@t3tools/client-runtime/i18n";
 import { mSource } from "gt-react";
 import { getProviderStatusMessage } from "./ProviderStatusBanner";
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
-import { createI18n } from "@t3tools/client-runtime/i18n";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   dismissProviderStatusBannerForSession,
   getProviderStatusBannerKey,
@@ -143,5 +144,17 @@ describe("welcomeSetupFor", () => {
     expect(welcomeSetupFor({ ...provider, ...missing })).toBe(null);
     expect(welcomeSetupFor({ ...provider, ...signedOut })).toBe(null);
     expect(welcomeSetupFor({ ...provider, setup: canSetUp })).toBe(null);
+  });
+
+  it("does not offer setup before the provider's first check has finished", () => {
+    const notCheckedYet = {
+      installed: false,
+      version: null,
+      status: "warning",
+      auth: { status: "unknown" },
+      message: "Claude provider status has not been checked in this session yet.",
+      setup: { canInstall: true, canAuthenticate: true },
+    } as const;
+    expect(welcomeSetupFor({ ...provider, ...notCheckedYet })).toBe(null);
   });
 });

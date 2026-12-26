@@ -1,6 +1,8 @@
-import { EnvironmentId, ThreadId, type ThreadWorkspaceState } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ThreadWorkspaceState } from "@t3tools/contracts/workspaceRecovery";
+
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../test/render";
 

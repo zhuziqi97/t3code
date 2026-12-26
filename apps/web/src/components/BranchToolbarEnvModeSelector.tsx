@@ -1,3 +1,4 @@
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useTranslate } from "../i18n";
 import { ComposerSelectControl } from "./chat/ComposerControl";
@@ -86,23 +87,28 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           <FolderIcon className="size-3" />
         )}
         <ComposerContextLabel>
-          {forceNewWorktree
-            ? resolveEnvModeLabel("worktree", t)
-            : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, t)}
+          <bdi dir="ltr">
+            {forceNewWorktree
+              ? resolveEnvModeLabel("worktree", t)
+              : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, t)}
+          </bdi>
         </ComposerContextLabel>
       </span>
     );
 
     return (
-      <Tooltip>
-        <TooltipTrigger render={lockedRow} />
-        <TooltipPopup>
-          {forceNewWorktree
-            ? t("chat.branch.multiModelWorktree")
-            : (activeWorktreePath ??
-              resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, t))}
-        </TooltipPopup>
-      </Tooltip>
+      <SharedTooltipTrigger
+        render={lockedRow}
+        label={
+          forceNewWorktree ? (
+            t("chat.branch.multiModelWorktree")
+          ) : activeWorktreePath ? (
+            <bdi dir="ltr">{activeWorktreePath}</bdi>
+          ) : (
+            resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, t)
+          )
+        }
+      />
     );
   }
 

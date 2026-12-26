@@ -5,17 +5,17 @@ import {
   ConveneResourceSearchPage,
   type ConveneResourceSearchInput,
   type ConveneResourceSearchResult,
-  type ThreadId,
   type ConveneResourceReadInput,
   type ConveneResourceReadResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/conveneResource";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { HttpClientResponse } from "effect/http";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
 import * as ConveneConfiguration from "./ConveneConfiguration.ts";

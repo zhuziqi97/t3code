@@ -1,13 +1,7 @@
-import {
-  AuthFilesystemWriteScope,
-  AuthTerminalOperateScope,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type ConveneProjectConfiguration,
-  type ConveneStatus,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthFilesystemWriteScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ConveneProjectConfiguration, type ConveneStatus } from "@t3tools/contracts/convene";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({

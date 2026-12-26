@@ -5,6 +5,7 @@ import {
   type LanguagePreference,
 } from "@t3tools/client-runtime/i18n/languages";
 import { CLIENT_SETTINGS_STORAGE_KEY } from "../clientSettingsStorageKey";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 // Startup errors must render even when the React/i18next application chunk cannot load.
 const appName = CONVENE_DESKTOP_IDENTITY.name;
@@ -76,7 +77,6 @@ function bootMessages() {
 }
 
 /** Shows startup failures before React can replace the boot splash. */
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
 
 const FALLBACK_TRIAGE_COMMAND = `${CONVENE_DESKTOP_IDENTITY.executableName} triage`;
 const LAST_FAILURE_KEY = "t3code:boot-failed-at";

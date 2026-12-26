@@ -7,7 +7,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ConveneManageInput } from "@t3tools/contracts";
+import { ConveneManageInput } from "@t3tools/contracts/convene";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HttpClientError from "effect/http/HttpClientError";

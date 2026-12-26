@@ -1,5 +1,5 @@
 import { createI18n, resolveLanguage } from "@t3tools/client-runtime/i18n";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -92,7 +92,7 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const syncLanguage = Effect.fn("desktop.tray.syncLanguage")(
+  const updateMenu = Effect.fn("desktop.tray.updateMenu")(
     function* (settings: ClientSettings) {
       if (!tray || tray.isDestroyed()) return;
       const systemLocale = yield* app.systemLocale;
@@ -125,10 +125,11 @@ const make = Effect.gen(function* () {
 
   yield* Effect.addFinalizer(() => discardTray);
 
-  const configure = Effect.fn("desktop.tray.configure")(
-    function* (open: () => void) {
-      openMain = open;
-      if (tray && !tray.isDestroyed()) return;
+  const syncLanguage = Effect.fn("desktop.tray.syncLanguage")(
+    function* (preferences: ClientSettings) {
+      yield* Ref.set(state.closeToTray, preferences.keepRunningInTray);
+      if (!preferences.keepRunningInTray) return yield* discardTray;
+      if (tray && !tray.isDestroyed()) return yield* updateMenu(preferences);
       const icons = yield* assets.iconPaths;
       const path = environment.platform === "win32" ? icons.ico : icons.png;
       if (Option.isNone(path)) {
@@ -147,10 +148,7 @@ const make = Effect.gen(function* () {
         },
         catch: (cause) => new DesktopTraySetupError({ platform: environment.platform, cause }),
       });
-      const settings = yield* clientSettings.get.pipe(
-        Effect.orElseSucceed(() => Option.none<ClientSettings>()),
-      );
-      yield* syncLanguage(Option.getOrElse(settings, () => DEFAULT_CLIENT_SETTINGS));
+      yield* updateMenu(preferences);
       if (environment.platform === "linux" && tray && !tray.isDestroyed()) {
         linuxHost = new LinuxTrayHost(restoreTaskbarEntry);
         linuxHost.onHostReady = () => {
@@ -167,15 +165,29 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  const configure = Effect.fn("desktop.tray.configure")(function* (open: () => void) {
+    openMain = open;
+    const stored = yield* clientSettings.get.pipe(
+      Effect.orElseSucceed(() => Option.none<ClientSettings>()),
+    );
+    yield* syncLanguage(Option.getOrElse(stored, () => DEFAULT_CLIENT_SETTINGS));
+  });
+
   // A Tray object can outlive its shell registration. Make one attempt per recovery event.
   let recovering = false;
   const recoverTray = Effect.fn("desktop.tray.recover")(function* () {
     const open = openMain;
-    if (recovering || !open || (yield* Ref.get(state.quitting))) return false;
+    if (
+      recovering ||
+      !open ||
+      !(yield* Ref.get(state.closeToTray)) ||
+      (yield* Ref.get(state.quitting))
+    )
+      return false;
     recovering = true;
     return yield* Effect.gen(function* () {
       if (yield* canUseTray()) return true;
-      if (yield* Ref.get(state.quitting)) return false;
+      if ((yield* Ref.get(state.quitting)) || !(yield* Ref.get(state.closeToTray))) return false;
       yield* discardTray;
       yield* configure(open);
       return yield* canUseTray();
@@ -214,7 +226,12 @@ const make = Effect.gen(function* () {
           );
           available = yield* canUseTray();
         }
-        if (window.isDestroyed() || (yield* Ref.get(state.quitting))) return;
+        if (
+          window.isDestroyed() ||
+          (yield* Ref.get(state.quitting)) ||
+          !(yield* Ref.get(state.closeToTray))
+        )
+          return;
         if (available) {
           hiddenWindow = window;
           window.hide();
@@ -233,7 +250,12 @@ const make = Effect.gen(function* () {
           },
           window,
         );
-        if (window.isDestroyed() || (yield* Ref.get(state.quitting))) return;
+        if (
+          window.isDestroyed() ||
+          (yield* Ref.get(state.quitting)) ||
+          !(yield* Ref.get(state.closeToTray))
+        )
+          return;
         if (response === 1) yield* app.quit;
         else if (response === 0) {
           window.setSkipTaskbar(false);

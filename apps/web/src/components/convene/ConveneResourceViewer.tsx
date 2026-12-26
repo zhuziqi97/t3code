@@ -1,6 +1,7 @@
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+
 import type { ConveneResourceSurface } from "../../rightPanelStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useTranslate } from "../../i18n";

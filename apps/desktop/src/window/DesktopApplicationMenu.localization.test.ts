@@ -3,11 +3,8 @@ import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  type ClientSettings,
-  type DesktopUpdateState,
-} from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -258,7 +255,7 @@ describe("DesktopApplicationMenu language preference", () => {
     const templates: MenuTemplate[] = [];
     const snapShots: ClientSettings[] = [];
     const failure = new DesktopClientSettings.DesktopClientSettingsWriteError({
-      operation: "write-temporary-file",
+      operation: "write-file",
       path: "/isolated/client-settings.json",
       cause: new Error("disk full"),
     });

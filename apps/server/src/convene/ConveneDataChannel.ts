@@ -8,7 +8,7 @@ import {
   ConveneHttpEnd,
   ConveneDataResult,
   ConveneIntegrationError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/convene";
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";

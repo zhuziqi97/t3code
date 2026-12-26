@@ -5,7 +5,12 @@ import { discoverMuseModels } from "./modelCatalog.ts";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "@effect/vitest";
 
-import { museModelCapabilities, resolveMuseReasoningEffort } from "./modelCatalog.ts";
+import {
+  museModelCapabilities,
+  resolveMuseProbeTimeoutMs,
+  resolveMuseReasoningEffort,
+  resolveMuseStartupTimeoutMs,
+} from "./modelCatalog.ts";
 
 const settings = Schema.decodeSync(MuseSettings)({});
 const host = (catalog: Record<string, unknown>): MuseSdkHost => ({
@@ -116,5 +121,15 @@ describe("Muse model catalog", () => {
     expect(resolveMuseReasoningEffort(restricted, "low")).toBe("low");
     expect(resolveMuseReasoningEffort(museModelCapabilities({ variants: [] }), "max")).toBe("max");
     expect(resolveMuseReasoningEffort(undefined, "max")).toBe("max");
+  });
+
+  it("gives the Windows launcher chain extra time without changing other platforms", () => {
+    expect(resolveMuseStartupTimeoutMs("linux", {})).toBe(8_000);
+    expect(resolveMuseStartupTimeoutMs("win32", {})).toBe(20_000);
+    expect(resolveMuseProbeTimeoutMs(4_000, "linux", {})).toBe(4_000);
+    expect(resolveMuseProbeTimeoutMs(4_000, "win32", {})).toBe(16_000);
+    const override = { T3CODE_MUSE_PROBE_TIMEOUT_MS: "10000" };
+    expect(resolveMuseStartupTimeoutMs("linux", override)).toBe(10_000);
+    expect(resolveMuseStartupTimeoutMs("win32", override)).toBe(20_000);
   });
 });

@@ -1,23 +1,18 @@
 import * as HttpMethod from "effect/http/HttpMethod";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
-import {
-  AuthFilesystemWriteScope,
-  AuthTerminalOperateScope,
-  ConveneIdeRequest,
-} from "@t3tools/contracts";
+import { AuthFilesystemWriteScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import { ConveneIdeRequest } from "@t3tools/contracts/conveneIde";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
-import {
-  HttpClient,
-  HttpClientRequest,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerRespondable,
-  HttpServerResponse,
-} from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { authenticateMediaRequest, failEnvironmentScopeRequired } from "../auth/http.ts";
 import * as ConveneIde from "./ConveneIde.ts";

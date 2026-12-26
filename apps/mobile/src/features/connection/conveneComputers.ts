@@ -1,5 +1,5 @@
 import type { SupervisorConnectionState } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import type { RunnerConnectionIssue } from "./conveneAccess";
 import type { ConveneRunner } from "./conveneAccountApi";

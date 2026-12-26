@@ -2,7 +2,7 @@ import "~/index.css";
 import { act, fakeTimers, render as renderTestUi, type Screen } from "../../test/render";
 import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
 
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PreviewStreamEvents } from "@t3tools/client-runtime/preview/server-browser-stream";
 import { expect, it, vi } from "vite-plus/test";
 

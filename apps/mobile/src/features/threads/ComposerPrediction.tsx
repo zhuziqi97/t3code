@@ -1,5 +1,5 @@
 import {
-  hasComposerDraftOperation,
+  hasComposerDraftOperations,
   subscribeComposerDraftOperations,
 } from "../../state/composerDraftOperations";
 import { environmentCatalog } from "../../connection/catalog";
@@ -11,8 +11,8 @@ import {
 } from "@t3tools/client-runtime/composer-prediction";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -75,7 +75,7 @@ export function ComposerPrediction(props: {
         ) === true,
       blocked:
         input.blocked ||
-        hasComposerDraftOperation(input.draftKey) ||
+        hasComposerDraftOperations(input.draftKey) ||
         !input.focused ||
         !isAppActive() ||
         appAtomRegistry.get(composerContextImportsAtom)[input.draftKey] === true,

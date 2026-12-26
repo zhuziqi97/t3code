@@ -1,4 +1,4 @@
-import type { ConveneMobileWorkflow } from "@t3tools/contracts";
+import type { ConveneMobileWorkflow } from "@t3tools/contracts/conveneMobile";
 import { View } from "react-native";
 import { msg, useMessages } from "gt-react-native";
 

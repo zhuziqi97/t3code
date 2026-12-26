@@ -2,7 +2,8 @@ import {
   ConveneMcpCapabilities,
   ConveneMcpScope,
   type ConveneProjectConfiguration,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/convene";
+
 import * as Schema from "effect/Schema";
 
 const Draft = Schema.Struct({

@@ -67,7 +67,7 @@ export function CliCommandSettingsRow() {
     : state.wslDistro !== undefined
       ? !installed
         ? resolve(
-            msg`Run T3 Code's CLI as \`c3-code\` from any terminal in WSL (${{ distro: state.wslDistro }}).`,
+            msg`Run C3 Code's CLI as \`c3-code\` from any terminal in WSL (${{ distro: state.wslDistro }}).`,
           )
         : state.onPath
           ? resolve(

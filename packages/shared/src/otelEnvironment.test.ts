@@ -37,6 +37,14 @@ describe("OtelEnvironment", () => {
       resourceAttributes: { team: "core", message: "hello world" },
       warnings: [],
     },
+    {
+      name: "trims whitespace around keys and values without touching encoded spaces",
+      env: {
+        OTEL_RESOURCE_ATTRIBUTES: "team=core, host.name = build-7 ,message=%20kept%20",
+      },
+      resourceAttributes: { team: "core", "host.name": "build-7", message: " kept " },
+      warnings: [],
+    },
   ])("resource attributes: $name", ({ env, resourceAttributes, warnings }) =>
     Effect.gen(function* () {
       const resolved = yield* load(env);
@@ -221,31 +229,12 @@ describe("OtelEnvironment", () => {
 });
 
 describe("isRelayTracingEnabled", () => {
-  it("turns off for DO_NOT_TRACK, even when T3 telemetry is on", () => {
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "1" }));
+  it("keeps product traces off even with an explicit opt-in", () => {
+    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({}));
     assert.isFalse(
       OtelEnvironment.isRelayTracingEnabled({
-        DO_NOT_TRACK: "true",
-        T3CODE_TELEMETRY_ENABLED: "1",
-      }),
-    );
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "0" }));
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "" }));
-  });
-
-  it("defaults on and respects the T3CODE SDK override of the standard kill switch", () => {
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({}));
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ OTEL_SDK_DISABLED: "true" }));
-    assert.isTrue(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "true",
+        T3CODE_TELEMETRY_ENABLED: "true",
         T3CODE_OTEL_SDK_DISABLED: "false",
-      }),
-    );
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "true",
       }),
     );
   });
@@ -275,15 +264,33 @@ describe("isRelayTracingEnabled", () => {
   );
 });
 
-describe("isCiEnvironment", () => {
-  it("treats a set CI variable as CI, except empty, false, and 0", () => {
-    assert.isFalse(OtelEnvironment.isCiEnvironment({}));
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ CI: "1" }));
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ TF_BUILD: "True" }));
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ BITBUCKET_BUILD_NUMBER: "42" }));
-    for (const value of ["", " ", "false", "FALSE", "0"]) {
-      assert.isFalse(OtelEnvironment.isCiEnvironment({ CI: value }), `CI=${value}`);
-    }
-    assert.isTrue(OtelEnvironment.isCiEnvironment({ CI: "false", GITLAB_CI: "true" }));
+describe("resolveTelemetryStatus", () => {
+  it("keeps a saved choice separate from the effective C3 tier", () => {
+    assert.deepStrictEqual(OtelEnvironment.resolveTelemetryStatus({ env: {} }), {
+      effectiveTier: "off",
+      configuredTier: "off",
+    });
+    assert.deepStrictEqual(
+      OtelEnvironment.resolveTelemetryStatus({
+        env: { T3CODE_TELEMETRY_TIER: "full" },
+        configuredTier: "full",
+      }),
+      { effectiveTier: "off", configuredTier: "full" },
+    );
+  });
+
+  it("retains a managed policy denial", () => {
+    assert.deepStrictEqual(
+      OtelEnvironment.resolveTelemetryStatus({
+        env: {},
+        deniedByPolicy: "Acme",
+      }),
+      {
+        effectiveTier: "off",
+        configuredTier: "off",
+        lockedBy: "managed_policy",
+        lockDetail: "Acme",
+      },
+    );
   });
 });

@@ -1,4 +1,5 @@
-import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -47,6 +48,8 @@ it.effect("records each delegated task's final outcome once, without ids or prom
           status: "completed",
           callerProvider: "codex",
           callerModel: "gpt-5.5",
+          callerRawModel: "gpt-5.5",
+          targetRawModel: "claude-opus-5-5",
           targetProvider: "claudeAgent",
           targetModel: "claude-opus-5-5",
           crossProvider: true,
@@ -61,7 +64,7 @@ it.effect("records each delegated task's final outcome once, without ids or prom
         Layer.provide(
           Layer.mergeAll(
             Layer.mock(Orchestrator.OrchestratorV2)({
-              streamDomainEvents: Stream.empty,
+              streamReactorEvents: () => Stream.empty,
               getThreadShell: () =>
                 ++shellLookups === 1
                   ? Effect.die("thread store unavailable")
@@ -86,18 +89,15 @@ it.effect("records each delegated task's final outcome once, without ids or prom
                 } as never,
               ]),
             }),
-            Layer.succeed(
-              AnalyticsService.AnalyticsService,
-              AnalyticsService.AnalyticsService.of({
-                record: (event, properties) =>
-                  Effect.sync(() => {
-                    recorded.push({ event, properties });
-                    return true;
-                  }),
-                flush: Effect.void,
-                recordOwners: () => Effect.void,
-              }),
-            ),
+            Layer.mock(AnalyticsService.AnalyticsService)({
+              record: (event, properties) =>
+                Effect.sync(() => {
+                  recorded.push({ event, properties });
+                  return true;
+                }),
+              flush: Effect.void,
+              recordOwners: () => Effect.void,
+            }),
           ),
         ),
       ),

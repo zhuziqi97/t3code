@@ -2,7 +2,8 @@ import "~/index.css";
 import { act, fakeTimers, render as renderTestUi, type Screen } from "../../../test/render";
 
 import { expect, it, vi } from "vite-plus/test";
-import { DEFAULT_CLIENT_SETTINGS, type DesktopSnapShotState } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { type DesktopSnapShotState } from "@t3tools/contracts/ipc";
 import { changeLanguage } from "../../i18n";
 import { SnapShotSetupDialog } from "./SnapShotSetupDialog";
 import type { ComponentProps } from "react";

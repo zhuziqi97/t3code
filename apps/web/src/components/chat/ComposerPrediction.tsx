@@ -1,8 +1,10 @@
+import { type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 import { randomUUID } from "~/lib/utils";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { environmentCatalog } from "../../connection/catalog";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -11,7 +13,7 @@ import {
   threadPredictionContext,
 } from "@t3tools/client-runtime/composer-prediction";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { ProviderInstanceId, ScopedThreadRef } from "@t3tools/contracts";
+
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import {
   composerDraftHasUserContent,

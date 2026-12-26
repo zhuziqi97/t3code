@@ -1,8 +1,7 @@
-import {
-  type EditorId,
-  type EnvironmentId,
-  type ResolvedKeybindingsConfig,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type EditorId } from "@t3tools/contracts/editor";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+
 import { useEffect } from "react";
 import {
   readPreferredEditor,
@@ -23,23 +22,25 @@ export const OPEN_FAVORITE_EDITOR_ATTRIBUTE = "data-open-favorite-editor";
 
 /**
  * `editor.openFavorite` presses the marked OpenInPicker primary button, so the shortcut opens
- * exactly what the button on screen would. A missing or disabled button leaves the chord to the
+ * exactly what the button on screen would. A missing button leaves the chord to the
  * bubble-phase fallback below. Capture phase, so a focused terminal does not swallow the chord.
  */
-export function registerOpenFavoriteEditorCommand(): () => void {
+export function registerOpenFavoriteEditorCommand(view: Window = window): () => void {
   return registerCommands(
     {
       "editor.openFavorite": (event) => {
         if (event.repeat) return false;
         const button = [
-          ...document.querySelectorAll<HTMLButtonElement>(`[${OPEN_FAVORITE_EDITOR_ATTRIBUTE}]`),
+          ...view.document.querySelectorAll<HTMLButtonElement>(
+            `[${OPEN_FAVORITE_EDITOR_ATTRIBUTE}]`,
+          ),
         ].at(-1);
-        if (button === undefined || button.disabled) return false;
+        if (button === undefined) return false;
         event.preventDefault();
-        button.click();
+        if (!button.disabled) button.click();
       },
     },
-    { capture: true },
+    { view, capture: true },
   );
 }
 

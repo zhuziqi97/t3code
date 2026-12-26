@@ -2,7 +2,7 @@ import { isLanguagePreference, type LanguagePreference } from "@t3tools/client-r
 import { changeLanguage, i18n } from "../i18n";
 import { resolveLocaleSelection } from "@t3tools/client-runtime/locales";
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getNativeLocales, GTProvider, setLocale } from "gt-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";

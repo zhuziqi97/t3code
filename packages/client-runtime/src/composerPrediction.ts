@@ -3,11 +3,9 @@ import type {
   ComposerPredictionInput,
   ComposerPredictionCancelInput,
   ComposerPredictionResult,
-  EnvironmentId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerPrediction";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./state/models.ts";
 
 type PredictionUnavailableReason =

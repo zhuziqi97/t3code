@@ -1,8 +1,11 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { VISIT_DISPATCH_THROTTLE_MS } from "@t3tools/client-runtime/state/thread-visits";
-import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { RegistryContext } from "@effect/atom-react";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../test/render";

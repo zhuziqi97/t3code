@@ -4,14 +4,14 @@ import {
   resolveLanguage,
   type SupportedLanguage,
 } from "@t3tools/client-runtime/i18n";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { DesktopUpdateChannel } from "@t3tools/contracts";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 
@@ -47,6 +47,8 @@ export class DesktopApplicationMenu extends Context.Service<
   {
     readonly configure: Effect.Effect<void, DesktopClientSettings.DesktopClientSettingsReadError>;
     readonly syncLanguage: (settings: ClientSettings) => Effect.Effect<void>;
+    /** For dialogs shown before the menu exists. */
+    readonly applySavedLanguage: Effect.Effect<void>;
   }
 >()("@t3tools/desktop/window/DesktopApplicationMenu") {}
 
@@ -89,9 +91,6 @@ const trackLabel = (channel: DesktopUpdateChannel) =>
   channel === "nightly"
     ? m(msg({ context: "release track" })`Nightly`)
     : m(msg({ context: "release track" })`Stable`);
-
-const describeUpdate = (version: string | null) =>
-  version === null ? "A new version of C3 Code" : `C3 Code ${version}`;
 
 type MenuTranslate = ReturnType<typeof createI18n>["t"];
 
@@ -166,10 +165,13 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
   } else if (updateState.status === "available") {
     const { response } = yield* electronDialog.showMessageBox({
       type: "info",
-      title: "Update available",
-      message: `${describeUpdate(updateState.availableVersion)} is available.`,
-      detail: `You're running C3 Code ${updateState.currentVersion}.`,
-      buttons: ["Download", "Later"],
+      title: m(msg("Update available")),
+      message:
+        updateState.availableVersion === null
+          ? m(msg("A new version of C3 Code is available."))
+          : m(msg`C3 Code ${{ version: updateState.availableVersion }} is available.`),
+      detail: m(msg`You're running C3 Code ${{ version: updateState.currentVersion }}.`),
+      buttons: [m(msg({ context: "button, downloads an app update" })`Download`), m(msg("Later"))],
       defaultId: 0,
       cancelId: 1,
     });
@@ -177,9 +179,12 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
   } else if (updateState.status === "downloading") {
     yield* electronDialog.showMessageBox({
       type: "info",
-      title: "Update downloading",
-      message: `${describeUpdate(updateState.availableVersion)} is already downloading.`,
-      buttons: ["OK"],
+      title: m(msg("Update downloading")),
+      message:
+        updateState.availableVersion === null
+          ? m(msg("A new version of C3 Code is already downloading."))
+          : m(msg`C3 Code ${{ version: updateState.availableVersion }} is already downloading.`),
+      buttons: [m(msg("OK"))],
     });
   } else if (updateState.status === "error") {
     yield* electronDialog.showMessageBox({
@@ -522,6 +527,13 @@ export const make = Effect.gen(function* () {
     currentTranslate = t;
   });
 
+  const applySavedLanguage = Effect.gen(function* () {
+    const preferences = Option.getOrElse(yield* clientSettings.get, () => DEFAULT_CLIENT_SETTINGS);
+    yield* applyLanguage(
+      resolveLanguage(preferences.languagePreference, [yield* electronApp.systemLocale]),
+    );
+  }).pipe(Effect.ignore);
+
   const configure = Effect.gen(function* () {
     const settings = yield* clientSettings.get;
     yield* syncLanguage(
@@ -534,6 +546,7 @@ export const make = Effect.gen(function* () {
   return DesktopApplicationMenu.of({
     configure,
     syncLanguage,
+    applySavedLanguage,
   });
 });
 

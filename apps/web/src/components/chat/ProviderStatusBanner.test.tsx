@@ -1,5 +1,7 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import { mSource } from "gt-react";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+
 import { describe, expect, it } from "vite-plus/test";
 import { createI18n } from "@t3tools/client-runtime/i18n";
 

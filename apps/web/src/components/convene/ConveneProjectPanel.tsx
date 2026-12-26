@@ -1,5 +1,6 @@
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useTranslate } from "../../i18n";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+
 import { useState } from "react";
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { Tabs } from "@base-ui/react/tabs";

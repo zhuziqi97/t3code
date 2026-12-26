@@ -2,7 +2,7 @@ import { resolveChineseMessage } from "../../test/gtCatalog";
 import { buildDraftActionMenuItems } from "./threadActionMenu.logic";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
 import {
   buildSidebarThreadMenuItems,

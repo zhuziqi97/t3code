@@ -1,4 +1,4 @@
-import type { ConveneMobileScope } from "@t3tools/contracts";
+import type { ConveneMobileScope } from "@t3tools/contracts/conveneMobile";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";

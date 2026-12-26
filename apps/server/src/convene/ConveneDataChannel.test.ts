@@ -12,15 +12,13 @@ import * as Exit from "effect/Exit";
 
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
-import { type ConveneDataResult } from "@t3tools/contracts";
-import {
-  HttpClientRequest,
-  HttpClientResponse,
-  HttpRouter,
-  HttpServer,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import type { ConveneDataResult } from "@t3tools/contracts/convene";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as ConveneDataChannel from "./ConveneDataChannel.ts";
 import * as ConveneNative from "./ConveneNative.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";

@@ -1,10 +1,15 @@
-import { vi } from "vite-plus/test";
-import { updateActionFor } from "./bootError";
-import type { DesktopUpdateState } from "@t3tools/contracts";
-import type { DesktopBridge, DesktopCliCommandState } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
-
-import { type BootErrorEnvironment, buildErrorReport, resolveTriageCommand } from "./bootError";
+import { vi, describe, expect, it } from "vite-plus/test";
+import {
+  updateActionFor,
+  type BootErrorEnvironment,
+  buildErrorReport,
+  resolveTriageCommand,
+} from "./bootError";
+import type {
+  DesktopUpdateState,
+  DesktopBridge,
+  DesktopCliCommandState,
+} from "@t3tools/contracts/ipc";
 
 const desktopWith = (getState: () => Promise<DesktopCliCommandState>) =>
   ({ cliCommand: { getState } }) as unknown as DesktopBridge;

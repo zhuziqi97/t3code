@@ -1,8 +1,8 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { RemoteOpenResolution } from "./remoteOpen";
+import { resolveFileContextMenuAbsolutePath, useFileContextMenu } from "./fileContextMenu";
 
 const state = vi.hoisted(() => ({
   config: {
@@ -34,6 +34,7 @@ vi.mock("./state/session", () => ({
 vi.mock("./browserEditorAction", () => ({
   useBrowserEditorAction: () => ({ unavailableReason: null, open: state.browser }),
 }));
+vi.mock("./components/files/useFileCopy", () => ({ useFileCopy: () => null }));
 vi.mock("./editorMenuIcons", () => ({
   useEditorMenuIcons: () => new Map([["vscode", "data:image/png,fixture"]]),
 }));
@@ -56,8 +57,6 @@ vi.mock("./i18n", () => ({
   useTranslate: () => (key: string) => key,
 }));
 vi.mock("./components/ui/toast", () => ({ toastManager: { add: state.toast } }));
-
-import { resolveFileContextMenuAbsolutePath, useFileContextMenu } from "./fileContextMenu";
 
 const BASE_TARGET = {
   environmentId: EnvironmentId.make("environment-local"),

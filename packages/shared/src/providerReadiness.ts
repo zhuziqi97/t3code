@@ -1,4 +1,4 @@
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 /** Discovery warnings do not revoke installation or a live execution capability. */
 export function isProviderReady(

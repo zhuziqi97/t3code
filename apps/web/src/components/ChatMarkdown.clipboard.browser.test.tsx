@@ -1,3 +1,13 @@
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ComposerContextClipboardFragment } from "@t3tools/contracts/composerContextClipboard";
+import {
+  type OrchestrationMessageContext,
+  type ThreadContextRecord,
+} from "@t3tools/contracts/composerContext";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2Command,
+} from "@t3tools/contracts/orchestrationV2";
 import {
   AVAILABLE_CONNECTION_STATE,
   EnvironmentSupervisor,
@@ -11,24 +21,16 @@ import {
 } from "@t3tools/client-runtime/rpc";
 import { createRuntimeCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { startThreadTurn } from "@t3tools/client-runtime/operations";
-import {
-  CommandId,
-  EnvironmentId,
-  type ComposerContextClipboardFragment,
-  type OrchestrationMessageContext,
-  type ThreadContextRecord,
-  MessageId,
-  ORCHESTRATION_V2_WS_METHODS,
-  ThreadId,
-  type OrchestrationV2Command,
-} from "@t3tools/contracts";
+
 import * as Effect from "effect/Effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Layer from "effect/Layer";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { createRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import {

@@ -1,10 +1,11 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type DeviceServiceState, type DeviceHostSummary } from "@t3tools/contracts/device";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
-import { AsyncResult } from "effect/reactivity";
-import { EnvironmentId, type DeviceServiceState, type DeviceHostSummary } from "@t3tools/contracts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 const api = vi.hoisted(() => ({ configure: vi.fn(), list: vi.fn(), test: vi.fn(), allowed: true }));
 vi.mock("../../state/device", async (original) => {
@@ -271,10 +272,10 @@ it("keeps wizard step identity, native operations and one completion while switc
   ]);
 });
 
-it("keeps version details open and filters by native tool kind with raw versions and owner", async () => {
+it("keeps version details open and filters by native tool kind with raw versions and a custom action", async () => {
   await using _lifecycle = await setupLifecycle();
 
-  await render(<DeviceToolVersions tools={tools} kind="hub" owner="Raw owner" />);
+  await render(<DeviceToolVersions tools={tools} kind="hub" action={<span>Raw owner</span>} />);
   await click("Device hub: version 1.2.0. Show details");
   expect(document.body.textContent).toContain("1.20.0");
   expect(document.body.textContent).not.toContain("9.0.0");

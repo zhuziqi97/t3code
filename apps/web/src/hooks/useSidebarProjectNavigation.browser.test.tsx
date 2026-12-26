@@ -2,7 +2,7 @@ import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useUiStateStore } from "../uiStateStore";
 import { useSidebarProjectNavigation } from "./useSidebarProjectNavigation";
 

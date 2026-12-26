@@ -1,4 +1,4 @@
-import { ConveneIdeRequest, type ConveneIdeResult } from "@t3tools/contracts";
+import { ConveneIdeRequest, type ConveneIdeResult } from "@t3tools/contracts/conveneIde";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Crypto from "effect/crypto/SecureRandom";

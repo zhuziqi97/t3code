@@ -3,7 +3,7 @@ import { act, fakeTimers, render as renderTestUi, type Screen } from "../../../t
 import { type ComponentProps } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
-import type { BrowserImportSource } from "@t3tools/contracts";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
 import { changeLanguage } from "../../i18n";
 import { BrowserImportWizard } from "./BrowserImportWizard";
 import type { ImportOutcome } from "./browserImportWizard.logic";

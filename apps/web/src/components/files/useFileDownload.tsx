@@ -1,6 +1,7 @@
+import { type DesktopFileDownloadProgress } from "@t3tools/contracts/ipc";
 import { useMessages } from "gt-react";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
-import type { DesktopFileDownloadProgress } from "@t3tools/contracts";
+
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useRef, useState } from "react";
 

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ScrollView, View } from "react-native";

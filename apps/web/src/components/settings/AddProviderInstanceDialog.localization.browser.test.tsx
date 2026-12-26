@@ -4,7 +4,8 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
-import { EnvironmentId, type AcpRegistrySearchAgent } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type AcpRegistrySearchAgent } from "@t3tools/contracts/acpRegistry";
 
 const state = vi.hoisted(() => ({
   persist: vi.fn(),
@@ -12,35 +13,36 @@ const state = vi.hoisted(() => ({
   prepare: vi.fn(),
   agents: [] as AcpRegistrySearchAgent[],
 }));
-vi.mock("../../hooks/useSettings", async (original) => ({
-  ...(await original<typeof import("../../hooks/useSettings")>()),
-  useEnvironmentSettings: () => ({ providerInstances: {} }),
+vi.mock("../../hooks/useSettings", () => ({
+  useEnvironmentSettings: () => ({ providerInstances: {}, secretProviders: {} }),
   usePersistEnvironmentProviderInstanceMutation: (id: EnvironmentId) => {
     state.mutationFor(id);
     return state.persist;
   },
 }));
-vi.mock("../../state/session", async (original) => ({
-  ...(await original<typeof import("../../state/session")>()),
+vi.mock("../../state/managedPolicy", () => ({
+  useManagedPolicy: () => undefined,
+}));
+vi.mock("../../state/session", () => ({
   useEnvironmentScope: () => true,
   readEnvironmentScope: () => true,
 }));
-vi.mock("../../state/server", async (original) => {
+vi.mock("../../state/server", async () => {
   const { Atom } = await import("effect/reactivity");
   const providers = Atom.make([]);
+  const config = Atom.make({ secretReferences: false });
   return {
-    ...(await original<typeof import("../../state/server")>()),
     EMPTY_SERVER_PROVIDERS: [],
+    providersIgnoringCheckedAtAtom: () => providers,
     serverEnvironment: {
       providersValueAtom: () => providers,
-      configValueAtom: () => Atom.make({ secretReferences: false }),
+      configValueAtom: () => config,
       searchAcpRegistry: () => "controlled-search",
       prepareAcpRegistryAgent: state.prepare,
     },
   };
 });
-vi.mock("../../state/query", async (original) => ({
-  ...(await original<typeof import("../../state/query")>()),
+vi.mock("../../state/query", () => ({
   useEnvironmentQuery: () => ({
     data: { agents: state.agents },
     isPending: false,
@@ -48,12 +50,10 @@ vi.mock("../../state/query", async (original) => ({
     refresh: vi.fn(),
   }),
 }));
-vi.mock("../../state/use-atom-command", async (original) => ({
-  ...(await original<typeof import("../../state/use-atom-command")>()),
+vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) => command,
 }));
-vi.mock("./settingsLayout", async (original) => ({
-  ...(await original<typeof import("./settingsLayout")>()),
+vi.mock("./settingsLayout", () => ({
   SettingsRow: ({
     title,
     description,
@@ -76,8 +76,7 @@ vi.mock("./settingsLayout", async (original) => ({
     </section>
   ),
 }));
-vi.mock("../ui/toast", async (original) => ({
-  ...(await original<typeof import("../ui/toast")>()),
+vi.mock("../ui/toast", () => ({
   toastManager: { add: vi.fn() },
 }));
 import { changeLanguage } from "../../i18n";
@@ -120,33 +119,43 @@ it("keeps wizard identity and config drafts and creates the instance on the orig
   await render(
     <AddProviderInstanceDialog
       open
+      signInAfterAdding={false}
+      offerChatGptAccount={false}
       environmentId={environmentId}
       environmentLabel="User host"
       onOpenChange={onOpenChange}
     />,
   );
-  await click(button("Configure manually"));
+  const steps = () => [...document.querySelectorAll<HTMLButtonElement>("ol button[aria-label]")];
+  expect(steps()).toHaveLength(2);
+  expect(steps()[0]!.getAttribute("aria-current")).toBe("step");
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((node) =>
+      node.textContent?.includes("Codex"),
+    )!,
+  );
+  await click(steps()[1]!);
+  expect(steps()[1]!.getAttribute("aria-current")).toBe("step");
+  await click(button("Advanced"));
   await type(input("add-provider-label"), "Work team");
   await type(input("add-provider-instance-id"), "invalid id");
-  await click(button("Next"));
-  expect(document.body.textContent).toContain("Instance ID must start with a letter");
+  await click(button("Add provider"));
+  expect(document.body.textContent).toContain("Start the ID with a letter");
+  await click(steps()[0]!);
+  expect(steps()[0]!.getAttribute("aria-current")).toBe("step");
+  await click(steps()[1]!);
   await switchLanguage("zh");
-  expect(document.body.textContent).toContain("实例 ID 必须以字母开头");
+  expect(input("add-provider-instance-id").getAttribute("aria-invalid")).toBe("true");
   expect(input("add-provider-label").value).toBe("Work team");
   expect(input("add-provider-instance-id").value).toBe("invalid id");
   expect(state.persist).not.toHaveBeenCalled();
   await type(input("add-provider-instance-id"), "codex_work");
-  await click(button("下一步"));
   await type(input("add-provider-codex-binaryPath"), "/controlled/codex");
-  await act(async () =>
-    input("add-provider-codex-binaryPath").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    ),
-  );
+  await act(async () => input("add-provider-codex-binaryPath").blur());
   await switchLanguage("en");
   expect(input("add-provider-codex-binaryPath").value).toBe("/controlled/codex");
   expect(state.persist).not.toHaveBeenCalled();
-  await click(button("Add instance"));
+  await click(button("Add provider"));
   expect(state.persist).toHaveBeenCalledExactlyOnceWith({
     operation: "create",
     instanceId: "codex_work",
@@ -191,9 +200,12 @@ it("keeps a pending ACP preparation through language changes and returns the ori
       providerInstances={{}}
       onPrepared={onPrepared}
       onManualConfiguration={vi.fn()}
+      onLocalConfiguration={vi.fn()}
     />,
   );
-  await click(button("Add"));
+  await click(
+    document.querySelector<HTMLButtonElement>('button[aria-label="Choose Original agent"]')!,
+  );
   expect(state.prepare).toHaveBeenCalledExactlyOnceWith({
     environmentId,
     input: { agentId: "raw-agent" },

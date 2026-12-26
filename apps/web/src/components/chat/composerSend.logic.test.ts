@@ -1,5 +1,8 @@
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
 import { approvalRedirectNotice } from "./composerSend.logic";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { describe, expect, it } from "vite-plus/test";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
@@ -137,7 +140,7 @@ describe("approvalRedirectNotice", () => {
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { vi } from "vite-plus/test";
-import { ProviderInstanceId, ProjectId, type ModelSelection } from "@t3tools/contracts";
+
 import { useComposerSend } from "./useComposerSend";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";

@@ -1,4 +1,6 @@
-import type { EnvironmentId, ProjectId, PullRequestCheck } from "@t3tools/contracts";
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type PullRequestCheck } from "@t3tools/contracts/pullRequest";
+
 import { Children, isValidElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 

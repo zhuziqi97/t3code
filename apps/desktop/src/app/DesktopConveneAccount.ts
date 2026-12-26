@@ -1,11 +1,11 @@
 import type { ConveneRunner } from "@t3tools/client-runtime/convene-computer-directory";
-import { CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY } from "@t3tools/contracts";
+import { CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY } from "@t3tools/contracts/convene";
 import type {
   DesktopConveneAccount as Account,
   DesktopConveneComputer,
   DesktopConveneConnection,
   DesktopConveneOpenComputer,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { ConvenePeerUnavailable, openConvenePeer } from "@t3tools/shared/convenePeer";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

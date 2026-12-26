@@ -1,4 +1,4 @@
-import { parseConveneMobileIssueUri } from "@t3tools/contracts";
+import { parseConveneMobileIssueUri } from "@t3tools/contracts/conveneMobile";
 import * as Schema from "effect/Schema";
 import type { createConveneAccess } from "./conveneAccess";
 import { conveneApi, type LockScreenDetail } from "./conveneAccountApi";

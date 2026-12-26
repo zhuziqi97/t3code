@@ -1,5 +1,5 @@
 import { runEndState } from "@t3tools/client-runtime/runEndState";
-import type { RunId } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type {
   ThreadFeedLatestRun,
   ThreadFeedMessage,

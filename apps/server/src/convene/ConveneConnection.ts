@@ -1,17 +1,17 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
+import { CONVENE_SUPPORTED_PROTOCOLS } from "@t3tools/contracts/conveneProtocol";
 import {
-  CONVENE_SUPPORTED_PROTOCOLS,
   CONVENE_P2P_CAPABILITY,
   CONVENE_TRICKLE_CAPABILITY,
   ConveneDataControl,
   ConveneIntegrationError,
-  GitCommandError,
   ConveneProjectConfiguration,
   type ConveneStatus,
-  ProviderRequestKind,
-  liveQuestionRequestIds,
-  type ApplicationStoredEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/convene";
+import { GitCommandError } from "@t3tools/contracts/git";
+import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
+import { liveQuestionRequestIds } from "@t3tools/contracts/orchestrationV2";
+import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";

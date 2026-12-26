@@ -1,14 +1,14 @@
+import {
+  type ConveneProjectMutation,
+  type ConveneProjectConfiguration,
+} from "@t3tools/contracts/convene";
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import { toastManager } from "../ui/toast";
 import { useTranslate } from "../../i18n";
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ConveneProjectMutation,
-  ConveneProjectConfiguration,
-  EnvironmentId,
-  ProjectId,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useState } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { conveneEnvironment } from "~/state/convene";

@@ -1,8 +1,9 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type VcsRef } from "@t3tools/contracts/git";
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../test/render";
 import { useState } from "react";
 
-import { EnvironmentId, type VcsRef } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 const baseState = vi.hoisted(() => ({

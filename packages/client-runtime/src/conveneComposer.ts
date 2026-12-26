@@ -1,10 +1,7 @@
-import type {
-  ConveneProjectConfiguration,
-  ConveneResourceSearchResult,
-  EnvironmentId,
-  ProjectId,
-  ServerProvider,
-} from "@t3tools/contracts";
+import type { ConveneProjectConfiguration } from "@t3tools/contracts/convene";
+import type { ConveneResourceSearchResult } from "@t3tools/contracts/conveneResource";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 export type ConveneComposerTarget = {
   environmentId: EnvironmentId;

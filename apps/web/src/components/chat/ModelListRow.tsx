@@ -1,6 +1,8 @@
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useTranslate } from "../../i18n";
-import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
+import { textDirection } from "~/textDirection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+
 import { memo, useRef } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
 import { getDisplayModelName } from "./providerIconUtils";
@@ -9,6 +11,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
+
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
@@ -33,6 +36,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   providerBadgeText?: string | undefined;
   showNewBadge?: boolean;
   unavailable?: boolean;
+  notice?: string | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
   inlineDetails: boolean;
@@ -87,6 +91,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
             {props.providerDisplayName}
             {props.subProvider ? ` · ${props.subProvider}` : null}
           </div>
+          {props.notice ? (
+            <div
+              className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
+              dir={textDirection(props.notice)}
+            >
+              {props.notice}
+            </div>
+          ) : null}
           {showModelId ? (
             <div className="truncate font-mono text-xs leading-snug text-muted-foreground">
               {props.slug}

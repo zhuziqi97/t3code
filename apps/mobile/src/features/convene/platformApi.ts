@@ -11,8 +11,8 @@ import type {
   ConveneMobileRevision,
   ConveneMobileScope,
   ConveneMobileWorkflow,
-} from "@t3tools/contracts";
-import { parseConveneMobileIssueUri } from "@t3tools/contracts";
+} from "@t3tools/contracts/conveneMobile";
+import { parseConveneMobileIssueUri } from "@t3tools/contracts/conveneMobile";
 import type { createConveneAccess } from "../connection/conveneAccess";
 import { fetchConvene } from "../connection/conveneAccountApi";
 import type { SavedConveneAccount } from "../connection/conveneAccountStorage";

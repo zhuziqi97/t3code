@@ -1,5 +1,5 @@
 import { environmentSession } from "../state/session";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import { appAtomRegistry } from "../state/atom-registry";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";

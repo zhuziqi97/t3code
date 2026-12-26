@@ -1,14 +1,10 @@
-import {
-  type DesktopUpdateState,
-  EnvironmentId,
-  ProviderDriverKind,
-  type ServerSelfUpdateCapability,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 import { claimDesktopUpdateNotice, getDesktopUpdateNoticeIdentity } from "../desktopUpdate.logic";
 import { i18n } from "../../i18n";
 import { resolveChineseMessage } from "../../../test/gtCatalog";
-
 import {
   collectChannelSwitchTargets,
   localSwitchBlockReason,
@@ -25,6 +21,7 @@ import {
   type UpdateEverythingMachine,
   type UpdateRunMachine,
 } from "./updateEverything.logic";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 const clientUpdate: DesktopUpdateState = {
   enabled: true,

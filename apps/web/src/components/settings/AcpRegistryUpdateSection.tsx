@@ -4,12 +4,10 @@ import {
   runAcpRegistryUpdate,
   type AcpRegistryUpdateState,
 } from "@t3tools/client-runtime/acp-registry-update";
-import type {
-  EnvironmentId,
-  ProviderInstanceId,
-  ServerProviderVersionAdvisory,
-  AcpRegistryDistribution,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderVersionAdvisory } from "@t3tools/contracts/server";
+import type { AcpRegistryDistribution } from "@t3tools/contracts/acpRegistry";
 import { useRef, useState } from "react";
 import { useTranslate } from "../../i18n";
 import { serverEnvironment } from "../../state/server";

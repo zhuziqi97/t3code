@@ -1,5 +1,6 @@
 import { useTranslate } from "../i18n";
-import type { ManagedPolicySummary } from "@t3tools/contracts";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+
 import { BuildingIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";

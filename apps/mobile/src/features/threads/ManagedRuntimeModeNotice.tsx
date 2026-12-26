@@ -3,8 +3,8 @@ import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-label
 import {
   clampManagedRuntimeMode,
   type ManagedPolicySummary,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/managedPolicy";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useMessages } from "gt-react-native";
 import { View } from "react-native";
 

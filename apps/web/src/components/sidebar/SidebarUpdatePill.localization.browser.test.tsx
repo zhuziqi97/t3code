@@ -1,6 +1,6 @@
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
-import type { DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";

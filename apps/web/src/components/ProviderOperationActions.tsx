@@ -1,8 +1,7 @@
-import {
-  AuthProvidersManageScope,
-  type EnvironmentId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ServerProvider } from "@t3tools/contracts/server";
+
 import { useState } from "react";
 import { useTranslate } from "../i18n";
 import { serverEnvironment } from "../state/server";

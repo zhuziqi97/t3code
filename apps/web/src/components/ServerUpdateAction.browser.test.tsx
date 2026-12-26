@@ -1,4 +1,5 @@
-import { type ServerInstallation } from "@t3tools/contracts";
+import { type ServerInstallation } from "@t3tools/contracts/environment";
+
 import { confirmDialogsFor } from "~/confirmDialog";
 import { ServerUpdateProgress } from "./ServerUpdateAction";
 import "~/index.css";
@@ -6,10 +7,12 @@ import { act, render, type Screen } from "../../test/render";
 
 import { changeLanguage } from "../../test/changeLanguage";
 import { RegistryContext } from "@effect/atom-react";
-import { AuthSessionState, type EnvironmentId } from "@t3tools/contracts";
+import { AuthSessionState } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 

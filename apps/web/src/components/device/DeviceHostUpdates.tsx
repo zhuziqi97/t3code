@@ -1,6 +1,8 @@
 import { useTranslate } from "../../i18n";
 import { formatDeviceMessage } from "./deviceMessages";
-import type { DeviceServiceState, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DeviceServiceState } from "@t3tools/contracts/device";
+
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
 import { deviceEnvironment } from "~/state/device";
