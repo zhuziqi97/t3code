@@ -1,9 +1,15 @@
-import { ConnectionOnboarding, EnvironmentRegistry } from "@t3tools/client-runtime/connection";
+import {
+  connectionRouteId,
+  connectionRoutes,
+  ConnectionOnboarding,
+  EnvironmentRegistry,
+} from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
 } from "@t3tools/client-runtime/state/runtime";
 import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@t3tools/contracts";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Effect from "effect/Effect";
 
 import { connectionAtomRuntime } from "./runtime";
@@ -69,4 +75,22 @@ export const closeConveneComputer = createRuntimeCommand(connectionAtomRuntime, 
     EnvironmentRegistry.EnvironmentRegistry.pipe(
       Effect.flatMap((registry) => registry.closeTxy(input.environmentId, input.connectionId)),
     ),
+});
+
+export const removeRevokedDesktopConnections = createRuntimeCommand(connectionAtomRuntime, {
+  label: "web:connection:remove-revoked-desktop-connections",
+  execute: Effect.fn("Web.removeRevokedDesktopConnections")(function* (deviceId: string) {
+    const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+    const entries = yield* SubscriptionRef.get(registry.entries);
+    for (const [id, entry] of entries) {
+      const routes = connectionRoutes(entry);
+      for (const route of routes) {
+        const connectionId = connectionRouteId(route.target);
+        if (!connectionId.startsWith(`convene-desktop:${deviceId}:`)) continue;
+        // Removing the managed route must not dial a saved address on the same machine.
+        if (routes.length > 1 && entry.enabled) yield* registry.setEnabled(id, false);
+        yield* registry.closeTxy(id, connectionId);
+      }
+    }
+  }),
 });

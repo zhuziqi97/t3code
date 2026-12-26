@@ -208,6 +208,11 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   acknowledgeSnapShot: (id) => ipcRenderer.invoke(IpcChannels.ACKNOWLEDGE_SNAP_SHOT_CHANNEL, id),
   getConnectionCatalog: () => ipcRenderer.invoke(IpcChannels.GET_CONNECTION_CATALOG_CHANNEL),
   conveneAccount: {
+    onRevoked: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, deviceId: string) => listener(deviceId);
+      ipcRenderer.on(IpcChannels.CONVENE_REVOKED_CHANNEL, handler);
+      return () => ipcRenderer.removeListener(IpcChannels.CONVENE_REVOKED_CHANNEL, handler);
+    },
     get: () => ipcRenderer.invoke(IpcChannels.GET_CONVENE_ACCOUNT_CHANNEL),
     signIn: (base) => ipcRenderer.invoke(IpcChannels.SIGN_IN_CONVENE_CHANNEL, base),
     signOut: () => ipcRenderer.invoke(IpcChannels.SIGN_OUT_CONVENE_CHANNEL),

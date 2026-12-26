@@ -43,8 +43,15 @@ const RunnerId = Schema.String.check(Schema.isUUID());
 export const open = DesktopIpc.makeIpcMethod({
   channel: Channels.OPEN_CONVENE_COMPUTER_CHANNEL,
   payload: DesktopConveneOpenComputerSchema,
-  result: DesktopConveneConnectionSchema,
-  handler: (input) => DesktopConveneAccount.pipe(Effect.flatMap((account) => account.open(input))),
+  result: Schema.NullOr(DesktopConveneConnectionSchema),
+  handler: (input) =>
+    DesktopConveneAccount.pipe(
+      Effect.flatMap((account) => account.open(input)),
+      Effect.catchIf(
+        (error) => error.denied === true,
+        () => Effect.succeed(null),
+      ),
+    ),
 });
 
 export const close = DesktopIpc.makeIpcMethod({

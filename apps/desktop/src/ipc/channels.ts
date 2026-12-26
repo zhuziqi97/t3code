@@ -76,6 +76,7 @@ export const GET_CONVENE_ACCOUNT_CHANNEL = "desktop:get-convene-account";
 export const SIGN_IN_CONVENE_CHANNEL = "desktop:sign-in-convene";
 export const SIGN_OUT_CONVENE_CHANNEL = "desktop:sign-out-convene";
 export const LIST_CONVENE_COMPUTERS_CHANNEL = "desktop:list-convene-computers";
+export const CONVENE_REVOKED_CHANNEL = "desktop:convene-revoked";
 export const OPEN_CONVENE_COMPUTER_CHANNEL = "desktop:open-convene-computer";
 export const CLOSE_CONVENE_COMPUTER_CHANNEL = "desktop:close-convene-computer";
 export const DISCOVER_SSH_HOSTS_CHANNEL = "desktop:discover-ssh-hosts";

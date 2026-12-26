@@ -1,3 +1,5 @@
+import { removeRevokedDesktopConnections } from "../connection/onboarding";
+import { useAtomCommand } from "../state/use-atom-command";
 import { useTranslate } from "../i18n";
 import { useBroadcastMode } from "~/hooks/useBroadcastMode";
 import { type ServerLifecycleWelcomePayload } from "@t3tools/contracts";
@@ -167,6 +169,12 @@ function RootRouteView() {
 }
 
 function RootRouteBranch() {
+  const removeRevoked = useAtomCommand(removeRevokedDesktopConnections);
+  const onRevoked = useEffectEvent((deviceId: string) => {
+    void removeRevoked(deviceId);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A native recovery can detect revocation while settings are closed.
+  useEffect(() => window.desktopBridge?.conveneAccount?.onRevoked(onRevoked), []);
   const pathname = useLocation({ select: (location) => location.pathname });
   const { authGateState } = Route.useRouteContext();
   const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";

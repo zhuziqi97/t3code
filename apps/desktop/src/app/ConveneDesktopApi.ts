@@ -41,6 +41,12 @@ export const StoredConveneAccount = Schema.Struct({
 export type StoredConveneAccount = typeof StoredConveneAccount.Type;
 export type AccountAccess = typeof Access.Type;
 
+const isInvalidCredentials = Schema.is(
+  Schema.Struct({
+    success: Schema.Literal(false),
+    error: Schema.Struct({ code: Schema.Literal("AUTH_INVALID_CREDENTIALS") }),
+  }),
+);
 const decodeExchange = Schema.decodeUnknownSync(Exchange);
 const decodeAccess = Schema.decodeUnknownSync(Access);
 const decodeOpen = Schema.decodeUnknownSync(Open);
@@ -49,7 +55,7 @@ const decodeSessionId = Schema.decodeUnknownOption(Schema.Struct({ session_id: U
 
 export class ConveneDesktopHttpError extends Schema.TaggedError<ConveneDesktopHttpError>()(
   "ConveneDesktopHttpError",
-  { status: Schema.Number },
+  { status: Schema.Number, invalidCredentials: Schema.optionalKey(Schema.Boolean) },
 ) {
   override get message() {
     return `Convene request failed (HTTP ${this.status}).`;
@@ -72,7 +78,13 @@ async function request(
     ...(input.body ? { body: JSON.stringify(input.body) } : {}),
     signal: AbortSignal.timeout(12_000),
   });
-  if (!response.ok) throw new ConveneDesktopHttpError({ status: response.status });
+  if (!response.ok) {
+    const failure = response.status === 401 ? await response.json().catch(() => null) : null;
+    throw new ConveneDesktopHttpError({
+      status: response.status,
+      invalidCredentials: isInvalidCredentials(failure),
+    });
+  }
   const payload: unknown = await response.json();
   if (input.activation) return payload;
   if (
