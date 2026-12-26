@@ -72,6 +72,9 @@ import {
 } from "../../state/use-terminal-session";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadProjection } from "../../state/use-thread-detail";
+import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { useRevokedConveneEnvironment } from "../connection/conveneAccount";
+import { openSettings } from "../settings/settings-navigation";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { TerminalSurface, type TerminalSurfaceHandle } from "./NativeTerminalSurface";
@@ -319,6 +322,65 @@ function useTerminalAccess(environmentId: EnvironmentId | null) {
   };
 }
 
+function useTerminalBack(params: ThreadTerminalRouteScreenProps["route"]["params"]) {
+  const navigation = useNavigation();
+  return () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
+    }
+    navigation.dispatch(
+      StackActions.replace("Thread", {
+        environmentId: params.environmentId,
+        threadId: params.threadId,
+      }),
+    );
+  };
+}
+
+function UnavailableTerminal(props: {
+  readonly params: ThreadTerminalRouteScreenProps["route"]["params"];
+  readonly title: string;
+  readonly detail: string;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const onBack = useTerminalBack(props.params);
+  const top = useContentTopInset();
+  const insets = useSafeAreaInsets();
+  const environmentId = EnvironmentId.make(props.params.environmentId);
+  const revoked = useRevokedConveneEnvironment(environmentId);
+  const { presentation } = useEnvironmentPresentation(environmentId);
+  return (
+    <>
+      <AppBar
+        title={gt({ context: "screen title" })`Terminal`}
+        onBack={onBack}
+        backInSplitView={{ accessibilityLabel: gt`Back to chat`, icon: "chevron.left" }}
+      />
+      <ScreenContent surface="screen">
+        <ScreenScrollView
+          className="flex-1"
+          contentInsetAdjustmentBehavior="never"
+          contentContainerClassName="flex-grow justify-center px-4"
+          contentContainerStyle={{ paddingTop: top + 16, paddingBottom: insets.bottom + 16 }}
+        >
+          {revoked && !presentation ? (
+            <EmptyState
+              title={gt`Terminal unavailable`}
+              detail={gt`This phone's Convene authorization ended. Sign in to connect again.`}
+              actionLabel={gt`My computers`}
+              onAction={() => openSettings(navigation, "SettingsEnvironments")}
+            />
+          ) : (
+            <EmptyState title={props.title} detail={props.detail} />
+          )}
+        </ScreenScrollView>
+      </ScreenContent>
+    </>
+  );
+}
+
 export function ThreadTerminalRouteScreen(props: ThreadTerminalRouteScreenProps) {
   const connectionsReady = useConnectionsReady();
   const params = props.route.params;
@@ -360,12 +422,11 @@ export function ThreadTerminalRouteScreen(props: ThreadTerminalRouteScreenProps)
     }
 
     return (
-      <View className="flex-1 bg-screen">
-        <EmptyState
-          title={gt`Thread unavailable`}
-          detail={gt`This terminal route needs an active thread and workspace.`}
-        />
-      </View>
+      <UnavailableTerminal
+        params={params}
+        title={gt`Thread unavailable`}
+        detail={gt`This terminal route needs an active thread and workspace.`}
+      />
     );
   }
 
@@ -415,6 +476,7 @@ function ThreadTerminal(props: {
   readonly knownSessions: ReturnType<typeof useKnownTerminalSessions>;
 }) {
   const { params, routeEnvironmentId, thread: selectedThread, terminalId } = props;
+  const handleBack = useTerminalBack(params);
   const gt = useGT();
   const messages = useMessages();
   const { selectedThreadProject, selectedEnvironmentConnection } = props.selection;
@@ -749,19 +811,6 @@ function ThreadTerminal(props: {
     );
   };
 
-  const handleBack = () => {
-    if (navigation.canGoBack()) {
-      navigation.goBack();
-      return;
-    }
-    navigation.dispatch(
-      StackActions.replace("Thread", {
-        environmentId: params.environmentId,
-        threadId: params.threadId,
-      }),
-    );
-  };
-
   const handleCloseTerminal = () => {
     Dialog.confirm({
       title: gt`Close terminal "${{ label: resolveTerminalSessionLabel(terminalId, terminal.summary, messages) }}"?`,
@@ -867,12 +916,11 @@ function ThreadTerminal(props: {
 
   if (!selectedThreadProject?.workspaceRoot) {
     return (
-      <View className="flex-1 bg-screen">
-        <EmptyState
-          title={gt`Terminal unavailable`}
-          detail={gt`This thread does not have a workspace root yet, so there is nowhere to open a shell.`}
-        />
-      </View>
+      <UnavailableTerminal
+        params={params}
+        title={gt`Terminal unavailable`}
+        detail={gt`This thread does not have a workspace root yet, so there is nowhere to open a shell.`}
+      />
     );
   }
 
