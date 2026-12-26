@@ -2,8 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
-import { AVAILABLE_CONNECTION_STATE, PrimaryConnectionTarget } from "../connection/model.ts";
+import { BearerConnectionProfile, type ConnectionCatalogEntry } from "../connection/catalog.ts";
+import {
+  AVAILABLE_CONNECTION_STATE,
+  BearerConnectionTarget,
+  ConnectionBlockedError,
+  ConnectionTransientError,
+  PrimaryConnectionTarget,
+} from "../connection/model.ts";
 import {
   createEnvironmentPresentationAtoms,
   createEnvironmentSummaryAtoms,
@@ -95,6 +101,79 @@ describe("environment summary subscriptions", () => {
 });
 
 describe("presentations with providers", () => {
+  it("keeps approval codes but hides desktop session details in mixed environment errors", () => {
+    const h = harness();
+    const route = (connectionId: string, managed: boolean) => {
+      const identity = { environmentId: FIRST, label: "Home", connectionId };
+      return {
+        target: new BearerConnectionTarget(identity),
+        profile: Option.some(
+          new BearerConnectionProfile({
+            ...identity,
+            httpBaseUrl: "http://127.0.0.1:23451/",
+            wsBaseUrl: "ws://127.0.0.1:23451/",
+            ...(managed ? { authorization: "convene" as const, desktopTxy: "only" as const } : {}),
+          }),
+        ),
+      };
+    };
+    const detail = "Refresh the list in My computers to reconnect.";
+    try {
+      h.registry.set(h.catalog, {
+        isReady: true,
+        entries: new Map([
+          [
+            FIRST,
+            {
+              enabled: true,
+              ...route("saved", false),
+              alternateRoutes: [route("convene-desktop:home", true)],
+            },
+          ],
+          [SECOND, entry(SECOND)],
+        ]),
+      });
+      h.registry.set(
+        h.state,
+        AsyncResult.success({
+          ...AVAILABLE_CONNECTION_STATE,
+          phase: "blocked",
+          lastFailure: new ConnectionBlockedError({
+            reason: "authentication",
+            detail,
+            i18nMessage: [detail],
+            traceId: "trace",
+          }),
+        }),
+      );
+      const atom = h.full.presentationAtom(FIRST);
+      const error = "The environment rejected the authentication request.";
+      expect(h.registry.get(atom)?.connection).toMatchObject({
+        error,
+        i18nError: [error],
+        traceId: "trace",
+      });
+      expect(h.registry.get(h.full.presentationAtom(SECOND))?.connection.error).toBe(detail);
+      h.registry.set(
+        h.state,
+        AsyncResult.success({
+          ...AVAILABLE_CONNECTION_STATE,
+          phase: "backoff",
+          lastFailure: new ConnectionTransientError({
+            reason: "approval-pending",
+            detail: "Approve K7QM-2XFD.",
+          }),
+        }),
+      );
+      expect(h.registry.get(atom)?.connection).toMatchObject({
+        awaitingApproval: true,
+        error: "Approve K7QM-2XFD.",
+      });
+    } finally {
+      h.registry.dispose();
+    }
+  });
+
   it("leaves out disabled connections until they are re-enabled", () => {
     const h = harness();
     const atom = h.full.presentationsWithProvidersAtom;
