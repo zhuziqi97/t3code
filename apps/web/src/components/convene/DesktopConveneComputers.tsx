@@ -118,15 +118,16 @@ export function DesktopConveneComputers({
     void (async () => {
       try {
         const current = await bridge.get();
-        if (!mounted || current === null) return;
-        onAccountLoaded(current);
-        const computers = await bridge.list();
-        if (mounted) setRunners(computers);
+        if (!mounted) return;
+        if (current !== null) {
+          onAccountLoaded(current);
+          const computers = await bridge.list();
+          if (mounted) setRunners(computers);
+        }
       } catch {
         if (mounted) setFailure((current) => current ?? "temporary");
-      } finally {
-        if (mounted) setLoadingAccount(false);
       }
+      if (mounted) setLoadingAccount(false);
     })();
     return () => {
       mounted = false;
@@ -172,10 +173,9 @@ export function DesktopConveneComputers({
       await action();
     } catch {
       setFailure((current) => current ?? "temporary");
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
     }
+    inFlight.current = false;
+    setBusy(false);
   }
 
   async function signIn() {
@@ -215,7 +215,7 @@ export function DesktopConveneComputers({
       setFailure("denied");
       return;
     }
-    try {
+    const registerConnection = async () => {
       const result = await register({
         ...route,
         label: runner.name,
@@ -242,24 +242,23 @@ export function DesktopConveneComputers({
           item.runner_id === runnerId ? { ...item, sessionOpen: true } : item,
         ),
       );
-    } catch (error) {
+    };
+    await registerConnection().catch(async (error: unknown) => {
       await bridge.close(runnerId).catch(() => {});
       throw error;
-    }
+    });
   }
 
   async function close(runnerId: string) {
     const runtime = verifiedConnections.get(runnerId);
     if (runtime) await removeLocalConnection(runtime);
-    try {
-      await bridge.close(runnerId);
-    } finally {
+    await bridge.close(runnerId).finally(() => {
       setRunners((current) =>
         current.map((item) =>
           item.runner_id === runnerId ? { ...item, sessionOpen: false } : item,
         ),
       );
-    }
+    });
   }
 
   return (

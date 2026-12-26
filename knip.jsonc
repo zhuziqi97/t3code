@@ -108,7 +108,8 @@
       ],
       // The injected runtime resolves Playwright by string; release tooling runs
       // electron-builder from this workspace, outside its package scripts.
-      "ignoreDependencies": ["playwright-core", "electron-builder"],
+      // The shared peer imports node-datachannel dynamically from the staged desktop externals.
+      "ignoreDependencies": ["playwright-core", "electron-builder", "node-datachannel"],
     },
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence

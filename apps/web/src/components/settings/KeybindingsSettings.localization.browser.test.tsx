@@ -4,7 +4,7 @@ import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 
 const state = vi.hoisted(() => ({
@@ -22,12 +22,10 @@ vi.mock("../../state/server", async (original) => ({
   ...(await original<typeof import("../../state/server")>()),
   serverEnvironment: { upsertKeybinding: state.upsert, removeKeybinding: state.remove },
 }));
-vi.mock("../../state/use-atom-command", async (original) => ({
-  ...(await original<typeof import("../../state/use-atom-command")>()),
+vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) => command,
 }));
-vi.mock("../../editorPreferences", async (original) => ({
-  ...(await original<typeof import("../../editorPreferences")>()),
+vi.mock("../../editorPreferences", () => ({
   useOpenInPreferredEditor: () => state.open,
 }));
 vi.mock("../../state/session", async (original) => ({
@@ -37,7 +35,7 @@ vi.mock("../../state/session", async (original) => ({
     new Set(["primary", "second"].filter((id) => !state.denied.has(id))),
   readEnvironmentScope: (id: string) => !state.denied.has(id),
 }));
-vi.mock("./SettingsScopeContext", async (original) => {
+vi.mock("./SettingsScopeContext", () => {
   const environment = {
     environmentId: "primary",
     serverConfig: {
@@ -47,7 +45,6 @@ vi.mock("./SettingsScopeContext", async (original) => {
     },
   };
   return {
-    ...(await original<typeof import("./SettingsScopeContext")>()),
     useSettingsScope: () => ({
       scope: { kind: "environment", environmentId: environment.environmentId },
       environment,
@@ -55,8 +52,7 @@ vi.mock("./SettingsScopeContext", async (original) => {
     }),
   };
 });
-vi.mock("./settingsLayout", async (original) => ({
-  ...(await original<typeof import("./settingsLayout")>()),
+vi.mock("./settingsLayout", () => ({
   SettingsRow: ({
     title,
     description,
@@ -91,8 +87,7 @@ vi.mock("./settingsLayout", async (original) => ({
   ),
   SettingsPageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("../ui/toast", async (original) => ({
-  ...(await original<typeof import("../ui/toast")>()),
+vi.mock("../ui/toast", () => ({
   toastManager: { add: state.toast },
 }));
 

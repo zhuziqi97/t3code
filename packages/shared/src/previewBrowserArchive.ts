@@ -5,7 +5,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as NodeCrypto from "node:crypto";
 // Electron patches the default fs object for ASAR, but its ESM named exports remain unpatched.
 // oxlint-disable-next-line t3code/namespace-node-imports -- ASAR reads need Electron's patched default export.

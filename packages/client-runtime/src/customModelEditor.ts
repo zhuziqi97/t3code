@@ -308,7 +308,7 @@ export function definitionFromDraft(draft: CustomModelDraft): CustomModelDefinit
   };
 }
 
-export const MAX_CUSTOM_MODEL_LENGTH = 256;
+const MAX_CUSTOM_MODEL_LENGTH = 256;
 
 const CUSTOM_MODEL_PLACEHOLDER_BY_KIND: Partial<Record<ProviderDriverKind, string>> = {
   [ProviderDriverKind.make("codex")]: "gpt-6.7-codex-ultra-preview",

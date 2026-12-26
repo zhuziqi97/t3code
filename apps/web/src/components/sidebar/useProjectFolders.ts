@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { unloadedOlderSettledCount } from "@t3tools/client-runtime/state/threads";

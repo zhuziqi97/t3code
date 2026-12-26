@@ -234,7 +234,7 @@ export function formatProviderStatusMessage(message: string, translate: TFunctio
   return message;
 }
 
-export function formatProviderAuthLabel(
+function formatProviderAuthLabel(
   provider: ServerProvider,
   translate: TFunction,
   resolve: M = mSource,

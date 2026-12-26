@@ -475,7 +475,7 @@ export function withGenericProviderEnvironment(
 }
 
 /** The enabled, available provider that writes text such as titles: the chosen one, else the first. */
-export function resolveTextGenerationProvider(
+function resolveTextGenerationProvider(
   instanceId: ProviderInstanceId,
   providers: ReadonlyArray<ServerProvider>,
 ): ServerProvider | undefined {
