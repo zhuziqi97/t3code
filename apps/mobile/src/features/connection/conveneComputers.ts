@@ -75,11 +75,15 @@ export function conveneComputerStatus(
 ) {
   if (state.account?.preferences[runnerId]?.disabled) return "disabled";
   const relay = state.relays.get(runnerId);
-  if (relay?.cloudStatus && (relay.expiresAt ?? 0) > Date.now()) return relay.cloudStatus;
+  const status = (relay?.expiresAt ?? 0) > Date.now() ? relay?.cloudStatus : undefined;
+  if (status === "online" || status === "alternate") return status;
+  const failure = state.unreachable.get(runnerId);
+  if (state.account && !state.issue && runner?.online && (failure === 401 || failure === 403))
+    return "denied";
+  if (status) return status;
   if (state.issue === "network" || state.issue === "unavailable") return state.issue;
   if (!runner) return "missing";
   if (!runner.online) return "not-connected";
-  const failure = state.unreachable.get(runnerId);
   if (failure !== undefined) return failure ?? "unavailable";
   return relay && !relay.cloudStatus ? "online" : "connecting";
 }

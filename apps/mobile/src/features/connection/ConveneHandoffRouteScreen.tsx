@@ -148,17 +148,19 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
                   ? gt`Enable this computer’s Convene connection in My computers, then reopen the session link.`
                   : status === "not-connected"
                     ? gt`Not connected`
-                    : status === "network"
-                      ? gt`Check your network connection, then refresh the computer list.`
-                      : typeof status === "number"
-                        ? gt`Connection unavailable (HTTP ${{ status }})`
-                        : status === "unavailable"
-                          ? gt`Connection unavailable`
-                          : state.runnersLoaded && status === "missing"
-                            ? gt`This computer is unavailable in the signed-in Convene account.`
-                            : status === "reconnecting"
-                              ? gt`Reconnecting…`
-                              : gt`Connecting…`}
+                    : status === "denied"
+                      ? gt`In My computers, select this computer and tap Reconnect.`
+                      : status === "network"
+                        ? gt`Check your network connection, then refresh the computer list.`
+                        : typeof status === "number"
+                          ? gt`Connection unavailable (HTTP ${{ status }})`
+                          : status === "unavailable"
+                            ? gt`Connection unavailable`
+                            : state.runnersLoaded && status === "missing"
+                              ? gt`This computer is unavailable in the signed-in Convene account.`
+                              : status === "reconnecting"
+                                ? gt`Reconnecting…`
+                                : gt`Connecting…`}
               </Text>
             ) : null}
             <Button label={gt`Your computers`} onPress={openEnvironments} fullWidth />
