@@ -1,7 +1,8 @@
 import { useGT } from "gt-react-native";
 import { type RefObject, use, useRef, useState } from "react";
-import { Keyboard, type TextInputInstance, View } from "react-native";
+import { Keyboard, type TextInputInstance, useWindowDimensions, View } from "react-native";
 import { useHardwareBack } from "../../lib/backHandler";
+import { useScaledTextRole } from "../../features/settings/appearance/useScaledTextRole";
 import { useToolbarLayout } from "./useToolbarLayout";
 import { BottomSheetContext } from "./BottomSheetContext";
 import { RoutedFormSheetContext } from "./RoutedFormSheetContext";
@@ -87,6 +88,9 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
   const inFormSheet = use(RoutedFormSheetContext);
   const { height, paddingTop, paddingBottom } = useToolbarLayout(props.sheet || inFormSheet);
   const { themeVariables } = useAppearancePreferences();
+  const { fontScale } = useWindowDimensions();
+  const compactTitle = useScaledTextRole("footnote");
+  const caption = useScaledTextRole("caption");
   const inWorkspace = useHasWorkspaceAppBar();
   const sidebarToggle = useSidebarToggle();
   const closeInspector = use(InspectorCloseContext);
@@ -155,6 +159,10 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
   }
 
   const titleMenu = props.titleMenu?.items;
+  const wrapTitle =
+    props.titleMenu &&
+    props.titleMenu.paneWidth < 400 &&
+    (compactTitle.lineHeight * 2 + caption.lineHeight) * fontScale <= height;
   const titleContent = titleMenu?.length ? (
     <AndroidAnchoredMenu
       // The popup retains its submenu until the available actions or their date change.
@@ -168,14 +176,18 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
       onPressAction={({ nativeEvent }) => selectMenuItem(titleMenu, nativeEvent.event)}
     >
       <View className="flex-row items-center gap-1.5">
-        <AppText textRole="title" numberOfLines={1} className="shrink text-header-foreground">
+        <AppText
+          textRole={wrapTitle ? "footnote" : "title"}
+          numberOfLines={wrapTitle ? 2 : 1}
+          className="shrink font-t3-medium text-header-foreground"
+        >
           {props.title}
         </AppText>
         <SymbolView name="chevron.down" size={12} tintColorClassName="accent-icon-muted" />
       </View>
       {props.subtitle ? (
         <AppText
-          textRole="label"
+          textRole={wrapTitle ? "caption" : "label"}
           numberOfLines={1}
           className={props.subtitleAccent ? "text-primary-text" : "text-foreground-muted"}
         >

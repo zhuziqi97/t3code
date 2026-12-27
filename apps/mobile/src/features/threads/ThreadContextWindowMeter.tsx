@@ -22,26 +22,28 @@ export function ThreadContextWindowMeter(props: {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const usage = deriveThreadContextWindowSnapshot(thread?.projection);
   if (
+    !usage ||
     !AsyncResult.isSuccess(preferences) ||
     preferences.value.contextWindowMeterEnabled === false
   ) {
     return null;
   }
-  const summary = t("chat.context.summary", {
-    used: usage === null ? t("chat.context.unknown") : formatContextWindowTokens(usage.usedTokens),
-    limit:
-      usage?.maxTokens == null
-        ? t("chat.context.unknown")
-        : formatContextWindowTokens(usage.maxTokens),
-    percent:
-      formatContextWindowPercentage(usage?.usedPercentage ?? null) ?? t("chat.context.unknown"),
-  });
+  const used = formatContextWindowTokens(usage.usedTokens);
+  const percent = formatContextWindowPercentage(usage.usedPercentage);
+  const summary =
+    usage.maxTokens == null || percent === null
+      ? t("chat.context.tokens", { tokens: used })
+      : t("chat.context.summary", {
+          used,
+          limit: formatContextWindowTokens(usage.maxTokens),
+          percent,
+        });
   const details = [
     summary,
-    ...(usage?.totalProcessedTokens != null
+    ...(usage.totalProcessedTokens != null
       ? [`${t("chat.context.processed")}: ${formatContextWindowTokens(usage.totalProcessedTokens)}`]
       : []),
-    ...(usage?.cost != null
+    ...(usage.cost != null
       ? [`${t("chat.context.cost")}: ${usage.cost.currency} ${usage.cost.amount}`]
       : []),
   ].join("\n");

@@ -2689,6 +2689,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     multiSelected && !selected
       ? { ...rowAppearance.cardStyle, backgroundColor: theme["--color-thread-hover"] }
       : rowAppearance.cardStyle;
+  const wrapFolderTitle =
+    inFolder &&
+    VISIBLE_ROW_LINES.some((line) =>
+      rowLayout[line].some((token) => token.id === "title" && token.form === "wrap"),
+    );
   const slimStyle =
     multiSelected && !selected
       ? { ...rowAppearance.style, backgroundColor: theme["--color-thread-hover"] }
@@ -2834,7 +2839,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
                 inFolder || selected ? titleColor : rowAppearance.mutedForegroundClassName,
                 (isRegeneratingTitle || (inFolder && fadeCard)) && "opacity-55",
               )}
-              numberOfLines={1}
+              numberOfLines={wrapFolderTitle ? 2 : 1}
             >
               {thread.title}
             </Text>
