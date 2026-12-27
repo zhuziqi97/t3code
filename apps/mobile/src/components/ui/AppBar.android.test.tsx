@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ fontScale: 1 }),
   View: (props: { readonly children?: ReactNode }) => <div>{props.children}</div>,
   Keyboard: { dismiss: () => {} },
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
@@ -44,7 +45,7 @@ vi.mock("./useToolbarLayout", () => ({
 vi.mock("../../native/StackHeader", () => ({ NativeStackScreenOptions: () => null }));
 vi.mock("../../features/layout/useSidebarToggle", () => ({ useSidebarToggle: () => null }));
 vi.mock("../../features/settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({ themeVariables: {} }),
+  useAppearancePreferences: () => ({ themeVariables: {}, appearance: { baseFontSize: 16 } }),
 }));
 
 import { AppBar } from "./AppBar.android";
