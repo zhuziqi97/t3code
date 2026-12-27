@@ -166,7 +166,7 @@ import {
   threadUnavailableReason,
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
-import { ThreadHeader } from "./ThreadHeader";
+import { fullTitleMenuItem, ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -1672,6 +1672,9 @@ function ThreadRouteContent(
     props.inspectorPresentation ? null : selectedThreadDetailRef,
   );
   const activityItems: AppBarMenuItem[] = [];
+  if (props.inspectorPresentation && selectedThread?.title) {
+    activityItems.push(fullTitleMenuItem(gt`View full title`, selectedThread.title));
+  }
   if (hasSubagents && !props.inspectorPresentation) {
     activityItems.push({
       id: "thread-agents",

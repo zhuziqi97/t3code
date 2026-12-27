@@ -162,7 +162,9 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
   const wrapTitle =
     props.titleMenu &&
     props.titleMenu.paneWidth < 400 &&
-    (compactTitle.lineHeight * 2 + caption.lineHeight) * fontScale <= height;
+    Math.ceil(compactTitle.lineHeight * fontScale) * 2 +
+      Math.ceil(caption.lineHeight * fontScale) <=
+      height;
   const titleContent = titleMenu?.length ? (
     <AndroidAnchoredMenu
       // The popup retains its submenu until the available actions or their date change.
@@ -171,6 +173,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
           "items" in item ? [item.id, ...item.items.map((choice) => choice.id)] : item.id,
         )
         .join("/")}
+      style={{ minHeight: 48, justifyContent: "center" }}
       accessibilityLabel={[props.title, props.subtitle].filter(Boolean).join(", ")}
       actions={menuActionsFromAppBarItems(titleMenu)}
       onPressAction={({ nativeEvent }) => selectMenuItem(titleMenu, nativeEvent.event)}

@@ -109,7 +109,7 @@ function enrichedStyle(
       fontFamily: monospace,
       fontSize: style.fontSize * 0.9,
       ...block,
-      padding: 12,
+      padding: Platform.OS === "android" ? 16 : 12,
       syntaxColors: dark
         ? {
             keyword: "#ff7b72",
@@ -161,7 +161,7 @@ function enrichedStyle(
       rowEvenBackgroundColor: "transparent",
       rowOddBackgroundColor: "transparent",
       cellPaddingHorizontal: 10,
-      cellPaddingVertical: 7,
+      cellPaddingVertical: Platform.OS === "android" ? 13 : 7,
     },
     taskList: {
       checkedColor: style.linkColor,

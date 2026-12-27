@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { act, createElement, useContext, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { FabTopContext } from "../../home/FabScrollContext";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab.android";
 import { WorkspaceRootScreen } from "./WorkspaceRootScreen.android";
 import { WorkspaceTabsContext } from "./WorkspaceTabsContext";
@@ -92,26 +93,15 @@ vi.mock("../../settings/appearance/AppearancePreferencesProvider", () => ({
 vi.mock("../../keyboard/useSoftKeyboardShowing", () => ({
   useSoftKeyboardShowing: () => mocks.keyboardShowing,
 }));
-vi.mock("@expo/ui/jetpack-compose", () => {
-  const Slot = ({ children }: { readonly children?: ReactNode }) =>
-    createElement("div", null, children);
-  return {
-    Box: Slot,
-    ExtendedFloatingActionButton: Object.assign(Slot, { Icon: Slot, Text: Slot }),
-    Icon: () => null,
-    Text: Slot,
-  };
-});
-vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
-  defaultMinSize: () => null,
-  fillMaxWidth: () => null,
-  height: () => null,
-  onSizeChanged: () => null,
-  size: () => null,
+vi.mock("react-native-reanimated", () => ({
+  default: {
+    View: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+  },
+  LinearTransition: { duration: () => undefined },
 }));
-vi.mock("../../../components/ui/NativeThemeHost.android", () => ({
-  NativeThemeHost: ({ children }: { readonly children?: ReactNode }) =>
-    createElement("div", null, children),
+vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../../components/ui/AppText", () => ({
+  AppText: ({ children }: { children: ReactNode }) => createElement("span", null, children),
 }));
 vi.mock("../../../state/workspace", () => ({
   useWorkspaceState: () => ({ state: { hasConnections: true } }),
@@ -290,7 +280,9 @@ it("aligns split-view floating compose FAB with listPaneWidth and avoids doublin
 
   let observedClearance: number | undefined;
   let observedBottomInset: number | undefined;
+  let observedFabTop: number | undefined;
   function Probe() {
+    observedFabTop = useContext(FabTopContext);
     observedClearance = useContext(WorkspaceTabsContext)?.bottomClearance;
     observedBottomInset = useContext(SafeAreaInsetsContext)?.bottom;
     return null;
@@ -343,6 +335,7 @@ it("aligns split-view floating compose FAB with listPaneWidth and avoids doublin
     width: 56,
     bottom: 24 + FLOATING_TABS.bottom,
   });
+  expect(observedFabTop).toBe(24 + FLOATING_TABS.bottom + expectedMetrics.height);
   expect(observedClearance).toBe(expectedClearance);
   expect(observedBottomInset).toBe(expectedClearance);
 });
@@ -358,7 +351,9 @@ it("hides the Android compose FAB while the soft keyboard is visible without dro
 
   let observedClearance: number | undefined;
   let observedBottomInset: number | undefined;
+  let observedFabTop: number | undefined;
   function Probe() {
+    observedFabTop = useContext(FabTopContext);
     observedClearance = useContext(WorkspaceTabsContext)?.bottomClearance;
     observedBottomInset = useContext(SafeAreaInsetsContext)?.bottom;
     return null;
@@ -383,6 +378,7 @@ it("hides the Android compose FAB while the soft keyboard is visible without dro
 
   expect(mocks.renderedViews.find((view) => view.className === "absolute")).toBeUndefined();
   expect(mocks.renderedPressables).toHaveLength(0);
+  expect(observedFabTop).toBeUndefined();
   expect(observedClearance).toBe(expectedClearance);
   expect(observedBottomInset).toBe(expectedClearance);
 });

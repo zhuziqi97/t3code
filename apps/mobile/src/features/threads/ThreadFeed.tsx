@@ -1832,7 +1832,7 @@ function AgentMessageFoldHeader(props: {
       }
       accessibilityState={{ expanded: props.expanded }}
       hitSlop={4}
-      className="min-h-10 flex-row items-center gap-1.5 px-3.5 py-2"
+      className="min-h-10 android:min-h-[48px] flex-row items-center gap-1.5 px-3.5 py-2"
       onPress={() => {
         void Haptics.selectionAsync();
         props.onToggle();
@@ -1953,7 +1953,7 @@ function ThreadAutomationMessageRow(props: {
           }
           accessibilityState={{ expanded: props.expanded }}
           hitSlop={4}
-          className="min-h-10 flex-row items-center gap-1.5 px-3.5 py-2"
+          className="min-h-10 android:min-h-[48px] flex-row items-center gap-1.5 px-3.5 py-2"
           onPress={() => {
             void Haptics.selectionAsync();
             props.onToggle();
@@ -2126,7 +2126,7 @@ function RunFoldButton({
         className="min-w-0 flex-1 flex-row items-center gap-2"
         style={{
           minHeight: Math.max(
-            entry.agents ? 44 : TURN_FOLD_HEIGHT - 3.5,
+            Platform.OS === "android" ? 48 : entry.agents ? 44 : TURN_FOLD_HEIGHT - 3.5,
             rowSizing.estimatedRowHeight,
           ),
         }}
@@ -5366,7 +5366,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
     switch (entry.type) {
       case "run-fold":
-        if (entry.agents || entry.agentsOnly || entry.deferredWorkItemIds?.length) return undefined;
+        if (
+          Platform.OS === "android" ||
+          entry.agents ||
+          entry.agentsOnly ||
+          entry.deferredWorkItemIds?.length
+        )
+          return undefined;
         return resolveThreadFeedFixedItemSize(entry.type);
       case "work-toggle":
         return entry.thought || entry.streamingThoughtItemId ? undefined : WORK_GROUP_TOGGLE_HEIGHT;

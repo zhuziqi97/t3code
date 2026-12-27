@@ -648,15 +648,16 @@ export function HomeScreen(props: HomeScreenProps) {
       (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
         scopedProjectGroup !== null ||
         (threadListLayout.projectFolders?.length ?? 0) > 0));
-  const listPaddingBottom = Math.max(
-    noticeClearance,
+  const listMounted = hasAnyThreads && (Platform.OS !== "android" || threadListItems.length > 0);
+  // Reserve the visible button outside the viewport. Only the remaining clearance scrolls.
+  const fabClearance = listMounted && fabTop !== undefined ? fabTop + 8 : 0;
+  const bottomClearance =
     Platform.OS === "ios"
       ? iosBottomClearance
       : floatingTabsEnabled && workspace
         ? workspace.bottomClearance
-        : Math.max(insets.bottom, 16, (fabTop ?? 0) + 12),
-  );
-  const listMounted = hasAnyThreads && (Platform.OS !== "android" || threadListItems.length > 0);
+        : Math.max(insets.bottom, 16);
+  const listPaddingBottom = Math.max(0, Math.max(noticeClearance, bottomClearance) - fabClearance);
   // Android unmounts the list for an empty search. A remount measures rows afresh, so a pixel
   // offset drifts; anchor on the row that was at the top when returning to the unfiltered list.
   const [lastListMounted, setLastListMounted] = useState(listMounted);
@@ -1184,6 +1185,7 @@ export function HomeScreen(props: HomeScreenProps) {
       <ScreenContent surface="screen">
         <View
           ref={bindContainer}
+          style={fabClearance ? { marginBottom: fabClearance, overflow: "hidden" } : undefined}
           className={cn("flex-1", Platform.OS !== "android" && contentBackground)}
         >
           <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>

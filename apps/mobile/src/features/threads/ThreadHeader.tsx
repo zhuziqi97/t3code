@@ -41,6 +41,15 @@ import {
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
 
+export function fullTitleMenuItem(label: string, title: string): AppBarMenuItem {
+  return {
+    id: "viewFullTitle",
+    title: label,
+    icon: "text.alignleft",
+    onPress: () => Dialog.alert(label, title),
+  };
+}
+
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
   readonly title: string;
@@ -75,6 +84,9 @@ export function ThreadHeader(props: {
   const snoozeKey = thread && menu?.snooze ? `${environmentId}:${thread.id}` : null;
   if (customFor !== null && customFor !== snoozeKey) setCustomFor(null);
   const titleMenu: AppBarMenuItem[] = [];
+  if (!props.draft && props.title) {
+    titleMenu.push(fullTitleMenuItem(gt`View full title`, props.title));
+  }
   if (thread && menu && serverConfig) {
     const pin = menu.pin;
     titleMenu.push({

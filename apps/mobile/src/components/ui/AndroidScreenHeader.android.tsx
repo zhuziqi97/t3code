@@ -2,9 +2,10 @@ import { AppActivityIndicator } from "./AppActivityIndicator";
 import { Column, Text as NativeText, RNHostView } from "@expo/ui/jetpack-compose";
 import { useGT } from "gt-react-native";
 import { use, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
-import type { AppSymbolName } from "./AppSymbol";
+import { SymbolView, type AppSymbolName } from "./AppSymbol";
+import { useAndroidControlSizing } from "./useAndroidControlSizing";
 import { NativeAppBar } from "./NativeAppBar.android";
 import { IconButton } from "./IconButton";
 import { AndroidAnchoredMenu } from "./AndroidAnchoredMenu.android";
@@ -27,15 +28,43 @@ export interface AndroidHeaderAction {
   readonly overflowOnly?: boolean;
 }
 
-export function AndroidHeaderIconButton(props: {
+interface HeaderIconProps {
   readonly accessibilityLabel: string;
   readonly icon: AppSymbolName;
   readonly onPress?: () => void;
   readonly disabled?: boolean;
   readonly selected?: boolean;
   readonly iconScale?: number;
-}) {
-  return <IconButton {...props} tintColorClassName="accent-header-foreground" />;
+}
+
+export function AndroidHeaderIconButton(props: HeaderIconProps) {
+  if (props.selected === undefined) {
+    return <IconButton {...props} tintColorClassName="accent-header-foreground" />;
+  }
+  return <HeaderToggle {...props} />;
+}
+
+// A nested Compose toggle exposes a second, unnamed button to Android accessibility.
+function HeaderToggle(props: HeaderIconProps) {
+  const { iconSize, buttonSize } = useAndroidControlSizing();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel}
+      accessibilityState={{ selected: props.selected, disabled: Boolean(props.disabled) }}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={{ width: buttonSize, height: buttonSize }}
+      className="items-center justify-center rounded-full active:opacity-70"
+    >
+      <SymbolView
+        name={props.icon}
+        size={iconSize * (props.iconScale ?? 1)}
+        tintColorClassName={props.disabled ? "accent-icon-subtle" : "accent-header-foreground"}
+        type="monochrome"
+      />
+    </Pressable>
+  );
 }
 
 export function AndroidScreenHeader(props: {

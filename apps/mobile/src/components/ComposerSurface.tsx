@@ -58,7 +58,12 @@ export function useCompactComposerEditor(
   const editorX = useSharedValue(0);
   const editorWidth = useSharedValue(0);
   const inset =
-    Platform.OS === "android" ? COLLAPSED_EDITOR_DEFAULT_INSET : collapsedEditorInset(text);
+    Platform.OS === "android"
+      ? Math.max(
+          COLLAPSED_EDITOR_DEFAULT_INSET,
+          Math.floor((INLINE_EDITOR_HEIGHT - text.lineHeight) / 2),
+        )
+      : collapsedEditorInset(text);
   const minimum = Math.max(INLINE_EDITOR_HEIGHT, Math.ceil(text.lineHeight) + 2 * inset);
   const height = Math.max(
     minimum,
@@ -185,7 +190,7 @@ const composerHeightTransition: LayoutAnimationFunction = (values) => {
 const COMPOSER_LAYOUT_TRANSITION = Platform.OS === "android" ? undefined : composerHeightTransition;
 // Share of the one-row composer the draft keeps; a long model name truncates first.
 export const INLINE_EDITOR_MIN_WIDTH = "40%";
-const INLINE_EDITOR_HEIGHT = 36;
+const INLINE_EDITOR_HEIGHT = Platform.OS === "android" ? 48 : 36;
 
 const AnimatedGlassSurface = Animated.createAnimatedComponent(GlassSurface);
 

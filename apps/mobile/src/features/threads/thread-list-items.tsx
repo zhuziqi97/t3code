@@ -603,7 +603,7 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
         accessibilityLabel={folderLabel}
         accessibilityRole="button"
         accessibilityState={{ disabled: props.disabled, expanded: !props.collapsed }}
-        className="min-h-10 flex-1 flex-row items-center gap-2 pr-2"
+        className="min-h-10 flex-1 flex-row items-center gap-2 pr-2 android:min-h-[48px]"
         disabled={props.disabled}
         onPress={() => props.onToggle(scope.key)}
         style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -639,6 +639,13 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
             {props.hiddenCount}
           </Text>
         ) : null}
+        <SymbolView
+          name="chevron.down"
+          size={12}
+          tintColorClassName={mutedTint}
+          type="monochrome"
+          style={{ transform: [{ rotate: props.collapsed ? "-90deg" : "0deg" }] }}
+        />
       </Pressable>
       {targetProject && onNewThreadInProject ? (
         <Pressable
@@ -648,29 +655,13 @@ const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeade
               : gt`New thread in ${{ project: scope.title }}`
           }
           accessibilityRole="button"
-          className="h-10 w-8 shrink-0 items-center justify-center"
+          className="h-10 w-8 shrink-0 items-center justify-center android:size-[48px]"
           onPress={() => onNewThreadInProject(targetProject)}
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
           <SymbolView name="plus" size={14} tintColorClassName={mutedTint} type="monochrome" />
         </Pressable>
       ) : null}
-      <Pressable
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-        className="h-10 w-7 shrink-0 items-center justify-center"
-        disabled={props.disabled}
-        onPress={() => props.onToggle(scope.key)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-      >
-        <SymbolView
-          name="chevron.down"
-          size={12}
-          tintColorClassName={mutedTint}
-          type="monochrome"
-          style={{ transform: [{ rotate: props.collapsed ? "-90deg" : "0deg" }] }}
-        />
-      </Pressable>
     </View>
   );
 });
@@ -2463,11 +2454,18 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   const pinControl =
     !props.preview && props.pinningSupported && canOperateThread ? (
       <Pressable
-        className="-my-2 p-2"
+        className={
+          Platform.OS === "android"
+            ? "-mx-[4px] -my-1.5 size-[48px] items-center justify-center"
+            : "-my-2 p-2"
+        }
         accessibilityRole="button"
-        accessibilityLabel={t(isPinned ? "thread.unpin" : "thread.pin")}
+        accessibilityLabel={t("thread.aria.actionNamed", {
+          action: t(isPinned ? "thread.unpin" : "thread.pin"),
+          thread: thread.title,
+        })}
         accessibilityState={{ selected: isPinned }}
-        hitSlop={8}
+        hitSlop={Platform.OS === "android" ? 0 : 8}
         onPress={(event) => {
           event.stopPropagation();
           if (isPinned) handleUnpin();
@@ -2801,12 +2799,16 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             "flex-row items-center gap-2",
             inFolder
               ? cn(
-                  "min-h-[38px] py-1.5",
+                  "min-h-[38px] py-1.5 android:min-h-[48px]",
                   sidebarPane
                     ? THREAD_LIST_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME
                     : THREAD_LIST_FOLDER_ROW_CONTENT_CLASS_NAME,
                 )
-              : cn("min-h-[44px] py-2", THREAD_LIST_ROW_CONTENT_CLASS_NAME, sidebarPane && "px-3"),
+              : cn(
+                  "min-h-[44px] py-2 android:min-h-[48px]",
+                  THREAD_LIST_ROW_CONTENT_CLASS_NAME,
+                  sidebarPane && "px-3",
+                ),
           )}
         >
           {selectionMode && !inFolder && props.project ? (

@@ -1,11 +1,6 @@
 import { useAndroidWorkspaceCompose } from "../layout/workspace/useAndroidWorkspaceCompose";
 import { use, useCallback, useRef, useState, type ComponentProps } from "react";
-import {
-  useWindowDimensions,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from "react-native";
+import { View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollComposeButton } from "../../components/ScrollComposeButton.android";
 import {
@@ -28,17 +23,12 @@ import {
 } from "../layout/workspace/floating-workspace-tabs";
 import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
 import { useSoftKeyboardShowing } from "../keyboard/useSoftKeyboardShowing";
-import {
-  useAppearancePreferences,
-  useAndroidFloatingTabs,
-} from "../settings/appearance/AppearancePreferencesProvider";
+import { useAndroidFloatingTabs } from "../settings/appearance/AppearancePreferencesProvider";
 
 export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidHomeFabLayout>) {
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const compose = useAndroidWorkspaceCompose();
   const insets = useSafeAreaInsets();
-  const { appearance } = useAppearancePreferences();
-  const { fontScale } = useWindowDimensions();
   const [layoutWidth, setLayoutWidth] = useState<number | null>(null);
   const { state } = useWorkspaceState();
   const [expanded, setExpanded] = useState(true);
@@ -64,6 +54,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
     scrollState.current = next;
   };
 
+  const parentFabTop = use(FabTopContext);
   const parentAcquireSuppression = use(FabSuppressionContext);
   const [suppressedCount, setSuppressedCount] = useState(0);
   const acquireSuppression = useCallback(() => {
@@ -93,8 +84,9 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
     active && (floatingTabsEnabled || fabActive) && workspace
       ? { ...workspace, bottomClearance }
       : workspace;
-  // Floating navigation already reports its row, FAB included, through bottomClearance.
-  const fabTop = fabActive && !floatingTabsEnabled ? fabPosition.bottom + size : undefined;
+  const fabTop = showFab
+    ? (floatingTabsEnabled ? insets.bottom + FLOATING_TABS.bottom : fabPosition.bottom) + size
+    : undefined;
   const contentInsets =
     active && props.reserveSafeAreaBottom
       ? floatingTabsEnabled
@@ -104,13 +96,12 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
           : insets
       : insets;
 
-  // Remount only the FAB when its font or pane changes to clear the cached expanded width.
   // Floating navigation shares this row; Material split views put New thread in the rail.
   return (
     <View className="flex-1" onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)}>
       <WorkspaceTabsContext value={context}>
         <FabScrollContext value={onScroll}>
-          <FabTopContext value={fabTop}>
+          <FabTopContext value={active ? fabTop : parentFabTop}>
             <FabSuppressionContext value={suppressionContext}>
               <SafeAreaInsetsContext value={contentInsets}>{props.children}</SafeAreaInsetsContext>
             </FabSuppressionContext>
@@ -119,7 +110,6 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
       </WorkspaceTabsContext>
       {showFab ? (
         <ScrollComposeButton
-          key={`${appearance.baseFontSize}:${fontScale}:${floatingWidth}`}
           size={size}
           expanded={floatingTabsEnabled ? false : expanded}
           onPress={props.onStartNewTask}
