@@ -4,6 +4,9 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 
+// The Android Compose button exposes a second identically named node inside the download action.
+export { Button as FileDownloadButton } from "../../components/ui/Button.tsx";
+
 export function FilePreviewLoading(props: {
   readonly message: string;
   readonly background?: "sheet" | "card";

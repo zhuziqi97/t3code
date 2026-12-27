@@ -292,10 +292,17 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
     );
   }
 
+  const downloadInBody =
+    uri &&
+    !document.error &&
+    (document.kind === "unsupported" ||
+      document.kind === "archive" ||
+      document.kind === "sqlite" ||
+      nativeViewer === "unavailable");
   return (
     <View className="flex-1 bg-sheet">
       <AppBar
-        actions={download ? [download.action] : undefined}
+        actions={download && !downloadInBody ? [download.action] : undefined}
         title={
           voiceMessageDuration({ ...params, sizeBytes }) === null
             ? (download?.title ?? params.name)

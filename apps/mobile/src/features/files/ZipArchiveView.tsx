@@ -83,7 +83,7 @@ import {
 import { useNewSession } from "../../state/assets";
 import { appendComposerDraftAttachments } from "../../state/use-composer-drafts";
 import { AttachmentDocumentBody, nativeViewerKind } from "./AttachmentDocumentBody";
-import { FilePreviewLoading } from "./FilePreviewFeedback";
+import { FileDownloadButton, FilePreviewLoading } from "./FilePreviewFeedback";
 import type { useOriginalFileDownload } from "./useOriginalFileDownload";
 import { zipDownloadTimeLeft } from "./zipFile";
 
@@ -419,6 +419,7 @@ function ZipTreeRowView(props: {
 }
 
 function ZipArchiveHeader(props: {
+  readonly downloadInBody: boolean;
   readonly download?: ReturnType<typeof useOriginalFileDownload> | undefined;
   readonly name: string;
   readonly subtitle: string;
@@ -435,7 +436,7 @@ function ZipArchiveHeader(props: {
         if (navigation.canGoBack()) navigation.goBack();
       }}
       actions={[
-        ...(props.download ? [props.download.action] : []),
+        ...(props.download && !props.downloadInBody ? [props.download.action] : []),
         {
           accessibilityLabel: props.download ? gt`Share` : gt`Save ZIP`,
           icon: "square.and.arrow.up",
@@ -507,6 +508,7 @@ function ZipArchiveFailure(props: {
   const resolveMessage = useMessages();
   const locale = useFormattingLocale();
   const canRetry = props.failure.canLoadAnyway || props.failure.retry;
+  const SaveButton = props.download ? FileDownloadButton : Button;
   return (
     <View className="flex-1 items-center justify-center bg-sheet px-6">
       <EmptyState
@@ -529,7 +531,7 @@ function ZipArchiveFailure(props: {
               />
             ) : null}
             <View className="relative">
-              <Button
+              <SaveButton
                 tone={canRetry ? "secondary" : "primary"}
                 label={
                   props.download?.isDownloading
@@ -688,6 +690,7 @@ export function ZipArchiveView(props: {
     <View className="flex-1 bg-sheet">
       {entryOpen ? null : (
         <ZipArchiveHeader
+          downloadInBody={state.status === "failed"}
           download={props.download}
           name={props.name}
           subtitle={

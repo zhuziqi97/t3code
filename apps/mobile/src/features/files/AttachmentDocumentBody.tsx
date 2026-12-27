@@ -11,7 +11,7 @@ import { AudioFilePreview } from "./AudioFilePreview";
 import { DelimitedFilePreview } from "./DelimitedFilePreview";
 import { EpubFilePreview } from "./EpubFilePreview";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
-import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
+import { FileDownloadButton, FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { SourceFileSurface } from "./SourceFileSurface";
 import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
 
@@ -139,8 +139,17 @@ export function AttachmentDocumentBody(props: {
             ? props.name
             : gt`No app on this device can show this format. Save or share it to open it elsewhere.`)
         }
-        actionLabel={props.download?.accessibilityLabel ?? gt`Try again`}
-        onAction={props.download?.onPress ?? props.onOpenNative}
+        {...(props.download
+          ? {
+              action: (
+                <FileDownloadButton
+                  tone="primary"
+                  label={props.download.accessibilityLabel}
+                  onPress={props.download.onPress}
+                />
+              ),
+            }
+          : { actionLabel: gt`Try again`, onAction: props.onOpenNative })}
       />
     </View>
   );

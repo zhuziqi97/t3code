@@ -65,7 +65,7 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { fileReturnToThread } from "../threads/thread-inspector-navigation";
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
-import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
+import { FileDownloadButton, FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
@@ -359,8 +359,15 @@ function FileContent(props: {
         <EmptyState
           title={props.download ? gt`No preview for this file` : gt`File unavailable`}
           detail={props.fileError}
-          actionLabel={props.download?.accessibilityLabel}
-          onAction={props.download?.onPress}
+          action={
+            props.download && (
+              <FileDownloadButton
+                tone="primary"
+                label={props.download.accessibilityLabel}
+                onPress={props.download.onPress}
+              />
+            )
+          }
         />
       </View>
     );
@@ -1277,10 +1284,12 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     );
   }
 
+  const bodyDownload =
+    needsDecodedText && fileError && fileContents === null ? download?.action : undefined;
   return withInspector(
     <View className="flex-1 bg-sheet">
       <FileHeader
-        download={download?.action}
+        download={bodyDownload ? undefined : download?.action}
         title={download?.title ?? basename(relativePath)}
         subtitle={headerSubtitle}
         activeMode={resolvedActiveMode}
@@ -1302,7 +1311,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           mediaSource={mediaSource}
           resolveVideoUri={assetPreview.refresh}
           fileContents={fileContents}
-          download={needsDecodedText ? download?.action : undefined}
+          download={bodyDownload}
           fileError={fileError}
           initialLine={targetLine}
           relativePath={relativePath}

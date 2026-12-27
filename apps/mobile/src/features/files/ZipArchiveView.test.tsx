@@ -304,11 +304,11 @@ it("saves an oversized ZIP chat attachment with progress and cancellation, indep
   );
   expect(server.share).not.toHaveBeenCalled();
   expect(screen.container.textContent).toContain("Downloading 50%");
-  expect(screen.container.querySelector('[aria-label="Cancel download"]')).not.toBeNull();
+  expect(screen.container.querySelectorAll('[aria-label="Cancel download"]')).toHaveLength(1);
   await act(async () => bodyAction("Cancel download")!.click());
   expect(server.save.mock.calls[0]?.[0].signal.aborted).toBe(true);
   expect(bodyAction("Save ZIP")).toBeDefined();
-  expect(screen.container.querySelector('[aria-label="Download file"]')).not.toBeNull();
+  expect(screen.container.querySelector('[aria-label="Download file"]')).toBeNull();
   await act(async () =>
     screen.container.querySelector<HTMLButtonElement>('[aria-label="Share"]')!.click(),
   );
@@ -323,6 +323,8 @@ it("saves an oversized ZIP chat attachment with progress and cancellation, indep
   await screen.settle(() =>
     expect(screen.container.querySelector('[aria-label="first.txt"]')).not.toBeNull(),
   );
+  expect(screen.container.querySelectorAll('[aria-label="Download file"]')).toHaveLength(1);
+  expect(screen.container.querySelectorAll('[aria-label="Share"]')).toHaveLength(1);
   await act(async () =>
     screen.container.querySelector<HTMLButtonElement>('[aria-label="first.txt"]')!.click(),
   );
