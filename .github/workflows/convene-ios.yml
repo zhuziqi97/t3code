@@ -1,0 +1,66 @@
+name: C3 iOS Simulator
+
+on:
+  push:
+    branches: [ci/c3-ios-1.0.2-16]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: convene
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "true"
+    defaults:
+      run:
+        working-directory: apps/mobile
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --frozen-lockfile --filter=@t3tools/mobile... --filter=@t3tools/scripts... --filter=@t3tools/monorepo
+          save-pnpm-store: "false"
+      - name: Generate C3 native targets
+        run: |
+          xcodebuild -version
+          node node_modules/expo/bin/cli prebuild --platform ios --no-install --template ./node_modules/expo/template.tgz
+          pod install --project-directory=ios
+      - name: Compile Release for Apple Silicon simulators
+        run: |
+          xcodebuild -workspace ios/C3Code.xcworkspace -scheme C3Code \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/c3" -jobs 3 -quiet \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Verify app and sharing extension
+        run: |
+          app="$RUNNER_TEMP/c3/Build/Products/Release-iphonesimulator/C3Code.app"
+          extensions=("$app"/PlugIns/*.appex)
+          test "${#extensions[@]}" = 1
+          verify_target() {
+            local plist="$1/Info.plist"
+            plutil -p "$plist" | grep -E 'CFBundle(Identifier|ShortVersionString|Version)'
+            test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$2"
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 1.0.2
+            test "$(plutil -extract CFBundleVersion raw "$plist")" = 16
+            test -s "$1/$(plutil -extract CFBundleExecutable raw "$plist")"
+          }
+          verify_target "$app" tech.ziqi.c3code.mobile
+          verify_target "${extensions[0]}" tech.ziqi.c3code.mobile.sharing
+          test -s "$app/main.jsbundle"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/C3Code.app.zip"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: C3Code-1.0.2-16-ios-simulator-arm64
+          path: ${{ runner.temp }}/C3Code.app.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
