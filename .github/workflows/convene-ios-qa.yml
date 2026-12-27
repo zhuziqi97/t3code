@@ -1,0 +1,82 @@
+name: C3 iOS acceptance
+
+on:
+  push:
+    branches: [ci/c3-ios-qa-1.0.2-16]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  acceptance:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ios-qa
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52045720038
+          name: C3Code-1.0.2-16-ios-simulator-arm64
+          path: candidate
+      - name: Prepare XCTest and select two iPhones
+        working-directory: .github/ios-qa
+        run: |
+          mkdir -p evidence
+          xcodebuild -version
+          ditto -x -k ../../candidate/C3Code.app.zip "$RUNNER_TEMP"
+          app="$RUNNER_TEMP/C3Code.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = tech.ziqi.c3code.mobile
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 1.0.2
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 16
+          xcrun simctl list runtimes
+          xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          runtime = max((r for r in devices if ".iOS-" in r and devices[r]), key=lambda r: list(map(int, r.split("iOS-")[1].split("-"))))
+          phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+          large = next(d for d in phones if "Max" in d["name"])
+          small = next(d for d in phones if not any(t in d["name"] for t in ["Pro","Max","Plus","Air"]))
+          for key,d in [("SMALL",small),("LARGE",large)]:
+              print(key,d["name"],runtime,file=sys.stderr)
+              print(key+"="+d["udid"])
+          ' >> "$GITHUB_ENV"
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Chinese light and English dark UI tests
+        working-directory: .github/ios-qa
+        shell: bash
+        run: |
+          failed=0
+          for language in Chinese English; do
+            if [[ "$language" == Chinese ]]; then
+              device="$SMALL"; appearance=light
+            else
+              device="$LARGE"; appearance=dark
+            fi
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl ui "$device" appearance "$appearance"
+            xcrun simctl install "$device" "$RUNNER_TEMP/C3Code.app"
+            results="$RUNNER_TEMP/$language.xcresult"
+            xcodebuild test -project C3Acceptance.xcodeproj -scheme Acceptance \
+              -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+              -only-testing:"Smoke/Smoke/test$language" -resultBundlePath "$results" \
+              -quiet > "evidence/$language.log" 2>&1 || failed=1
+            tail -40 "evidence/$language.log"
+            xcrun xcresulttool export attachments --path "$results" --output-path "evidence/$language" || failed=1
+            xcrun xcresulttool get test-results summary --path "$results" > "evidence/$language.json" || failed=1
+            jq -e '.passedTests == 1 and .failedTests == 0' "evidence/$language.json" || failed=1
+            xcrun simctl shutdown "$device"
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: C3-iOS-1.0.2-16-acceptance
+          path: .github/ios-qa/evidence
+          if-no-files-found: warn
+          retention-days: 7

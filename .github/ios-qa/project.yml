@@ -1,0 +1,31 @@
+name: C3Acceptance
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  GENERATE_INFOPLIST_FILE: YES
+  SWIFT_VERSION: "5.0"
+targets:
+  Harness:
+    type: application
+    platform: iOS
+    sources: [Harness.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: tech.ziqi.qa.harness
+  Smoke:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: tech.ziqi.qa.smoke
+      TEST_TARGET_NAME: Harness
+    dependencies:
+      - target: Harness
+schemes:
+  Acceptance:
+    build:
+      targets:
+        Harness: all
+        Smoke: [test]
+    test:
+      targets: [Smoke]
