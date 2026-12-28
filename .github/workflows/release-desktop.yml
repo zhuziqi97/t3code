@@ -1069,16 +1069,16 @@ jobs:
           name: verify-${{ inputs.platform }}-${{ inputs.arch }}
           path: verify
 
-      - name: Unpack the packaged app
-        shell: bash
-        run: tar -C verify -xf verify/unpacked.tar
-
       - name: Decrypt private verification inputs
         if: inputs.convene_private_distribution
         shell: bash
         env:
           CONVENE_PACKAGE_TRANSPORT_KEY: ${{ secrets.CONVENE_PACKAGE_TRANSPORT_KEY }}
         run: node verify/verify-transport.mjs decrypt verify/verify-inputs.enc verify
+
+      - name: Unpack the packaged app
+        shell: bash
+        run: tar -C verify -xf verify/unpacked.tar
 
       - name: Verify packaged natives
         id: natives
