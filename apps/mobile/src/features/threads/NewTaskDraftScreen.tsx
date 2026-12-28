@@ -2,7 +2,7 @@ import { useTranslate } from "../../i18n";
 import { createWorktreeWhileTyping } from "@t3tools/client-runtime/state/vcs";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { ThreadEnvironmentControl } from "./DraftEnvironmentControl";
+import { DraftFallbackHeader } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import { DraftThreadHeader } from "./DraftThreadHeader";
 import { useComposerAttachmentActions } from "../../state/use-composer-attachment-actions";
@@ -14,7 +14,7 @@ import { useRememberThreadProject } from "./useRememberThreadProject";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
-import { AppBar } from "../../components/ui/AppBar";
+
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
@@ -1065,13 +1065,11 @@ export function NewTaskDraftScreen(props: {
     return (
       <ThreadScreenFallback
         header={
-          <>
-            <AppBar title={gt`New thread`} onBack={goBack} />
-            <ThreadEnvironmentControl
-              environmentId={selectedProject.environmentId}
-              draft={draftTarget}
-            />
-          </>
+          <DraftFallbackHeader
+            onBack={goBack}
+            environmentId={selectedProject.environmentId}
+            draft={draftTarget}
+          />
         }
       >
         <KeyboardStickyView pointerEvents="box-none" style={{ flex: 1 }}>

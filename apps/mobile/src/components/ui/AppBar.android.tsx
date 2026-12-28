@@ -189,13 +189,30 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
         <SymbolView name="chevron.down" size={12} tintColorClassName="accent-icon-muted" />
       </View>
       {props.subtitle ? (
-        <AppText
-          textRole={wrapTitle ? "caption" : "label"}
-          numberOfLines={1}
-          className={props.subtitleAccent ? "text-primary-text" : "text-foreground-muted"}
-        >
-          {props.subtitle}
-        </AppText>
+        <View className="flex-row items-center">
+          {props.titleMenu?.subtitleIcon}
+          {props.titleMenu?.subtitleParts && (
+            <AppText
+              textRole={wrapTitle ? "caption" : "label"}
+              numberOfLines={1}
+              className="shrink text-foreground-muted"
+            >
+              {props.titleMenu.subtitleParts[0]}
+            </AppText>
+          )}
+          <AppText
+            textRole={wrapTitle ? "caption" : "label"}
+            numberOfLines={1}
+            style={props.titleMenu?.subtitleParts ? { maxWidth: "50%" } : undefined}
+            className={
+              props.subtitleAccent ? "shrink text-primary-text" : "shrink text-foreground-muted"
+            }
+          >
+            {props.titleMenu?.subtitleParts
+              ? ` · ${props.titleMenu.subtitleParts[1]}`
+              : props.subtitle}
+          </AppText>
+        </View>
       ) : null}
     </AndroidAnchoredMenu>
   ) : (

@@ -166,7 +166,7 @@ import {
   threadUnavailableReason,
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
-import { ThreadEnvironmentControl } from "./DraftEnvironmentControl";
+import { useThreadMachine } from "./DraftEnvironmentControl";
 import { fullTitleMenuItem, ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
@@ -220,7 +220,6 @@ const UNREACHABLE_WAIT_SETTLE_MS = 1_000;
 const InspectorHeaderShownContext = createContext(false);
 
 function ThreadRouteFallbackLayout(props: {
-  readonly machine?: ReactNode;
   readonly children: ReactNode;
   readonly subtitle?: string;
 }) {
@@ -230,17 +229,14 @@ function ThreadRouteFallbackLayout(props: {
   return (
     <ThreadScreenFallback
       header={
-        <>
-          {inspectorHeaderShown ? null : (
-            <AppBar
-              title={gt`Thread`}
-              {...(props.subtitle === undefined ? {} : { subtitle: props.subtitle })}
-              onBackToList={goBack}
-              hideBottomBorder
-            />
-          )}
-          {props.machine}
-        </>
+        inspectorHeaderShown ? null : (
+          <AppBar
+            title={gt`Thread`}
+            {...(props.subtitle === undefined ? {} : { subtitle: props.subtitle })}
+            onBackToList={goBack}
+            hideBottomBorder
+          />
+        )
       }
     >
       {props.children}
@@ -256,13 +252,7 @@ function OpeningThreadLoadingScreen({
   const gt = useGT();
   const { presentation } = useEnvironmentPresentation(environmentId);
   return (
-    <ThreadRouteFallbackLayout
-      machine={
-        environmentId && presentation?.entry.target.label.trim() ? (
-          <ThreadEnvironmentControl environmentId={environmentId} />
-        ) : null
-      }
-    >
+    <ThreadRouteFallbackLayout subtitle={presentation?.entry.target.label.trim()}>
       <LoadingScreen message={gt`Opening thread…`} messagePlacement="above-spinner" embedded />
     </ThreadRouteFallbackLayout>
   );
@@ -824,6 +814,27 @@ function ThreadRouteHeader(
       {...headerProps}
       subtitle={subtitle}
       subtitleAccent={statusLabel !== null && statusAccent}
+    />
+  );
+}
+
+function MachineInspectorHeader({
+  environmentId,
+  activityMenu,
+  subtitle,
+  ...props
+}: ComponentProps<typeof ThreadInspectorHeader> & { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const { machine, item } = useThreadMachine(environmentId);
+  return (
+    <ThreadInspectorHeader
+      {...props}
+      subtitle={[machine.label, subtitle].filter(Boolean).join(" · ")}
+      activityMenu={{
+        title: gt`More actions`,
+        icon: "ellipsis",
+        items: [item, ...(activityMenu?.items ?? [])],
+      }}
     />
   );
 }
@@ -1724,14 +1735,16 @@ function ThreadRouteContent(
   const activityMenu: AppBarMenu | null = activityItems.length
     ? { title: gt`More actions`, icon: "ellipsis", items: activityItems }
     : null;
-  const inspectorHeader = props.inspectorPresentation ? (
-    <ThreadInspectorHeader
-      title={selectedThread?.title ?? gt`Thread`}
-      subtitle={threadStatusLabel ?? undefined}
-      activityMenu={activityMenu}
-      {...props.inspectorPresentation}
-    />
-  ) : null;
+  const inspectorHeader =
+    props.inspectorPresentation && environmentId ? (
+      <MachineInspectorHeader
+        environmentId={environmentId}
+        title={selectedThread?.title ?? gt`Thread`}
+        subtitle={threadStatusLabel ?? undefined}
+        activityMenu={activityMenu}
+        {...props.inspectorPresentation}
+      />
+    ) : null;
   if (!environmentId || !threadId || !selectedThread) {
     return (
       <>
@@ -1774,9 +1787,7 @@ function ThreadRouteContent(
       />
       <ThreadScreenBinding
         header={
-          props.inspectorPresentation ? (
-            <ThreadEnvironmentControl environmentId={selectedThread.environmentId} />
-          ) : (
+          props.inspectorPresentation ? null : (
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
               title={selectedThread.title}

@@ -23,7 +23,7 @@ import {
 } from "../../state/session";
 import { useNowAfter } from "../../lib/clock";
 import { useThreadListActions } from "../home/useThreadListActions";
-import { ThreadEnvironmentControl, type DraftTarget } from "./DraftEnvironmentControl";
+import { useThreadMachine, type DraftTarget } from "./DraftEnvironmentControl";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -84,7 +84,8 @@ export function ThreadHeader(props: {
   const menu = thread && threadTitleActions(thread, now);
   const snoozeKey = thread && menu?.snooze ? `${environmentId}:${thread.id}` : null;
   if (customFor !== null && customFor !== snoozeKey) setCustomFor(null);
-  const titleMenu: AppBarMenuItem[] = [];
+  const { machine, item, subtitleIcon } = useThreadMachine(environmentId, props.draft);
+  const titleMenu: AppBarMenuItem[] = [item];
   if (!props.draft && props.title) {
     titleMenu.push(fullTitleMenuItem(gt`View full title`, props.title));
   }
@@ -178,28 +179,30 @@ export function ThreadHeader(props: {
   const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
 
   const bar = (
-    <>
-      <AppBar
-        title={props.title}
-        titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
-        subtitle={props.subtitle}
-        subtitleAccent={props.subtitleAccent}
-        onBackToList={goBack}
-        backInSplitView={
-          props.onReturnToThread
-            ? {
-                accessibilityLabel: gt`Return to chat`,
-                icon: "chevron.left",
-                onPress: props.onReturnToThread,
-              }
-            : undefined
-        }
-        actions={actions}
-        menus={menus}
-        hideBottomBorder
-      />
-      <ThreadEnvironmentControl environmentId={environmentId} draft={props.draft} />
-    </>
+    <AppBar
+      title={props.title}
+      titleMenu={{
+        items: titleMenu,
+        paneWidth: panes.contentPaneWidth,
+        subtitleIcon,
+        subtitleParts: props.subtitle ? [machine.label, props.subtitle] : undefined,
+      }}
+      subtitle={[machine.label, props.subtitle].filter(Boolean).join(" · ")}
+      subtitleAccent={props.subtitleAccent}
+      onBackToList={goBack}
+      backInSplitView={
+        props.onReturnToThread
+          ? {
+              accessibilityLabel: gt`Return to chat`,
+              icon: "chevron.left",
+              onPress: props.onReturnToThread,
+            }
+          : undefined
+      }
+      actions={actions}
+      menus={menus}
+      hideBottomBorder
+    />
   );
   if (!thread || !customFor || customFor !== snoozeKey) return bar;
   return (

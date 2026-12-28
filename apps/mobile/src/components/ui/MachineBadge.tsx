@@ -9,7 +9,7 @@ import { EnvironmentMachineSymbol } from "../EnvironmentMachineSymbol";
 import { machineBadgeStatus } from "./machineBadgeStatus";
 import { AppText } from "./AppText";
 
-function useMachineBadge(environmentId: EnvironmentId) {
+export function useMachineBadge(environmentId: EnvironmentId) {
   const resolve = useMessages();
   const { presentation } = useEnvironmentPresentation(environmentId);
   return {

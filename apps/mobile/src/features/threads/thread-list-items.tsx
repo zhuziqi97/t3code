@@ -2557,7 +2557,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         accessibilityRole="button"
         accessibilityLabel={t("thread.aria.actionNamed", {
           action: t(isPinned ? "thread.unpin" : "thread.pin"),
-          thread: thread.title,
+          thread:
+            props.showMachineBadge && props.environmentLabel
+              ? [thread.title, props.environmentLabel].join(", ")
+              : thread.title,
         })}
         accessibilityState={{ selected: isPinned }}
         hitSlop={Platform.OS === "android" ? 0 : 8}
