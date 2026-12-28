@@ -961,7 +961,7 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 30
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
@@ -1013,30 +1013,14 @@ jobs:
           test "$actual" = "$GITHUB_SHA"
           echo "source_sha=$actual" >> "$GITHUB_OUTPUT"
 
-      # Runs in the background while Vite+ installs; the step before linting waits for it.
-      - name: Start installing mobile native static analysis tools
-        run: |
-          (
-            set +e
-            brew bundle install --file apps/mobile/Brewfile
-            echo "$?" > "$RUNNER_TEMP/brew-status"
-          ) > "$RUNNER_TEMP/brew.log" 2>&1 < /dev/null &
-
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=@t3tools/scripts...
-          # The uncached install finishes while brew runs, so a save adds ~9s for nothing.
           save-pnpm-store: false
 
-      - name: Finish installing mobile native static analysis tools
-        timeout-minutes: 5
-        run: |
-          # Give up before the step timeout so a stuck install still prints its log.
-          for _ in $(seq 280); do test -s "$RUNNER_TEMP/brew-status" && break; sleep 1; done
-          cat "$RUNNER_TEMP/brew.log"
-          test -s "$RUNNER_TEMP/brew-status" || { echo "::error::brew bundle install did not finish in 280s"; exit 1; }
-          exit "$(cat "$RUNNER_TEMP/brew-status")"
+      - name: Install mobile native static analysis tools
+        run: brew bundle install --verbose --file apps/mobile/Brewfile
 
       - name: Lint mobile native sources
         run: node scripts/mobile-native-static-check.ts
