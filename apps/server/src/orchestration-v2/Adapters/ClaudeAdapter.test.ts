@@ -13031,23 +13031,26 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
                 .eventsOf("provider_thread.updated")
                 .map((event) => event.providerThread)
                 .filter((thread) => thread.goal != null);
+              const initialGoal = {
+                objective: condition,
+                status: "active",
+                startedAt,
+                checks: 0,
+              } as const;
               assert.deepEqual(
                 providerThreads.map((thread) => thread.goal),
                 [
-                  { objective: condition, status: "active", startedAt, checks: 0 },
-                  {
-                    objective: condition,
-                    status: "active",
-                    startedAt,
-                    checks: 1,
-                    lastCheck: "One test still fails.",
-                  },
+                  initialGoal,
+                  // The first non-synthetic reply reports the model before any goal check.
+                  initialGoal,
+                  { ...initialGoal, checks: 1, lastCheck: "One test still fails." },
                   { objective: condition, status: "complete", checks: 1 },
                 ],
               );
-              assert.notEqual(
+              assert.isUndefined(providerThreads[0]?.nativeMetadata?.modelSelection?.model);
+              assert.equal(
                 providerThreads[1]?.nativeMetadata?.modelSelection?.model,
-                providerThreads[0]?.nativeMetadata?.modelSelection?.model,
+                CLAUDE_TEST_MODEL_SELECTION.model,
               );
             }),
           );

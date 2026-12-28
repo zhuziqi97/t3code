@@ -3968,6 +3968,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             { sessionID: SESSION },
             sessionInfo({ location: { directory: moved } }),
           ),
+          ...req("mcp.remove", { server, "location[directory]": WORK }),
           ...addT3(moved),
           ...promptSeq(),
           execOk(),

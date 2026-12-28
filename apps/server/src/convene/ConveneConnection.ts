@@ -1,3 +1,4 @@
+import * as NodeModule from "node:module";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import { CONVENE_SUPPORTED_PROTOCOLS } from "@t3tools/contracts/conveneProtocol";
 import {
@@ -445,11 +446,12 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         );
       });
       const identity = yield* ServerEnvironment.ServerEnvironmentIdentity;
-      const available = yield* Effect.promise(() =>
-        import("node-datachannel").then(
-          () => true,
-          () => false,
-        ),
+      const require = NodeModule.createRequire(import.meta.url);
+      const available = yield* Effect.isSuccess(
+        Effect.try({
+          try: () => require("node-datachannel"),
+          catch: () => "PeerModuleUnavailable" as const,
+        }),
       );
       const peer = available
         ? ConvenePeer.make(paired.runnerId, yield* identity.getEnvironmentId, send)

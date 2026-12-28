@@ -891,18 +891,14 @@ describe("server browser type", () => {
         [Symbol.asyncDispose]: async () => {},
       }),
       [Symbol.asyncDispose]: async () => {},
-      dispose: async () => {},
     };
-    const frame = {
-      evaluateHandle: vi
-        .fn(async () => {
-          await focusAnswer();
-          return element;
-        })
-        .mockImplementationOnce(async () => ({ ...element, asElement: () => null })),
-    };
+    const frame = {};
     return {
       locator: () => ({ last: () => ({ count: () => new Promise<number>(() => {}) }) }),
+      evaluateHandle: async () => {
+        await focusAnswer();
+        return element;
+      },
       mainFrame: () => frame,
       frames: () => [frame],
       keyboard: { type: async (text: string) => void typed.push(text) },

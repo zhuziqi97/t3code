@@ -15,7 +15,8 @@ class C3PeerModule : Module() {
 
     AsyncFunction("offer") Coroutine { id: String, servers: List<String>, trickle: Boolean ->
       withContext(Dispatchers.IO) {
-        val peer = Peer(requireNotNull(appContext.reactContext).applicationContext, id, servers, trickle)
+        val peer =
+          Peer(requireNotNull(appContext.reactContext).applicationContext, id, servers, trickle)
         peers[id] = peer
         peer.offer()
       }
@@ -24,11 +25,12 @@ class C3PeerModule : Module() {
       withContext(Dispatchers.IO) { requireNotNull(peers[id]).gathering.next() }
     }
     Function("confirm") { id: String -> requireNotNull(peers[id]).confirm() }
-    AsyncFunction("connect") Coroutine { id: String, answer: String, deadline: Double, token: String ->
-      withContext(Dispatchers.IO) {
-        requireNotNull(peers[id]).connect(answer, deadline.toLong(), token)
+    AsyncFunction("connect") Coroutine
+      { id: String, answer: String, deadline: Double, token: String ->
+        withContext(Dispatchers.IO) {
+          requireNotNull(peers[id]).connect(answer, deadline.toLong(), token)
+        }
       }
-    }
     Function("state") { id: String -> peers[id]?.state() ?: "cancelled" }
     AsyncFunction("close") Coroutine { id: String ->
       withContext(Dispatchers.IO) { peers.remove(id)?.close() }

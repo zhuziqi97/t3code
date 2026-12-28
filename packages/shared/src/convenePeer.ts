@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/crypto-random-uuid, effecttsgo/global-date, effecttsgo/global-fetch, effecttsgo/global-timers -- Electron main and Runner use this Promise adapter outside an Effect runtime. Native timers and fetch share the session AbortSignal.
+import * as NodeModule from "node:module";
 import * as Schema from "effect/Schema";
 import type { DataChannel, PeerConnection } from "node-datachannel";
 
@@ -80,9 +81,14 @@ export function peerChannel(dc: DataChannel, signal: AbortSignal) {
 }
 export type PeerChannel = ReturnType<typeof peerChannel>;
 
+// The single-executable CLI can only load external native packages through require.
+const requirePeer = NodeModule.createRequire(import.meta.url);
+
 let activePeers = 0;
 export async function createPeer(signal: AbortSignal, iceServers: readonly string[] = []) {
-  const { PeerConnection, cleanup } = await import("node-datachannel");
+  const { PeerConnection, cleanup } = requirePeer(
+    "node-datachannel",
+  ) as typeof import("node-datachannel");
   signal.throwIfAborted();
   const pc = new PeerConnection("convene", {
     iceServers: [...iceServers],

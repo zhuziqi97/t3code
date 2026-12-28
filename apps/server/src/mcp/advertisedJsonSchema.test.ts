@@ -144,7 +144,7 @@ it("advertises null for the nested model selection ids t3_thread_import accepts 
     properties: {
       provider: { anyOf: [{ type: "string" }, { type: "null" }] },
       instanceId: { anyOf: [{ type: "string" }, { type: "null" }] },
-      model: { type: "string" },
+      model: { anyOf: [{ type: "string" }, { type: "null" }] },
     },
     required: ["model"],
   });
