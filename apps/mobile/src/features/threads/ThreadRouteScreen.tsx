@@ -166,6 +166,7 @@ import {
   threadUnavailableReason,
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
+import { ThreadEnvironmentControl } from "./DraftEnvironmentControl";
 import { fullTitleMenuItem, ThreadHeader } from "./ThreadHeader";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
@@ -219,6 +220,7 @@ const UNREACHABLE_WAIT_SETTLE_MS = 1_000;
 const InspectorHeaderShownContext = createContext(false);
 
 function ThreadRouteFallbackLayout(props: {
+  readonly machine?: ReactNode;
   readonly children: ReactNode;
   readonly subtitle?: string;
 }) {
@@ -228,14 +230,17 @@ function ThreadRouteFallbackLayout(props: {
   return (
     <ThreadScreenFallback
       header={
-        inspectorHeaderShown ? undefined : (
-          <AppBar
-            title={gt`Thread`}
-            {...(props.subtitle === undefined ? {} : { subtitle: props.subtitle })}
-            onBackToList={goBack}
-            hideBottomBorder
-          />
-        )
+        <>
+          {inspectorHeaderShown ? null : (
+            <AppBar
+              title={gt`Thread`}
+              {...(props.subtitle === undefined ? {} : { subtitle: props.subtitle })}
+              onBackToList={goBack}
+              hideBottomBorder
+            />
+          )}
+          {props.machine}
+        </>
       }
     >
       {props.children}
@@ -243,10 +248,21 @@ function ThreadRouteFallbackLayout(props: {
   );
 }
 
-function OpeningThreadLoadingScreen() {
+function OpeningThreadLoadingScreen({
+  environmentId,
+}: {
+  readonly environmentId: EnvironmentId | null;
+}) {
   const gt = useGT();
+  const { presentation } = useEnvironmentPresentation(environmentId);
   return (
-    <ThreadRouteFallbackLayout>
+    <ThreadRouteFallbackLayout
+      machine={
+        environmentId && presentation?.entry.target.label.trim() ? (
+          <ThreadEnvironmentControl environmentId={environmentId} />
+        ) : null
+      }
+    >
       <LoadingScreen message={gt`Opening thread…`} messagePlacement="above-spinner" embedded />
     </ThreadRouteFallbackLayout>
   );
@@ -467,15 +483,19 @@ function UnavailableThreadDraftRedirect(props: { readonly environmentId: Environ
     // A retained copy of this route in another tab can see focus in the same commit.
     if (!navigation.isFocused()) return;
     const project = projects.find((candidate) => candidate.environmentId === props.environmentId);
+    if (!project) {
+      navigation.dispatch(
+        StackActions.replace("NewTaskProject", { environmentId: props.environmentId }),
+      );
+      return;
+    }
     navigation.dispatch(
       StackActions.replace("Thread", {
-        draft: project
-          ? {
-              requestId: uuidv4(),
-              environmentId: String(project.environmentId),
-              projectId: String(project.id),
-            }
-          : { requestId: uuidv4() },
+        draft: {
+          requestId: uuidv4(),
+          environmentId: String(project.environmentId),
+          projectId: String(project.id),
+        },
       }),
     );
   });
@@ -484,7 +504,7 @@ function UnavailableThreadDraftRedirect(props: { readonly environmentId: Environ
   useEffect(() => {
     if (isFocused) openDraft();
   }, [isFocused]);
-  return <OpeningThreadLoadingScreen />;
+  return <OpeningThreadLoadingScreen environmentId={props.environmentId} />;
 }
 
 /**
@@ -504,7 +524,7 @@ function ReopenedThreadClose(props: {
   useEffect(() => {
     close();
   }, []);
-  return <OpeningThreadLoadingScreen />;
+  return <OpeningThreadLoadingScreen environmentId={props.environmentId} />;
 }
 
 export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
@@ -682,7 +702,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     );
 
   if (environmentId === null || threadIdRaw === null) {
-    return withInspectorHeader(<OpeningThreadLoadingScreen />);
+    return withInspectorHeader(<OpeningThreadLoadingScreen environmentId={environmentId} />);
   }
 
   const reopened = reopenedUnproven
@@ -703,7 +723,8 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
       <ReopenedThreadClose environmentId={environmentId} threadId={ThreadId.make(threadIdRaw)} />
     );
   }
-  if (reopened === "wait") return <OpeningThreadLoadingScreen />;
+  if (reopened === "wait")
+    return withInspectorHeader(<OpeningThreadLoadingScreen environmentId={environmentId} />);
 
   if (routeThreadShown) {
     // ThreadRouteContent draws its own inspector header so it can show the sync status.
@@ -733,7 +754,9 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   if (connectionWait === "unreachable" || (connectionWait === "connecting" && waitedBefore)) {
     return withInspectorHeader(
       <ThreadConnectionWaitScreen
-        environment={routeEnvironmentPresentation?.entry.target.label ?? environmentId}
+        environment={
+          routeEnvironmentPresentation?.entry.target.label.trim() || gt`Unknown computer`
+        }
         connecting={connectionWait === "connecting"}
         onRetry={() => onReconnectEnvironment(environmentId)}
         onOpenConnections={() => {
@@ -744,7 +767,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   }
 
   if (stillHydrating || connectionWait === "connecting") {
-    return withInspectorHeader(<OpeningThreadLoadingScreen />);
+    return withInspectorHeader(<OpeningThreadLoadingScreen environmentId={environmentId} />);
   }
 
   if (
@@ -767,7 +790,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
         environmentEnabled: routeEnvironmentPresentation?.entry.enabled !== false,
         connectionState: routeConnectionState,
       })}
-      environment={routeEnvironmentPresentation?.entry.target.label ?? environmentId}
+      environment={routeEnvironmentPresentation?.entry.target.label.trim() || gt`Unknown computer`}
       onReconnect={() => onReconnectEnvironment(environmentId)}
       onOpenConnections={() => {
         void navigation.navigate("Connections");
@@ -784,21 +807,18 @@ function ThreadRouteHeader(
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
     readonly statusAccent: boolean;
-    readonly environmentLabel: string | null;
     readonly originLabel: string | null;
   },
 ) {
   const m = useMessages();
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { project, statusLabel, statusAccent, environmentLabel, originLabel, ...headerProps } =
-    props;
+  const { project, statusLabel, statusAccent, originLabel, ...headerProps } = props;
   const projectTitle = project
     ? (scratchProjectDefaultLabel(project, m) ??
       resolveProjectDisplayTitle(project, projects, projectGroupingSettings))
     : null;
-  const subtitle =
-    statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
+  const subtitle = statusLabel ?? [projectTitle, originLabel].filter(Boolean).join(" · ");
   return (
     <ThreadHeader
       {...headerProps}
@@ -1716,7 +1736,7 @@ function ThreadRouteContent(
     return (
       <>
         {inspectorHeader}
-        <OpeningThreadLoadingScreen />
+        <OpeningThreadLoadingScreen environmentId={environmentId} />
       </>
     );
   }
@@ -1754,14 +1774,15 @@ function ThreadRouteContent(
       />
       <ThreadScreenBinding
         header={
-          props.inspectorPresentation ? null : (
+          props.inspectorPresentation ? (
+            <ThreadEnvironmentControl environmentId={selectedThread.environmentId} />
+          ) : (
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
               statusAccent={syncingMessages}
-              environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
               originLabel={headerOriginLabel}
               gitControls={threadGitControlProps}
               activityMenu={activityMenu}

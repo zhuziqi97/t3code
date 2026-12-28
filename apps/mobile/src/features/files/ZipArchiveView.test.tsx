@@ -114,6 +114,11 @@ vi.mock("@react-navigation/native", () => ({
   },
 }));
 vi.mock("../../native/NativeScrollViewMarker", () => ({ NativeScrollView: () => null }));
+vi.mock("../../components/ui/MachineBadge", () => ({
+  MachineBadge: ({ environmentId }: { environmentId: string }) => (
+    <span data-machine={environmentId} />
+  ),
+}));
 vi.mock("../../components/ui/AppBar", () => {
   interface Item {
     readonly id: string;
@@ -280,6 +285,12 @@ it("saves an oversized ZIP chat attachment with progress and cancellation, indep
   await screen.settle(() =>
     expect(screen.container.textContent).toContain("This file is too large to preview."),
   );
+  const expectOwner = () => {
+    const badges = screen.container.querySelectorAll("[data-machine]");
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.getAttribute("data-machine")).toBe("environment-1");
+  };
+  expectOwner();
   expect(screen.container.textContent).toContain("52.0 MB");
   const bodyAction = (label: string) =>
     Array.from(screen.container.querySelectorAll("button")).find(
@@ -323,6 +334,7 @@ it("saves an oversized ZIP chat attachment with progress and cancellation, indep
   await screen.settle(() =>
     expect(screen.container.querySelector('[aria-label="first.txt"]')).not.toBeNull(),
   );
+  expectOwner();
   expect(screen.container.querySelectorAll('[aria-label="Download file"]')).toHaveLength(1);
   expect(screen.container.querySelectorAll('[aria-label="Share"]')).toHaveLength(1);
   await act(async () =>
@@ -331,10 +343,14 @@ it("saves an oversized ZIP chat attachment with progress and cancellation, indep
   await screen.settle(() =>
     expect(screen.container.querySelector("pre")?.textContent).toBe("First archive contents"),
   );
+  expectOwner();
   const add = Array.from(screen.container.querySelectorAll("button")).find(
     (button) => button.textContent === "Add to chat",
   );
   expect(add?.disabled).toBe(false);
+  act(() => navigation.remove?.());
+  expect(screen.container.querySelector("pre")).toBeNull();
+  expectOwner();
 });
 
 it("keeps the original ZIP save action when a system download is unavailable", async () => {
@@ -348,6 +364,7 @@ it("keeps the original ZIP save action when a system download is unavailable", a
     (button) => button.textContent === "Save ZIP",
   );
   await act(async () => body!.click());
+  expect(screen.container.querySelector("[data-machine]")).toBeNull();
   expect(onSave).toHaveBeenCalledOnce();
   expect(screen.container.querySelector('[aria-label="Save ZIP"]')).not.toBeNull();
 });

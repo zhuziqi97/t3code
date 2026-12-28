@@ -1,3 +1,4 @@
+import { WorkspaceMachineBar } from "../files/WorkspaceMachineBar";
 import * as Dialog from "../../components/ui/Dialog";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import {
@@ -18,7 +19,6 @@ import { type KnownTerminalSession } from "@t3tools/client-runtime/state/termina
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppBar } from "../../components/ui/AppBar";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
-import { useContentTopInset } from "../../components/ui/useBarInset";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useAtomMount } from "@effect/atom-react";
 import { type M, msg, T, useGT, useMessages } from "gt-react-native";
@@ -44,7 +44,7 @@ import {
 } from "../../components/ComposerToolbar";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { GlassSurface } from "../../components/ui/GlassSurface";
-import { LoadingScreen } from "../../components/LoadingScreen";
+import { WorkspaceLoadingScreen } from "../files/WorkspaceLoadingScreen";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
@@ -344,7 +344,6 @@ function UnavailableTerminal(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const onBack = useTerminalBack(props.params);
-  const top = useContentTopInset();
   const insets = useSafeAreaInsets();
   const environmentId = EnvironmentId.make(props.params.environmentId);
   const revoked = useRevokedConveneEnvironment(environmentId);
@@ -357,11 +356,12 @@ function UnavailableTerminal(props: {
         backInSplitView={{ accessibilityLabel: gt`Back to chat`, icon: "chevron.left" }}
       />
       <ScreenContent surface="screen">
+        <WorkspaceMachineBar environmentId={environmentId} />
         <ScreenScrollView
           className="flex-1"
           contentInsetAdjustmentBehavior="never"
           contentContainerClassName="flex-grow justify-center px-4"
-          contentContainerStyle={{ paddingTop: top + 16, paddingBottom: insets.bottom + 16 }}
+          contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 16 }}
         >
           {revoked && !presentation ? (
             <EmptyState
@@ -416,7 +416,12 @@ export function ThreadTerminalRouteScreen(props: ThreadTerminalRouteScreenProps)
 
   if (!selectedThread) {
     if (!connectionsReady) {
-      return <LoadingScreen message={gt`Opening terminal…`} />;
+      return (
+        <WorkspaceLoadingScreen
+          environmentId={routeEnvironmentId}
+          message={gt`Opening terminal…`}
+        />
+      );
     }
 
     return (
@@ -491,7 +496,6 @@ function ThreadTerminal(props: {
   } = props.knownSessions;
   const insets = useSafeAreaInsets();
   const nativeColumnMetrics = useNativeColumnLayoutMetrics();
-  const contentTopInset = useContentTopInset();
   const navigation = useNavigation();
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const clearTerminal = useAtomCommand(terminalEnvironment.clear, "terminal clear");
@@ -923,7 +927,12 @@ function ThreadTerminal(props: {
   }
 
   if (!environment.isReady && environment.presentation === null) {
-    return <LoadingScreen message={gt`Opening terminal…`} />;
+    return (
+      <WorkspaceLoadingScreen
+        environmentId={selectedThread.environmentId}
+        message={gt`Opening terminal…`}
+      />
+    );
   }
 
   return (
@@ -963,6 +972,7 @@ function ThreadTerminal(props: {
       />
 
       <ScreenContent>
+        <WorkspaceMachineBar environmentId={selectedThread.environmentId} />
         <View
           className="flex-1"
           style={{
@@ -970,8 +980,6 @@ function ThreadTerminal(props: {
               Platform.OS === "android"
                 ? themeVariables["--color-card-alt"]
                 : terminalTheme.background,
-            // Measured top reservation is zero when UIKit already inset the body or moved the bar.
-            paddingTop: contentTopInset,
             paddingBottom: Platform.OS === "android" && !isKeyboardVisible ? insets.bottom : 0,
           }}
         >

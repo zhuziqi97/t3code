@@ -12,7 +12,7 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import { AppText as Text } from "../../components/ui/AppText";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { cn } from "../../lib/cn";
-import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
+import { useContentBottomInset } from "../../components/ui/useBarInset";
 import {
   buildFileTree,
   flattenFileTree,
@@ -136,7 +136,6 @@ export function FileTreeBrowser(props: {
     readonly path: string;
     readonly selectedPathAtPress: string | null;
   } | null>(null);
-  const headerInset = useContentTopInset();
   const bottomInset = useContentBottomInset();
   const {
     onLoadDirectory,
@@ -247,12 +246,11 @@ export function FileTreeBrowser(props: {
 
   const extraData = { expandedPaths, loadingDirectories, selectedPath };
 
-  // Keep the list as direct screen content so UIKit can apply header insets.
   return (
     <LegendList
       renderScrollComponent={NativeScrollView}
       nestedScrollEnabled={false}
-      contentInset={{ top: headerInset, bottom: bottomInset }}
+      contentInset={{ top: 0, bottom: bottomInset }}
       alwaysBounceVertical
       className="flex-1"
       data={visibleNodes}

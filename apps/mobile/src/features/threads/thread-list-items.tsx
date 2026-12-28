@@ -1,3 +1,4 @@
+import { MachineBadge, useMachineAccessibilityLabel } from "../../components/ui/MachineBadge";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import {
   threadGroupRowLayout,
@@ -565,6 +566,76 @@ const FOLDER_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
   working: "bg-adaptive-sky-600-400",
 };
 
+export function ThreadListViewSwitch(props: {
+  readonly byMachine: boolean;
+  readonly byProject: boolean;
+  readonly onChange: (byMachine: boolean) => void;
+}) {
+  const gt = useGT();
+  return (
+    <View className="mx-3 my-1 flex-row rounded-xl bg-secondary p-1">
+      {[
+        { machine: false, label: props.byProject ? gt`Projects` : gt`Threads` },
+        { machine: true, label: gt`Computers` },
+      ].map(({ machine, label }) => {
+        const selected = machine === props.byMachine;
+        return (
+          <Pressable
+            key={String(machine)}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            accessibilityLabel={label}
+            onPress={() => props.onChange(machine)}
+            className={cn(
+              "min-h-[48px] flex-1 items-center justify-center rounded-lg px-1",
+              selected && "bg-primary",
+            )}
+          >
+            <Text
+              className={cn(
+                "text-sm font-t3-medium",
+                selected ? "text-primary-foreground" : "text-foreground",
+              )}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function MachineFolderHeader(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: ThreadListProjectFolderListItem;
+  readonly onToggle: (key: string) => void;
+}) {
+  const { item } = props;
+  const label = useMachineAccessibilityLabel(props.environmentId);
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: !item.collapsed, disabled: item.disabled }}
+      disabled={item.disabled}
+      className="mt-2 min-h-[48px] flex-row items-center gap-2 rounded-lg bg-secondary px-3 mx-2"
+      onPress={() => props.onToggle(item.folderKey)}
+    >
+      <View className="min-w-0 flex-1">
+        <MachineBadge environmentId={props.environmentId} />
+      </View>
+      <SymbolView
+        name="chevron.down"
+        size={14}
+        tintColorClassName="accent-foreground-muted"
+        type="monochrome"
+        style={{ transform: [{ rotate: item.collapsed ? "-90deg" : "0deg" }] }}
+      />
+    </Pressable>
+  );
+}
+
 const ThreadListProjectFolderHeader = memo(function ThreadListProjectFolderHeader(props: {
   readonly scope: HomeProjectScope;
   readonly collapsed: boolean;
@@ -1081,6 +1152,7 @@ const ThreadListProjectFolderMoreRow = memo(function ThreadListProjectFolderMore
 
 export function renderThreadListProjectFolderRow(input: {
   readonly item: ThreadListProjectFolderListItem | ThreadListProjectFolderMoreListItem;
+  readonly machineHeaders: ReadonlyMap<string, EnvironmentId> | null;
   readonly scopeByKey: ReadonlyMap<string, HomeProjectScope>;
   readonly environmentLabelsById: ReadonlyMap<EnvironmentId, string>;
   readonly folderEnvironmentLabels: ReadonlyMap<string, string>;
@@ -1112,16 +1184,23 @@ export function renderThreadListProjectFolderRow(input: {
       </View>
     );
   }
+  const machine = input.machineHeaders?.get(input.item.folderKey);
+  if (machine !== undefined)
+    return (
+      <MachineFolderHeader environmentId={machine} item={input.item} onToggle={input.onToggle} />
+    );
   const scope = input.scopeByKey.get(input.item.folderKey);
   if (scope === undefined) return null;
   const targetProject = input.resolveNewThreadProject(scope);
-  const environmentLabel = input.folderEnvironmentLabels.get(scope.key) ?? null;
+  const environmentLabel = input.machineHeaders
+    ? null
+    : (input.folderEnvironmentLabels.get(scope.key) ?? null);
   return (
     <ThreadListProjectFolderHeader
       scope={scope}
       environmentLabel={environmentLabel}
       newThreadEnvironmentLabel={
-        environmentLabel === null || targetProject === undefined
+        (environmentLabel === null && !input.machineHeaders) || targetProject === undefined
           ? null
           : (input.environmentLabelsById.get(targetProject.environmentId) ?? null)
       }
@@ -1232,6 +1311,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
   /** Projects whose icons the row tries, in order, when its own checkout has none. */
   readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
   readonly environmentLabel: string | null;
+  readonly showMachineBadge?: boolean;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly pane?: "screen" | "sidebar";
   readonly showPendingDivider: boolean;
@@ -1320,7 +1400,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
     isWorktree: false,
     issues: undefined,
     pr: null,
-    environmentLabel: props.environmentLabel,
+    environmentLabel: props.showMachineBadge ? null : props.environmentLabel,
     environmentMachine: props.environmentMachine,
     agents: null,
     subagents: 0,
@@ -1367,17 +1447,22 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
       layout={rowLayout}
       status={draftStatus}
       belowTitle={
-        !isDraft ? (
-          <Text
-            className={cn(
-              "text-xs",
-              selected
-                ? selectedThreadRowColors.foregroundClassName
-                : rowAppearance.tertiaryForegroundClassName,
-            )}
-          >
-            <T>Sends on reconnect</T>
-          </Text>
+        props.showMachineBadge || !isDraft ? (
+          <>
+            {props.showMachineBadge && <MachineBadge environmentId={pendingTask.environmentId} />}
+            {!isDraft ? (
+              <Text
+                className={cn(
+                  "text-xs",
+                  selected
+                    ? selectedThreadRowColors.foregroundClassName
+                    : rowAppearance.tertiaryForegroundClassName,
+                )}
+              >
+                <T>Sends on reconnect</T>
+              </Text>
+            ) : null}
+          </>
         ) : null
       }
     />
@@ -1414,7 +1499,11 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
           {(_close, swipeAccessibility) => (
             <Menu
               {...swipeAccessibility}
-              accessibilityLabel={pendingTask.title}
+              accessibilityLabel={
+                props.showMachineBadge && props.environmentLabel
+                  ? [pendingTask.title, props.environmentLabel].join(", ")
+                  : pendingTask.title
+              }
               actions={(isDraft ? DRAFT_TASK_MENU_ACTIONS : PENDING_TASK_MENU_ACTIONS).map(
                 (action) => ({
                   ...action,
@@ -1431,7 +1520,11 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
                     ? gt`Opens the draft in the new task composer.`
                     : gt`Sends when the environment reconnects. Opens the task for editing.`
                 }
-                accessibilityLabel={pendingTask.title}
+                accessibilityLabel={
+                  props.showMachineBadge && props.environmentLabel
+                    ? [pendingTask.title, props.environmentLabel].join(", ")
+                    : pendingTask.title
+                }
                 accessibilityRole="button"
                 accessibilityState={{ selected: props.selected ?? false }}
                 key={pendingTask.key}
@@ -1486,6 +1579,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly providers: ReadonlyArray<ThreadListProvider> | undefined;
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly environmentLabel: string | null;
+  readonly showMachineBadge?: boolean;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly rowLayout: SidebarRowLayout;
   readonly threadSwipes?: ThreadSwipePreferences;
@@ -1695,7 +1789,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     },
     m,
   );
-  const searchEnvironmentLabel = props.searchQuery?.trim() ? props.environmentLabel : null;
+  const searchEnvironmentLabel =
+    props.showMachineBadge || props.searchQuery?.trim() ? props.environmentLabel : null;
   const rowAccessibilityLabel = [
     baseAccessibilityLabel,
     searchEnvironmentLabel,
@@ -2561,7 +2656,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
 
   const searchDetails = (
     <>
-      {searchEnvironmentLabel ? (
+      {props.showMachineBadge ? (
+        <MachineBadge environmentId={thread.environmentId} />
+      ) : searchEnvironmentLabel ? (
         <Text className={cn("text-xs", rowItemContent.tone.text)} numberOfLines={1}>
           {searchEnvironmentLabel}
         </Text>
@@ -2612,7 +2709,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         ) : undefined
       }
       status={statusNode}
-      belowTitle={searchEnvironmentLabel || props.searchMatch ? searchDetails : null}
+      belowTitle={
+        props.showMachineBadge || searchEnvironmentLabel || props.searchMatch ? searchDetails : null
+      }
     />
   );
 
@@ -2688,6 +2787,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       ? { ...rowAppearance.cardStyle, backgroundColor: theme["--color-thread-hover"] }
       : rowAppearance.cardStyle;
   const wrapFolderTitle =
+    !props.showMachineBadge &&
     inFolder &&
     VISIBLE_ROW_LINES.some((line) =>
       rowLayout[line].some((token) => token.id === "title" && token.form === "wrap"),

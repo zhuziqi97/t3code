@@ -1,3 +1,4 @@
+import { WorkspaceMachineBar } from "./WorkspaceMachineBar";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { environmentSession } from "../../state/session";
@@ -5,7 +6,8 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { use, useState } from "react";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { SheetPane } from "../../components/ui/SheetPane";
 
 import { useEnvironmentQuery } from "../../state/query";
@@ -23,6 +25,7 @@ export function ThreadFileNavigatorPane(props: {
   readonly onSelectFile: (path: string) => void;
 }) {
   const gt = useGT();
+  const inSheet = use(InspectorSheetContext) !== null;
   const workspaceKey = JSON.stringify([props.environmentId, props.cwd]);
   // The pane stays mounted across thread switches; a query only filters the workspace it was typed in.
   const [search, setSearch] = useState({ workspaceKey, query: "" });
@@ -101,6 +104,8 @@ export function ThreadFileNavigatorPane(props: {
         refresh={{ accessibilityLabel: gt`Refresh files`, onPress: entriesQuery.refresh }}
       />
       <ScreenContent insetHorizontal avoidsKeyboard>
+        {/* In a split the thread or file header already identifies this workspace. */}
+        <WorkspaceMachineBar environmentId={inSheet ? props.environmentId : null} />
         {fileTree}
       </ScreenContent>
     </SheetPane>

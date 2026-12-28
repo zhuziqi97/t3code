@@ -23,6 +23,7 @@ import {
 } from "../../state/session";
 import { useNowAfter } from "../../lib/clock";
 import { useThreadListActions } from "../home/useThreadListActions";
+import { ThreadEnvironmentControl, type DraftTarget } from "./DraftEnvironmentControl";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -58,7 +59,7 @@ export function ThreadHeader(props: {
   readonly gitControls: ThreadGitControlsProps;
   readonly activityMenu?: AppBarMenu | null;
   readonly onReturnToThread?: () => void;
-  readonly draft?: boolean;
+  readonly draft?: DraftTarget;
   readonly hasThreadCwd: boolean;
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
@@ -177,25 +178,28 @@ export function ThreadHeader(props: {
   const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
 
   const bar = (
-    <AppBar
-      title={props.title}
-      titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
-      subtitle={props.subtitle}
-      subtitleAccent={props.subtitleAccent}
-      onBackToList={goBack}
-      backInSplitView={
-        props.onReturnToThread
-          ? {
-              accessibilityLabel: gt`Return to chat`,
-              icon: "chevron.left",
-              onPress: props.onReturnToThread,
-            }
-          : undefined
-      }
-      actions={actions}
-      menus={menus}
-      hideBottomBorder
-    />
+    <>
+      <AppBar
+        title={props.title}
+        titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
+        subtitle={props.subtitle}
+        subtitleAccent={props.subtitleAccent}
+        onBackToList={goBack}
+        backInSplitView={
+          props.onReturnToThread
+            ? {
+                accessibilityLabel: gt`Return to chat`,
+                icon: "chevron.left",
+                onPress: props.onReturnToThread,
+              }
+            : undefined
+        }
+        actions={actions}
+        menus={menus}
+        hideBottomBorder
+      />
+      <ThreadEnvironmentControl environmentId={environmentId} draft={props.draft} />
+    </>
   );
   if (!thread || !customFor || customFor !== snoozeKey) return bar;
   return (

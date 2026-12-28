@@ -86,6 +86,10 @@ export function useThreadListShelfPreferences() {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    groupByMachine: loaded && preferencesResult.value.threadListGroupByMachine === true,
+    setGroupByMachine: (threadListGroupByMachine: boolean) => {
+      if (loaded) void savePreferences({ threadListGroupByMachine });
+    },
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,

@@ -76,8 +76,8 @@ export function WorkspaceThreadSidebar() {
           },
         })
       }
-      onNewThreadInProject={(folderProject: EnvironmentProject) => {
-        const project = readNewThreadProject(folderProject);
+      onNewThreadInProject={(folderProject: EnvironmentProject, fixedMachine) => {
+        const project = fixedMachine ? folderProject : readNewThreadProject(folderProject);
         selectThreadRoute({
           draft: {
             requestId: uuidv4(),

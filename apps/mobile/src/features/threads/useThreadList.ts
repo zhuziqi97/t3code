@@ -1,3 +1,4 @@
+import { machineProjectFolders } from "../home/homeThreadList";
 import { foldSearchText } from "@t3tools/shared/path";
 import {
   buildBoringProjectFolderScopes,
@@ -427,6 +428,8 @@ const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();
 
 export function useThreadListProjectFolders(input: {
   readonly enabled: boolean;
+  readonly machines: ReadonlyArray<{ readonly environmentId: EnvironmentId }> | null;
+  readonly selectedEnvironmentId: EnvironmentId | null;
   readonly projectScopes: ReadonlyArray<HomeProjectScope>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly filterScope: HomeProjectScope | null;
@@ -435,12 +438,28 @@ export function useThreadListProjectFolders(input: {
 }) {
   const { enabled, projectScopes, threads, filterScope, collapsedKeys, selectedThreadKey } = input;
   const [pagesByKey, setPagesByKey] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const { machines, selectedEnvironmentId } = input;
+  const machineFolders = useMemo(
+    () =>
+      machines
+        ? machineProjectFolders(
+            buildBoringProjectFolderScopes({ projectScopes, threads, filterScope }),
+            machines,
+            selectedEnvironmentId,
+            filterScope !== null,
+            collapsedKeys,
+          )
+        : null,
+    [machines, selectedEnvironmentId, projectScopes, threads, filterScope, collapsedKeys],
+  );
   const scopeByKey = useMemo(() => {
+    if (machineFolders) return machineFolders.scopeByKey;
     if (!enabled) return EMPTY_PROJECT_SCOPES;
     const scopes = filterScope !== null ? [filterScope] : projectScopes;
     return new Map(scopes.map((scope) => [scope.key, scope] as const));
-  }, [enabled, projectScopes, filterScope]);
+  }, [enabled, projectScopes, filterScope, machineFolders]);
   const projectFolders = useMemo((): ThreadListProjectFolders | null => {
+    if (machineFolders) return { groups: machineFolders.groups, collapsedKeys, pagesByKey };
     if (!enabled) return null;
     const scopes = buildBoringProjectFolderScopes({ projectScopes, threads, filterScope });
     return {
@@ -452,7 +471,7 @@ export function useThreadListProjectFolders(input: {
       collapsedKeys,
       pagesByKey,
     };
-  }, [enabled, projectScopes, threads, filterScope, collapsedKeys, pagesByKey]);
+  }, [enabled, projectScopes, threads, filterScope, collapsedKeys, pagesByKey, machineFolders]);
   const selectedThread =
     selectedThreadKey === null
       ? undefined
@@ -469,6 +488,7 @@ export function useThreadListProjectFolders(input: {
     });
   return {
     projectFolders,
+    machineHeaders: machineFolders?.headers ?? null,
     scopeByKey,
     preferredProjectKey: preferredProjectRef
       ? scopedProjectKey(preferredProjectRef.environmentId, preferredProjectRef.projectId)

@@ -1,3 +1,4 @@
+import { WorkspaceMachineBar } from "./WorkspaceMachineBar";
 import { htmlRenderCitation } from "@t3tools/client-runtime/html-render-citation";
 import * as Dialog from "../../components/ui/Dialog";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -312,6 +313,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
         onBack={handleBack}
         menus={[fileMenu]}
       />
+      <WorkspaceMachineBar environmentId={environmentId} />
       <AttachmentDocumentBody
         download={download?.action}
         document={document}

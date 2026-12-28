@@ -21,7 +21,6 @@ import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useCutWebViewLoad } from "../../lib/useCutWebViewLoad";
 import { isPdfPreviewUri } from "../../lib/pdfPreview";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
-import { useContentTopInset } from "../../components/ui/useBarInset";
 
 interface LoadHandlers {
   readonly onLoad?: (() => void) | undefined;
@@ -68,7 +67,6 @@ function isOtherSiteWebLink(url: string, documentUri: string): boolean {
 function DocumentWebPreview(
   props: LoadHandlers & { readonly uri: string; readonly html?: string | null },
 ) {
-  const headerInset = useContentTopInset();
   const gt = useGT();
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -91,7 +89,7 @@ function DocumentWebPreview(
 
   if (isPdfPreviewUri(props.uri)) {
     return (
-      <View className="flex-1" style={{ paddingTop: headerInset }}>
+      <View className="flex-1">
         <PdfPreview uri={props.uri} />
       </View>
     );
@@ -100,7 +98,7 @@ function DocumentWebPreview(
   return (
     <View className="relative flex-1 bg-card">
       {linkedPdf ? (
-        <View className="flex-1" style={{ paddingTop: headerInset }}>
+        <View className="flex-1">
           <PdfPreview key={linkedPdf} uri={linkedPdf} />
           <SafeAreaView edges={["bottom"]} className="border-t border-border px-4 py-2">
             <ControlPill
@@ -116,7 +114,6 @@ function DocumentWebPreview(
           source={
             props.html == null ? { uri: props.uri } : { html: props.html, baseUrl: props.uri }
           }
-          // react-native-webview defaults to "never", which starts the page under the header.
           contentInsetAdjustmentBehavior="automatic"
           decelerationRate={webViewDecelerationRate}
           originWhitelist={["*"]}
@@ -162,7 +159,7 @@ function DocumentWebPreview(
           )}
           style={{ flex: 1, backgroundColor: "transparent" }}
         />
-        <View pointerEvents="box-none" className="absolute inset-x-0" style={{ top: headerInset }}>
+        <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
           {loadProgress > 0 && loadProgress < 1 ? <LoadingStrip progress={loadProgress} /> : null}
           {loadError ? (
             <View className="border-b border-border bg-card px-4 py-2">

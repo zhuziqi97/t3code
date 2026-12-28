@@ -15,10 +15,12 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "../../state/vcs";
 import { useVcsActionState } from "../../state/use-vcs-action-state";
+import type { DraftTarget } from "./DraftEnvironmentControl";
 import { ThreadHeader } from "./ThreadHeader";
 
 export function DraftThreadHeader(props: {
   readonly thread: EnvironmentThreadShell;
+  readonly target: DraftTarget;
   readonly project: EnvironmentProject;
   readonly cwd: string | null;
 }) {
@@ -49,7 +51,7 @@ export function DraftThreadHeader(props: {
     Dialog.alert(gt`Available after the first message`, gt`This action needs a saved thread.`);
   return (
     <ThreadHeader
-      draft
+      draft={props.target}
       title={gt`New thread`}
       subtitle=""
       hasThreadCwd={props.cwd !== null}

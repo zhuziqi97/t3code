@@ -1,3 +1,4 @@
+import { WorkspaceMachineBar } from "./WorkspaceMachineBar";
 import {
   downloadError,
   downloadWithRetry,
@@ -61,7 +62,7 @@ import { Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { AppBar } from "../../components/ui/AppBar";
-import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
+import { useContentBottomInset } from "../../components/ui/useBarInset";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -556,7 +557,6 @@ function ZipArchiveFailure(props: {
 
 function ZipArchiveList(props: {
   readonly archive: ZipArchive;
-  readonly headerInset: number;
   readonly onOpen: (entry: ZipEntry) => void;
 }) {
   const gt = useGT();
@@ -576,7 +576,7 @@ function ZipArchiveList(props: {
     <View className="flex-1 bg-sheet">
       <LegendList
         renderScrollComponent={NativeScrollView}
-        contentInset={{ top: props.headerInset, bottom: bottomInset }}
+        contentInset={{ top: 0, bottom: bottomInset }}
         className="flex-1"
         data={rows}
         keyExtractor={(row) => `${row.node.entry ? "f" : "d"}:${row.node.path}`}
@@ -685,7 +685,6 @@ export function ZipArchiveView(props: {
   const selected = selection && selection.archive === archive ? selection.entry : null;
   const entryOpen = selected !== null;
   usePreventRemove(entryOpen, () => setSelection(null));
-  const headerInset = useContentTopInset();
   return (
     <View className="flex-1 bg-sheet">
       {entryOpen ? null : (
@@ -716,17 +715,17 @@ export function ZipArchiveView(props: {
           onRemove={props.onRemove}
         />
       )}
+      {entryOpen ? null : <WorkspaceMachineBar environmentId={props.environmentId} />}
       {state.status === "ready" ? (
         <ZipArchiveList
           archive={state.archive}
-          headerInset={headerInset}
           onOpen={(entry) => {
             Keyboard.dismiss();
             setSelection({ archive: state.archive, entry });
           }}
         />
       ) : (
-        <View className="flex-1" style={{ paddingTop: headerInset }}>
+        <View className="flex-1">
           {state.status === "loading" ? (
             props.isLocal || state.receivedBytes === 0 ? (
               <FilePreviewLoading message={gt`Opening ZIP...`} />
@@ -1008,6 +1007,7 @@ function ZipEntryView(props: {
           },
         ]}
       />
+      <WorkspaceMachineBar environmentId={props.environmentId} />
       {content.status === "failed" ? (
         <ScrollView contentContainerClassName="flex-grow items-center justify-center px-6">
           <EmptyState

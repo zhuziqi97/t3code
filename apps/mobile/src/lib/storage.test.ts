@@ -113,6 +113,24 @@ describe("mobile connection storage", () => {
     vi.clearAllMocks();
   });
 
+  it.effect("restores the chosen list view and independent folder keys in a fresh store", () =>
+    Effect.gen(function* () {
+      const folders = ["machine:a", "project:b"];
+      for (const threadListGroupByMachine of [true, false]) {
+        yield* savePreferencesPatch({
+          threadListGroupByMachine,
+          threadListCollapsedProjectFolders: folders,
+          boringSidebarEnabled: false,
+        }).pipe(Effect.provide(PreferencesLayer));
+        expect(yield* loadPreferences.pipe(Effect.provide(PreferencesLayer))).toEqual({
+          threadListGroupByMachine,
+          threadListCollapsedProjectFolders: folders,
+          boringSidebarEnabled: false,
+        });
+      }
+    }),
+  );
+
   it.effect.each([
     { input: true, mode: "auto" },
     { input: false, mode: "off" },

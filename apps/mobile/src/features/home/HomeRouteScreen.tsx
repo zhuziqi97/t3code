@@ -303,8 +303,8 @@ export function HomeRouteScreen() {
             },
           })
         }
-        onNewThreadInProject={(folderProject) => {
-          const project = readNewThreadProject(folderProject);
+        onNewThreadInProject={(folderProject, fixedMachine) => {
+          const project = fixedMachine ? folderProject : readNewThreadProject(folderProject);
           selectThreadRoute({
             draft: {
               requestId: uuidv4(),

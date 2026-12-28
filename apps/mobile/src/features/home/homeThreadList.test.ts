@@ -6,7 +6,11 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchem
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildHomeProjectScopes, projectFolderEnvironmentLabels } from "./homeThreadList";
+import {
+  buildHomeProjectScopes,
+  machineProjectFolders,
+  projectFolderEnvironmentLabels,
+} from "./homeThreadList";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { buildThreadListItems } from "@t3tools/client-runtime/state/thread-list";
 
@@ -192,4 +196,67 @@ describe("project folder environment labels", () => {
       ).has(merged.key),
     ).toBe(false);
   });
+});
+
+it("keeps the same repository and project ID on three computers independently addressable", () => {
+  const machines = ["a", "b", "c"].map((name) => ({ environmentId: EnvironmentId.make(name) }));
+  const projects = machines.map(({ environmentId }) =>
+    makeProject({
+      environmentId,
+      id: ProjectId.make("app"),
+      title: "app",
+      repositoryIdentity: {
+        canonicalKey: "github.com/example/app",
+        locator: {
+          source: "git-remote",
+          remoteName: "origin",
+          remoteUrl: "git@github.com:example/app.git",
+        },
+      },
+    }),
+  );
+  const scopes = buildHomeProjectScopes({
+    projects,
+    environmentId: null,
+    projectGroupingMode: "repository",
+  });
+  expect(scopes).toHaveLength(1);
+  const threads = projects.map((project) =>
+    makeThread({
+      environmentId: project.environmentId,
+      projectId: project.id,
+      id: ThreadId.make("thread"),
+      title: "demo",
+    }),
+  );
+  const visible = (collapsedKeys: Set<string>, searchQuery = "", pinB = false) => {
+    const { groups } = machineProjectFolders(scopes, machines, null, false, collapsedKeys);
+    return buildThreadListItems({
+      threads: pinB
+        ? threads.map((thread) =>
+            thread.environmentId === "b" ? { ...thread, pinnedAt: thread.createdAt } : thread,
+          )
+        : threads,
+      environmentId: null,
+      searchQuery,
+      now: "2026-06-01T00:00:00.000Z",
+      projectFolders: { groups, collapsedKeys, pagesByKey: new Map() },
+    })
+      .items.map((item) => item.thread.environmentId)
+      .sort();
+  };
+  const collapsed = new Set(["machine:b"]);
+  expect(visible(collapsed)).toEqual(["a", "c"]);
+  expect(visible(collapsed, "", true)).toEqual(["a", "b", "c"]);
+  expect(visible(collapsed, "demo")).toEqual(["a", "b", "c"]);
+  expect(visible(new Set())).toEqual(["a", "b", "c"]);
+  const selected = machineProjectFolders(
+    scopes,
+    machines,
+    EnvironmentId.make("b"),
+    true,
+    new Set(),
+  );
+  expect([...selected.headers.keys()]).toEqual(["machine:b"]);
+  expect([...selected.scopeByKey.values()].map((scope) => scope.projects)).toEqual([[projects[1]]]);
 });

@@ -103,6 +103,7 @@ import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layou
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
+  ThreadListViewSwitch,
   ThreadListPendingRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
@@ -205,7 +206,7 @@ interface HomeScreenProps {
   readonly onSelectPendingTask: (pendingTask: PendingNewTask) => void;
   readonly onDeletePendingTask: (pendingTask: PendingNewTask) => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
-  readonly onNewThreadInProject: (project: EnvironmentProject) => void;
+  readonly onNewThreadInProject: (project: EnvironmentProject, fixedMachine: boolean) => void;
   readonly onNewThreadInGroup: (group: ThreadGroup, projectRef: ScopedProjectRef) => void;
 }
 
@@ -488,6 +489,8 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    groupByMachine,
+    setGroupByMachine,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
@@ -498,7 +501,18 @@ export function HomeScreen(props: HomeScreenProps) {
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(props.threads);
+  const multiMachine = isConveneMobileBuild && props.environments.length > 1;
+  const machineView = multiMachine && groupByMachine;
+  const viewSwitch =
+    multiMachine && shelfPreferencesLoaded && !hasSearchQuery ? (
+      <ThreadListViewSwitch
+        byMachine={machineView}
+        byProject={boringSidebarEnabled}
+        onChange={setGroupByMachine}
+      />
+    ) : null;
   const {
+    machineHeaders,
     projectFolders,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
@@ -506,6 +520,8 @@ export function HomeScreen(props: HomeScreenProps) {
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
     enabled: boringSidebarEnabled,
+    machines: machineView ? props.environments : null,
+    selectedEnvironmentId,
     projectScopes,
     threads: props.threads,
     filterScope: scopedProjectGroup,
@@ -644,7 +660,7 @@ export function HomeScreen(props: HomeScreenProps) {
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListLayout.settledCount > 0 ||
-    (boringSidebarEnabled &&
+    ((boringSidebarEnabled || machineView) &&
       (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
         scopedProjectGroup !== null ||
         (threadListLayout.projectFolders?.length ?? 0) > 0));
@@ -753,10 +769,11 @@ export function HomeScreen(props: HomeScreenProps) {
           projectDisplayName={projectDisplayNameByKey.get(pendingScopeKey) ?? null}
           projectIconFallbacks={projectIconFallbacksByKey.get(pendingScopeKey)}
           environmentLabel={
-            environmentLabelsById.size > 1
+            multiMachine || environmentLabelsById.size > 1
               ? (environmentLabelsById.get(item.pendingTask.environmentId) ?? null)
               : null
           }
+          showMachineBadge={multiMachine}
           environmentMachine={machineByEnvironmentId.get(item.pendingTask.environmentId)}
           showPendingDivider={item.showPendingDivider}
           jumpHint={jumpHintByKey?.get(item.key)}
@@ -800,6 +817,7 @@ export function HomeScreen(props: HomeScreenProps) {
     if (item.type === "list-project-folder" || item.type === "list-project-folder-more") {
       return renderThreadListProjectFolderRow({
         item,
+        machineHeaders,
         scopeByKey: folderScopeByKey,
         environmentLabelsById,
         folderEnvironmentLabels,
@@ -808,7 +826,8 @@ export function HomeScreen(props: HomeScreenProps) {
             scope,
             (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread ?? false,
           ),
-        onNewThreadInProject,
+        onNewThreadInProject: (project) =>
+          onNewThreadInProject(project, machineView || selectedEnvironmentId !== null),
         onToggle: toggleProjectFolder,
         onChangePage: changeFolderPage,
         pane: sidebarSurface ? "sidebar" : "screen",
@@ -898,10 +917,11 @@ export function HomeScreen(props: HomeScreenProps) {
         providerInstance={resolveProviderInstance(thread)}
         providers={providersByEnvironmentId.get(thread.environmentId)}
         environmentLabel={
-          environmentLabelsById.size > 1
+          multiMachine || environmentLabelsById.size > 1
             ? (environmentLabelsById.get(thread.environmentId) ?? null)
             : null
         }
+        showMachineBadge={multiMachine}
         environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
         searchMatch={searchMatch}
         // Only rows that show the query get it, so a new one does not render the others.
@@ -945,6 +965,8 @@ export function HomeScreen(props: HomeScreenProps) {
   // extraData changes invalidate every visible row; keep reorder support on items and the snooze minute in rows to limit updates.
   const extraData = {
     jumpHintByKey,
+    machineHeaders,
+    multiMachine,
     listedThreadGroups,
     snoozeMenuLocale,
     activeNewTask,
@@ -1041,6 +1063,7 @@ export function HomeScreen(props: HomeScreenProps) {
               }}
             >
               <View className="w-full max-w-[430px]">
+                {viewSwitch}
                 <EmptyState
                   title={emptyState.title}
                   detail={emptyState.detail}
@@ -1092,6 +1115,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const listHeader = (
     <>
       {topSpacer}
+      {viewSwitch}
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
@@ -1170,6 +1194,7 @@ export function HomeScreen(props: HomeScreenProps) {
               className="flex-1 items-center justify-center px-4"
               style={{ paddingBottom: insets.bottom }}
             >
+              {viewSwitch}
               {listEmpty}
             </View>
             {recentSearchesOverlay}

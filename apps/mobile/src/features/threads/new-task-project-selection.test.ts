@@ -6,6 +6,7 @@ import { type HomeProjectScope } from "../home/homeThreadList";
 import {
   filterProjectScopes,
   getProjectScopeSelectionTarget,
+  projectScopesOnComputer,
   isSameRepository,
   newTaskDestination,
   newTaskListEnvironmentId,
@@ -157,6 +158,9 @@ describe("newTaskDestination", () => {
     readonly useLastProject: boolean | undefined;
     readonly projects: ReadonlyArray<EnvironmentProject>;
     readonly current?: EnvironmentProject;
+    readonly listEnvironmentId?: EnvironmentId;
+    readonly connected?: ReadonlySet<EnvironmentId>;
+    readonly ready?: EnvironmentProject;
     readonly filtered?: EnvironmentProject;
     readonly last?: { readonly environmentId: string; readonly projectId: string };
   }) {
@@ -164,6 +168,9 @@ describe("newTaskDestination", () => {
       projects: options.projects,
       requestId: "request",
       useLastProject: options.useLastProject,
+      listEnvironmentId: options.listEnvironmentId ?? null,
+      connectedEnvironmentIds:
+        options.connected ?? new Set(options.projects.map((p) => p.environmentId)),
       currentProject: options.current && {
         environmentId: options.current.environmentId,
         projectId: options.current.id,
@@ -173,9 +180,39 @@ describe("newTaskDestination", () => {
         projectId: options.filtered.id,
       },
       lastProject: options.last,
-      onReadyMachine: (project) => project,
+      onReadyMachine: (project) => options.ready ?? project,
     });
   }
+
+  const a = makeProject("same", "a");
+  const b = makeProject("same", "b");
+  const scoped = {
+    useLastProject: true,
+    projects: [a, b],
+    listEnvironmentId: a.environmentId,
+    last: { environmentId: b.environmentId, projectId: b.id },
+  };
+
+  it("asks instead of reusing another machine's last project under a machine-only filter", () => {
+    expect(destination(scoped)).toEqual(picker);
+  });
+
+  it("keeps a remembered or filtered project on the selected machine", () => {
+    const last = { environmentId: a.environmentId, projectId: a.id };
+    expect(destination({ ...scoped, last, ready: b }).draft).toMatchObject(last);
+    expect(destination({ ...scoped, filtered: a, ready: b }).draft).toMatchObject(last);
+    expect(destination({ ...scoped, last, connected: new Set([b.environmentId]) })).toEqual(picker);
+  });
+
+  it("keeps the current thread's target even when the list and ready machine differ", () => {
+    expect(destination({ ...scoped, current: b, ready: a }).draft).toMatchObject(scoped.last);
+  });
+
+  it("still resolves a merged project on a ready machine without a machine filter", () => {
+    expect(
+      destination({ projects: [a, b], useLastProject: true, filtered: a, ready: b }).draft,
+    ).toMatchObject(scoped.last);
+  });
 
   it("starts in the current thread's project ahead of the filtered and remembered ones", () => {
     const projects = [makeProject("remembered"), makeProject("current", "other-environment")];
@@ -237,5 +274,38 @@ describe("resolveNewTaskScratchOption", () => {
         selectedEnvironmentId: environmentId,
       }),
     ).toEqual({ environmentId, ready: true });
+  });
+});
+
+it("keeps an explicit offline computer for project, repository and scratch choices", () => {
+  const a = makeProject("repo", "A");
+  const b = makeProject("repo", "B");
+  const scopes = [makeScope([b]), makeScope([b, a]), makeScope([a])];
+  expect(projectScopesOnComputer([makeScope([b])], a.environmentId)).toEqual([]);
+  const restricted = projectScopesOnComputer(scopes, a.environmentId);
+  expect(restricted).toHaveLength(2);
+  for (const scope of restricted) {
+    expect(scope.representative).toBe(a);
+    expect(getProjectScopeSelectionTarget(scope, b.environmentId, new Set([b.environmentId]))).toBe(
+      a,
+    );
+  }
+  const scratch = {
+    environments: [
+      { environmentId: b.environmentId, connectionState: "connected" },
+      { environmentId: a.environmentId, connectionState: "offline" },
+    ],
+    serverConfigs: new Map([
+      [a.environmentId, { scratchWorkspaceRoot: "/a" }],
+      [b.environmentId, { scratchWorkspaceRoot: "/b" }],
+    ]),
+    selectedEnvironmentId: a.environmentId,
+  } as const;
+  expect(
+    resolveNewTaskScratchOption({ ...scratch, requiredEnvironmentId: a.environmentId }),
+  ).toEqual({ environmentId: a.environmentId, ready: false });
+  expect(resolveNewTaskScratchOption(scratch)).toEqual({
+    environmentId: b.environmentId,
+    ready: true,
   });
 });

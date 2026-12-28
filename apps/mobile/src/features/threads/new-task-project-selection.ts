@@ -64,6 +64,30 @@ export function getProjectScopeSelectionTarget(
   return project;
 }
 
+export function projectScopesOnComputer(
+  scopes: ReadonlyArray<HomeProjectScope>,
+  environmentId: EnvironmentId | null,
+): ReadonlyArray<HomeProjectScope> {
+  if (environmentId === null) return scopes;
+  return scopes.flatMap((scope) => {
+    const projects = scope.projects.filter(
+      (project) => project.environmentId === environmentId && isPickableProjectMember(project),
+    );
+    const representative = projects.includes(scope.representative)
+      ? scope.representative
+      : projects[0];
+    if (!representative) return [];
+    return [
+      {
+        ...scope,
+        projects,
+        representative,
+        projectRefs: scope.projectRefs.filter((ref) => ref.environmentId === environmentId),
+      },
+    ];
+  });
+}
+
 export function filterProjectScopes(
   scopes: ReadonlyArray<HomeProjectScope>,
   searchText: string,
@@ -89,9 +113,12 @@ export function resolveNewTaskScratchOption(input: {
   }>;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, Pick<ServerConfig, "scratchWorkspaceRoot">>;
   readonly selectedEnvironmentId: EnvironmentId | null;
+  readonly requiredEnvironmentId?: EnvironmentId | null;
 }) {
   const offering = input.environments.filter(
     (environment) =>
+      (input.requiredEnvironmentId == null ||
+        environment.environmentId === input.requiredEnvironmentId) &&
       (input.serverConfigs.get(environment.environmentId)?.scratchWorkspaceRoot ?? null) !== null,
   );
   const ready = offering.filter(
@@ -247,6 +274,8 @@ export function newTaskDestination(options: {
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly requestId: string;
   readonly useLastProject: boolean | undefined;
+  readonly listEnvironmentId: EnvironmentId | null;
+  readonly connectedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly currentProject: ProjectRef | undefined;
   readonly filteredProject: ProjectRef | undefined;
   readonly lastProject: ProjectRef | undefined;
@@ -258,15 +287,20 @@ export function newTaskDestination(options: {
     options.projects.find(
       (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
     );
-  // A remembered project that was archived since opens the picker; the current one still wins.
-  const last = find(options.lastProject);
-  const picked =
-    options.useLastProject === false
-      ? undefined
-      : (find(options.currentProject) ??
-        find(options.filteredProject) ??
-        (last?.archivedAt == null ? last : undefined));
-  const project = picked && options.onReadyMachine(picked);
+  // An open thread names an exact checkout, independent of the list behind it.
+  const pickProject = () => {
+    if (options.useLastProject === false) return undefined;
+    if (options.currentProject) return find(options.currentProject);
+
+    const picked = find(options.filteredProject) ?? find(options.lastProject);
+    if (!picked || !isPickableProjectMember(picked)) return undefined;
+    if (options.listEnvironmentId === null) return options.onReadyMachine(picked);
+    return picked.environmentId === options.listEnvironmentId &&
+      options.connectedEnvironmentIds.has(picked.environmentId)
+      ? picked
+      : undefined;
+  };
+  const project = pickProject();
   return project
     ? {
         draft: {

@@ -2,7 +2,7 @@ import { useTranslate } from "../../i18n";
 import { createWorktreeWhileTyping } from "@t3tools/client-runtime/state/vcs";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
+import { ThreadEnvironmentControl } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import { DraftThreadHeader } from "./DraftThreadHeader";
 import { useComposerAttachmentActions } from "../../state/use-composer-attachment-actions";
@@ -16,11 +16,10 @@ import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -103,8 +102,6 @@ import {
 } from "../sharing/IncomingShareProvider";
 import { idleShareFlagAtom, idleShareImportPhaseAtom } from "./incomingShareImport";
 import { newTaskFlowKey } from "./new-task-flow-state";
-import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
-import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { vcsEnvironment } from "../../state/vcs";
 import { mobilePreferencesAtom } from "../../state/preferences";
@@ -430,7 +427,11 @@ export function NewTaskDraftScreen(props: {
   const contextImports = useAtomValue(composerContextImportsAtom);
   const isImportingContext = flow.draftKey ? contextImports[flow.draftKey] === true : false;
   const isComposerInteractionLocked =
-    isIncomingShareTransferPending || flow.submitting || isImportingContext;
+    isIncomingShareTransferPending ||
+    flow.submitting ||
+    isImportingContext ||
+    flow.switchingToEnvironmentId !== null ||
+    isProjectPickerReturnActive;
   const { environments, selectedEnvironmentId, switchEnvironment, switchingToEnvironmentId } = flow;
   const cycleEnvironment = () => {
     if (isComposerInteractionLocked) return true;
@@ -463,6 +464,9 @@ export function NewTaskDraftScreen(props: {
         StackActions.replace("NewTaskProject", {
           incomingShareId: props.incomingShareId,
           draftId: pickerDraftId,
+          ...(pickerDraftId === undefined && props.initialProjectRef?.environmentId
+            ? { environmentId: EnvironmentId.make(props.initialProjectRef.environmentId) }
+            : {}),
         }),
       );
     });
@@ -474,6 +478,7 @@ export function NewTaskDraftScreen(props: {
     isReturningToProjectPicker,
     navigation,
     pickerDraftId,
+    props.initialProjectRef?.environmentId,
     props.incomingShareId,
     hasProject,
   ]);
@@ -816,7 +821,10 @@ export function NewTaskDraftScreen(props: {
     }
     promptInputRef.current?.blur();
     void KeyboardController.dismiss({ animated: true });
-    navigation.navigate("NewTaskProject", { incomingShareId: props.incomingShareId });
+    navigation.navigate("NewTaskProject", {
+      incomingShareId: props.incomingShareId,
+      environmentId: selectedProject.environmentId,
+    });
   };
   const openContextPicker = (
     routeName: "NewTaskBranch" | "NewTaskEnvironment" | "NewTaskRepositories",
@@ -829,15 +837,10 @@ export function NewTaskDraftScreen(props: {
     navigation.navigate(routeName);
   };
 
-  const environmentControl = (
-    <DraftEnvironmentControl
-      connectionState={connectionState}
-      label={selectedEnvironmentLabel}
-      machineKind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
-      disabled={isComposerInteractionLocked}
-      onChooseEnvironment={() => openContextPicker("NewTaskEnvironment")}
-    />
-  );
+  const draftTarget = {
+    disabled: isComposerInteractionLocked,
+    onChooseEnvironment: () => openContextPicker("NewTaskEnvironment"),
+  };
   const shareUnavailableNotice = isIncomingShareUnavailable ? (
     <Text textRole="footnote" className="text-center text-foreground-muted">
       {t("mobile.newTask.shareUnavailable")}
@@ -864,7 +867,6 @@ export function NewTaskDraftScreen(props: {
           label={t("project.none")}
           onPress={chooseProject}
         />
-        {environmentControl}
       </View>
       {groupNote}
       {shareUnavailableNotice}
@@ -897,7 +899,6 @@ export function NewTaskDraftScreen(props: {
         </View>
       </View>
 
-      {environmentControl}
       {groupNote}
       {shareUnavailableNotice}
     </View>
@@ -954,32 +955,6 @@ export function NewTaskDraftScreen(props: {
           label={contextProjectLabel}
           maxWidth="100%"
           onPress={chooseProject}
-        />
-      </View>
-      <View className="min-w-0 shrink">
-        <ComposerInlineControl
-          accessibilityLabel={
-            connectionState === "connected"
-              ? gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Connected`
-              : gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Offline`
-          }
-          chevronDirection="right"
-          disabled={isComposerInteractionLocked}
-          renderIcon={(size) => (
-            <EnvironmentMachineSymbol
-              kind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
-              size={size}
-              tintColorClassName="accent-icon-muted"
-            />
-          )}
-          label={selectedEnvironmentLabel}
-          maxWidth="100%"
-          onPress={() => openContextPicker("NewTaskEnvironment")}
-          suffix={
-            connectionState === "connected" ? null : (
-              <ConnectionStatusDot state="error" pulse={false} size={6} />
-            )
-          }
         />
       </View>
     </View>
@@ -1088,10 +1063,19 @@ export function NewTaskDraftScreen(props: {
 
   if (!flow.selectedModel) {
     return (
-      <ThreadScreenFallback header={<AppBar title={gt`New thread`} onBack={goBack} />}>
+      <ThreadScreenFallback
+        header={
+          <>
+            <AppBar title={gt`New thread`} onBack={goBack} />
+            <ThreadEnvironmentControl
+              environmentId={selectedProject.environmentId}
+              draft={draftTarget}
+            />
+          </>
+        }
+      >
         <KeyboardStickyView pointerEvents="box-none" style={{ flex: 1 }}>
           <View pointerEvents="box-none" className="flex-1 justify-end gap-3 p-4">
-            {environmentControl}
             <Text className="text-foreground-muted">
               {environmentConnected && selectedEnvironmentServerConfig ? (
                 <T>
@@ -1137,7 +1121,12 @@ export function NewTaskDraftScreen(props: {
       <ThreadScreenBinding
         environmentId={selectedProject.environmentId}
         header={
-          <DraftThreadHeader thread={thread} project={selectedProject} cwd={flow.workspaceCwd} />
+          <DraftThreadHeader
+            target={draftTarget}
+            thread={thread}
+            project={selectedProject}
+            cwd={flow.workspaceCwd}
+          />
         }
         draftMode={{
           content: heroViewport,

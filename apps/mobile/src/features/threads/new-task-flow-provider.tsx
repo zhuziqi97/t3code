@@ -335,7 +335,7 @@ export function NewTaskFlowProvider(
             project.id === draftStamp.projectId,
         );
   const selectedEnvironmentId =
-    stampedProject?.environmentId ??
+    stampedEnvironmentId ??
     (selectedEnvironmentIdOverride !== null &&
     projects.some((project) => project.environmentId === selectedEnvironmentIdOverride)
       ? selectedEnvironmentIdOverride
@@ -845,7 +845,7 @@ export function NewTaskFlowProvider(
     metadata: TurnCommandMetadata,
     options?: { readonly currentCheckoutBranch?: string | null },
   ): QueuedThreadMessage | null => {
-    if (!selectedProject || !selectedProjectDraftKey) {
+    if (latestSwitchRef.current || !selectedProject || !selectedProjectDraftKey) {
       return null;
     }
     const draft = getComposerDraftSnapshot(selectedProjectDraftKey);

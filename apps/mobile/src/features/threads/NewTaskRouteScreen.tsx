@@ -36,11 +36,20 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { useProjects, useServerConfigs } from "../../state/entities";
-import { readNewThreadProject } from "../../state/new-thread-project";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  projectHasReadyProvider,
+  selectProjectWithProvider,
+} from "@t3tools/client-runtime/state/new-thread-project";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { readEnvironmentScope } from "../../state/session";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { retargetSavedNewTaskDraft } from "../../state/use-composer-drafts";
-import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
+import {
+  useRemoteConnectionStatus,
+  useSavedRemoteConnections,
+} from "../../state/use-remote-environment-registry";
 import type { WorkspaceState } from "../../state/workspaceModel";
 import type { MessageResolver } from "../../i18n/messages";
 import { useWorkspaceState } from "../../state/workspace";
@@ -49,12 +58,14 @@ import { useIncomingShare } from "../sharing/IncomingShareProvider";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
   filterProjectScopes,
+  projectScopesOnComputer,
   getProjectScopeSelectionTarget,
   resolveNewTaskScratchOption,
 } from "./new-task-project-selection";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 
 type NewTaskRouteParams = {
+  readonly environmentId?: EnvironmentId;
   readonly incomingShareId?: string | string[];
   /** An existing draft whose project is gone; the chosen project takes it over. */
   readonly draftId?: string | string[];
@@ -207,7 +218,14 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const screenTitle = incomingShare ? t("mobile.newTask.start") : t("chat.project.choose");
   const projectEmptyState = deriveProjectEmptyState(catalogState, t, m);
   const serverConfigs = useServerConfigs();
-  const listScopes = pickableProjectGroups(projectScopes).filter(
+  const requiredEnvironmentId = incomingShare?.destination
+    ? EnvironmentId.make(incomingShare.destination.environmentId)
+    : (route.params?.environmentId ?? null);
+  const { savedConnectionsById } = useSavedRemoteConnections();
+  const listScopes = projectScopesOnComputer(
+    pickableProjectGroups(projectScopes),
+    requiredEnvironmentId,
+  ).filter(
     (scope) =>
       !scope.projects.every((project) =>
         isScratchProject(project, serverConfigs.get(project.environmentId)?.scratchWorkspaceRoot),
@@ -237,8 +255,15 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
           environments: connectedEnvironments,
           serverConfigs,
           selectedEnvironmentId,
+          requiredEnvironmentId,
         })
       : null;
+  const scratchSubtitle = [
+    scratchOption && savedConnectionsById[scratchOption.environmentId]?.environmentLabel,
+    t("project.startTaskWithout"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const canStartScratch = scratchOption?.ready === true;
   const pendingScratchRef = useRef<AbortController | null>(null);
   const cancelPendingScratch = useCallback(() => {
@@ -304,7 +329,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
 
   function chooseProject(project: EnvironmentProject): void {
     cancelPendingScratch();
-    void selectProject(readNewThreadProject(project));
+    void selectProject(project);
   }
 
   async function startScratch(): Promise<void> {
@@ -395,7 +420,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 <NavigationRow
                   className="bg-grouped-card"
                   title={t("project.none")}
-                  subtitle={t("project.startTaskWithout")}
+                  subtitle={scratchSubtitle}
                   disabled={!canStartScratch}
                   onPress={() => void startScratch()}
                   leading={
@@ -412,7 +437,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={t("project.none")}
+                  accessibilityLabel={`${t("project.none")}, ${scratchSubtitle}`}
                   disabled={!canStartScratch}
                   onPress={() => void startScratch()}
                   className={cn(
@@ -431,7 +456,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   <View className="min-w-0 flex-1">
                     <Text className="text-base font-t3-bold leading-snug">{t("project.none")}</Text>
                     <Text className="text-xs leading-snug text-foreground-muted" numberOfLines={1}>
-                      {t("project.startTaskWithout")}
+                      {scratchSubtitle}
                     </Text>
                   </View>
                   <SymbolView
@@ -537,22 +562,40 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
             >
               {visibleScopes.map((scope, scopeIndex) => {
                 const hasMultipleProjects = scope.projects.length > 1;
-                const selectionTarget = getProjectScopeSelectionTarget(
+                const candidate = getProjectScopeSelectionTarget(
                   scope,
                   selectedEnvironmentId,
                   connectedEnvironmentIds,
                 );
+                const selectionTarget =
+                  requiredEnvironmentId === null && hasMultipleProjects
+                    ? selectProjectWithProvider(
+                        candidate,
+                        scope.projects,
+                        ({ environmentId, id }) =>
+                          projectHasReadyProvider(
+                            connectedEnvironmentIds.has(environmentId) &&
+                              readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
+                            serverConfigs.get(environmentId),
+                            id,
+                          ),
+                      )
+                    : candidate;
+                const subtitle = [
+                  savedConnectionsById[selectionTarget.environmentId]?.environmentLabel,
+                  hasMultipleProjects
+                    ? t("mobile.newTask.workspaces", { count: scope.projects.length })
+                    : selectionTarget.workspaceRoot,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
                 if (Platform.OS === "android") {
                   return (
                     <NavigationRow
                       className="bg-grouped-card"
                       key={scope.key}
                       title={scope.title}
-                      subtitle={
-                        hasMultipleProjects
-                          ? t("mobile.newTask.workspaces", { count: scope.projects.length })
-                          : selectionTarget.workspaceRoot
-                      }
+                      subtitle={subtitle}
                       subtitleNumberOfLines={1}
                       subtitleEllipsizeMode="middle"
                       disabled={reservedDestinationProject !== null}
@@ -581,7 +624,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   >
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={scope.title}
+                      accessibilityLabel={`${scope.title}, ${subtitle}`}
                       disabled={reservedDestinationProject !== null}
                       onPress={() => chooseProject(selectionTarget)}
                       className="flex-row items-center gap-3 bg-grouped-card px-4 py-3.5"
@@ -609,9 +652,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                           ellipsizeMode="middle"
                           numberOfLines={1}
                         >
-                          {hasMultipleProjects
-                            ? t("mobile.newTask.workspaces", { count: scope.projects.length })
-                            : selectionTarget.workspaceRoot}
+                          {subtitle}
                         </Text>
                       </View>
                       <SymbolView

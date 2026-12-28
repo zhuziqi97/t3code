@@ -1,46 +1,59 @@
-import { T, useGT, Var } from "gt-react-native";
-import { Pressable } from "react-native";
-import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
-import { AppText as Text } from "../../components/ui/AppText";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { useNavigation } from "@react-navigation/native";
+import { useGT } from "gt-react-native";
+import { Pressable, View } from "react-native";
+import { AppText } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { MachineBadge, useMachineAccessibilityLabel } from "../../components/ui/MachineBadge";
+import { useBarOverlap } from "../../components/ui/useBarInset";
+import { pushSettingsPage } from "../settings/settings-navigation";
 
-import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
-
-export function DraftEnvironmentControl(props: {
-  readonly label: string;
-  readonly connectionState: EnvironmentConnectionPhase;
-  readonly machineKind: EnvironmentMachineKind;
+export interface DraftTarget {
   readonly disabled: boolean;
   readonly onChooseEnvironment: () => void;
+}
+
+export function ThreadEnvironmentControl(props: {
+  readonly environmentId: EnvironmentId;
+  readonly draft?: DraftTarget;
 }) {
   const gt = useGT();
-  const disconnected = props.connectionState !== "connected";
+  const navigation = useNavigation();
+  const overlap = useBarOverlap();
+  const machine = useMachineAccessibilityLabel(props.environmentId);
+  const action = props.draft ? gt`Choose computer` : gt`Connection details`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        disconnected
-          ? gt`Choose environment, ${{ label: props.label }}, Offline`
-          : gt`Choose environment, ${{ label: props.label }}, Connected`
+      accessibilityLabel={`${action}, ${machine}`}
+      accessibilityState={{ disabled: Boolean(props.draft?.disabled) }}
+      disabled={props.draft?.disabled}
+      onPress={
+        props.draft?.onChooseEnvironment ??
+        (() =>
+          pushSettingsPage(navigation, "SettingsEnvironmentDetail", {
+            environmentId: props.environmentId,
+          }))
       }
-      disabled={props.disabled}
-      onPress={props.onChooseEnvironment}
-      className="flex-row items-center gap-1.5 rounded-xl px-3 py-2 active:opacity-65"
+      style={{ top: overlap, zIndex: 1, minHeight: 48 }}
+      className="justify-center bg-screen px-4 py-2 android:bg-header active:opacity-65"
     >
-      <EnvironmentMachineSymbol
-        kind={props.machineKind}
-        size={13}
-        tintColorClassName="accent-icon-muted"
-      />
-      <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
-        <T>
-          on <Var>{props.label}</Var>
-        </T>
-      </Text>
-      <SymbolView name="chevron.right" size={11} tintColorClassName="accent-icon-muted" />
-      {disconnected ? <ConnectionStatusDot state="error" pulse={false} size={6} /> : null}
+      <View
+        className="flex-row items-center justify-center gap-2"
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {props.draft ? (
+          <AppText
+            textRole="label"
+            className="max-w-[40%] text-foreground-muted"
+            numberOfLines={1}
+          >{gt`Target computer`}</AppText>
+        ) : null}
+        <MachineBadge environmentId={props.environmentId} />
+        <SymbolView name="chevron.right" size={11} tintColorClassName="accent-icon-muted" />
+      </View>
     </Pressable>
   );
 }

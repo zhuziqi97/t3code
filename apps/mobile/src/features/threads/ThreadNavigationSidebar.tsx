@@ -1,3 +1,4 @@
+import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
@@ -102,6 +103,7 @@ import { useThreadRowLayout, useThreadSwipes } from "./thread-row-layout";
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
+  ThreadListViewSwitch,
   ThreadListPendingRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
@@ -145,7 +147,7 @@ interface ThreadNavigationSidebarProps {
   readonly onOpenSettings: () => void;
   readonly onOpenEnvironmentSettings: () => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
-  readonly onNewThreadInProject: (project: EnvironmentProject) => void;
+  readonly onNewThreadInProject: (project: EnvironmentProject, fixedMachine: boolean) => void;
   readonly onNewThreadInGroup: (group: ThreadGroup, projectRef: ScopedProjectRef) => void;
   readonly onOpenPendingTask: (pendingTask: PendingNewTask) => void;
   readonly onSearchQueryChange: (query: string) => void;
@@ -341,6 +343,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
+    groupByMachine,
+    setGroupByMachine,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
@@ -351,7 +355,18 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(launchingThreads);
+  const multiMachine = isConveneMobileBuild && environments.length > 1;
+  const machineView = multiMachine && groupByMachine;
+  const viewSwitch =
+    multiMachine && shelfPreferencesLoaded && !searching ? (
+      <ThreadListViewSwitch
+        byMachine={machineView}
+        byProject={boringSidebarEnabled}
+        onChange={setGroupByMachine}
+      />
+    ) : null;
   const {
+    machineHeaders,
     projectFolders,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
@@ -359,6 +374,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
     enabled: boringSidebarEnabled,
+    machines: machineView ? environments : null,
+    selectedEnvironmentId: options.selectedEnvironmentId,
     projectScopes,
     threads: launchingThreads,
     filterScope: selectedProjectScope,
@@ -562,6 +579,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   // Recycle equality needs project/search data for titles and favicons; keep reorder support on items and the snooze minute in rows to limit updates.
   const listExtraData = {
     jumpHintByKey,
+    machineHeaders,
+    multiMachine,
     snoozeMenuLocale,
     activeNewTask,
     selectedThreadKey: selectedThreadKey ?? "",
@@ -647,10 +666,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             projectDisplayName={projectDisplayNameByKey.get(pendingScopeKey) ?? null}
             projectIconFallbacks={projectIconFallbacksByKey.get(pendingScopeKey)}
             environmentLabel={
-              environmentLabelsById.size > 1
+              multiMachine || environmentLabelsById.size > 1
                 ? (environmentLabelsById.get(item.pendingTask.environmentId) ?? null)
                 : null
             }
+            showMachineBadge={multiMachine}
             environmentMachine={machineByEnvironmentId.get(item.pendingTask.environmentId)}
             pane="sidebar"
             showPendingDivider={item.showPendingDivider}
@@ -708,10 +728,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             providerInstance={resolveProviderInstance(thread)}
             providers={providersByEnvironmentId.get(thread.environmentId)}
             environmentLabel={
-              environmentLabelsById.size > 1
+              multiMachine || environmentLabelsById.size > 1
                 ? (environmentLabelsById.get(thread.environmentId) ?? null)
                 : null
             }
+            showMachineBadge={multiMachine}
             environmentMachine={machineByEnvironmentId.get(thread.environmentId)}
             searchMatch={searchMatch}
             // Only rows that show the query get it, so a new one does not render the others.
@@ -784,6 +805,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       case "list-project-folder-more":
         return renderThreadListProjectFolderRow({
           item,
+          machineHeaders,
           scopeByKey: folderScopeByKey,
           environmentLabelsById,
           folderEnvironmentLabels,
@@ -792,7 +814,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
               scope,
               (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread ?? false,
             ),
-          onNewThreadInProject,
+          onNewThreadInProject: (project) =>
+            onNewThreadInProject(project, machineView || options.selectedEnvironmentId !== null),
           onToggle: toggleProjectFolder,
           onChangePage: changeFolderPage,
           pane: "sidebar",
@@ -948,6 +971,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 drawDistance={500}
                 estimatedItemSize={64}
                 maintainVisibleContentPosition={maintainVisibleContentPosition}
+                ListHeaderComponent={viewSwitch}
                 extraData={listExtraData}
                 getItemType={(item) =>
                   item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
@@ -1004,7 +1028,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         }}
       >
         {listItems.length === 0 ? (
-          <View className="flex-1 items-center justify-center">{listEmpty}</View>
+          <View className="flex-1 justify-center">
+            {viewSwitch}
+            {listEmpty}
+          </View>
         ) : (
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
             <GestureDetector gesture={sidebarScrollGesture}>
@@ -1018,6 +1045,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 drawDistance={500}
                 estimatedItemSize={64}
                 maintainVisibleContentPosition={maintainVisibleContentPosition}
+                ListHeaderComponent={viewSwitch}
                 extraData={listExtraData}
                 getItemType={(item) =>
                   item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type

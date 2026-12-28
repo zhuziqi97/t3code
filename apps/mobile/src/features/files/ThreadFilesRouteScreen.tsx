@@ -1,3 +1,4 @@
+import { WorkspaceMachineBar } from "./WorkspaceMachineBar";
 import { ZipArchiveView } from "./ZipArchiveView";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
@@ -41,7 +42,7 @@ import { AudioFilePreview } from "./AudioFilePreview";
 import { EpubFilePreview } from "./EpubFilePreview";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
-import { LoadingScreen } from "../../components/LoadingScreen";
+import { WorkspaceLoadingScreen } from "./WorkspaceLoadingScreen";
 import { attachmentTextAtom, noAttachmentText } from "../../lib/attachmentDocument";
 import { useShownValue } from "../../lib/useShownValue";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -79,7 +80,7 @@ import { ThreadFileNavigatorPane } from "./thread-file-navigator-pane";
 import { useOriginalFileDownload } from "./useOriginalFileDownload";
 import { AppBar, type AppBarAction } from "../../components/ui/AppBar";
 import { Toast } from "../../components/ui/Toast";
-import { useContentTopInset, useUnadjustedBottomInset } from "../../components/ui/useBarInset";
+import { useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import { WorkspaceFileImagePreview } from "./WorkspaceFileImagePreview";
 import { WorkspaceFilePreviewError } from "./WorkspaceFilePreviewError";
 import { WorkspaceFileVideoPreview } from "./WorkspaceFileVideoPreview";
@@ -275,8 +276,6 @@ function FileContent(props: {
   };
   // Reopening a mutable host file must not reuse a poster from an earlier visit.
   const thumbnailInstanceId = useId();
-  const barOverlap = useContentTopInset();
-  const reservedHeaderInset = props.truncated ? barOverlap : 0;
   const isMarkdown = isMarkdownPreviewFile(props.relativePath);
   const delimiter = filePreviewDelimiter({ name: props.relativePath });
   const isBrowserFile = isWorkspaceBrowserPreviewPath(props.relativePath);
@@ -378,7 +377,7 @@ function FileContent(props: {
   }
 
   return (
-    <View className="flex-1 bg-sheet" style={{ paddingTop: reservedHeaderInset }}>
+    <View className="flex-1 bg-sheet">
       {props.truncated ? (
         <FilePreviewNotice title={gt`Partial file`}>
           {gt`Preview limited to the first 1 MB of a truncated file.`}
@@ -405,7 +404,7 @@ function FileContent(props: {
           contents={props.fileContents}
           path={props.relativePath}
           initialLine={props.initialLine}
-          headerInsetTop={props.truncated ? 0 : undefined}
+          headerInsetTop={0}
           selectable={props.selectable}
           selectedRowIds={props.selectedRowIds}
           onPressLine={props.onPressLine}
@@ -466,10 +465,12 @@ function useThreadFilesWorkspace(params: {
 }
 
 function FilesUnavailable({
+  environmentId,
   title,
   detail,
   onBack,
 }: {
+  environmentId: EnvironmentId | null;
   title?: string;
   detail?: string;
   onBack: () => void;
@@ -484,6 +485,7 @@ function FilesUnavailable({
         hideBottomBorder
       />
       <ScreenContent>
+        <WorkspaceMachineBar environmentId={environmentId} />
         <View className="flex-1 items-center justify-center px-6">
           <EmptyState
             title={title ?? gt`Files unavailable`}
@@ -619,24 +621,35 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
         />
       );
     }
-    return <LoadingScreen message={gt`Opening files...`} messagePlacement="above-spinner" />;
+    return (
+      <WorkspaceLoadingScreen
+        environmentId={environmentId}
+        message={gt`Opening files...`}
+        messagePlacement="above-spinner"
+      />
+    );
   }
 
   if (!canReadFiles) {
     if (fileAccess.isPending) {
       return (
-        <LoadingScreen message={gt`Checking file access...`} messagePlacement="above-spinner" />
+        <WorkspaceLoadingScreen
+          environmentId={environmentId}
+          message={gt`Checking file access...`}
+          messagePlacement="above-spinner"
+        />
       );
     }
     return (
       <FilesUnavailable
+        environmentId={environmentId}
         detail={fileAccess.error ?? gt`This connection cannot read host files.`}
         onBack={handleReturnToThread}
       />
     );
   }
   if (cwd === null) {
-    return <FilesUnavailable onBack={handleReturnToThread} />;
+    return <FilesUnavailable environmentId={environmentId} onBack={handleReturnToThread} />;
   }
 
   if (hasFileInspector) {
@@ -659,6 +672,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
         onBack={handleReturnToThread}
       />
       <ScreenContent avoidsKeyboard>
+        <WorkspaceMachineBar environmentId={environmentId} />
         <FileTreeBrowser
           key={JSON.stringify([environmentId, cwd])}
           revealSelection={entriesQuery.revealSelection}
@@ -1183,30 +1197,40 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
 
   if (environmentId === null || (threadId !== null && selectedThread === null)) {
     return withInspector(
-      <LoadingScreen message={gt`Opening file...`} messagePlacement="above-spinner" />,
+      <WorkspaceLoadingScreen
+        environmentId={environmentId}
+        message={gt`Opening file...`}
+        messagePlacement="above-spinner"
+      />,
     );
   }
 
   if (!canReadFiles) {
     if (fileAccess.isPending) {
       return withInspector(
-        <LoadingScreen message={gt`Checking file access...`} messagePlacement="above-spinner" />,
+        <WorkspaceLoadingScreen
+          environmentId={environmentId}
+          message={gt`Checking file access...`}
+          messagePlacement="above-spinner"
+        />,
       );
     }
     return withInspector(
       <FilesUnavailable
+        environmentId={environmentId}
         detail={fileAccess.error ?? gt`This connection cannot read host files.`}
         onBack={handleBack}
       />,
     );
   }
   if (cwd === null) {
-    return withInspector(<FilesUnavailable onBack={handleBack} />);
+    return withInspector(<FilesUnavailable environmentId={environmentId} onBack={handleBack} />);
   }
 
   if (relativePath === null) {
     return withInspector(
       <FilesUnavailable
+        environmentId={environmentId}
         title={gt`File unavailable`}
         detail={gt`This file path is invalid.`}
         onBack={handleBack}
@@ -1216,7 +1240,11 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
 
   if (metadataPending) {
     return withInspector(
-      <LoadingScreen message={gt`Opening file...`} messagePlacement="above-spinner" />,
+      <WorkspaceLoadingScreen
+        environmentId={environmentId}
+        message={gt`Opening file...`}
+        messagePlacement="above-spinner"
+      />,
     );
   }
   if (directoryPath !== null) {
@@ -1230,6 +1258,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           onBack={handleBack}
         />
         <ScreenContent avoidsKeyboard>
+          <WorkspaceMachineBar environmentId={environmentId} />
           <FileTreeBrowser
             key={JSON.stringify([environmentId, directoryPath])}
             revealSelection={entriesQuery.revealSelection}
@@ -1299,6 +1328,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         actions={fileMenuActions}
       />
       <ScreenContent>
+        <WorkspaceMachineBar environmentId={environmentId} />
         <FileContent
           key={previewKey}
           activeMode={resolvedActiveMode}

@@ -1,3 +1,4 @@
+import { MachineBadge } from "../../components/ui/MachineBadge";
 import * as Dialog from "../../components/ui/Dialog";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -109,6 +110,7 @@ export function TerminalContextSheet(props: {
         className="gap-3 border-t border-border px-5 pt-4"
         style={{ paddingBottom: Math.max(16, insets.bottom) }}
       >
+        <MachineBadge environmentId={props.environmentId} />
         {tooLarge ? (
           <Text className="text-sm text-foreground-muted">
             <T>Select fewer lines to fit the context limit.</T>

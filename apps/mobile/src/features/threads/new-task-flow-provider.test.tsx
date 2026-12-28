@@ -307,8 +307,7 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
   });
 });
 
-it.each(["new", "saved"])("blocks a %s draft after its project is removed", async (source) => {
-  using screen = setup();
+function readyProvider() {
   mocks.serverConfig.mockReturnValue({
     settings: DEFAULT_SERVER_SETTINGS,
     providers: [
@@ -323,8 +322,55 @@ it.each(["new", "saved"])("blocks a %s draft after its project is removed", asyn
       },
     ],
   });
+}
+
+it("cannot queue on the old computer during a scratch switch and carries the draft to the chosen computer", async () => {
+  using screen = setup();
+  readyProvider();
+  const origin = { ...screen.projects[0]!, isScratch: true as const };
+  const target = { ...screen.projects[2]!, isScratch: true as const };
+  mocks.projects.mockReturnValue([origin, target]);
+  const pending = Promise.withResolvers<{ _tag: "Success"; value: EnvironmentProject }>();
+  mocks.openScratch.mockReturnValueOnce(pending.promise);
+  await screen.render(true, origin);
+  const key = screen.current.draftKey!;
+  act(() =>
+    mocks.writeSettings(key, {
+      text: "unsent",
+      modelSelection: { instanceId: "codex", model: "test-model" },
+    }),
+  );
+  const metadata = {
+    commandId: "command-1",
+    messageId: "message-1",
+    threadId: "thread-1",
+    createdAt: "2026-10-26T00:00:00Z",
+  };
+  expect(screen.current.buildPendingTaskMessage(metadata)?.environmentId).toBe(
+    origin.environmentId,
+  );
+  let switched: Promise<boolean>;
+  act(() => {
+    switched = screen.current.switchEnvironment(target.environmentId);
+  });
+  expect(screen.current.switchingToEnvironmentId).toBe(target.environmentId);
+  expect(screen.current.buildPendingTaskMessage(metadata)).toBeNull();
+  await act(async () => {
+    pending.resolve({ _tag: "Success", value: target });
+    await switched;
+  });
+  expect(screen.current.draftKey).toBe(key);
+  expect(screen.current.buildPendingTaskMessage(metadata)).toMatchObject({
+    environmentId: target.environmentId,
+    text: "unsent",
+  });
+});
+
+it.each(["new", "saved"])("blocks a %s draft after its project is removed", async (source) => {
+  using screen = setup();
+  readyProvider();
   const originalProject = screen.projects[0]!;
-  const project = screen.projects[1]!;
+  const project = screen.projects[2]!;
   const routeDraftId =
     source === "saved"
       ? mocks.createDraft({
@@ -362,6 +408,7 @@ it.each(["new", "saved"])("blocks a %s draft after its project is removed", asyn
   });
   expect(screen.current.buildPendingTaskMessage(metadata)).toBeNull();
   expect(screen.current.selectedProject).toBeNull();
+  expect(screen.current.selectedEnvironmentId).toBe(project.environmentId);
   expect(screen.current.unopenableRouteDraft).toEqual({
     flowKey: "test-flow",
     kind: "pickProject",
@@ -382,20 +429,7 @@ it.each(["new", "saved"])("blocks a %s draft after its project is removed", asyn
 
 it("keeps the first line's indentation in a multiline first message", async () => {
   using screen = setup();
-  mocks.serverConfig.mockReturnValue({
-    settings: DEFAULT_SERVER_SETTINGS,
-    providers: [
-      {
-        instanceId: "codex",
-        driver: "codex",
-        displayName: "Codex",
-        enabled: true,
-        installed: true,
-        auth: { status: "authenticated" },
-        models: [{ slug: "test-model", name: "Test Model", isCustom: false, capabilities: null }],
-      },
-    ],
-  });
+  readyProvider();
   const project = screen.projects[0]!;
   const draftId = mocks.createDraft({
     environmentId: project.environmentId,
@@ -480,20 +514,7 @@ it("owns a status stream only while the draft is active, retaining draft choices
 
 it("saves the effort chosen in the picker over the previously remembered effort", async () => {
   using screen = setup();
-  mocks.serverConfig.mockReturnValue({
-    settings: DEFAULT_SERVER_SETTINGS,
-    providers: [
-      {
-        instanceId: "codex",
-        driver: "codex",
-        displayName: "Codex",
-        enabled: true,
-        installed: true,
-        auth: { status: "authenticated" },
-        models: [{ slug: "test-model", name: "Test Model", isCustom: false, capabilities: null }],
-      },
-    ],
-  });
+  readyProvider();
   await screen.render(true);
   const options = [{ id: "reasoningEffort", value: "high" }];
   const selection = { instanceId: "codex", model: "test-model" };
