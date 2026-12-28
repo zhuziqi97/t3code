@@ -5,6 +5,7 @@ import {
   buildPhysicalToLogicalProjectKeyMap,
   buildSidebarProjectPickerEntries,
   buildSidebarProjectSnapshots,
+  projectFoldersByMachine,
   filterSidebarProjectScopeKeysByEnvironment,
   resolveSidebarProjectScope,
 } from "./sidebarProjectGrouping";
@@ -44,6 +45,37 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 }
 
 describe("environment grouping", () => {
+  it("separates a merged repository by machine even with identical labels, paths and project IDs", () => {
+    const projects = [
+      makeProject({ repositoryIdentity, environmentId: remoteEnvironmentId }),
+      makeProject({ repositoryIdentity, pinnedAt: "2026-01-01T00:00:00Z" }),
+    ];
+    const groups = buildSidebarProjectSnapshots({
+      projects,
+      settings: defaultGroupingSettings,
+      primaryEnvironmentId,
+      resolveEnvironmentLabel: () => "Studio",
+    });
+    expect(groups).toHaveLength(1);
+    const folders = projectFoldersByMachine(
+      groups,
+      [primaryEnvironmentId, remoteEnvironmentId],
+      primaryEnvironmentId,
+    );
+    expect(folders.map((folder) => folder.memberProjectRefs)).toEqual([
+      [{ environmentId: primaryEnvironmentId, projectId: projects[1]!.id }],
+      [{ environmentId: remoteEnvironmentId, projectId: projects[0]!.id }],
+    ]);
+    expect(folders.map((folder) => folder.pinned)).toEqual([true, false]);
+    expect(new Set([...groups, ...folders].map((folder) => folder.projectKey)).size).toBe(3);
+    expect(
+      buildSidebarProjectPickerEntries({
+        groups: [folders[1]!],
+        preferredProjectRef: folders[0]!.memberProjectRefs[0]!,
+      })[0]?.targetProject.environmentId,
+    ).toBe(remoteEnvironmentId);
+  });
+
   it("reuses a grouping index only for the same project snapshot and grouping inputs", () => {
     const projects = [
       makeProject({ repositoryIdentity }),

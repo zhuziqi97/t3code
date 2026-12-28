@@ -88,7 +88,14 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ChevronDownIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  FolderTreeIcon,
+  ListFilterIcon,
+  MonitorIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import {
   memo,
   useEffect,
@@ -133,6 +140,7 @@ import {
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
+  projectFoldersByMachine,
   resolveSidebarProjectScope,
   filterSidebarProjectScopeKeysByEnvironment,
   resolveSidebarProjectScopeKey,
@@ -281,7 +289,8 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
-import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { MachineBadge } from "./sidebar/MachineBadge";
+import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
   composerDraftHasUserContent,
@@ -527,6 +536,34 @@ function resolveDraggedSettledOrder(
 }
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
+function useSidebarFolderGroups({
+  groupByMachine,
+  scopedProjectGroups,
+  scopeGroups,
+  projectGroups,
+  environmentLabelById,
+}: {
+  groupByMachine: boolean;
+  scopedProjectGroups: readonly SidebarProjectSnapshot[];
+  scopeGroups: readonly SidebarProjectSnapshot[];
+  projectGroups: readonly SidebarProjectSnapshot[];
+  environmentLabelById: ReadonlyMap<EnvironmentId, string>;
+}) {
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  // Scope filtering still uses logical projects; only the visible folders split by computer.
+  const folderProjects =
+    scopedProjectGroups.length === 0
+      ? [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+      : scopedProjectGroups;
+  return groupByMachine
+    ? projectFoldersByMachine(
+        folderProjects,
+        [...environmentLabelById.keys()],
+        primaryEnvironmentId,
+      )
+    : folderProjects;
+}
+
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
@@ -537,6 +574,7 @@ function useSidebarThreads(input: {
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
+  readonly collapsedMachines: ReadonlySet<EnvironmentId>;
   // Set in boring mode: the project groups to fold threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
@@ -642,6 +680,7 @@ function useSidebarThreads(input: {
   } = shelves;
   const projectFolders = useProjectFolders({
     groups: folderGroups,
+    collapsedMachines: input.collapsedMachines,
     keepEmpty,
     routeKey: routeRowThreadKey,
     older: olderSettledShelf,
@@ -1084,10 +1123,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   });
   const boringSidebarEnabled = useClientSettings(usesProjectSidebar);
+  const [machineView, setMachineView] = useLocalStorage(
+    "c3:sidebar:group-by-machine",
+    false,
+    Schema.Boolean,
+  );
+  const groupByMachine = boringSidebarEnabled && machineView;
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
-  const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
+  const folderRowsMultiline =
+    useClientSettings((settings) => settings.boringSidebarMultilineRows) ??
+    environmentLabelById.size > 1;
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -1194,6 +1241,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const routeThreadKey = routeThreadRef ? scopedThreadKey(routeThreadRef) : null;
   const pagePanelRef = usePagePanelRef();
+  const [machineState, setMachineState] = useState(() => ({
+    collapsed: new Set<EnvironmentId>(),
+    routeThreadKey,
+  }));
+  const collapsedMachines = machineState.collapsed;
+  const toggleMachine = (id: EnvironmentId) => {
+    const collapsed = new Set(collapsedMachines);
+    if (!collapsed.delete(id)) collapsed.add(id);
+    setMachineState({ collapsed, routeThreadKey });
+  };
+  // Reveal the destination of a search or shortcut, without undoing a deliberate collapse.
+  if (collapsedMachines.size && machineState.routeThreadKey !== routeThreadKey) {
+    const collapsed = new Set(collapsedMachines);
+    if (routeThreadRef) collapsed.delete(routeThreadRef.environmentId);
+    setMachineState({ collapsed, routeThreadKey });
+  }
   const shortcutPanelRef = routeThreadRef ?? pagePanelRef;
 
   // A selection made under one scope can hold threads the next scope hides.
@@ -1408,7 +1471,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }),
     });
     const target = entry?.targetProject ?? group;
-    void handleNewThread(readNewThreadProjectRef(scopeProjectRef(target.environmentId, target.id)));
+    const ref = scopeProjectRef(target.environmentId, target.id);
+    void handleNewThread(
+      group.logicalProjectKey === undefined ? readNewThreadProjectRef(ref) : ref,
+    );
   });
   const handleProjectFolderContextMenu = useStableCallback(
     (
@@ -1457,6 +1523,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const folderGroups = useSidebarFolderGroups({
+    groupByMachine,
+    scopedProjectGroups,
+    scopeGroups,
+    projectGroups,
+    environmentLabelById,
+  });
+  const folderGroupsRef = useRef(folderGroups);
   const {
     pinnedThreads,
     draggableThreadKeys,
@@ -1503,12 +1577,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    folderGroups: boringSidebarEnabled ? folderGroups : null,
+    collapsedMachines,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -2141,7 +2211,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       .elementFromPoint(point.x, point.y)
       ?.closest<HTMLElement>("[data-project-folder]");
     const group = row
-      ? projectGroupsRef.current.find((group) => group.projectKey === row.dataset.projectFolder)
+      ? folderGroupsRef.current.find((group) => group.projectKey === row.dataset.projectFolder)
       : undefined;
     const members = group?.memberProjects.filter(
       (member) => member.environmentId === thread.environmentId,
@@ -2239,6 +2309,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
     projectGroupsRef.current = projectGroups;
+    folderGroupsRef.current = folderGroups;
     orderedThreadKeysRef.current = orderedThreadKeys;
     threadByKeyRef.current = threadByKey;
     settledThreadKeysRef.current = settledThreadKeys;
@@ -3819,23 +3890,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 : {})}
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
-                <SidebarProjectScopeMenu
-                  triggerRef={projectScopeTriggerRef}
-                  environments={environments}
-                  excludedEnvironmentIds={excludedEnvironmentIds}
-                  onChangeEnvironmentFilter={changeEnvironmentFilter}
-                  scopeGroups={scopeGroups}
-                  scopedProjectGroups={scopedProjectGroups}
-                  projectScopeKeys={projectScopeKeys}
-                  showProjectEnvironments={showProjectEnvironments}
-                  primaryEnvironmentId={primaryEnvironmentId}
-                  environmentMachineById={environmentMachineById}
-                  keybindings={keybindings}
-                  onSetProjectScopeKeys={setProjectScopeKeys}
-                  onToggleProjectScopeKey={toggleProjectScopeKey}
-                  onOpenProjectSettings={openProjectSettings}
-                  onOpenAddProject={openAddProjectCommandPalette}
-                />
+                <>
+                  {boringSidebarEnabled && (environments.length > 1 || groupByMachine) ? (
+                    <SidebarHeaderIconButton
+                      label={groupByMachine ? gt`Group by project` : gt`Group by computer`}
+                      onClick={() => setMachineView(!groupByMachine)}
+                    >
+                      {groupByMachine ? <FolderTreeIcon /> : <MonitorIcon />}
+                    </SidebarHeaderIconButton>
+                  ) : null}
+                  <SidebarProjectScopeMenu
+                    triggerRef={projectScopeTriggerRef}
+                    environments={environments}
+                    excludedEnvironmentIds={excludedEnvironmentIds}
+                    onChangeEnvironmentFilter={changeEnvironmentFilter}
+                    scopeGroups={scopeGroups}
+                    scopedProjectGroups={scopedProjectGroups}
+                    projectScopeKeys={projectScopeKeys}
+                    showProjectEnvironments={showProjectEnvironments}
+                    primaryEnvironmentId={primaryEnvironmentId}
+                    environmentMachineById={environmentMachineById}
+                    keybindings={keybindings}
+                    onSetProjectScopeKeys={setProjectScopeKeys}
+                    onToggleProjectScopeKey={toggleProjectScopeKey}
+                    onOpenProjectSettings={openProjectSettings}
+                    onOpenAddProject={openAddProjectCommandPalette}
+                  />
+                </>
               }
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
@@ -4146,7 +4227,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
                           environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
-                          showSourceEnvironment={showProjectEnvironments && !folderEnvironmentLabel}
+                          showSourceEnvironment={
+                            folderRowsMultiline
+                              ? environmentLabelById.size > 1
+                              : showProjectEnvironments && !folderEnvironmentLabel
+                          }
                           inProjectFolder={folderRow !== undefined}
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
@@ -4300,7 +4385,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
+                        let lastMachine: EnvironmentId | undefined;
                         for (const folder of projectFolders) {
+                          const id = folder.group.environmentId;
+                          if (groupByMachine && lastMachine !== id) {
+                            lastMachine = id;
+                            items.push(
+                              <li key={`machine:${id}`} className="mt-2 list-none">
+                                <CollapsibleSectionHeader
+                                  data-sidebar-row={`machine:${id}`}
+                                  expanded={!folder.machineCollapsed}
+                                  onClick={() => toggleMachine(id)}
+                                >
+                                  <MachineBadge
+                                    environmentId={id}
+                                    label={environmentLabelById.get(id) ?? id}
+                                    className="max-w-full"
+                                  />
+                                </CollapsibleSectionHeader>
+                              </li>,
+                            );
+                          }
+                          if (folder.machineCollapsed) continue;
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
                           const folderEnvironmentLabel =
                             showProjectEnvironments &&
@@ -4313,11 +4419,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarProjectFolderHeader
                               key={`project-folder:${folder.group.projectKey}`}
                               group={folder.group}
-                              environmentLabel={folderEnvironmentLabel}
+                              environmentLabel={groupByMachine ? null : folderEnvironmentLabel}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
                               unloadedCount={folder.unloaded}
-                              onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
+                              onDragProject={
+                                manualProjectOrder && !groupByMachine
+                                  ? setDraggedProjectKey
+                                  : undefined
+                              }
                               draggedProject={draggedProject}
                               onDropProject={dropProject}
                               onToggle={toggleProjectFolder}

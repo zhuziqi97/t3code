@@ -1575,12 +1575,14 @@ export function sortScopedProjectsForSidebar<
 }
 
 export function sidebarFolderExpansionKeys(group: {
+  readonly logicalProjectKey?: string;
   readonly projectKey: string;
   readonly memberProjects: ReadonlyArray<{
     readonly physicalProjectKey: string;
     readonly workspaceRoot: string;
   }>;
 }): string[] {
+  if (group.logicalProjectKey !== undefined) return [group.projectKey];
   return [
     group.projectKey,
     ...group.memberProjects.flatMap(({ physicalProjectKey, workspaceRoot }) => [

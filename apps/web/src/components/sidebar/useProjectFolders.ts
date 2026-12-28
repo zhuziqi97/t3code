@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useState } from "react";
 import * as Schema from "effect/Schema";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -21,6 +22,7 @@ const shelfSchema = Schema.Record(Schema.String, Schema.Boolean);
 
 export function useProjectFolders(input: {
   groups: readonly SidebarProjectSnapshot[] | null;
+  collapsedMachines: ReadonlySet<EnvironmentId>;
   keepEmpty: (group: SidebarProjectSnapshot) => boolean;
   threads: Record<Section | "all", readonly EnvironmentThreadShell[]>;
   defaults: Record<Section, boolean>;
@@ -44,6 +46,8 @@ export function useProjectFolders(input: {
     settled: bucket(threads.settled),
   };
   return all.flatMap(({ group, threads: local }, index) => {
+    const machineCollapsed =
+      group.logicalProjectKey !== undefined && input.collapsedMachines.has(group.environmentId);
     const collapsed = !resolveProjectExpanded(expandedById, sidebarFolderExpansionKeys(group));
     const projectRefs = group.memberProjectRefs;
     const scopes = resolveOlderSettledScopes({
@@ -101,10 +105,11 @@ export function useProjectFolders(input: {
       {
         group,
         collapsed,
-        pages,
+        machineCollapsed,
+        pages: machineCollapsed ? [] : pages,
         scopes,
         unloaded,
-        threads: pages.flatMap((page) => page.visible),
+        threads: machineCollapsed ? [] : pages.flatMap((page) => page.visible),
         hiddenThreads: pages.flatMap((page) => page.hidden),
       },
     ];

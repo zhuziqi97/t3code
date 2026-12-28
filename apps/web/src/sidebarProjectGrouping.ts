@@ -35,6 +35,7 @@ export interface SidebarProjectGroupMember extends Project {
 
 export interface SidebarProjectSnapshot extends Project {
   projectKey: string;
+  logicalProjectKey?: string;
   displayName: string;
   groupedProjectCount: number;
   environmentPresence: EnvironmentPresence;
@@ -45,6 +46,51 @@ export interface SidebarProjectSnapshot extends Project {
   remoteEnvironmentLabels: readonly string[];
   pinned: boolean;
   archived: boolean;
+}
+
+/** Split only the view. Scope filters and project settings still address the logical project. */
+export function projectFoldersByMachine(
+  groups: readonly SidebarProjectSnapshot[],
+  environmentOrder: readonly EnvironmentId[],
+  primaryEnvironmentId: EnvironmentId | null,
+): SidebarProjectSnapshot[] {
+  const machines = new Map<EnvironmentId, SidebarProjectSnapshot[]>(
+    environmentOrder.map((id) => [id, []]),
+  );
+  for (const group of groups) {
+    const membersById = new Map<EnvironmentId, SidebarProjectGroupMember[]>();
+    for (const member of group.memberProjects) {
+      const members = membersById.get(member.environmentId) ?? [];
+      members.push(member);
+      membersById.set(member.environmentId, members);
+    }
+    for (const [environmentId, members] of membersById) {
+      const pickable = members.filter(isPickableProjectMember);
+      const representative = selectGroupDefaultProject(pickable) ?? members[0]!;
+      const folders = machines.get(environmentId) ?? [];
+      const remote = environmentId !== primaryEnvironmentId;
+      folders.push({
+        ...group,
+        ...representative,
+        projectKey: `machine:${encodeURIComponent(environmentId)}:${group.projectKey}`,
+        logicalProjectKey: group.projectKey,
+        displayName:
+          members.length === 1 && !representative.isScratch
+            ? representative.title
+            : group.displayName,
+        groupedProjectCount: members.length,
+        memberProjects: members,
+        memberProjectRefs: members.map(({ id }) => ({ environmentId, projectId: id })),
+        environmentPresence: remote ? "remote-only" : "local-only",
+        remoteEnvironmentLabels:
+          remote && representative.environmentLabel ? [representative.environmentLabel] : [],
+        pinned: members.some((member) => member.pinnedAt != null),
+        archived: pickable.length === 0,
+      });
+      machines.set(environmentId, folders);
+    }
+  }
+  return [...machines.values()].flat();
 }
 
 export function projectGroupsSpanEnvironments(
@@ -72,7 +118,7 @@ export function getSidebarProjectSettingsKey(
   projects: ReadonlyArray<Project>,
   projectRef?: ScopedProjectRef,
 ): string {
-  if (!group.isScratch) return group.projectKey;
+  if (!group.isScratch) return group.logicalProjectKey ?? group.projectKey;
   const project =
     group.memberProjects.find(
       (member) =>
@@ -83,7 +129,9 @@ export function getSidebarProjectSettingsKey(
   return (
     buildPhysicalToLogicalProjectKeyMap({ projects, settings, primaryEnvironmentId: null }).get(
       derivePhysicalProjectKey(project),
-    ) ?? group.projectKey
+    ) ??
+    group.logicalProjectKey ??
+    group.projectKey
   );
 }
 

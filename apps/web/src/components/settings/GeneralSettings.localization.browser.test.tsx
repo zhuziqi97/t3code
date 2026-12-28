@@ -3,7 +3,7 @@ import { act, render as renderTestUi, type Screen } from "../../../test/render";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@t3tools/contracts/settings";
 
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   settings: null as UnifiedSettings | null,
@@ -109,6 +109,24 @@ it("updates the actual General rows in both directions without remounting", asyn
   expect(state.update).toHaveBeenCalledWith({ languagePreference: "system" });
 });
 
+it.each([
+  [null, "Automatic", "One line", false],
+  [false, "One line", "Two lines", true],
+  [true, "Two lines", "Automatic", null],
+] as const)(
+  "changes folder layout from %s (%s) to %s",
+  async (current, displayed, choice, next) => {
+    await using _lifecycle = await setupLifecycle();
+    state.settings = { ...DEFAULT_UNIFIED_SETTINGS, boringSidebarMultilineRows: current };
+    await act(async () => root.rerender(<GeneralSettingsPanel />));
+    const control = root.getByRole("combobox", { name: "Two-line thread rows" });
+    await expect.element(control).toHaveTextContent(displayed);
+    await control.click();
+    await page.getByRole("option", { name: choice, exact: true }).click();
+    expect(state.update).toHaveBeenCalledExactlyOnceWith({ boringSidebarMultilineRows: next });
+  },
+);
+
 it("switches thread layout from the first Sidebar row without changing repository merging", async () => {
   await using _lifecycle = await setupLifecycle();
   state.settings = {
@@ -162,7 +180,7 @@ it("switches thread layout from the first Sidebar row without changing repositor
   expect(
     container.querySelector<HTMLElement>('button[aria-label="Thread layout"]')?.textContent,
   ).toContain("Flat list");
-  expect(container.querySelector('[role="switch"][aria-label="Two-line thread rows"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Two-line thread rows"]')).toBeNull();
 
   state.settings = {
     ...DEFAULT_UNIFIED_SETTINGS,

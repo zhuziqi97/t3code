@@ -20,6 +20,7 @@ import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { MachineBadge } from "./MachineBadge";
 
 const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
 
@@ -184,9 +185,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           {group.displayName}
         </SharedTooltipTrigger>
         {environmentLabel !== null ? (
-          <span className="max-w-[35%] truncate text-xs text-secondary-label" dir="auto">
-            {environmentLabel}
-          </span>
+          <MachineBadge
+            environmentId={group.environmentId}
+            label={environmentLabel}
+            className="max-w-[35%]"
+          />
         ) : null}
         {group.pinned ? (
           <PinIcon

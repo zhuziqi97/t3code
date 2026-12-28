@@ -607,6 +607,15 @@ describe("ClientSettings environment identification", () => {
 });
 
 describe("ClientSettings sidebar", () => {
+  it("keeps automatic folder rows distinct from saved single and double lines", () => {
+    expect(decodeClientSettings({}).boringSidebarMultilineRows).toBeNull();
+    for (const value of [false, true, null]) {
+      const patch = decodeClientSettingsPatch({ boringSidebarMultilineRows: value });
+      const saved = encodeClientSettings(decodeClientSettings(patch));
+      expect(decodeClientSettings(saved).boringSidebarMultilineRows).toBe(value);
+    }
+  });
+
   it("defaults to project folders and preserves explicit opt-out", () => {
     expect(decodeClientSettings({}).boringSidebarEnabled).toBe(true);
     expect(decodeClientSettings({ boringSidebarEnabled: false }).boringSidebarEnabled).toBe(false);
