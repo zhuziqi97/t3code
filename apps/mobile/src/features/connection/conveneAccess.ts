@@ -6,7 +6,6 @@ import {
   type ConveneAccess,
   type ConveneRunner,
 } from "./conveneAccountApi";
-import type { PeerState } from "./convenePeer";
 import type { SavedConveneAccount } from "./conveneAccountStorage";
 
 class AuthorizationEnded extends Schema.TaggedError<AuthorizationEnded>()(
@@ -31,6 +30,7 @@ export function connectionFailure(error: unknown) {
   return "unavailable";
 }
 
+export type PeerState = "active" | "closed" | "cancelled" | "expired" | "ice-failed";
 export type RunnerConnectionIssue = number | "network" | "connecting" | null;
 
 export function expiredConveneRoutes(

@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 import { mobilePresentationState } from "./environmentStatusText";
-import { openMobileRoute, type PeerState, type MobilePeer } from "./convenePeer";
+import { openMobileRoute, type MobilePeer } from "./convenePeer";
 import { conveneComputerDirectory } from "@t3tools/client-runtime/convene-computer-directory";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -30,6 +30,7 @@ import {
   nextConveneRelayExpiry,
   refreshRunnerConnections,
   unusableConveneRoutes,
+  type PeerState,
   type RunnerConnectionIssue,
 } from "./conveneAccess";
 import { expect, it, vi } from "vite-plus/test";

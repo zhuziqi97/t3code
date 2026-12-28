@@ -15,6 +15,7 @@ import {
   nextConveneRelayExpiry,
   refreshRunnerConnections,
   unusableConveneRoutes,
+  type PeerState,
   type RunnerConnectionIssue,
 } from "./conveneAccess";
 import * as Cause from "effect/Cause";
@@ -23,7 +24,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
-import { openMobileRoute, type MobilePeer, type PeerState } from "./convenePeer";
+import { openMobileRoute, type MobilePeer } from "./convenePeer";
 import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
 import * as Network from "expo-network";

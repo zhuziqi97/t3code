@@ -1,10 +1,8 @@
 import * as Schema from "effect/Schema";
 import { ConnectionBlockedError } from "@t3tools/client-runtime/connection";
 import type { ConveneRunner } from "@t3tools/client-runtime/convene-computer-directory";
-import { isConveneHttpError } from "./conveneAccess";
+import { isConveneHttpError, type PeerState } from "./conveneAccess";
 import type { conveneApi } from "./conveneAccountApi";
-
-export type PeerState = "active" | "closed" | "cancelled" | "expired" | "ice-failed";
 
 export interface MobilePeer {
   offer(id: string, servers: readonly string[], trickle: boolean): Promise<string>;
