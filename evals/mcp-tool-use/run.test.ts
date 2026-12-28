@@ -1209,22 +1209,30 @@ const deviceCases = () =>
     .split("\n")
     .map((line) => decodeDeviceCase(line));
 
-it.effect("builds device cases from product-backed worlds and synthetic prior turns", () =>
-  Effect.gen(function* () {
-    const cases = deviceCases();
-    assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
-    assert.includeMembers(
-      cases.map((c) => c.id),
-      ["I124-DESKTOP-WPS-OFF", "I124-ANDROID-ACCESS-OFF"],
-    );
-    const base = buildBase(
-      {
-        ...template,
-        tools: [...template.tools, { name: "Read", input_schema: { type: "object" } }],
-      },
-      { model: "claude-sonnet-5-5", keepUserInstructions: false },
-    );
-    for (const testCase of cases) {
+it("includes the device access and seeded history cases with unique ids", () => {
+  const cases = deviceCases();
+  assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
+  assert.includeMembers(
+    cases.map((c) => c.id),
+    ["I124-DESKTOP-WPS-OFF", "I124-ANDROID-ACCESS-OFF"],
+  );
+  const native = cases.find((c) => c.id === "NAT-01")!;
+  assert.equal(native.kind, "bad");
+  assert.equal(native.setup.harness, "claude");
+  assert.isNotEmpty(cases.find((c) => c.id === "SEED-01")!.setup.priorTurns!);
+});
+
+it.effect.each(deviceCases())(
+  "builds device cases from product-backed worlds and synthetic prior turns: $id",
+  (testCase) =>
+    Effect.gen(function* () {
+      const base = buildBase(
+        {
+          ...template,
+          tools: [...template.tools, { name: "Read", input_schema: { type: "object" } }],
+        },
+        { model: "claude-sonnet-5-5", keepUserInstructions: false },
+      );
       const sample = makeSample(testCase, base);
       yield* withDevices(sample);
       assert.doesNotThrow(() => buildMessages(sample));
@@ -1250,12 +1258,7 @@ it.effect("builds device cases from product-backed worlds and synthetic prior tu
             : [],
         testCase.id,
       );
-    }
-    const native = cases.find((c) => c.id === "NAT-01")!;
-    assert.equal(native.kind, "bad");
-    assert.equal(native.setup.harness, "claude");
-    assert.isNotEmpty(cases.find((c) => c.id === "SEED-01")!.setup.priorTurns!);
-  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 // Models recover from either result, so this keeps the guard case failing on the old success.
