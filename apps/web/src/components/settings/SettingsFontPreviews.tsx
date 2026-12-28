@@ -13,7 +13,7 @@ import {
 import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
 import { terminalThemeFromApp } from "../ThreadTerminalDrawer";
 import { useRenderedAppearance } from "../../hooks/useTheme";
-import { useTranslate } from "../../i18n";
+import { i18n, useTranslate } from "../../i18n";
 import { useDiffThemeName, type DiffThemeName } from "../../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import { hasCommandForKeyDown } from "~/shortcuts/dispatcher";
@@ -26,21 +26,21 @@ const PREVIEW_SKILLS: ReadonlyArray<ServerProviderSkill> = [
   { name: "frontend-design", path: ".agents/skills/frontend-design/SKILL.md", enabled: true },
 ];
 
-const PROMPT_PREVIEW_TEXT =
-  "Use $frontend-design to fix the flaky test in " +
-  "[surface.test.ts](apps/web/src/terminal/ghostty/surface.test.ts) and align the header with " +
-  "[SettingsPanels.tsx](apps/web/src/components/settings/SettingsPanels.tsx) before shipping.";
-
 function noop() {}
 
 export function PromptFontPreview() {
   const gt = useGT();
   const t = useTranslate();
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
-  const [prompt, setPrompt] = useState(PROMPT_PREVIEW_TEXT);
-  const [cursor, setCursor] = useState(PROMPT_PREVIEW_TEXT.length);
+  const [draft, setDraft] = useState<string | null>(null);
+  // The sample's skill and file links use the composer's serialization. Once
+  // the user edits it, their draft stays verbatim across language changes.
+  const prompt = draft ?? t("appearance.font.promptSample");
+  const [cursor, setCursor] = useState<number | null>(null);
   const onChange = (nextValue: string, nextCursor: number) => {
-    setPrompt(nextValue);
+    setDraft((current) =>
+      current === null && nextValue === i18n.t("appearance.font.promptSample") ? null : nextValue,
+    );
     setCursor(nextCursor);
   };
   return (
@@ -49,7 +49,7 @@ export function PromptFontPreview() {
         ariaLabel={gt`Prompt font preview`}
         editorRef={editorRef}
         value={prompt}
-        cursor={cursor}
+        cursor={cursor ?? prompt.length}
         contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
         skills={PREVIEW_SKILLS}
         disabled={false}

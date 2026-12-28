@@ -55,11 +55,7 @@ describe("HtmlRenderFrame", () => {
 
   it("reopens at the page height it last measured", async () => {
     setup();
-    using page = (() => {
-      const html = `<script>parent.postMessage(${JSON.stringify(sizeChanged(1500))}, "*");</script>`;
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      return { url, [Symbol.dispose]: () => URL.revokeObjectURL(url) };
-    })();
+    const html = `<script>parent.postMessage(${JSON.stringify(sizeChanged(1500))}, "*");</script>`;
     const frame = () => (
       <HtmlRenderFrame
         environmentId={EnvironmentId.make("environment")}
@@ -70,7 +66,8 @@ describe("HtmlRenderFrame", () => {
     const frameHeight = (screen: Screen) =>
       screen.getByTitle("Mockup").element().parentElement?.style.height;
 
-    assetUrl.current = page.url;
+    // The frame adds a query parameter, which would invalidate a blob URL.
+    assetUrl.current = `data:text/html,${encodeURIComponent(html)}`;
     {
       await using first = await render(frame());
       await vi.waitFor(() => expect(frameHeight(first)).toBe("1500px"));

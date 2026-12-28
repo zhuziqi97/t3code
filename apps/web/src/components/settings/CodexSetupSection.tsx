@@ -33,7 +33,7 @@ import { codexAuthHandoffUrl } from "@t3tools/shared/codexAuthHandoff";
 import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useFinishedToast } from "../../hooks/useFinishedToast";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
@@ -225,7 +225,13 @@ function ManagedCodexSetup({
   const [pending, setPending] = useState<CodexAction | null>(null);
   const [awaitingProvider, setAwaitingProvider] = useState<"sign-in" | "handoff" | null>(null);
   const pendingRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failureReason, setError] = useState<Error | string | { message: string } | null>(null);
+  const error =
+    failureReason instanceof Error
+      ? (thrownErrorMessage(failureReason, resolveMessage) ?? failureReason.message)
+      : typeof failureReason === "string"
+        ? resolveMessage(failureReason)
+        : (failureReason?.message ?? null);
   // The setup or sign-in this client started. Its follow-up steps (sign in
   // once the install lands, open the page once the flow waits) belong to it
   // alone, so Cancel, a new attempt, or unmounting abort them.
@@ -315,18 +321,14 @@ function ManagedCodexSetup({
       if (result._tag === "Failure") {
         if (!isAtomCommandInterrupted(result)) {
           const failure = squashAtomCommandFailure(result);
-          setError(
-            failure instanceof Error
-              ? (thrownErrorMessage(failure, resolveMessage) ?? failure.message)
-              : gt`Codex setup failed. Try again.`,
-          );
+          setError(failure instanceof Error ? failure : msg("Codex setup failed. Try again."));
         }
       } else {
         succeeded = true;
         onSuccess?.(result.value);
       }
     } catch {
-      setError(gt`Codex setup failed. Try again.`);
+      setError(msg("Codex setup failed. Try again."));
     }
     pendingRef.current = false;
     setPending(null);
@@ -365,11 +367,12 @@ function ManagedCodexSetup({
       (handoffQuery.data?.phase === "auth" &&
         ["failed", "cancelled"].includes(handoffQuery.data.state.phase)))
   ) {
-    setError(
-      handoffQuery.data?.phase === "auth"
-        ? (handoffQuery.data.state.message ?? gt`ChatGPT sign-in could not finish. Try again.`)
-        : gt`ChatGPT sign-in on the primary environment was interrupted. Try again.`,
-    );
+    if (handoffQuery.data?.phase === "auth") {
+      const message = handoffQuery.data.state.message;
+      setError(message == null ? msg("ChatGPT sign-in could not finish. Try again.") : { message });
+    } else {
+      setError(msg("ChatGPT sign-in on the primary environment was interrupted. Try again."));
+    }
     setHandoff(null);
   }
   const cancelSignIn = () => {
@@ -407,7 +410,7 @@ function ManagedCodexSetup({
         await ensureLocalApi().shell.openExternal(authorizationUrl);
       }
     } catch {
-      setError(gt`Could not finish sign-in on this computer. Try again.`);
+      setError(msg("Could not finish sign-in on this computer. Try again."));
     }
   };
 
@@ -797,7 +800,7 @@ function ManagedCodexSetup({
                     </Button>
                     <CopySignInLinkButton
                       url={signInPageUrl}
-                      onError={() => setError(gt`Could not copy the sign-in link.`)}
+                      onError={() => setError(msg("Could not copy the sign-in link."))}
                     />
                   </>
                 ) : handedOffProfile !== null && transferFailed ? (

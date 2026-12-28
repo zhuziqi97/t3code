@@ -79,7 +79,8 @@ export function ProviderModelsSection({
   const [isSaving, setIsSaving] = useState(false);
   const addAttemptRef = useRef(0);
   const [filter, setFilter] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [showError, setShowError] = useState(false);
+  const error = showError ? customModelSlugProblem(input.trim(), models, customModels, m) : null;
   const errorId = useId();
   const inputId = useId();
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
@@ -141,7 +142,7 @@ export function ProviderModelsSection({
       addButtonRef.current?.focus({ preventScroll: true });
     }
     setInput("");
-    setError(null);
+    setShowError(false);
     setIsAdding(false);
   };
 
@@ -150,7 +151,7 @@ export function ProviderModelsSection({
     const normalized = input.trim();
     const problem = customModelSlugProblem(normalized, models, customModels, m);
     if (problem !== null) {
-      setError(problem);
+      setShowError(true);
       return;
     }
 
@@ -375,7 +376,7 @@ export function ProviderModelsSection({
                 value={input}
                 onChange={(event) => {
                   setInput(event.target.value);
-                  if (error) setError(null);
+                  setShowError(false);
                 }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.keyCode === 229) return;

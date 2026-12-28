@@ -32,7 +32,7 @@ const { workspaceSearch, filesystemMetadata } = vi.hoisted(() => ({
   filesystemMetadata: vi.fn(),
 }));
 const parsedSources = vi.hoisted(() => [] as string[]);
-const resolvedFaviconUrls = vi.hoisted(() => new Set<string>());
+const favicon = vi.hoisted(() => ({ intercepted: "" }));
 const nativeFileDrag = vi.hoisted(() => ({ enabled: false }));
 vi.mock(import("@t3tools/shared/favicon"), async (original) => {
   const actual = await original();
@@ -41,7 +41,7 @@ vi.mock(import("@t3tools/shared/favicon"), async (original) => {
     faviconUrlForOrigin: (...args: Parameters<typeof actual.faviconUrlForOrigin>) => {
       const resolved = actual.faviconUrlForOrigin(...args);
       if (resolved === null) return null;
-      resolvedFaviconUrls.add(resolved);
+      if (resolved === favicon.intercepted) return resolved;
       // Avoid live favicon fetches (and empty-404 onError races) in browser tests.
       return "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     },
@@ -591,7 +591,6 @@ it("tints a block formula while its words are spoken", async () => {
 function setup() {
   appearance.value = "light";
   parsedSources.length = 0;
-  resolvedFaviconUrls.clear();
   settingsOverrides.mathRenderingEnabled = false;
   nativeFileDrag.enabled = false;
   renderDiagram.mockReset();
@@ -791,11 +790,13 @@ describe("ChatMarkdown favicon privacy", () => {
     };
     session.on("Fetch.requestPaused", serveFavicon);
     onTestFinished(async () => {
+      favicon.intercepted = "";
       session.off("Fetch.requestPaused", serveFavicon);
       await session.send("Fetch.disable");
     });
     await session.send("Fetch.enable", { patterns: [{ urlPattern: faviconUrl }] });
 
+    favicon.intercepted = faviconUrl;
     const markdown = (url: string) => <ChatMarkdown cwd="/tmp/project" text={`[Link](${url})`} />;
     await using screen = await render(markdown(publicUrl));
     const { container, rerender } = screen;

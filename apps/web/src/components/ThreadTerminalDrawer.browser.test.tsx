@@ -246,10 +246,16 @@ vi.mock("../state/terminalSessions", async () => {
       session(environmentId, terminal.threadId),
   };
 });
-vi.mock("../state/session", () => ({
-  useEnvironmentScope: () => true,
-  readEnvironmentScope: () => true,
-}));
+vi.mock("../state/session", async () => {
+  const Atom = await import("effect/reactivity/Atom");
+  const Option = await import("effect/Option");
+  const prepared = Atom.make(Option.none());
+  return {
+    environmentSession: { preparedConnectionValueAtom: () => prepared },
+    useEnvironmentScope: () => true,
+    readEnvironmentScope: () => true,
+  };
+});
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand:
     (command: object) =>

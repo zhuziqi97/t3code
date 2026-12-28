@@ -730,9 +730,10 @@ it("recognizes the installation of a newly configured Codex CLI before authentic
   });
   await using screen = await mountWelcome();
   await click("Browse");
-  await click("Configure manually");
+  await screen.getByRole("radio", { name: /Codex/ }).click();
   await click("Next");
-  await click("Add instance");
+  await click("Add provider");
+  await click("Skip for now");
   await expect.element(screen.getByRole("link", { name: /Details: Codex/ })).toBeVisible();
   await act(async () =>
     appAtomRegistry.set(

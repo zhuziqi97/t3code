@@ -189,8 +189,7 @@ vi.mock("../components/Sidebar.logic", async (original) => ({
   pinOrderKeyBetween: () => "a",
 }));
 
-vi.mock("../composerDraftStore", async (original) => ({
-  ...(await original<typeof import("../composerDraftStore")>()),
+vi.mock("../composerDraftStore", () => ({
   useComposerDraftStore: (select: (store: unknown) => unknown) =>
     select({
       clearDraftThread: (ref: ScopedThreadRef) =>

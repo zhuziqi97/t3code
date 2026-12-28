@@ -110,8 +110,7 @@ vi.mock("~/components/media/MediaVideoPlayer", async (original) => ({
   ...(await original<typeof import("~/components/media/MediaVideoPlayer")>()),
   MediaVideoPlayer: () => null,
 }));
-vi.mock("~/composerDraftStore", async (original) => ({
-  ...(await original<typeof import("~/composerDraftStore")>()),
+vi.mock("~/composerDraftStore", () => ({
   useComposerDraftStore: () => undefined,
 }));
 vi.mock("~/components/DiffWorkerPoolProvider", async (original) => ({
@@ -130,9 +129,8 @@ vi.mock("./ReadOnlySourcePreview", async (original) => ({
   ...(await original<typeof import("./ReadOnlySourcePreview")>()),
   default: ({ text }: { text: string }) => <pre>{text}</pre>,
 }));
-vi.mock("./FileMarkdownPreview", async (original) => ({
-  ...(await original<typeof import("./FileMarkdownPreview")>()),
-  FileMarkdownPreview: ({ text }: { text: string }) => <article>{text}</article>,
+vi.mock("./ChunkedMarkdown", () => ({
+  ChunkedMarkdown: ({ text }: { text: string }) => <article>{text}</article>,
 }));
 
 import { changeLanguage } from "~/i18n";

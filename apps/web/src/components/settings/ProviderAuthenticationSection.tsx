@@ -108,7 +108,13 @@ export function ProviderAuthenticationSection({
   const cancel = useAtomCommand(serverEnvironment.cancelProviderAuth, commands);
   const logout = useAtomCommand(serverEnvironment.logoutProviderAuth, commands);
   const [draft, setDraft] = useState({ id: "", values: {} as Record<string, string> });
-  const [error, setError] = useState<string | null>(null);
+  const [failureReason, setError] = useState<Error | string | null>(null);
+  const error =
+    failureReason instanceof Error
+      ? (thrownErrorMessage(failureReason, m) ?? failureReason.message)
+      : failureReason === null
+        ? null
+        : m(failureReason);
   const [pending, setPending] = useState<AccountAction | null>(null);
   const pendingRef = useRef(false);
   const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
@@ -195,14 +201,10 @@ export function ProviderAuthenticationSection({
       if (result._tag === "Success") succeeded = true;
       else if (!isAtomCommandInterrupted(result)) {
         const failure = squashAtomCommandFailure(result);
-        setError(
-          failure instanceof Error
-            ? (thrownErrorMessage(failure, m) ?? failure.message)
-            : gt`Provider sign-in failed. Try again.`,
-        );
+        setError(failure instanceof Error ? failure : msg("Provider sign-in failed. Try again."));
       }
     } catch {
-      setError(gt`Provider sign-in failed. Try again.`);
+      setError(msg("Provider sign-in failed. Try again."));
     }
     pendingRef.current = false;
     setPending(null);
@@ -225,7 +227,7 @@ export function ProviderAuthenticationSection({
   async function openBrowser() {
     if (!url || readOnly) return;
     if (!isWebUrl(url)) {
-      setError(gt`This sign-in link is not a web address, so it was not opened.`);
+      setError(msg("This sign-in link is not a web address, so it was not opened."));
       return;
     }
     const requiresConsent = interaction?.type === "browser" && interaction.requiresConsent;
@@ -242,7 +244,7 @@ export function ProviderAuthenticationSection({
       setError(null);
     } catch {
       pending?.close();
-      setError(gt`Could not open the sign-in page. Copy the link and open it in your browser.`);
+      setError(msg("Could not open the sign-in page. Copy the link and open it in your browser."));
     }
   }
 
@@ -323,7 +325,7 @@ export function ProviderAuthenticationSection({
                       if (interaction?.type === "browser" && interaction.requiresConsent)
                         void send({ type: "browser", action: "accept" });
                     }}
-                    onError={() => setError(gt`Could not copy the sign-in link.`)}
+                    onError={() => setError(msg("Could not copy the sign-in link."))}
                   />
                 </>
               ) : null}
@@ -475,14 +477,14 @@ export function ProviderAuthenticationSection({
                         if (result._tag !== "Success") {
                           terminalQueue.current = [];
                           if (!isAtomCommandInterrupted(result))
-                            setError(gt`The provider sign-in terminal is no longer available.`);
+                            setError(msg("The provider sign-in terminal is no longer available."));
                           break;
                         }
                       }
                     })()
                       .catch(() => {
                         terminalQueue.current = [];
-                        setError(gt`Could not send input to the provider sign-in terminal.`);
+                        setError(msg("Could not send input to the provider sign-in terminal."));
                       })
                       .finally(() => {
                         terminalSending.current = false;

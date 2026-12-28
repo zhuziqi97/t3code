@@ -329,7 +329,8 @@ import {
   submitComposerDraft,
 } from "./composerSubmission";
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
-import { notifyIfDraftWorkPending, pendingDraftWork } from "./pendingDraftWork";
+import { notifyIfDraftWorkPending } from "./notifyIfDraftWorkPending";
+import { pendingDraftWork } from "./pendingDraftWork";
 import { importComposerThreadAttachment } from "./composerThreadImport";
 import { observeResize } from "~/lib/observeResize";
 

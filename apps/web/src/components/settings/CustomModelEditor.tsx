@@ -56,14 +56,15 @@ export function CustomModelEditor({
   const gt = useGT();
   const m = useMessages();
   const [draft, setDraft] = useState<CustomModelDraft>(() => draftFromDefinition(entry));
-  const [error, setError] = useState<string | null>(null);
+  const [showError, setShowError] = useState(false);
+  const error = showError ? validateDraft(draft, m) : null;
   const [isSaving, setIsSaving] = useState(false);
   const updateDraft = (next: SetStateAction<CustomModelDraft>) => {
     onDraftChange();
     setDraft(next);
   };
   const updateOptions = (next: (draft: CustomModelDraft) => CustomModelDraft) => {
-    setError(null);
+    setShowError(false);
     updateDraft(next);
   };
   const presets = optionPresets(driverKind, m);
@@ -95,7 +96,7 @@ export function CustomModelEditor({
     if (isSaving) return;
     const problem = validateDraft(draft, m);
     if (problem) {
-      setError(problem);
+      setShowError(true);
       return;
     }
     setIsSaving(true);

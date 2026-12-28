@@ -455,7 +455,7 @@ export function PreviewView({
     const { tabId: endedId, navStatus, profileId, viewport, zoomFactor, colorScheme } = endedTab;
     setReopeningTabId(endedId);
     setReopenFailure(null);
-    try {
+    const reopenTab = async () => {
       const result = await openPreviewSession({
         openPreview: reopen,
         threadRef,
@@ -485,9 +485,8 @@ export function PreviewView({
           message: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
         });
       }
-    } finally {
-      setReopeningTabId(null);
-    }
+    };
+    await reopenTab().finally(() => setReopeningTabId(null));
   };
 
   const handleRefresh = () => {

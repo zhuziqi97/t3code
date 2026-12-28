@@ -467,6 +467,7 @@ describe("thread notifications", () => {
     await using app = setup();
     const revealWindow = vi.fn(() => Promise.resolve());
     using _bridge = stubGlobal("desktopBridge", {
+      getClientPlatform: () => "linux",
       revealWindow,
       onNotificationBadgeClear: () => () => {},
     });

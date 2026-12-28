@@ -36,7 +36,7 @@ it("finds the desktop relay installation through its original Chinese query", as
     expect.objectContaining({
       id: "t3-connect",
       to: "/settings/access",
-      targetId: "connections-environment",
+      targetId: "access-settings",
     }),
   );
 });

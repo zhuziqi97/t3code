@@ -11,7 +11,7 @@ import {
 import { useEnvironmentsWithScope, readEnvironmentScope } from "../../state/session";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useMessages, msg } from "gt-react";
+import { getMessages, useMessages, msg } from "gt-react";
 import { persistClientSettingsPatch, useMergedSettings } from "../../hooks/useSettings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironment } from "../../state/environments";
@@ -120,22 +120,23 @@ function useRunScopedPlan() {
         return result;
       },
       persistClientSettingsPatch,
-    ).then(({ failedEnvironments, savedEnvironments, savedEnvironmentCount }) => {
+    ).then(async ({ failedEnvironments, savedEnvironments, savedEnvironmentCount }) => {
       if (failedEnvironments.length === 0) return;
       onFailed?.();
+      const messages = await getMessages();
       toastManager.add({
         type: "error",
         title:
           savedEnvironmentCount > 0
-            ? m(msg("Setting saved on some environments"))
-            : m(msg("Setting not saved")),
+            ? messages(msg("Setting saved on some environments"))
+            : messages(msg("Setting not saved")),
         description: [
           ...failedEnvironments.map(({ label, message }) =>
-            m(msg`Could not save on ${{ label }}: ${{ message }}`),
+            messages(msg`Could not save on ${{ label }}: ${{ message }}`),
           ),
           ...(savedEnvironmentCount > 0
             ? [
-                m(
+                messages(
                   msg`Saved on ${{ environments: savedEnvironments.map(({ label }) => label).join(", ") }}.`,
                 ),
               ]

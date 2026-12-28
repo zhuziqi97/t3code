@@ -58,7 +58,6 @@ it("keeps an uncommitted executable path through language changes and commits th
       definition={definition}
       value={{ forkOwned: "keep" }}
       idPrefix="controlled"
-
       onChange={onChange}
     />,
   );
@@ -70,7 +69,7 @@ it("keeps an uncommitted executable path through language changes and commits th
   await switchLanguage("zh");
   const input = container.querySelector<HTMLInputElement>("#controlled-binaryPath")!;
   expect(input.value).toBe("/raw/path/to/claude");
-  expect(container.textContent).toContain("可执行文件路径");
+  expect(container.querySelector('label[for="controlled-binaryPath"]')?.textContent).toBe("命令");
   expect(onChange).not.toHaveBeenCalled();
   await pressEnter(input);
   expect(onChange).toHaveBeenCalledExactlyOnceWith({
@@ -94,7 +93,6 @@ it("uses translated sign-in choices while persisting their original enum values"
         definition={definition}
         value={value}
         idPrefix="controlled"
-
         onChange={(next) => {
           onChange(next);
           setValue(next);
@@ -104,9 +102,9 @@ it("uses translated sign-in choices while persisting their original enum values"
   }
   await render(<Form />);
   await switchLanguage("zh");
-  expect(container.querySelector<HTMLInputElement>("#controlled-apiKey")!.value).toBe(
-    "controlled-key",
-  );
+  const key = container.querySelector<HTMLInputElement>("#controlled-apiKey")!;
+  expect(key.value).toBe("");
+  expect(key.placeholder).toBe("已保存，输入新值可替换");
   expect(onChange).not.toHaveBeenCalled();
   await click(container.querySelector<HTMLButtonElement>("#controlled-authMethod")!);
   const choice = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((node) =>
@@ -135,7 +133,6 @@ it("keeps local ACP argument rows and commits a literal argument after switching
       definition={definition}
       value={{ source: "local", commandPath: "dsh", commandArgs: [] }}
       idPrefix="controlled"
-
       onChange={onChange}
     />,
   );
@@ -151,8 +148,8 @@ it("keeps local ACP argument rows and commits a literal argument after switching
   await switchLanguage("zh");
   const input = container.querySelector<HTMLInputElement>('input[aria-label="参数 1"]')!;
   expect(input.value).toBe("--literal=value with spaces");
-  expect(container.textContent).toContain("此执行环境中的可执行文件名称或路径。");
-  expect(container.textContent).not.toContain("注册表智能体 ID");
+  expect(container.textContent).toContain("要运行的程序，可填写名称或完整路径。");
+  expect(container.querySelector("#controlled-agentId")).toBeNull();
   await pressEnter(input);
   expect(onChange).toHaveBeenLastCalledWith({
     source: "local",

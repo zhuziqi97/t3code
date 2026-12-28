@@ -279,14 +279,14 @@ describe("work entry labels", () => {
     );
   });
 
-  it("keeps the latest live activity in the present tense after the call completes", () => {
+  it("shows a completed browser action in the past tense even while the run is active", () => {
     const browserEntry = {
       ...entry,
       toolTitle: "T3-code.preview_click",
       toolLifecycleStatus: "completed" as const,
     };
     expect(liveWorkEntryLabel(browserEntry, undefined, true)).toBe(
-      "Clicking in the preview browser",
+      "Clicked in the preview browser",
     );
     expect(liveWorkEntryLabel(browserEntry, undefined, false)).toBe(
       "Clicked in the preview browser",
@@ -371,7 +371,7 @@ describe("work entry labels", () => {
     [{ query: "原文|TODO" }, "已搜索 原文|TODO"],
     [{ target_directory: "/tmp/原始目录" }, "已在 原始目录 中搜索"],
     [{ pattern: "TODO", glob: "*.ts", path: "apps/web" }, "已在 web 中搜索 TODO"],
-    [{ pattern: "TODO", glob: "*.ts" }, "已搜索文件 *.ts"],
+    [{ pattern: "TODO", glob: "*.ts" }, "已在 *.ts 中搜索 TODO"],
   ])(
     "translates search grammar without changing query, glob or target selection %j",
     (input, expected) => {
@@ -499,12 +499,12 @@ describe("work entry labels", () => {
 
   it.each([
     ["inProgress", "Running vp", "Running vp"],
-    ["completed", "Running vp", "Ran vp"],
+    ["completed", "Ran vp", "Ran vp"],
     ["failed", "Failed vp", "Failed vp"],
     ["declined", "Declined vp", "Declined vp"],
     ["stopped", "Stopped vp", "Stopped vp"],
   ] as const)(
-    "uses present tense for a live %s command and the outcome once it is no longer live",
+    "uses the %s command lifecycle in both active and settled rows",
     (toolLifecycleStatus, liveLabel, settledLabel) => {
       const commandEntry = {
         ...entry,

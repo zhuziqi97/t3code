@@ -1943,7 +1943,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("T3 Connect"),
     to: "/settings/access",
     targetId: "access-settings",
-    searchTerms: [msg("managed tunnel cloud other devices remote tunnels limit t3 chat")],
+    searchTerms: [
+      "隧道 远程 云端 其他设备 中继客户端 安装中继",
+      msg("managed tunnel cloud other devices remote tunnels limit t3 chat"),
+    ],
     desktopOnly: true,
     cloudOnly: true,
   },

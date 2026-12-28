@@ -161,11 +161,15 @@ vi.mock(import("~/previewStateStore"), async (original) => ({
   })) as never,
 }));
 vi.mock(import("~/connection/catalog"), async (original) => {
+  const { BearerConnectionTarget } = await import("@t3tools/client-runtime/connection");
+  const Option = await import("effect/Option");
   const { Atom } = await import("effect/reactivity");
+  const environmentId = EnvironmentId.make("environment-1");
+  const target = new BearerConnectionTarget({ environmentId, label: "WSL", connectionId: "wsl" });
   const actual = await original();
   const catalogValueAtom = Atom.make({
     isReady: true,
-    entries: new Map([[EnvironmentId.make("environment-1"), { target: { label: "WSL" } }]]),
+    entries: new Map([[environmentId, { target, profile: Option.none() }]]),
   });
   return {
     ...actual,

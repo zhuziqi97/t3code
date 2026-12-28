@@ -452,6 +452,8 @@ export default function FileBrowserPanel({
     loadingDirectoryTitleRef.current = t("fileBrowser.loadingDirectory");
     model.setComposition(model.getComposition());
   }, [loadingDirectories, model, t]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the selection lives in the Pierre tree model, which is gone once this panel unmounts
+  useEffect(() => () => onSelectedFilesChange?.([]), [onSelectedFilesChange]);
   const search = useFileTreeSearch(model);
   // Pierre restores the unfiltered tree when a search has no matches.
   const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;

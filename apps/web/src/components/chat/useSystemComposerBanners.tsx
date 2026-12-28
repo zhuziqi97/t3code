@@ -164,11 +164,11 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const handleDisconnectActiveEnvironment = async (environmentId: EnvironmentId) => {
     setDisconnectingEnvironment(true);
     const pathname = router.latestLocation.pathname;
-    try {
+    const disconnect = async () => {
       // Disable first so removing a temporary route cannot dial another saved address.
       const result = await setEnvironmentEnabled({ environmentId, enabled: false });
       if (result._tag === "Failure") {
-        if (isAtomCommandInterrupted(result)) return;
+        if (isAtomCommandInterrupted(result)) return false;
         throw squashAtomCommandFailure(result);
       }
       const bridge = window.desktopBridge?.conveneAccount;
@@ -186,20 +186,23 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           }),
         );
       }
-    } catch (error) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: messages(msg("Could not disconnect server")),
-          description:
-            (managedRoutes.length ? null : thrownErrorMessage(error, messages)) ??
-            messages(msg("Failed to disconnect.")),
-        }),
-      );
-      return;
-    } finally {
-      setDisconnectingEnvironment(false);
-    }
+      return true;
+    };
+    const disconnected = await disconnect()
+      .catch((error: unknown) => {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: messages(msg("Could not disconnect server")),
+            description:
+              (managedRoutes.length ? null : thrownErrorMessage(error, messages)) ??
+              messages(msg("Failed to disconnect.")),
+          }),
+        );
+        return false;
+      })
+      .finally(() => setDisconnectingEnvironment(false));
+    if (!disconnected) return;
     // The disconnect can outlast the user's stay on this thread; leave wherever they went since.
     // A thread pop-out is off the route, which shows another thread in the main window.
     if (!onRoute || router.latestLocation.pathname !== pathname) return;

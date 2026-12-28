@@ -11,8 +11,7 @@ import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({ save: vi.fn(), prompt: vi.fn(), persist: vi.fn() }));
-vi.mock("../../composerDraftStore", async (original) => ({
-  ...(await original<typeof import("../../composerDraftStore")>()),
+vi.mock("../../composerDraftStore", () => ({
   useComposerDraftStore: (
     select: (store: { setProviderModelOptions: typeof state.persist }) => unknown,
   ) => select({ setProviderModelOptions: state.persist }),

@@ -20,18 +20,18 @@ vi.mock("../../hooks/useSettings", async (original) => ({
       options?.onSaved();
     },
 }));
-vi.mock("@effect/atom-react", async (original) => ({
-  ...(await original<typeof import("@effect/atom-react")>()),
-  useAtomValue: () => ({ environment: { platform: { os: "darwin" } } }),
-}));
-vi.mock("../../state/server", async (original) => ({
-  ...(await original<typeof import("../../state/server")>()),
-  serverEnvironment: {
-    updateSettings: "update",
-    refreshProviders: "refresh",
-    configValueAtom: () => "config",
-  },
-}));
+vi.mock("../../state/server", async (original) => {
+  const Atom = await import("effect/reactivity/Atom");
+  const config = Atom.make({ environment: { platform: { os: "darwin" } } });
+  return {
+    ...(await original<typeof import("../../state/server")>()),
+    serverEnvironment: {
+      updateSettings: "update",
+      refreshProviders: "refresh",
+      configValueAtom: () => config,
+    },
+  };
+});
 vi.mock("../../state/entities", async (original) => ({
   ...(await original<typeof import("../../state/entities")>()),
   useServerConfigs: () => new Map(),

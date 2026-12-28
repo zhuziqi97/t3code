@@ -70,7 +70,7 @@ import { toastManager } from "../ui/toast";
 
 import type { ChatComposerHandle } from "./ChatComposer";
 import { returnPreparingComposerImagesFromThread } from "./preparingComposerImages";
-import { notifyIfDraftWorkPending } from "./pendingDraftWork";
+import { notifyIfDraftWorkPending } from "./notifyIfDraftWorkPending";
 
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 const NO_PENDING_REQUESTS = { approvals: [], userInputs: [] } as const;

@@ -142,7 +142,7 @@ import { renderToString } from "react-dom/server";
 import { vi } from "vite-plus/test";
 
 import { useComposerSend } from "./useComposerSend";
-import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
+import { composerTargetKey, DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 
 const sending = vi.hoisted(() => ({ start: vi.fn() }));
@@ -250,6 +250,7 @@ it.each([
       keepFullHistory: false,
       composerRef: {
         current: {
+          getAttachmentTargetKey: () => composerTargetKey(draftId),
           hasPendingAttachments: () => false,
           getSendContext: () => ({
             providerAvailable: true,

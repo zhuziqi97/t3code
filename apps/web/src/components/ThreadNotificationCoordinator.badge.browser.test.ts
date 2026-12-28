@@ -360,7 +360,12 @@ it("presents completion notifications and sound as soon as the shell completes",
 });
 
 it.each([
-  { client: "desktop app", when: "at startup", bridge: {}, beforeGesture: 1 },
+  {
+    client: "desktop app",
+    when: "at startup",
+    bridge: { getClientPlatform: () => "linux" },
+    beforeGesture: 1,
+  },
   { client: "browser", when: "on the first gesture", bridge: undefined, beforeGesture: 0 },
 ])("readies notification sound in the $client $when", async ({ bridge, beforeGesture }) => {
   await using app = setup();
@@ -775,7 +780,7 @@ it("notifies when a side chat finishes", async () => {
     sideChat({ turnId: "turn", state: "completed", completedAt: "2026-09-13T07:00:01.000Z" }),
   );
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
-  expect(TestNotification.sent[0]?.title).toBe("Thread completed");
+  expect(TestNotification.sent[0]?.title).toBe("Turn ended");
   expect(TestNotification.sent[0]?.options.body).toBe("Side question");
   TestNotification.sent[0]!.dispatchEvent(new Event("click"));
   expect(state.navigate).toHaveBeenCalledWith({

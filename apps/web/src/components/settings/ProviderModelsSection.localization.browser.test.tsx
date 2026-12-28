@@ -23,11 +23,8 @@ const button = (text: string) => {
   expect(target, text).toBeDefined();
   return target!;
 };
-const input = (label: string) => {
-  const target = container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
-  expect(target, label).not.toBeNull();
-  return target!;
-};
+const input = (label: string) =>
+  root.getByRole("textbox", { name: label, exact: true }).element() as HTMLInputElement;
 const click = async (element: HTMLElement) => await act(async () => element.click());
 const type = async (element: HTMLInputElement, value: string) =>
   await act(async () => {
@@ -65,12 +62,14 @@ it("keeps a custom model draft and submits its original ID after switching langu
   onFavoriteModelsChange.mockReset();
   onToggleFavorite.mockReset();
   await render(modelSection());
-  expect(container.textContent).toContain("1 model");
+  expect(container.textContent).toContain("Turn a model off to hide it from the model picker.");
+  expect(root.getByRole("switch").elements()).toHaveLength(1);
   await click(button("Add custom model"));
   await type(input("Model ID"), "vendor/custom-model");
   await switchLanguage("zh");
   expect(input("模型 ID").value).toBe("vendor/custom-model");
-  expect(container.textContent).toContain("1 个模型");
+  expect(container.textContent).toContain("关闭某个模型后，它将不再显示在模型选择器中。");
+  expect(root.getByRole("switch").elements()).toHaveLength(1);
   expect(container.textContent).toContain("Provider Model");
   await click(
     container.querySelector<HTMLButtonElement>(
@@ -94,7 +93,7 @@ it("retranslates a duplicate-model error without retrying or changing the entere
   await click(button("Add"));
   expect(container.textContent).toContain("That custom model is already saved.");
   await switchLanguage("zh");
-  expect(container.textContent).toContain("此自定义模型已保存。");
+  expect(container.textContent).toContain("该自定义模型已保存。");
   expect(input("模型 ID").value).toBe("raw/builtin-model");
   expect(onChange).not.toHaveBeenCalled();
 });
@@ -134,11 +133,11 @@ it("keeps custom names and option values while translating validation and saving
   expect(container.textContent).toContain("Option 1 needs an id.");
   await switchLanguage("zh");
   expect(container.textContent).toContain("选项 1 需要 ID。");
-  expect(input("参数名称").value).toBe("User option name");
-  expect(input("选项值").value).toBe("raw-choice");
-  expect(input("选项名称").value).toBe("User choice name");
+  expect(input("选项标签").value).toBe("User option name");
+  expect(input("候选项值").value).toBe("raw-choice");
+  expect(input("候选项标签").value).toBe("User choice name");
   expect(onSave).not.toHaveBeenCalled();
-  await type(input("参数 ID"), "rawOption");
+  await type(input("选项 ID"), "rawOption");
   await click(button("保存"));
   expect(onSave).toHaveBeenCalledExactlyOnceWith(entry);
 });

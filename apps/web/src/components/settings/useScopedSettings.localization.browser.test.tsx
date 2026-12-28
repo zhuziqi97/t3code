@@ -104,8 +104,8 @@ it("reports a partial save in the current language while keeping raw errors and 
   );
   expect(state.toast).toHaveBeenCalledExactlyOnceWith({
     type: "error",
-    title: "设置仅在部分执行环境保存成功",
-    description: "无法在 My raw server 保存：raw network diagnostic\n已在 My raw laptop 保存。",
+    title: "部分环境已保存设置",
+    description: "无法在 My raw server 上保存：raw network diagnostic\n已在 My raw laptop 上保存。",
   });
   expect(state.persist.mock.calls.map(([request]) => request)).toEqual([
     { environmentId: "raw-laptop", input: { patch: { enableAgentBrowserAccess: false } } },
@@ -125,7 +125,7 @@ it("blocks unauthorized writes and reports the translated permission failure", a
     type: "error",
     title: "设置未保存",
     description:
-      "无法在 My raw laptop 保存：此连接没有修改这些设置的权限。\n无法在 My raw server 保存：此连接没有修改这些设置的权限。",
+      "无法在 My raw laptop 上保存：此连接无权修改这些设置。\n无法在 My raw server 上保存：此连接无权修改这些设置。",
   });
 });
 

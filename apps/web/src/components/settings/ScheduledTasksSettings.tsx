@@ -625,10 +625,10 @@ function ScheduledTaskEnvironmentList({
   // Until one machine has tasks to show, rows stand in for the list instead of a status line.
   const placeholder = loading && populated.length === 0;
   const summaries: Record<string, string[]> = {
-    "scheduled.summary.disconnected": [],
-    "scheduled.summary.loading": [],
-    "scheduled.summary.failed": [],
-    "scheduled.summary.empty": [],
+    "Not connected:": [],
+    "Loading scheduled tasks on": [],
+    "Could not load scheduled tasks:": [],
+    "No tasks on": [],
   };
   for (const { environment, connected, pending, tasks, error } of states) {
     const label = settingsScopeEnvironmentLabel(environment, environments);
@@ -637,11 +637,11 @@ function ScheduledTaskEnvironmentList({
         `${label} (${connectionStatusTitle(environment.connection, messages)})`,
       );
     } else if (error !== null) {
-      summaries["scheduled.summary.failed"]!.push(`${label}: ${error}`);
+      summaries["Could not load scheduled tasks:"]!.push(`${label}: ${error}`);
     } else if (!tasks) {
-      if (!placeholder) summaries["scheduled.summary.loading"]!.push(label);
+      if (!placeholder) summaries["Loading scheduled tasks on"]!.push(label);
     } else if (tasks.length === 0 && populated.length > 0) {
-      summaries["scheduled.summary.empty"]!.push(label);
+      summaries["No tasks on"]!.push(label);
     }
   }
 

@@ -53,8 +53,10 @@ vi.mock("./useHandleNewThread", async (original) => ({
     router.state.location.href = "/draft/project";
   },
 }));
-vi.mock("../composerDraftStore", async (original) => ({
-  ...(await original<typeof import("../composerDraftStore")>()),
+vi.mock("../lib/composerDraftUploads", () => ({
+  releaseComposerDraftUploads: vi.fn(),
+}));
+vi.mock("../composerDraftStore", () => ({
   useComposerDraftStore: () => vi.fn(),
 }));
 vi.mock("../terminalUiStateStore", async (original) => ({

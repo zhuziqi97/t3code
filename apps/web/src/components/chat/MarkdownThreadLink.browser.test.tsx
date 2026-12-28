@@ -312,9 +312,13 @@ it("names a thread on a machine this client has no connection to, without waitin
 });
 
 it.for([
-  { name: "a machine only this environment links to", linkedId: "linked-vm" },
-  { name: "a saved machine this client is not connected to", linkedId: "saved-vm" },
-])("opens a thread on $name as a read through the link", async ({ linkedId }) => {
+  { name: "a machine only this environment links to", linkedId: "linked-vm", label: "fs-17" },
+  {
+    name: "a saved machine this client is not connected to",
+    linkedId: "saved-vm",
+    label: "Saved VM",
+  },
+])("opens a thread on $name as a read through the link", async ({ linkedId, label }) => {
   const { registry } = setup();
   using _registry = { [Symbol.dispose]: () => registry.dispose() };
   registry.set(
@@ -330,12 +334,12 @@ it.for([
       <MarkdownThreadLink environmentId={environmentId} threadRef={HERE} link={link} label={null} />
     </RegistryContext>,
   );
-  const chip = screen.getByRole("button", { name: "Thread, Thread on fs-17" });
+  const chip = screen.getByRole("button", { name: `Thread, Thread on ${label}` });
   await chip.click();
   const surface = linkedThreadSurface({
     viaEnvironmentId: environmentId,
     ...link,
-    label: "fs-17",
+    label,
     title: null,
   });
   expect(panel()).toMatchObject({ isOpen: true, activeSurfaceId: surface.id, surfaces: [surface] });
@@ -372,7 +376,7 @@ it("reads through the link when a disconnected machine's thread is only cached h
     linkedThreadSurface({
       viaEnvironmentId: environmentId,
       ...link,
-      label: "fs-17",
+      label: "Saved VM",
       title: "Cached title",
     }),
   ]);

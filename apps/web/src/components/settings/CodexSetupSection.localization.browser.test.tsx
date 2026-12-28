@@ -1,6 +1,5 @@
 import "~/index.css";
 import { act, render as renderTestUi, type Screen } from "../../../test/render";
-import { type ReactNode } from "react";
 
 import { expect, it, vi } from "vite-plus/test";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -62,24 +61,6 @@ vi.mock("../../state/environments", async (original) => ({
   usePrimaryEnvironmentId: () => null,
   useEnvironment: () => null,
 }));
-vi.mock("./settingsLayout", async (original) => ({
-  ...(await original<typeof import("./settingsLayout")>()),
-  SettingsRow: ({
-    title,
-    description,
-    control,
-  }: {
-    title: ReactNode;
-    description: ReactNode;
-    control: ReactNode;
-  }) => (
-    <section>
-      {title}
-      {description}
-      {control}
-    </section>
-  ),
-}));
 
 import { changeLanguage, i18n } from "../../i18n";
 import { CodexSetupSection } from "./CodexSetupSection";
@@ -139,9 +120,7 @@ it("retranslates owned sign-in errors without retrying authentication on a langu
     i18n.getFixedT("en")("setup.codex.failure"),
   );
   await switchLanguage("zh");
-  expect(container.querySelector('[role="alert"]')!.textContent).toBe(
-    i18n.getFixedT("zh")("setup.codex.failure"),
-  );
+  expect(container.querySelector('[role="alert"]')!.textContent).toBe("Codex 设置失败。请重试。");
   expect(state.start).toHaveBeenCalledOnce();
   expect(state.complete).not.toHaveBeenCalled();
 });

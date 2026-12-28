@@ -37,9 +37,9 @@ vi.mock("../../hooks/useMediaQuery", async (original) => ({
   ...(await original<typeof import("../../hooks/useMediaQuery")>()),
   useMediaQuery: () => true,
 }));
-vi.mock("../../localApi", async (original) => ({
-  ...(await original<typeof import("../../localApi")>()),
-  ensureLocalApi: () => ({ dialogs: { confirm: testState.confirm } }),
+vi.mock("../../confirmDialog", async (original) => ({
+  ...(await original<typeof import("../../confirmDialog")>()),
+  requestConfirmDialog: testState.confirm,
 }));
 vi.mock("../ui/toast", async (original) => ({
   ...(await original<typeof import("../ui/toast")>()),
@@ -178,7 +178,7 @@ it("confirms the current language and exact downloaded version, cancels safely, 
   });
   expect(testState.confirm).toHaveBeenCalledExactlyOnceWith(
     "安装更新 1.1.1-nightly.2 并重启 C3 Code？\n\n正在运行的任务将被中断。请确认已准备好后再继续。",
-    { initialFocus: "confirm" },
+    { initialFocus: "confirm", details: null },
   );
   expect(testState.install).not.toHaveBeenCalled();
   const pending = deferred<boolean>();
@@ -196,13 +196,13 @@ it("confirms the current language and exact downloaded version, cancels safely, 
   expect(testState.confirm).toHaveBeenCalledTimes(2);
   expect(testState.install).not.toHaveBeenCalled();
   await act(async () => pending.resolve(true));
-  expect(testState.install).toHaveBeenCalledTimes(1);
+  expect(testState.install).toHaveBeenCalledExactlyOnceWith("1.1.1-nightly.2");
   expect(container.textContent).toContain("Could not install update");
   await act(async () => {
     await changeLanguage("zh");
   });
   expect(container.textContent).toContain("桌面更新的安装操作意外失败。");
-  expect(testState.install).toHaveBeenCalledTimes(1);
+  expect(testState.install).toHaveBeenCalledExactlyOnceWith("1.1.1-nightly.2");
 });
 
 it("retranslates checking and progress states while keeping them disabled and formats unsupported build errors", async () => {

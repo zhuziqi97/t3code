@@ -117,7 +117,7 @@ vi.mock(import("../env"), async (original) => ({ ...(await original()), isElectr
 // Desktop can forward this environment's ports: it runs on another machine.
 vi.mock(import("../state/portForwards"), async (original) => ({
   ...(await original()),
-  canForwardPorts: () => true,
+  useCanForwardPorts: (id: EnvironmentId | null) => id === threadRef.environmentId,
   useForwardLocality: () => "remote" as const,
   usePortForwards: () => [],
   forwardPort: (async (environmentId: string, remotePort: number) => ({

@@ -1405,7 +1405,11 @@ describe("rendered Markdown scroll position", () => {
   const scrollDown = async () => {
     scroller().scrollTop = 8000;
     scroller().dispatchEvent(new Event("scroll"));
-    await vi.waitFor(() => expect(readingPosition()?.heading).not.toBe("Section 0"));
+    await vi.waitFor(() => {
+      const position = readingPosition();
+      expect(position).not.toBeNull();
+      expect(position?.heading).not.toBe("Section 0");
+    });
     return readingPosition();
   };
   const expectReadingPosition = (saved: ReturnType<typeof readingPosition>) =>
