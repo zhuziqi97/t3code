@@ -961,7 +961,8 @@ jobs:
     name: Mobile Native Static Analysis
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: macos-15-intel
+    # Retrying the same lint job can use the other macOS pool without rebuilding the client.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 30
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
@@ -1031,7 +1032,8 @@ jobs:
           "${fetch[@]}" https://repo.maven.apache.org/maven2/io/gitlab/arturbosch/detekt/detekt-cli/1.23.8/detekt-cli-1.23.8-all.jar -o "$bin/detekt.jar"
           printf '#!/bin/sh\nexec java -jar "%s/detekt.jar" "$@"\n' "$bin" > "$bin/detekt"
           chmod +x "$bin/ktlint" "$bin/detekt"
-          printf '%s\n' "$JAVA_HOME_21_X64/bin" "$bin" >> "$GITHUB_PATH"
+          jdk=$(/usr/libexec/java_home -F -v 21)
+          printf '%s\n' "$jdk/bin" "$bin" >> "$GITHUB_PATH"
 
       - name: Lint mobile native sources
         run: node scripts/mobile-native-static-check.ts
