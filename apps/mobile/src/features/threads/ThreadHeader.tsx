@@ -87,7 +87,10 @@ export function ThreadHeader(props: {
   const { machine, item, subtitleIcon } = useThreadMachine(environmentId, props.draft);
   const titleMenu: AppBarMenuItem[] = [item];
   if (!props.draft && props.title) {
-    titleMenu.push(fullTitleMenuItem(gt`View full title`, props.title));
+    titleMenu.push({
+      ...fullTitleMenuItem(gt`View full title`, props.title),
+      subtitle: machine.state === "connected" ? props.subtitle : undefined,
+    });
   }
   if (thread && menu && serverConfig) {
     const pin = menu.pin;
@@ -185,7 +188,7 @@ export function ThreadHeader(props: {
         items: titleMenu,
         paneWidth: panes.contentPaneWidth,
         subtitleIcon,
-        subtitleParts: props.subtitle ? [machine.label, props.subtitle] : undefined,
+        compactSubtitle: machine.label,
       }}
       subtitle={[machine.label, props.subtitle].filter(Boolean).join(" · ")}
       subtitleAccent={props.subtitleAccent}

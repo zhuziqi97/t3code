@@ -85,7 +85,7 @@ export interface AppBarProps {
     readonly items: ReadonlyArray<AppBarMenuItem>;
     readonly paneWidth: number;
     readonly subtitleIcon?: ReactNode;
-    readonly subtitleParts?: readonly [string, string];
+    readonly compactSubtitle?: string;
   };
   /** Android: replaces the title text, such as the brand title. iOS ignores it. */
   readonly titleContent?: ReactNode;

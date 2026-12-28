@@ -191,25 +191,15 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
       {props.subtitle ? (
         <View className="flex-row items-center">
           {props.titleMenu?.subtitleIcon}
-          {props.titleMenu?.subtitleParts && (
-            <AppText
-              textRole={wrapTitle ? "caption" : "label"}
-              numberOfLines={1}
-              className="shrink text-foreground-muted"
-            >
-              {props.titleMenu.subtitleParts[0]}
-            </AppText>
-          )}
           <AppText
             textRole={wrapTitle ? "caption" : "label"}
             numberOfLines={1}
-            style={props.titleMenu?.subtitleParts ? { maxWidth: "50%" } : undefined}
             className={
               props.subtitleAccent ? "shrink text-primary-text" : "shrink text-foreground-muted"
             }
           >
-            {props.titleMenu?.subtitleParts
-              ? ` · ${props.titleMenu.subtitleParts[1]}`
+            {props.titleMenu && props.titleMenu.paneWidth < 400
+              ? (props.titleMenu.compactSubtitle ?? props.subtitle)
               : props.subtitle}
           </AppText>
         </View>
