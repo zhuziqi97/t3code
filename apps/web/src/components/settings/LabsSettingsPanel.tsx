@@ -31,6 +31,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
+import { SidebarThreadLinesRow } from "./SidebarThreadLinesRow";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
@@ -114,7 +115,7 @@ function BoringSidebarRow() {
     >
       {settings.boringSidebarEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
-          <BoringSidebarMultilineRow />
+          <SidebarThreadLinesRow />
         </div>
       ) : null}
     </SettingsRow>
@@ -161,30 +162,6 @@ function ThreadGroupTintRow() {
             updateSettings({ sidebarThreadGroupTint: Boolean(checked) })
           }
           aria-label={gt`Group color background`}
-        />
-      }
-    />
-  );
-}
-
-function BoringSidebarMultilineRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  return (
-    <SettingsRow
-      {...searchableSetting("boring-sidebar-multiline")}
-      devicePreference
-      className="px-0 py-2 sm:px-0"
-      description={gt`Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.`}
-      control={
-        <Switch
-          checked={settings.boringSidebarMultilineRows}
-          onCheckedChange={(checked) =>
-            updateSettings({ boringSidebarMultilineRows: Boolean(checked) })
-          }
-          aria-label={gt`Two-line folder rows`}
         />
       }
     />

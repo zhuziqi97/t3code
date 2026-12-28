@@ -42,7 +42,11 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  persistClientSettingsPatch,
+} from "../hooks/useSettings";
 import { readProjects } from "../state/entities";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
@@ -431,6 +435,33 @@ describe("sidebar project row variants", () => {
     const pinned = screen.getByRole("button", { name: /^Thread 2,.*Laptop/ }).element();
     expect(pinned.textContent).toContain("Laptop");
     expect(pinned.textContent).toContain("🧭");
+
+    stack.defer(() => localStorage.removeItem("c3:sidebar:group-by-machine"));
+    await screen.getByRole("button", { name: "Group by computer" }).click();
+    const remoteRow = () =>
+      vi
+        .mocked(SortableThreadRow)
+        .mock.calls.findLast(([props]) => props.thread.environmentId === remote.environmentId)?.[0];
+    expect(remoteRow()?.variant).toBe("folder");
+    await act(() =>
+      persistClientSettingsPatch({ boringSidebarMultilineRows: null }, async () => {}),
+    );
+    expect(remoteRow()).toMatchObject({
+      variant: "folder-multiline",
+      showSourceEnvironment: true,
+      environmentLabel: "Studio",
+    });
+    const studio = screen.getByRole("button", { name: /Studio/, expanded: true }).first();
+    await studio.click();
+    await expect
+      .element(screen.getByRole("button", { name: /^Thread 1,/ }))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: /^Thread 0,/ })).toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: /^Thread 2,.*Laptop/ }))
+      .toBeInTheDocument();
+    await screen.getByRole("button", { name: "Group by project" }).click();
+    await expect.element(screen.getByRole("button", { name: /^Thread 1,/ })).toBeInTheDocument();
   });
 
   it("pages each project and shelf independently and keeps its limit through collapse", async () => {

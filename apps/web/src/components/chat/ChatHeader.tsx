@@ -26,6 +26,8 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
+import { MachineBadge } from "../sidebar/MachineBadge";
+import { useEnvironmentLabel } from "../../state/environments";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -107,6 +109,7 @@ export const ChatHeader = memo(function ChatHeader({
   const t = useTranslate();
   const gt = useGT();
   const m = useMessages();
+  const machineLabel = useEnvironmentLabel(activeThreadEnvironmentId);
   const projects = useProjects();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const iconFallbacks = useProjectIconFallbacks(activeProject, projectGroupingSettings);
@@ -325,10 +328,18 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        rightPanelOpen ? "pr-10" : "pr-24",
+        rightPanelOpen ? "pr-10" : "pr-28 sm:pr-24",
+        machineLabel && "max-sm:flex-wrap max-sm:gap-y-0",
       )}
       onContextMenu={handleHeaderContextMenu}
     >
+      {machineLabel ? (
+        <MachineBadge
+          environmentId={activeThreadEnvironmentId}
+          label={machineLabel}
+          className="max-w-full shrink-0 max-sm:basis-full sm:max-w-[min(35%,12rem)]"
+        />
+      ) : null}
       <WorkspaceBreadcrumb
         ariaLabel={t("chat.header.breadcrumb")}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"

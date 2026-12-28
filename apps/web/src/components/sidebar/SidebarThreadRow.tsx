@@ -105,7 +105,7 @@ import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
-import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { MachineBadge } from "./MachineBadge";
 import {
   AlarmClockFilledIcon,
   CircleAlertFilledIcon,
@@ -388,18 +388,12 @@ function SidebarThreadTooltip({
           </div>
         ) : null}
         {environmentLabel ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <EnvironmentMachineIcon
-              kind={environmentMachine}
-              className="size-3 shrink-0 stroke-muted-foreground"
-            />
-            <div
-              className="min-w-0 truncate text-foreground/75"
-              dir={textDirection(environmentLabel)}
-            >
-              {environmentLabel}
-            </div>
-          </div>
+          <MachineBadge
+            environmentId={thread.environmentId}
+            label={environmentLabel}
+            machine={environmentMachine}
+            className="flex gap-2 text-foreground/75"
+          />
         ) : null}
         {(thread.worktreePath ?? project?.workspaceRoot) ? (
           <div className="max-w-80 break-words text-xs text-muted-foreground">
@@ -1549,13 +1543,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
-  const environmentIcon = (
-    <EnvironmentMachineIcon
-      aria-hidden
-      kind={props.environmentMachine}
-      className="size-3.5 shrink-0 text-icon-muted"
-    />
-  );
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
   const projectFavicon =
@@ -1571,22 +1558,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         )}
       />
     ) : null;
-  const compactEnvironment =
-    displayEnvironmentLabel === null ? null : (
-      <SharedTooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={displayEnvironmentLabel}
-            className="inline-flex shrink-0 items-center"
-          />
-        }
-        side="top"
-        label={displayEnvironmentLabel}
-      >
-        {environmentIcon}
-      </SharedTooltipTrigger>
-    );
   // A worktree's own icon names its branch too, so icon only keeps it for worktree threads.
   const compactBranch = checkoutThread.worktreePath?.trim() ? (
     <ThreadWorktreeIndicator thread={checkoutThread} />
@@ -1665,20 +1636,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ) : null;
       case "environment":
         if (displayEnvironmentLabel === null) return null;
-        return token.form === "compact" ? (
-          compactEnvironment
-        ) : (
-          <span
-            className={cn(
-              "flex items-center gap-1.5 text-secondary-label text-xs",
-              sidebarRowItemFlexClassName(token, titleStretches),
-            )}
-          >
-            {environmentIcon}
-            <span className="min-w-0 truncate" dir={textDirection(displayEnvironmentLabel)}>
-              {displayEnvironmentLabel}
-            </span>
-          </span>
+        return (
+          <MachineBadge
+            environmentId={thread.environmentId}
+            label={displayEnvironmentLabel}
+            machine={props.environmentMachine}
+            compact={token.form === "compact"}
+            className={sidebarRowItemFlexClassName(token, titleStretches)}
+          />
         );
       case "branch":
         if (!checkoutThread.branch) return null;
@@ -2016,12 +1981,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {!multiline &&
             props.showSourceEnvironment === true &&
             displayEnvironmentLabel !== null ? (
-              <span
-                className="max-w-[28%] truncate text-xs text-secondary-label"
-                dir={textDirection(displayEnvironmentLabel)}
-              >
-                {displayEnvironmentLabel}
-              </span>
+              <MachineBadge
+                environmentId={thread.environmentId}
+                label={displayEnvironmentLabel}
+                machine={props.environmentMachine}
+                className="max-w-[28%]"
+              />
             ) : null}
             {pinIndicator}
             {hostPressureIcon}
