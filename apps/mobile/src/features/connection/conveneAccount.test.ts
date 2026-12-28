@@ -1224,17 +1224,32 @@ it("routes TIMPush Ext and native APNs only to this device's runner or exact iss
     expect(convenePushTarget(null, { ...thread, kind })).toBeNull();
     expect(convenePushTarget(account, { ...thread, kind, device_id: "old-phone" })).toBeNull();
   }
-  const issue = { device_id: "phone", kind: "issue_mentioned", resource_uri };
-  expect(convenePushTarget(account, issue)).toEqual({
+  const issueUri = "convene://issues/owner/project/module/47";
+  for (const [kind, resourceUri] of [
+    ["issue_mentioned", resource_uri],
+    ["issue_commented", resource_uri],
+    ["issue_status_changed", issueUri],
+    ["issue_assigned", issueUri],
+  ] as const) {
+    const issue = { device_id: "phone", kind, resource_uri: resourceUri, activity_id: "event" };
+    expect(convenePushTarget(account, issue)).toEqual({
+      name: "ConveneIssue",
+      params: { accountKey, resourceUri, mentionActivityId: "event" },
+    });
+    expect(convenePushTarget(account, { ...issue, device_id: "old-phone" })).toBeNull();
+    expect(
+      convenePushTarget(account, { ...issue, resource_uri: "https://external.example/issues/1" }),
+    ).toBeNull();
+    expect(convenePushTarget({ ...account, platformData: false }, issue)).toBeNull();
+    expect(convenePushTarget({ ...account, pushDisabled: true }, issue)).toBeNull();
+    expect(convenePushTarget(null, issue)).toBeNull();
+  }
+  expect(
+    convenePushTarget(account, { device_id: "phone", kind: "issue_mentioned", resource_uri }),
+  ).toEqual({
     name: "ConveneIssue",
     params: { accountKey, resourceUri: resource_uri },
   });
-  expect(
-    convenePushTarget(account, { ...issue, resource_uri: "https://external.example/issues/1" }),
-  ).toBeNull();
-  expect(convenePushTarget({ ...account, platformData: false }, issue)).toBeNull();
-  expect(convenePushTarget({ ...account, pushDisabled: true }, issue)).toBeNull();
-  expect(convenePushTarget(null, issue)).toBeNull();
 });
 
 it("pages through the original snapshot but marks through the displayed count and accepts the surviving page", async () => {

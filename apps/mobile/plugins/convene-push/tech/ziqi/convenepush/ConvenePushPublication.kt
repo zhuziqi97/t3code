@@ -34,7 +34,8 @@ internal class ConvenePushPublication(private val device: String, private val ge
 
   private fun isValidKind(payload: JSONObject): Boolean =
     when (payload.optString("kind")) {
-      "issue_mentioned" -> payload.optString("resource_uri").isNotBlank()
+      "issue_mentioned", "issue_commented", "issue_status_changed", "issue_assigned" ->
+        payload.optString("resource_uri").isNotBlank()
       "approval_required", "user_input_required", "task_completed" ->
         payload.optString("runner_id").isNotBlank() &&
           payload.optString("thread_id").isNotBlank()

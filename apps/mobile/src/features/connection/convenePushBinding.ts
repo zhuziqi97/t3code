@@ -6,7 +6,12 @@ import { platformAccountKey, type SavedConveneAccount } from "./conveneAccountSt
 
 const Notification = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("issue_mentioned"),
+    kind: Schema.Literals([
+      "issue_mentioned",
+      "issue_commented",
+      "issue_status_changed",
+      "issue_assigned",
+    ]),
     device_id: Schema.String,
     resource_uri: Schema.String,
     activity_id: Schema.optionalKey(Schema.NonEmptyString),
@@ -60,7 +65,7 @@ export function convenePushTarget(account: SavedConveneAccount | null, payload: 
   )
     return null;
   const accountKey = platformAccountKey(account);
-  if (payload.kind === "issue_mentioned") {
+  if ("resource_uri" in payload) {
     if (!account.platformData || !parseConveneMobileIssueUri(payload.resource_uri)) return null;
     return {
       name: "ConveneIssue",

@@ -273,13 +273,16 @@ function NotificationKinds({ account }: { account: SavedConveneAccount }) {
     ["approval_required", gt`Approval requests`],
     ["user_input_required", gt`Requests for input`],
     ["issue_mentioned", gt`Issue mentions`],
+    ["issue_commented", gt`New issue comments`],
+    ["issue_status_changed", gt`Issue status changes`],
+    ["issue_assigned", gt`Issues assigned to me`],
     ["task_completed", gt`End of turn`],
   ] as const;
   return (
     <>
       {kinds.map(([kind, label]) => {
         const checked = !disabled.includes(kind);
-        const needsAccess = kind === "issue_mentioned" && !account.platformData;
+        const needsAccess = kind.startsWith("issue_") && !account.platformData;
         return (
           <ConveneSettingsRow
             key={kind}

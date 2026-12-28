@@ -63,7 +63,7 @@ function PushSettings({ account }: { readonly account: SavedConveneAccount | nul
           <SettingsSection
             footer={
               account
-                ? gt`Receive approval requests, end-of-turn notices and issue mentions on this phone.`
+                ? gt`Receive approval requests, end-of-turn notices and issue updates on this phone.`
                 : gt`Registration enables the push provider to deliver test notifications to this installation.`
             }
           >

@@ -38,8 +38,10 @@ Older single-use links require signing in from the updated app.
 
 The Convene build uses `tech.ziqi.c3code.mobile` on both platforms. Signing in and allowing
 notifications binds this phone to Convene. Tapping an approval request or end-of-turn notice opens
-the runner's session. Issue mentions open the issue and the referenced comment on devices
-authorized for platform data. Signing out revokes the binding along with the device grant.
+the runner's session. On devices authorized for platform data, issue notifications open
+the issue or the referenced comment. You can turn mentions, new comments, status changes
+and assignments on or off separately. A comment mentioning you uses the mention setting only.
+Signing out revokes the binding along with the device grant.
 
 In an internal build, use **Settings → Push testing** to register again, copy an APNs token or TIMPush registration ID
 for a direct test, or unregister this phone. Android test taps without a business payload still
