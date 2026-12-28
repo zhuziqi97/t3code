@@ -3,8 +3,11 @@
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.
 import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import {
+  CheckpointRef,
+  CheckpointScopeId,
   EnvironmentId,
   MessageId,
+  NodeId,
   ProjectId,
   RunId,
   ThreadId,
@@ -390,7 +393,26 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
     plans: [],
     turnItems: [...thread.items],
     checkpointScopes: [],
-    checkpoints: [],
+    checkpoints: thread.runs.flatMap((run) =>
+      run.checkpointId === null
+        ? []
+        : [
+            {
+              id: run.checkpointId,
+              threadId: thread.id,
+              scopeId: CheckpointScopeId.make(`scope-${thread.id}`),
+              runId: run.id,
+              nodeId: NodeId.make(`node-${run.id}`),
+              parentCheckpointId: null,
+              ordinalWithinScope: run.ordinal,
+              appRunOrdinal: run.ordinal,
+              ref: CheckpointRef.make(`ref-${run.id}`),
+              status: "ready" as const,
+              files: [],
+              capturedAt: run.completedAt ?? AT,
+            },
+          ],
+    ),
     contextHandoffs: [],
     contextTransfers: [],
     visibleTurnItems,

@@ -1438,6 +1438,8 @@ describe("sidebar settled placement", () => {
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: false,
+      legacySidebarEnabled: false,
       sidebarRowLayout: { hidden: ["projectIcon"] },
     });
     const activeProject = project("active");
@@ -1884,7 +1886,7 @@ describe("sidebar thread card layout", () => {
       );
       const environmentLabel = state === "long" && environments === 2 ? remoteLabel : "This Mac";
       const showsEnvironment =
-        card.querySelector(`[aria-label="${environmentLabel}"]`) !== null ||
+        card.querySelector(`[role="img"][aria-label$=" · ${environmentLabel}"]`) !== null ||
         card.textContent?.includes(environmentLabel) === true;
       expect(showsEnvironment, `${state}: environment shown`).toBe(placesEnvironment);
       const title = screen.getByText(thread(state).title, { exact: true }).first().element();
@@ -2067,6 +2069,8 @@ describe("sidebar thread group rows", () => {
     const previousSettings = getClientSettings();
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: false,
+      legacySidebarEnabled: false,
       sidebarRowLayout: { hidden: ["projectIcon"] },
     });
     await using _restore = {

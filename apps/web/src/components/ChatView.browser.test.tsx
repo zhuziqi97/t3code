@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/connection";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
+  CheckpointId,
   EnvironmentId,
   EventId,
   MessageId,
@@ -597,7 +598,31 @@ it.each(["new", "existing"] as const)(
   },
 );
 
+function installTouchOnlyPointer() {
+  const realMatchMedia = window.matchMedia.bind(window);
+  return vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+    if (query === "(any-pointer: fine)" || query === "(pointer: coarse)") {
+      return {
+        matches: query === "(pointer: coarse)",
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      } as MediaQueryList;
+    }
+    return realMatchMedia(query);
+  });
+}
+
 it("a file picked after the phone composer collapses still attaches", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  using _touchOnly = installTouchOnlyPointer();
   const thread = threadWithHistory("thread-40993", 1);
   using _environment = installFakeEnvironment([thread]);
   await page.viewport(390, 844);
@@ -642,7 +667,11 @@ it("opens the thread actions menu for an older settled thread the shell leaves o
 });
 
 it("retains each thread's diff selection when returning from another thread or Settings", async () => {
-  const a = threadWithHistory("diff-selection-a", 1);
+  const history = threadWithHistory("diff-selection-a", 1);
+  const a = {
+    ...history,
+    runs: [{ ...history.runs[0]!, checkpointId: CheckpointId.make("diff-selection-a-checkpoint") }],
+  };
   const b = threadWithHistory("diff-selection-b", 1);
   using _environment = installFakeEnvironment([a, b]);
   __setClientSettingsForTests({
@@ -1159,10 +1188,15 @@ it("does not subscribe to upstream prompt suggestions on desktop", async () => {
   using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, suggestion);
   await page.viewport(1280, 800);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
-  await page.getByRole("button", { name: "Use suggested prompt" }).click();
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
   await expect.element(editor).toHaveFocus();
-  await expect.element(editor).toHaveTextContent("Run the checks");
+  await expect
+    .element(page.getByRole("button", { name: "Use suggested prompt" }))
+    .not.toBeInTheDocument();
+  await expect.element(editor).not.toHaveTextContent("Run the checks");
+  expect(suggestion).not.toHaveBeenCalled();
 });
 
 it("does not subscribe to upstream suggestions on touch-only iPad and phone composers", async () => {
@@ -1181,22 +1215,7 @@ it("does not subscribe to upstream suggestions on touch-only iPad and phone comp
     ),
   );
   using _suggestion = answerRpc(ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion, suggestion);
-  const realMatchMedia = window.matchMedia.bind(window);
-  using _touchOnly = vi.spyOn(window, "matchMedia").mockImplementation((query) => {
-    if (query === "(any-pointer: fine)" || query === "(pointer: coarse)") {
-      return {
-        matches: query === "(pointer: coarse)",
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false,
-      } as MediaQueryList;
-    }
-    return realMatchMedia(query);
-  });
+  using _touchOnly = installTouchOnlyPointer();
   await page.viewport(390, 844);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
 
@@ -1660,7 +1679,7 @@ it("a model picked for an existing thread reaches the server before any message 
   await userEvent.keyboard("{Escape}");
   await app.router.navigate({ href: `/${ENVIRONMENT_ID}/${aliasThread.id}` });
   await expect.element(page.getByText("Answer 0 for thread-model-alias.")).toBeVisible();
-  await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await page.getByRole("button", { name: "gpt-5-codex (Unavailable)", exact: true }).click();
   await page.getByRole("option", { name: /GPT-5\.4/ }).click();
   await vi.waitFor(() =>
     expect(modelSets().at(-1)).toEqual(
@@ -1714,7 +1733,7 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
   const compactAndSend = page.getByRole("button", { name: "Compact and send" });
   await expect.element(compactAndSend).toBeVisible();
 
-  await page.getByRole("button", { name: "Claude Opus 4.6", exact: true }).click();
+  await page.getByRole("button", { name: "Opus 4.6", exact: true }).click();
   // The picker lists only the active provider's models until you search.
   await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
@@ -1813,9 +1832,14 @@ it("/compact stays in the slash menu while a turn runs, since a typed command qu
 async function openBootstrapThread(codex: Record<string, unknown>) {
   const thread = { ...threadWithHistory("thread-bootstrap", 0), title: "New thread" };
   await using stack = new AsyncDisposableStack();
-  stack.use(
-    installFakeEnvironment([thread], { providers: [codex, CLAUDE_PROVIDER], acceptCommands: true }),
-  );
+  const claude = {
+    ...CLAUDE_PROVIDER,
+    models: CLAUDE_PROVIDER.models.map((model) => ({
+      ...model,
+      isDefault: model.slug === "claude-opus-4-6",
+    })),
+  };
+  stack.use(installFakeEnvironment([thread], { providers: [codex, claude], acceptCommands: true }));
   stack.use(await openApp(`/${ENVIRONMENT_ID}/${thread.id}`));
   return stack.move();
 }
@@ -1848,7 +1872,10 @@ it("the empty thread the server made on Codex uses the agent that is set up", as
     expect(dispatchedCommands()).toContainEqual(
       expect.objectContaining({
         type: "message.dispatch",
-        modelSelection: expect.objectContaining({ instanceId: CLAUDE_PROVIDER.instanceId }),
+        modelSelection: expect.objectContaining({
+          instanceId: CLAUDE_PROVIDER.instanceId,
+          model: "claude-opus-4-6",
+        }),
       }),
     ),
   );

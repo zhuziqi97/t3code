@@ -1964,7 +1964,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {(outline && shows("projectIcon")) || (inFolder && props.inProjectFolder === false)
+            {shows("projectIcon") && (outline || (inFolder && props.inProjectFolder === false))
               ? projectFavicon
               : null}
             {draftIndicator}
