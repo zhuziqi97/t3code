@@ -162,8 +162,9 @@ describe("provider usage reporting", () => {
         expect(requests).toHaveLength(2);
         const sentAt = (tier: "minimal" | "full") =>
           projectEvent(tier, "provider.request.completed", requests[0]?.[1])?.properties;
-        // Raw model names leave at Full only.
-        expect(sentAt("full")).toMatchObject({ rawModel: "gpt-6-sol" });
+        // C3 omits the raw selection before projection, even for a Full projection.
+        expect(requests[0]?.[1]).not.toHaveProperty("rawModel");
+        expect(sentAt("full")).toEqual(sentAt("minimal"));
         // The whole Minimal payload: no run, turn, or thread ids, prompts, or raw model names.
         expect(sentAt("minimal")).toEqual({
           reportVersion: 2,
@@ -196,6 +197,15 @@ describe("provider usage reporting", () => {
       }).pipe(Effect.provide(layerTest));
     },
   );
+
+  it("keeps a supplied raw model only in the Full request projection", () => {
+    const event = "provider.request.completed";
+    const properties = { model: "custom:codex", rawModel: "local-model" };
+    expect(projectEvent("full", event, properties)?.properties).toEqual(properties);
+    expect(projectEvent("minimal", event, properties)?.properties).toEqual({
+      model: "custom:codex",
+    });
+  });
 
   it("reports catalog models by slug, custom models by driver, and closed efforts only", () => {
     const routed = (model: string, variant: string) =>

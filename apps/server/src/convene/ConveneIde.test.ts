@@ -764,7 +764,11 @@ it.live.each(["fresh", "existing marker", "bundled fresh"] as const)(
             ...pack,
             config: false,
             cwd: path.resolve(import.meta.dirname, "../.."),
-            entry: [path.join(import.meta.dirname, "ConveneIde.ts")],
+            // The server pack verifies all three Office engines, normally reached through binMain.
+            entry: {
+              ConveneIde: "src/convene/ConveneIde.ts",
+              officeText: "src/provider/officeText.ts",
+            },
             outDir,
             sourcemap: false,
             logLevel: "silent",

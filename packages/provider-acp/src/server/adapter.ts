@@ -10176,7 +10176,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           if (available === false) {
             return yield* new AcpModelSelectionError({
               model,
-              actualModel: null,
+              actualModel: current ?? null,
               cause: EffectAcpErrors.AcpRequestError.invalidParams(
                 "The requested model is not available in this session.",
               ),
@@ -10186,6 +10186,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
 
         const configureSession = Effect.fnUntraced(
           function* (
+            turnThreadId: ThreadId | null,
             startResult: AcpSessionRuntime.AcpSessionRuntimeStartResult,
             modelSelection: ModelSelection,
             runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
@@ -10283,6 +10284,21 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                         ? reportedModel.currentValue
                         : requestedModel;
                     if (appliedModel !== requestedModel) {
+                      // Refusal ends the turn before finalizeTurn can report the retained model.
+                      if (
+                        turnThreadId !== null &&
+                        appliedModel &&
+                        modelSelection.model === requestedModel
+                      ) {
+                        yield* emitProviderEvent({
+                          type: "thread_model_selection.updated",
+                          driver,
+                          threadId: turnThreadId,
+                          instanceId: modelSelection.instanceId,
+                          modelChange: { from: requestedModel, to: appliedModel },
+                          changes: [],
+                        });
+                      }
                       return yield* new AcpModelSelectionError({
                         model: requestedModel,
                         actualModel: appliedModel,
@@ -10302,7 +10318,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }
                 } else if (
                   modelState != null &&
-                  (isCustomModel ||
+                  (modelState.currentModelId === requestedModel ||
+                    isCustomModel ||
                     modelState.availableModels.some((model) => model.modelId === requestedModel))
                 ) {
                   if (modelState.currentModelId !== requestedModel) {
@@ -10561,6 +10578,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         );
 
         yield* configureSession(
+          null,
           started,
           input.modelSelection,
           input.runtimePolicy,
@@ -12319,6 +12337,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               yield* Ref.set(loadingSessionId, null);
               yield* setActiveSessionSetup(activated);
               yield* configureSession(
+                turnInput.threadId,
                 activated,
                 turnInput.modelSelection,
                 turnInput.runtimePolicy,
@@ -12346,6 +12365,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   });
                 }
                 yield* configureSession(
+                  turnInput.threadId,
                   currentSessionSetup,
                   turnInput.modelSelection,
                   turnInput.runtimePolicy,
@@ -13400,7 +13420,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     yield* setActiveSessionSetup(activated);
                     const nextSelection = threadInput.modelSelection ?? input.modelSelection;
                     const nextRuntimePolicy = threadInput.runtimePolicy ?? input.runtimePolicy;
-                    yield* configureSession(activated, nextSelection, nextRuntimePolicy).pipe(
+                    yield* configureSession(null, activated, nextSelection, nextRuntimePolicy).pipe(
                       Effect.onError(() => Ref.set(activeSessionId, null)),
                     );
                     yield* Ref.set(activeSelection, nextSelection);

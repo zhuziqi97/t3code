@@ -430,13 +430,14 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     }),
   );
 
-  it.effect("fails at once when the release host cannot be reached", () =>
+  it.effect("stops after three retries when the configured mirror stays unreachable", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-offline-" });
       let requests = 0;
-      const error = yield* ensurePinnedRuntimeInstalled({
+      const requested = yield* Deferred.make<void>();
+      const install = yield* ensurePinnedRuntimeInstalled({
         releaseBaseUrl: "https://releases.example/download",
         baseDir,
         version,
@@ -446,6 +447,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
         arch: "x64",
         httpClient: HttpClient.make((request) => {
           requests += 1;
+          Deferred.doneUnsafe(requested, Effect.void);
           return Effect.fail(
             new HttpClientError.HttpClientError({
               reason: new HttpClientError.TransportError({ request }),
@@ -454,9 +456,19 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
         }),
         runner: extractingRunner(fs, path),
         validate: () => Effect.die("must not validate without a download"),
-      }).pipe(Effect.flip);
-      assert.instanceOf(error, PinnedRuntimeInstallError);
+      }).pipe(Effect.flip, Effect.forkScoped);
+      yield* Deferred.await(requested);
       assert.equal(requests, 1);
+      for (const [index, delay] of [2, 4, 8].entries()) {
+        yield* TestClock.adjust(Duration.seconds(delay - 1));
+        assert.equal(requests, index + 1);
+        yield* TestClock.adjust(Duration.seconds(1));
+        assert.equal(requests, index + 2);
+      }
+      const error = yield* Fiber.join(install);
+      assert.instanceOf(error, PinnedRuntimeInstallError);
+      assert.equal(error.downloadHost, "releases.example");
+      assert.isFalse(isUnpublishedRelease(error));
     }),
   );
 

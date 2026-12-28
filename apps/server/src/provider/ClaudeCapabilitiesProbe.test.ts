@@ -82,7 +82,7 @@ function makeFakeClaudeCliSource(options: {
     '    process.stdout.write(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { commands: [], agents: [], models: [], output_style: "default", available_output_styles: ["default"], ...(config.initialize ?? {}) } } }) + "\\n");',
     "    return;",
     "  }",
-    '  if (subtype === "get_usage") {',
+    '  if (subtype === "get_context_usage" || subtype === "get_usage") {',
     '    process.stdout.write(JSON.stringify({ type: "control_response", response: { subtype: "error", request_id: message.request_id, error: "synthetic" } }) + "\\n");',
     "    return;",
     "  }",

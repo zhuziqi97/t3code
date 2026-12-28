@@ -857,7 +857,9 @@ describe("AcpRegistryAdapter", () => {
           const { controller } = yield* openPicks({
             storedModel: "initial",
             turnModels: ["initial", next],
-            ...(next === "initial" ? { rejectedModel: next } : {}),
+            ...(next === "initial"
+              ? { rejectedModel: next, actualModelAfterRejection: "changed" }
+              : {}),
             runtime: {
               models: { currentModelId: "initial", availableModels: [] },
               onPrompt: Effect.fn("pickers.onPrompt")(function* (_p, _o, ctrl) {
@@ -905,8 +907,7 @@ describe("AcpRegistryAdapter", () => {
           storedModel: model,
           ...(duringTurn ? { turnModels: [model, model] } : {}),
           rejectedModel: model,
-          actualModelAfterRejection:
-            catalog === "config" ? "hermes" : catalog === "legacy" ? "other" : "unknown",
+          actualModelAfterRejection: catalog === "config" ? "hermes" : "other",
         }).pipe(Effect.provide(layerTest));
       },
     );

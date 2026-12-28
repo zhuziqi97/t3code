@@ -415,7 +415,9 @@ describe("releaseManagedTunnelOnShutdown", () => {
   it.effect("leaves a stored upstream tunnel inactive during startup and recovery", () => {
     const upstreamRelay = "https://relay.t3.codes";
     const { values, applyConfigCalls, requests, run } = makeReleaseHarness([
-      ...managedLinkSecrets.filter(([name]) => name !== RELAY_URL_SECRET),
+      tunnelSecret,
+      confirmedOriginSecret,
+      [CLOUD_CLI_DESIRED_LINK_SECRET, "managed"],
       [RELAY_URL_SECRET, upstreamRelay],
       [CLOUD_LINKED_USER_ID, "previous-user"],
       [RELAY_ENVIRONMENT_CREDENTIAL_SECRET, "previous-credential"],
@@ -756,6 +758,7 @@ describe("releaseManagedTunnelOnShutdown", () => {
     "starts a connector with a marker for the current origin without contacting relay",
     () => {
       const { applyConfigCalls, requests, run } = makeReleaseHarness([
+        ...linkSecrets,
         tunnelSecret,
         confirmedOriginSecret,
       ]);
@@ -774,7 +777,11 @@ describe("releaseManagedTunnelOnShutdown", () => {
     { name: "stale", marker: [confirmedOriginSecret], origin: "http://127.0.0.1:4884" },
     { name: "moved-host", marker: [confirmedOriginSecret], origin: "http://[::1]:3773" },
   ])("does not start a connector with a $name origin marker", ({ marker, origin }) => {
-    const { applyConfigCalls, requests, run } = makeReleaseHarness([tunnelSecret, ...marker]);
+    const { applyConfigCalls, requests, run } = makeReleaseHarness([
+      ...linkSecrets,
+      tunnelSecret,
+      ...marker,
+    ]);
 
     return Effect.gen(function* () {
       const link = yield* CloudLink.CloudLink;
@@ -786,7 +793,7 @@ describe("releaseManagedTunnelOnShutdown", () => {
 
   // regression: an unconfirmed fallback published whatever held the confirmed origin's old port
   it.effect("has no mode that starts the stored connector without a confirmed origin", () => {
-    const { applyConfigCalls, requests, run } = makeReleaseHarness([tunnelSecret]);
+    const { applyConfigCalls, requests, run } = makeReleaseHarness([...linkSecrets, tunnelSecret]);
 
     return Effect.gen(function* () {
       const link = yield* CloudLink.CloudLink;

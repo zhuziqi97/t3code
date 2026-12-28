@@ -458,9 +458,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       yield* fs.writeFileString(
         contenderPath,
         `import * as Effect from ${yield* encodeModuleUrl(import.meta.resolve("effect/Effect"))};
-           import { BRAND_ASSET_PATHS } from "./lib/brand-assets.ts";
-import { glibcElfFixture } from "./linux-glibc.fixture.ts";
-import * as NodeServices from ${yield* encodeModuleUrl(import.meta.resolve("@effect/platform-node/NodeServices"))};
+           import * as NodeServices from ${yield* encodeModuleUrl(import.meta.resolve("@effect/platform-node/NodeServices"))};
            import { buildDesktopBundles } from ${yield* encodeModuleUrl(import.meta.resolve("./build-desktop-artifact.ts"))};
            const result = await Effect.runPromise(buildDesktopBundles(process.argv[2], "0.0.44", false).pipe(
              Effect.as("success"), Effect.catch(error => Effect.succeed(error._tag)),

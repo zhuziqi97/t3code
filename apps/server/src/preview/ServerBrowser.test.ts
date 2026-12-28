@@ -2584,7 +2584,7 @@ it.live("delivers live frames while still captures stay serialized", () =>
         .attachViewer(viewerInput(tabId, false))
         .pipe(Effect.forkScoped);
       const firstSession = yield* Effect.promise(() => firstCapture.promise);
-      firstSession.emit("Page.screencastFrame", { data: "bGl2ZQ==", sessionId: 1 });
+      firstSession.emit("Page.screencastFrame", { data: "bGl2ZQ==", sessionId: 1, metadata: {} });
       const viewer = yield* Fiber.join(attaching);
       expect(firstSettled).toBe(false);
       const page = context.page;
@@ -2809,12 +2809,7 @@ it.effect("stops typing long text at the request's deadline and says how far it 
         evaluateHandle: async () => guard,
         [Symbol.asyncDispose]: async () => {},
       };
-      Object.assign(page, {
-        evaluateHandle: vi
-          .fn()
-          .mockResolvedValue(field)
-          .mockResolvedValueOnce({ asElement: () => null, dispose: async () => {} }),
-      });
+      Object.assign(page, { evaluateHandle: async () => field });
       let now = 1_700_000_000_000;
       const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
       yield* Effect.addFinalizer(() => Effect.sync(() => clock.mockRestore()));

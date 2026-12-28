@@ -1576,35 +1576,51 @@ describe("AcpAdapter", () => {
   );
 
   // The agent declines a model change it must confirm and keeps reporting its own model.
-  it.effect("reports a model the agent kept so a declined change is not replayed", () =>
-    Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-declined-model");
-      const modelOption = selectOpt("model", "Agent", "model", "agent", [
-        ["agent", "Current"],
-        ["beta", "Beta"],
-      ]);
-      const acp = yield* openAcpHarness({
-        instanceId,
-        modelSelection: { instanceId, model: "agent" },
-        runtime: {
-          configOptions: [modelOption],
-          onSetConfigOption: () => Effect.succeed({ configOptions: [modelOption] }),
-          onPrompt: Effect.fn("declinedModel.onPrompt")(function* (_p, _o, ctrl) {
-            yield* ctrl.emitSessionUpdate({
-              sessionUpdate: "config_option_update",
-              configOptions: [modelOption],
-            });
-            return END_TURN;
-          }),
-        },
-      });
-      yield* acp.thread.turn("first", { modelSelection: { instanceId, model: "agent" } });
-      yield* acp.thread.turn("second", { modelSelection: { instanceId, model: "beta" } });
-      assert.deepStrictEqual(
-        acp.eventsOf("thread_model_selection.updated").map((e) => e.modelChange),
-        [{ from: "beta", to: "agent" }],
-      );
-    }).pipe(Effect.provide(layerTest)),
+  it.effect.each(["write", "prompt"] as const)(
+    "reports a model the agent kept so a declined change is not replayed (%s)",
+    (declinedAt) =>
+      Effect.gen(function* () {
+        const instanceId = ProviderInstanceId.make("acp-test-declined-model");
+        const modelOption = selectOpt("model", "Agent", "model", "agent", [
+          ["agent", "Current"],
+          ["beta", "Beta"],
+        ]);
+        const acp = yield* openAcpHarness({
+          instanceId,
+          modelSelection: { instanceId, model: "agent" },
+          runtime: {
+            configOptions: [modelOption],
+            ...(declinedAt === "write"
+              ? { onSetConfigOption: () => Effect.succeed({ configOptions: [modelOption] }) }
+              : {}),
+            onPrompt: Effect.fn("declinedModel.onPrompt")(function* (_p, _o, ctrl) {
+              yield* ctrl.emitSessionUpdate({
+                sessionUpdate: "config_option_update",
+                configOptions: [modelOption],
+              });
+              return END_TURN;
+            }),
+          },
+        });
+        yield* acp.thread.turn("first", { modelSelection: { instanceId, model: "agent" } });
+        const second = acp.thread.turn("second", { modelSelection: { instanceId, model: "beta" } });
+        if (declinedAt === "write") {
+          const error = yield* second.pipe(Effect.flip);
+          assert.instanceOf(error, ProviderAdapter.ProviderAdapterTurnStartError);
+          assert.isTrue(
+            (error as ProviderAdapter.ProviderAdapterTurnStartError).refusedBeforePrompt,
+          );
+          assert.lengthOf(acp.controller().prompts(), 1);
+          yield* acp.harness.awaitEventOf("thread_model_selection.updated");
+        } else {
+          assert.equal((yield* second).terminal.status, "completed");
+          assert.lengthOf(acp.controller().prompts(), 2);
+        }
+        assert.deepStrictEqual(
+          acp.eventsOf("thread_model_selection.updated").map((e) => e.modelChange),
+          [{ from: "beta", to: "agent" }],
+        );
+      }).pipe(Effect.provide(layerTest)),
   );
 
   it.effect(

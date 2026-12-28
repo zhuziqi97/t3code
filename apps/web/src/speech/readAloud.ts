@@ -1,4 +1,4 @@
-import { getMessages } from "gt-react";
+import { getLocale, getMessages } from "gt-react";
 import { prepareReadAloudMath } from "./readAloudMath";
 import {
   appleSystemSpeechRate,
@@ -162,7 +162,7 @@ export const readAloudController = createReadAloudController(
     };
   },
   getMessages,
-  prepareReadAloudMath,
+  (markdown) => prepareReadAloudMath(markdown, getLocale()),
   { primeAudio },
 );
 
