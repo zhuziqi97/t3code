@@ -208,7 +208,7 @@ import {
   resolveThreadRouteTarget,
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
-import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
+import { isDefaultSidebarRowLayout, resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
 import {
   buildDraftActionMenuItems,
@@ -949,6 +949,17 @@ function isOptimisticDropReleased(input: {
   return membershipChanged || foreignKeyLanded || allAssignmentsLanded;
 }
 
+function sidebarMachineLabels(environments: ReturnType<typeof useEnvironmentIdentities>) {
+  const labels = new Map<EnvironmentId, string>();
+  const counts = new Map<string, number>();
+  for (const { label } of environments) counts.set(label, (counts.get(label) ?? 0) + 1);
+  // Put the distinction before the name so narrow badges cannot truncate it away.
+  for (const [index, { environmentId, label }] of environments.entries()) {
+    labels.set(environmentId, counts.get(label) === 1 ? label : `${index + 1} · ${label}`);
+  }
+  return labels;
+}
+
 // Build maps in a hook so the compiler can prove they are frozen and cache them.
 function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const projects = useProjects();
@@ -962,9 +973,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const projectGroups = useSidebarProjectGroups(excludedEnvironmentIds);
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const projectIconFallbacksByKey = useAtomValue(projectIconFallbacksByKeyAtom(groupingSettings));
-  const environmentLabelById = new Map(
-    environments.map((environment) => [environment.environmentId, environment.label] as const),
-  );
+  const environmentLabelById = sidebarMachineLabels(environments);
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
@@ -1132,9 +1141,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
-  const folderRowsMultiline =
-    useClientSettings((settings) => settings.boringSidebarMultilineRows) ??
-    environmentLabelById.size > 1;
+  const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -1405,6 +1412,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  const multipleMachines = environmentLabelById.size > 1;
+  const customMultiline = multipleMachines && !isDefaultSidebarRowLayout(rowLayout);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
@@ -2455,13 +2464,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (SIDEBAR_DRAG_LABEL_HEIGHT *
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize)) /
       16;
+    // With existing pins the first label already occupies its space before pickup.
+    const headerGrowth = pinnedThreads.length > 0 ? 0 : labelHeight;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
       viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: labelHeight * (activeSection === "pinned" ? 1 : 2),
+            labelHeight: headerGrowth + (activeSection === "pinned" ? 0 : labelHeight),
             outside: false,
           }
         : null;
@@ -2528,10 +2539,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       targetSection: activeSection,
       targetGroup: outlines.get(activeKey)?.group.id ?? null,
       contextDrag: false,
-      // Two labels, the hints, and a slim row turning into a card, less the space above the shelves
+      // New labels, the hints, and a slim row turning into a card, less the space above the shelves
       // and the room the list gains for the labels.
       reach:
-        2 * labelHeight +
+        headerGrowth +
+        labelHeight +
         hints * (36 * scale + 1) +
         cardGrowth -
         (firstShelf ? Number.parseFloat(getComputedStyle(firstShelf).marginTop) : 0) -
@@ -4154,9 +4166,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
                       const outline = outlines.get(threadKey);
+                      const needsMachine =
+                        multipleMachines &&
+                        (folderRow === undefined ||
+                          (!groupByMachine && showProjectEnvironments && !folderEnvironmentLabel));
+                      const multiline = folderRowsMultiline ?? (needsMachine || customMultiline);
                       const rowVariant = outline
                         ? "outline"
-                        : folderRowsMultiline
+                        : multiline
                           ? "folder-multiline"
                           : "folder";
                       return (
@@ -4227,11 +4244,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
                           environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
-                          showSourceEnvironment={
-                            folderRowsMultiline
-                              ? environmentLabelById.size > 1
-                              : showProjectEnvironments && !folderEnvironmentLabel
-                          }
+                          showSourceEnvironment={needsMachine || multiline}
                           inProjectFolder={folderRow !== undefined}
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
@@ -4507,7 +4520,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-header"
                               marker="pinned-header"
                               label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={from !== null}
+                              visible={from !== null || pinnedThreads.length > 0}
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );

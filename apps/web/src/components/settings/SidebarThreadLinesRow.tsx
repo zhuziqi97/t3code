@@ -16,7 +16,7 @@ export function SidebarThreadLinesRow() {
       {...setting}
       devicePreference
       className="px-0 py-2 sm:px-0"
-      description={gt`Automatic uses one line for a single computer and two lines for multiple computers. Customize the second line in Appearance.`}
+      description={gt`Automatic adds a second line when the computer isn’t clear from the heading. Customize the second line in Appearance.`}
       control={
         <Select
           value={mode}

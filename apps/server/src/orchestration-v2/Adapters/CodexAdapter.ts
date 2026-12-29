@@ -2008,6 +2008,15 @@ function codexThreadRuntimeParams(input: {
           // Override only T3's servers so launch-argument MCP servers survive;
           // the user's servers go in the same way, one key each.
           ...codexUserMcpServers(tools.servers, threadId, input.mcpServerNames),
+          ...Object.fromEntries(
+            Object.entries(mcpSession?.additionalServers ?? {}).map(([name, server]) => [
+              `mcp_servers.${name}`,
+              {
+                url: server.endpoint,
+                http_headers: { Authorization: server.authorizationHeader },
+              },
+            ]),
+          ),
           [`mcp_servers.${CODEX_T3_MCP_SERVER}`]: {
             ...t3Server,
             disabled_tools: CODEX_DIRECT_ONLY_T3_TOOLS,

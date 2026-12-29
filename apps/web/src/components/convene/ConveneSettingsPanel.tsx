@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { useTranslate } from "../../i18n";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
@@ -7,6 +8,7 @@ import { SettingsPageContainer, SettingsSection } from "../settings/settingsLayo
 import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "../ui/select";
 
 export function ConveneSettingsPanel() {
+  const gt = useGT();
   const t = useTranslate();
   const { environments } = useEnvironments();
   const primaryId = usePrimaryEnvironmentId();
@@ -22,11 +24,7 @@ export function ConveneSettingsPanel() {
       {desktopAccount ? (
         <DesktopConveneComputers bridge={desktopAccount} environments={environments} />
       ) : null}
-      <SettingsSection
-        id="convene-connection"
-        title={t("settings.sections.convene")}
-        variant="plain"
-      >
+      <SettingsSection id="convene-connection" title={gt`Manage computer pairing`} variant="plain">
         <div className="space-y-5 p-4">
           {(environments.length > 1 || (search.machine && environmentId === null)) && (
             <div className="max-w-sm">
@@ -54,7 +52,14 @@ export function ConveneSettingsPanel() {
             </div>
           )}
           {environmentId ? (
-            <ConveneConnectionPanel key={environmentId} environmentId={environmentId} />
+            <ConveneConnectionPanel
+              key={environmentId}
+              environmentId={environmentId}
+              computerName={
+                environments.find((item) => item.environmentId === environmentId)?.label ??
+                environmentId
+              }
+            />
           ) : (
             <p className="text-sm text-muted-foreground">{t("convene.settings.connectFirst")}</p>
           )}

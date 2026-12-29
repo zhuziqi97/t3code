@@ -1,8 +1,8 @@
 import {
   DesktopConveneAccountSchema,
   DesktopConveneComputerSchema,
-  DesktopConveneConnectionSchema,
   DesktopConveneOpenComputerSchema,
+  DesktopConveneOpenResultSchema,
 } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,6 +24,13 @@ export const signIn = DesktopIpc.makeIpcMethod({
   handler: (base) => DesktopConveneAccount.pipe(Effect.flatMap((account) => account.signIn(base))),
 });
 
+export const cancelSignIn = DesktopIpc.makeIpcMethod({
+  channel: Channels.CANCEL_CONVENE_SIGN_IN_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.Void,
+  handler: () => DesktopConveneAccount.pipe(Effect.flatMap((account) => account.cancelSignIn)),
+});
+
 export const signOut = DesktopIpc.makeIpcMethod({
   channel: Channels.SIGN_OUT_CONVENE_CHANNEL,
   payload: Schema.Void,
@@ -43,14 +50,15 @@ const RunnerId = Schema.String.check(Schema.isUUID());
 export const open = DesktopIpc.makeIpcMethod({
   channel: Channels.OPEN_CONVENE_COMPUTER_CHANNEL,
   payload: DesktopConveneOpenComputerSchema,
-  result: Schema.NullOr(DesktopConveneConnectionSchema),
+  result: DesktopConveneOpenResultSchema,
   handler: (input) =>
     DesktopConveneAccount.pipe(
       Effect.flatMap((account) => account.open(input)),
-      Effect.catchIf(
-        (error) => error.denied === true,
-        () => Effect.succeed(null),
-      ),
+      Effect.catch((error) => {
+        if (error.denied) return Effect.succeed(null);
+        if (error.unavailableAt) return Effect.succeed({ unavailableAt: error.unavailableAt });
+        return Effect.fail(error);
+      }),
     ),
 });
 

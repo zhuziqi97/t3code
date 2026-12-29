@@ -87,7 +87,16 @@ export function DesktopConveneComputers({
   const [bindings, setBindings] = useState<Bindings>(NO_BINDINGS);
   const [loadingAccount, setLoadingAccount] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<"revoked" | "denied" | "temporary" | null>(null);
+  const [failure, setFailure] = useState<
+    "revoked" | "load" | "list" | "signIn" | "signOut" | "cancel" | null
+  >(null);
+  const [rowError, setRowError] = useState<{
+    runnerId: string;
+    reason: "denied" | "open" | "activation" | "connect" | "disconnect";
+  } | null>(null);
+  const [approval, setApproval] = useState<"idle" | "waiting" | "cancelled">("idle");
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const reopen = useRef(false);
   const inFlight = useRef(false);
   const setRevoked = useAtomSet(revokedDesktopEnvironments);
   const register = useAtomCommand(connectConveneComputer, { reportFailure: false });
@@ -99,6 +108,8 @@ export function DesktopConveneComputers({
   function updateAccount(next: DesktopConveneAccount | null) {
     currentAccount.current = next;
     setAccount(next);
+    setConfirmSignOut(false);
+    setRowError(null);
     setBindings(next ? readBindings(next.deviceId) : NO_BINDINGS);
   }
 
@@ -125,7 +136,7 @@ export function DesktopConveneComputers({
           if (mounted) setRunners(computers);
         }
       } catch {
-        if (mounted) setFailure((current) => current ?? "temporary");
+        if (mounted) setFailure((current) => current ?? (currentAccount.current ? "list" : "load"));
       }
       if (mounted) setLoadingAccount(false);
     })();
@@ -164,26 +175,61 @@ export function DesktopConveneComputers({
   });
   const desktopRunners = new Map(runners.map((runner) => [runner.runner_id, runner]));
 
-  async function run(action: () => Promise<void>) {
+  async function run(
+    operation:
+      | "list"
+      | "signOut"
+      | "signIn"
+      | { runnerId: string; action: "connect" | "disconnect" },
+    action: () => Promise<void>,
+  ) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setFailure(null);
+    if (typeof operation !== "string") setRowError(null);
     try {
       await action();
     } catch {
-      setFailure((current) => current ?? "temporary");
+      if (operation === "signIn") setApproval("idle");
+      if (typeof operation !== "string") {
+        if (currentAccount.current)
+          setRowError({ runnerId: operation.runnerId, reason: operation.action });
+      } else {
+        setFailure(
+          (current) =>
+            current ?? (operation === "signIn" && currentAccount.current ? "list" : operation),
+        );
+      }
     }
     inFlight.current = false;
     setBusy(false);
   }
 
   async function signIn() {
-    const next = await bridge.signIn(base);
+    let next: DesktopConveneAccount | null;
+    do {
+      reopen.current = false;
+      setApproval("waiting");
+      next = await bridge.signIn(base);
+    } while (!next && reopen.current);
+    setApproval(next ? "idle" : "cancelled");
     if (!next) return;
     setRevoked(new Set<EnvironmentId>());
     updateAccount(next);
     setRunners(await bridge.list());
+  }
+
+  async function cancelApproval(restart: boolean) {
+    reopen.current = restart;
+    setApproval("idle");
+    try {
+      await bridge.cancelSignIn();
+    } catch {
+      reopen.current = false;
+      setFailure("cancel");
+      setApproval("waiting");
+    }
   }
 
   async function removeLocalConnection(input: {
@@ -211,8 +257,9 @@ export function DesktopConveneComputers({
       runnerId,
       ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
     });
-    if (route === null) {
-      setFailure("denied");
+    if (route === null || "unavailableAt" in route) {
+      if (currentAccount.current)
+        setRowError({ runnerId, reason: route === null ? "denied" : route.unavailableAt });
       return;
     }
     const registerConnection = async () => {
@@ -262,16 +309,26 @@ export function DesktopConveneComputers({
   }
 
   return (
-    <SettingsSection id="convene-desktop-computers" title={gt`My computers`} variant="plain">
+    <SettingsSection
+      id="convene-desktop-computers"
+      title={gt`Access other computers`}
+      variant="plain"
+    >
       <div className="space-y-4 p-4">
         {failure ? (
           <Alert variant="error">
             <AlertDescription>
               {failure === "revoked"
                 ? gt`Your Convene authorization expired. Sign in again.`
-                : failure === "denied"
-                  ? gt`Access to this computer was denied.`
-                  : gt`Could not complete this Convene action. Try again.`}
+                : failure === "signIn"
+                  ? gt`Could not sign in. Try signing in again.`
+                  : failure === "signOut"
+                    ? gt`Could not sign out. Try again.`
+                    : failure === "cancel"
+                      ? gt`Could not cancel sign-in. Try again.`
+                      : failure === "load"
+                        ? gt`Could not load your account. Reopen settings to try again.`
+                        : gt`Could not load your computers. Select Refresh to try again.`}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -280,25 +337,64 @@ export function DesktopConveneComputers({
         ) : account ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-medium">{account.displayName || account.username}</span>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => void run(async () => setRunners(await bridge.list()))}
-              >{gt`Refresh`}</Button>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => void run(signOut)}
-              >{gt`Sign out`}</Button>
-            </div>
+            {confirmSignOut ? (
+              <div className="space-y-2">
+                <p className="text-sm">{gt`Signing out closes all connections opened with this account on this device. Computers stay paired.`}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => setConfirmSignOut(false)}
+                  >{gt`Cancel`}</Button>
+                  <Button
+                    variant="destructive"
+                    onClick={() => {
+                      setConfirmSignOut(false);
+                      void run("signOut", signOut);
+                    }}
+                  >{gt`Disconnect and sign out`}</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    void run("list", async () => {
+                      const list = await bridge.list();
+                      setRunners(list);
+                      setRowError((current) => {
+                        const target = list.find((item) => item.runner_id === current?.runnerId);
+                        return target && target.sessionOpen === (current?.reason === "disconnect")
+                          ? current
+                          : null;
+                      });
+                    })
+                  }
+                >{gt`Refresh`}</Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      verifiedConnections.size > 0 ||
+                      runners.some((runner) => runner.sessionOpen)
+                    ) {
+                      setConfirmSignOut(true);
+                    } else {
+                      void run("signOut", signOut);
+                    }
+                  }}
+                >{gt`Sign out`}</Button>
+              </div>
+            )}
           </div>
         ) : (
           <form
             className="max-w-sm space-y-3"
             onSubmit={(event) => {
               event.preventDefault();
-              void run(signIn);
+              void run("signIn", signIn);
             }}
           >
             <Label htmlFor={urlId}>{gt`Convene platform address`}</Label>
@@ -309,14 +405,38 @@ export function DesktopConveneComputers({
               onChange={(event) => setBase(event.target.value)}
               disabled={busy}
             />
-            <Button type="submit" disabled={busy}>
-              {busy ? gt`Waiting for browser approval…` : gt`Sign in with Convene`}
-            </Button>
+            {approval === "cancelled" && (
+              <p
+                role="status"
+                className="text-sm text-muted-foreground"
+              >{gt`Sign-in cancelled.`}</p>
+            )}
+            {approval === "waiting" ? (
+              <div className="space-y-2">
+                <p role="status">{gt`Waiting for browser approval…`}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void cancelApproval(true)}
+                  >{gt`Reopen browser`}</Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void cancelApproval(false)}
+                  >{gt`Cancel`}</Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="submit" disabled={busy}>{gt`Sign in with Convene`}</Button>
+            )}
           </form>
         )}
         {account ? (
           accountComputers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{gt`No computers are linked to this Convene account.`}</p>
+            failure === "list" ? null : (
+              <p className="text-sm text-muted-foreground">{gt`No computers are linked to this Convene account.`}</p>
+            )
           ) : (
             <ul className="divide-y divide-border border-y">
               {accountComputers.map(({ runner, environmentId }) => {
@@ -326,6 +446,7 @@ export function DesktopConveneComputers({
                   ? environments.find((environment) => environment.environmentId === environmentId)
                       ?.connection
                   : undefined;
+                const reason = rowError?.runnerId === runner.runner_id ? rowError.reason : null;
                 const status =
                   connection && (computer.sessionOpen || connection.phase === "error")
                     ? connectionStatusTitle({ ...connection, error: null }, messages)
@@ -340,14 +461,32 @@ export function DesktopConveneComputers({
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium">{runner.name}</div>
                       <div className="text-xs text-muted-foreground">{status}</div>
+                      {reason && (
+                        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+                          {runner.name} ·{" "}
+                          {reason === "denied"
+                            ? gt`Access to this computer was denied.`
+                            : reason === "open"
+                              ? gt`Could not start a session. Try connecting again later.`
+                              : reason === "activation"
+                                ? gt`The session could not be activated. Try connecting again later.`
+                                : reason === "disconnect"
+                                  ? gt`Could not disconnect. Refresh to check the session.`
+                                  : gt`Could not connect. Check the computer and try again.`}
+                        </p>
+                      )}
                     </div>
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy || (!computer.sessionOpen && !runner.online)}
+                      disabled={busy || confirmSignOut || (!computer.sessionOpen && !runner.online)}
                       onClick={() =>
-                        void run(() =>
-                          computer.sessionOpen ? close(runner.runner_id) : open(computer),
+                        void run(
+                          {
+                            runnerId: runner.runner_id,
+                            action: computer.sessionOpen ? "disconnect" : "connect",
+                          },
+                          () => (computer.sessionOpen ? close(runner.runner_id) : open(computer)),
                         )
                       }
                     >
@@ -361,7 +500,7 @@ export function DesktopConveneComputers({
         ) : null}
         {standaloneEnvironments.length > 0 ? (
           <div className="space-y-2">
-            <h3 className="text-sm font-medium">{gt`Other computers`}</h3>
+            <h3 className="text-sm font-medium">{gt`Separately saved connections`}</h3>
             <ul className="divide-y divide-border border-y">
               {standaloneEnvironments.map((environment) => (
                 <li

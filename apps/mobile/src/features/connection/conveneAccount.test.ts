@@ -1091,6 +1091,24 @@ it("reads and replaces only this phone's notification exclusions without changin
   expect(push.device?.pushDisabled).toBeUndefined();
 });
 
+it("toggles each issue notification without changing the other exclusions", async () => {
+  const path = pushPath + "/preferences";
+  stubPlatform((request) => {
+    if (request.path === refreshPath) return ok(credential);
+    if (request.path !== path) throw new Error(request.path);
+    return ok(request.body);
+  });
+  const push = phone("apns", async () => "unused");
+  const kinds = ["issue_commented", "issue_status_changed", "issue_assigned"] as const;
+  for (const kind of kinds) {
+    const disabled = ["future_kind", ...kinds.filter((other) => other !== kind)];
+    const off = await push.pushPreferences(account, { disabled, kind });
+    expect(off.disabled_kinds).toEqual([...disabled, kind]);
+    const on = await push.pushPreferences(account, { disabled: off.disabled_kinds, kind });
+    expect(on.disabled_kinds).toEqual(disabled);
+  }
+});
+
 it("detects lock screen support and keeps unknown categories when changing the detail", async () => {
   const path = pushPath + "/preferences";
   const requests = stubPlatform((request) => {

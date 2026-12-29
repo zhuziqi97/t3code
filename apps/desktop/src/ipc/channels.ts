@@ -76,6 +76,7 @@ export const ACKNOWLEDGE_SNAP_SHOT_CHANNEL = "desktop:acknowledge-snap-shot";
 export const GET_CONNECTION_CATALOG_CHANNEL = "desktop:get-connection-catalog";
 export const SET_CONNECTION_CATALOG_CHANNEL = "desktop:set-connection-catalog";
 export const GET_CONVENE_ACCOUNT_CHANNEL = "desktop:get-convene-account";
+export const CANCEL_CONVENE_SIGN_IN_CHANNEL = "desktop:cancel-convene-sign-in";
 export const SIGN_IN_CONVENE_CHANNEL = "desktop:sign-in-convene";
 export const SIGN_OUT_CONVENE_CHANNEL = "desktop:sign-out-convene";
 export const LIST_CONVENE_COMPUTERS_CHANNEL = "desktop:list-convene-computers";

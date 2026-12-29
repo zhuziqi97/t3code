@@ -106,6 +106,44 @@ async function showEnvironment(environmentId = "local") {
   );
 }
 
+it("confirms removal for the selected computer before changing its pairing", async () => {
+  await using _lifecycle = await setupLifecycle();
+  await setStatus(connectedStatus);
+  await click("Unpair computer");
+  expect(container.textContent).toContain("Unpair computer · existing-runner");
+  expect(container.textContent).toContain("MCP configuration");
+  await click("Cancel");
+  expect(model.manage).not.toHaveBeenCalled();
+  await click("Unpair computer");
+  model.manage.mockResolvedValueOnce(
+    AsyncResult.success({ type: "status", status: initialStatus }),
+  );
+  await click("Confirm unpairing");
+  expect(model.manage).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "local",
+    input: { operation: "disconnect" },
+  });
+});
+
+it("keeps local removal separate and discards confirmation when the pairing changes", async () => {
+  await using _lifecycle = await setupLifecycle();
+  await setStatus(connectedStatus);
+  await click("Unpair locally");
+  expect(container.textContent).toContain("does not revoke");
+  await setStatus({ ...connectedStatus, runnerId: "new-runner" });
+  expect(container.textContent).not.toContain("Confirm local removal");
+  expect(model.manage).not.toHaveBeenCalled();
+  await click("Unpair locally");
+  model.manage.mockResolvedValueOnce(
+    AsyncResult.success({ type: "status", status: initialStatus }),
+  );
+  await click("Confirm local removal");
+  expect(model.manage).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "local",
+    input: { operation: "disconnect-local" },
+  });
+});
+
 it("edits paired address presets and custom input without changing the connection when cancelled", async () => {
   await using _lifecycle = await setupLifecycle();
   await setStatus(connectedStatus);
@@ -397,12 +435,12 @@ it("copies the code and complete link, opens the same link and completes automat
   await advance(5000);
   await setStatus(pairedStatus);
   expect(container.textContent).toContain("Connecting to Convene");
-  expect(container.textContent).toContain("Disconnect Convene");
+  expect(container.textContent).toContain("Unpair computer");
   await advance(30000);
   expect(exchanges()).toHaveLength(2);
   await setStatus(initialStatus);
   expect(container.textContent).toContain("Connect Convene");
-  expect(container.textContent).not.toContain("Disconnect Convene");
+  expect(container.textContent).not.toContain("Unpair computer");
   open.mockRestore();
 });
 

@@ -409,7 +409,17 @@ describe("sidebar project row variants", () => {
     vi.mocked(useQuietThreadShells).mockReturnValue([
       threadShell(local.id, 0),
       { ...threadShell(remote.id, 1), environmentId: remote.environmentId },
-      { ...threadShell(local.id, 2), pinnedAt: "2026-01-01T00:00:00.000Z" },
+      {
+        ...threadShell(local.id, 2),
+        title: "Thread 2 · 检查多机侧栏标题位置",
+        pinnedAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        ...threadShell(remote.id, 3),
+        title: "Thread 2 · 检查多机侧栏标题位置",
+        environmentId: remote.environmentId,
+        pinnedAt: "2026-01-02T00:00:00.000Z",
+      },
     ]);
     await using screen = await render(
       <SidebarProvider>
@@ -432,25 +442,34 @@ describe("sidebar project row variants", () => {
       expect(row.textContent).not.toContain(machine);
       expect(row.textContent).not.toContain("🧭");
     }
-    const pinned = screen.getByRole("button", { name: /^Thread 2,.*Laptop/ }).element();
-    expect(pinned.textContent).toContain("Laptop");
-    expect(pinned.textContent).toContain("🧭");
+    const pinned = screen.getByRole("button", { name: /^Thread 2.*Laptop/ });
+    expect(pinned.element().textContent).toContain("Laptop");
+    expect(pinned.element().textContent).toContain("🧭");
 
     stack.defer(() => localStorage.removeItem("c3:sidebar:group-by-machine"));
     await screen.getByRole("button", { name: "Group by computer" }).click();
     const remoteRow = () =>
       vi
         .mocked(SortableThreadRow)
-        .mock.calls.findLast(([props]) => props.thread.environmentId === remote.environmentId)?.[0];
+        .mock.calls.findLast(([props]) => props.thread.id === "thread-1")?.[0];
     expect(remoteRow()?.variant).toBe("folder");
     await act(() =>
       persistClientSettingsPatch({ boringSidebarMultilineRows: null }, async () => {}),
     );
     expect(remoteRow()).toMatchObject({
-      variant: "folder-multiline",
-      showSourceEnvironment: true,
+      variant: "folder",
+      showSourceEnvironment: false,
       environmentLabel: "Studio",
     });
+    expect(
+      vi
+        .mocked(SortableThreadRow)
+        .mock.calls.findLast(([props]) => props.thread.id === "thread-2")?.[0].variant,
+    ).toBe("folder-multiline");
+    expect(pinned.element().textContent?.match(/Laptop/g)).toHaveLength(1);
+    const otherPin = screen.getByRole("button", { name: /^Thread 2.*Studio/ }).element();
+    expect(otherPin.textContent).toContain("Studio");
+    expect(otherPin.textContent).toContain("Atlas");
     const studio = screen.getByRole("button", { name: /Studio/, expanded: true }).first();
     await studio.click();
     await expect
@@ -458,7 +477,7 @@ describe("sidebar project row variants", () => {
       .not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: /^Thread 0,/ })).toBeInTheDocument();
     await expect
-      .element(screen.getByRole("button", { name: /^Thread 2,.*Laptop/ }))
+      .element(screen.getByRole("button", { name: /^Thread 2.*Laptop/ }))
       .toBeInTheDocument();
     await screen.getByRole("button", { name: "Group by project" }).click();
     await expect.element(screen.getByRole("button", { name: /^Thread 1,/ })).toBeInTheDocument();

@@ -1504,6 +1504,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               className={cn(
                 "group/pin inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-8",
                 props.isPinned ? "text-foreground" : "text-muted-foreground",
+                variant !== "card" &&
+                  "pointer-events-none absolute opacity-0 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
               )}
             />
           }
@@ -1525,7 +1527,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         </TooltipTrigger>
         <TooltipPopup>{t(props.isPinned ? "thread.unpin" : "thread.pin")}</TooltipPopup>
       </Tooltip>
-    ) : showPin ? (
+    ) : showPin && (variant === "card" || sortable?.isDragging) ? (
       <PinIcon
         aria-label={t("thread.pinned")}
         role="img"
@@ -1737,7 +1739,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // Folder rows show the time in their own slot.
       (token) =>
         token.id !== "projectIcon" &&
-        token.id !== "projectName" &&
+        (token.id !== "projectName" || (props.section === "pinned" && !props.inProjectFolder)) &&
         token.id !== "title" &&
         token.id !== "time" &&
         !endsOutline(token),
@@ -1845,22 +1847,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
+    const hasMetaLine = multiline && metaLine !== null;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
-      metaLine !== null && multiline
+      hasMetaLine
         ? outline
           ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
-          : "[contain-intrinsic-size:auto_--spacing(13.5)]"
-        : outline
-          ? "[contain-intrinsic-size:auto_--spacing(6)]"
-          : "[contain-intrinsic-size:auto_--spacing(9)]",
+          : "[contain-intrinsic-size:auto_--spacing(11.5)]"
+        : "[contain-intrinsic-size:auto_--spacing(9)]",
     );
-    // Outline rows show no time, so the hover controls take their own room instead of covering
-    // the traits at the end of the line.
-    const controlsTakeRoom = outline && "group-any-hover/sidebar-row:static";
+    const leadingIcon = shows("projectIcon") ? projectFavicon : null;
     // The label only steps aside for a control that takes its place.
     const hoverControlRenders =
       variantAction === "unsnooze"
@@ -1903,7 +1902,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span className="absolute inset-y-0 start-0 border-s border-current" />
             )}
             {/* Meets the middle of the title line at any interface font size. */}
-            <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
+            <span
+              className={cn(
+                "absolute start-0 top-0 w-full rounded-es border-s border-b border-current",
+                hasMetaLine ? "h-[calc(--spacing(3.5)+1px)]" : "h-[calc(--spacing(4.5)+1px)]",
+              )}
+            />
           </span>
         ) : null}
         <ThreadHoverCardTrigger
@@ -1929,11 +1933,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               className={cn(
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
-                multiline
-                  ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                hasMetaLine
+                  ? "flex flex-col justify-center px-2.5 py-0.5"
+                  : "flex h-9 items-center gap-1.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                outline ? "ps-3" : props.inProjectFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1946,27 +1950,32 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder || !shows("projectIcon") ? null : (
+          <div className={hasMetaLine ? "flex h-6 min-w-0 items-center gap-1.5" : "contents"}>
+            {leadingIcon || pinIndicator ? (
               <span
                 className={cn(
-                  "flex shrink-0 items-center transition-opacity",
-                  (!props.isActive || variantAction === "unsettle") &&
-                    DIMMED_PROJECT_ICON_CLASS_NAME,
+                  "relative flex size-4 shrink-0 items-center justify-center",
+                  props.inProjectFolder && "-ms-5.5",
+                  pinIndicator && "has-[:focus-visible]:[&>span]:invisible",
                 )}
               >
-                {props.project ? (
-                  <ProjectFavicon
-                    project={props.project}
-                    fallbackProjects={projectIconFallbacks}
-                    className="size-4"
-                  />
-                ) : null}
+                {leadingIcon && (
+                  <span
+                    className={cn(
+                      "flex",
+                      !inFolder &&
+                        (!props.isActive || variantAction === "unsettle") &&
+                        DIMMED_PROJECT_ICON_CLASS_NAME,
+                      pinIndicator &&
+                        "group-any-hover/sidebar-row:invisible pointer-coarse:invisible",
+                    )}
+                  >
+                    {leadingIcon}
+                  </span>
+                )}
+                {pinIndicator}
               </span>
-            )}
-            {shows("projectIcon") && (outline || (inFolder && props.inProjectFolder === false))
-              ? projectFavicon
-              : null}
+            ) : null}
             {draftIndicator}
             {title}
             {unreadIndicator}
@@ -1988,7 +1997,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 className="max-w-[28%]"
               />
             ) : null}
-            {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("subagents") ? null : subagentsBadge}
@@ -2003,8 +2011,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : (
               <span
                 className={cn(
-                  "relative flex h-6 shrink-0 items-center justify-end",
-                  outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
+                  // Stack the time and actions so the wider one reserves space before hover.
+                  "group/row-end relative grid h-6 shrink-0 items-center justify-items-end [&>*]:col-start-1 [&>*]:row-start-1",
+                  !outline && "ml-auto min-w-8",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
@@ -2012,14 +2021,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <span
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
-                    hoverControlRenders && "group-any-hover/sidebar-row:opacity-0",
-                    // Snooze and Settle are wider than the time, so they take its place instead of
-                    // covering the title. Hidden, it must not take their clicks.
                     hoverControlRenders &&
-                      ((variantAction === "settle" && showSnoozeButton) || outline) &&
-                      "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
-                    // The open menu takes the row's hover, so it holds the label where hover put it.
-                    snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
+                      "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:opacity-0 group-has-[:focus-visible]/row-end:opacity-0",
+                    snoozeMenuOpen && "pointer-events-none opacity-0",
                   )}
                 >
                   {pendingSync ? (
@@ -2032,7 +2036,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
-                  ) : (inFolder || isWokeStatus) && topStatus ? (
+                  ) : (inFolder || isWokeStatus) && topStatus && topStatus.icon !== "done" ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span
@@ -2062,10 +2066,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     aria-label={gt`Wake thread now`}
                     onClick={handleUnsnoozeClick}
                     onPointerDown={handleActionPointerDown}
-                    className={cn(
-                      "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      controlsTakeRoom,
-                    )}
+                    className="pointer-events-none self-stretch -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100"
                   >
                     <AlarmClockOffIcon className="mb-px size-3" />
                   </button>
@@ -2078,10 +2079,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         aria-label={t("thread.unsettle")}
                         onClick={handleUnsettleClick}
                         onPointerDown={handleActionPointerDown}
-                        className={cn(
-                          "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                          controlsTakeRoom,
-                        )}
+                        className="pointer-events-none self-stretch -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100"
                       />
                     }
                     label={
@@ -2095,11 +2093,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : (
                   <span
                     className={cn(
-                      "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      showSnoozeButton && "group-any-hover/sidebar-row:static",
-                      controlsTakeRoom,
-                      showSnoozeButton && "has-[:focus-visible]:static",
-                      snoozeMenuOpen && "pointer-events-auto static opacity-100",
+                      "pointer-events-none -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                      snoozeMenuOpen && "pointer-events-auto opacity-100",
                     )}
                   >
                     {showSnoozeButton ? (
