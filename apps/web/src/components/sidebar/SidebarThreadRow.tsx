@@ -1956,7 +1956,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 className={cn(
                   "relative flex size-4 shrink-0 items-center justify-center",
                   props.inProjectFolder && "-ms-5.5",
-                  pinIndicator && "has-[:focus-visible]:[&>span]:invisible",
+                  pinIndicator && "pointer-coarse:me-4 has-[:focus-visible]:[&>span]:invisible",
                 )}
               >
                 {leadingIcon && (
