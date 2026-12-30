@@ -40,6 +40,19 @@ if [[ $suite == Business ]]; then
 else
   tail -50 "$RUNNER_TEMP/$name.log" | tee "$out/xcode.log"
 fi
+if [[ ! -d $results ]]; then
+  echo "$name did not produce an XCTest result bundle" >&2
+  exit 1
+fi
+if [[ $failed == 1 ]]; then
+  # Business failures may quote pairing inputs. Retain source locations only.
+  filter='[.. | objects | select(.nodeType == "Failure Message") | .name]'
+  if [[ $suite == Business ]]; then
+    filter='[.. | objects | select(.nodeType == "Failure Message") | .name | scan("Business[.]swift:[0-9]+")]'
+  fi
+  xcrun xcresulttool get test-results tests --path "$results" |
+    jq "$filter" > "$out/failures.json" || failed=1
+fi
 xcrun xcresulttool export attachments --path "$results" --output-path "$RUNNER_TEMP/$name-images" || failed=1
 python3 screenshots.py "$suite" "$RUNNER_TEMP/$name-images" "$out" || failed=1
 xcrun xcresulttool get test-results summary --path "$results" |

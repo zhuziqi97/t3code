@@ -3,6 +3,13 @@ import XCTest
 final class Smoke: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "tech.ziqi.c3code.mobile")
 
+    private var resultImage = "final"
+
+    override func tearDown() {
+        capture(resultImage)
+        super.tearDown()
+    }
+
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
@@ -36,14 +43,15 @@ final class Smoke: XCTestCase {
         host.launch()
         let appearance = host.buttons["share-sample"]
         XCTAssertTrue(appearance.waitForExistence(timeout: 15))
-        XCTAssertEqual(appearance.value as? String, chinese ? "light" : "dark")
-        defer { capture("final") }
+        let expected = chinese ? "light" : "dark"
+        XCTAssertTrue(appearance.wait(for: \.label, toEqual: expected, timeout: 10),
+                      "Expected \(expected) appearance, got \(appearance.label)")
         app.launchArguments = ["-AppleLanguages", chinese ? "(zh-Hans)" : "(en)",
                                "-AppleLocale", chinese ? "zh_CN" : "en_US"]
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         let login = control(chinese ? "使用 Convene 登录" : "Sign in with Convene")
-        XCTAssertTrue(login.waitForExistence(timeout: 45))
+        XCTAssertTrue(login.waitForExistence(timeout: 90), "Sign-in screen did not appear")
         capture("home")
         let address = chinese ? "修改 Convene 地址" : "Change Convene address"
         tap(address)
@@ -72,12 +80,12 @@ final class Smoke: XCTestCase {
     }
 
     func testShare() {
+        resultImage = "share-result"
         let host = XCUIApplication()
         host.launch()
         let button = host.buttons["share-sample"]
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         button.tap()
-        defer { capture("share-result") }
         let sheet = host.descendants(matching: .any)
         let target = sheet.matching(NSPredicate(format: "label == %@", "C3 Code")).firstMatch
         if !target.waitForExistence(timeout: 5) || !target.isHittable {
@@ -93,5 +101,12 @@ final class Smoke: XCTestCase {
         capture("share-extension")
         target.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        let header = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ OR label CONTAINS %@ OR label == %@ OR label == %@",
+            "Choose a project for what you shared", "为分享的内容选择项目", "Start a task", "开始任务"
+        )).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 90), "Missing incoming share screen")
+        XCTAssertTrue(header.wait(for: \.isHittable, toEqual: true, timeout: 15),
+                      "Incoming share screen is not visible")
     }
 }

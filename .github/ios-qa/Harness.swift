@@ -13,6 +13,11 @@ class Harness: UIResponder, UIApplicationDelegate {
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private let button = UIButton(type: .system)
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        button.accessibilityLabel = button.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
+    }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
                options connectionOptions: UIScene.ConnectionOptions) {
@@ -20,14 +25,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = UIWindow(windowScene: scene)
         let root = UIViewController()
         root.view.backgroundColor = .systemBackground
-        let button = UIButton(type: .system)
         button.setTitle("Share sample", for: .normal)
         button.accessibilityIdentifier = "share-sample"
         button.sizeToFit()
         button.center = root.view.center
         button.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin,
                                    .flexibleLeftMargin, .flexibleRightMargin]
-        button.addAction(UIAction { [weak root, weak button] _ in
+        button.addAction(UIAction { [weak root, weak button = self.button] _ in
             guard let root, let button else { return }
             let sheet = UIActivityViewController(activityItems: ["C3 QA Build 18 share"],
                                                   applicationActivities: nil)
@@ -39,6 +43,5 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = root
         self.window = window
         window.makeKeyAndVisible()
-        button.accessibilityValue = window.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
     }
 }

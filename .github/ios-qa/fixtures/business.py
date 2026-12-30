@@ -37,8 +37,21 @@ def bootstrap(state):
         return identity, rows[0][0]
 
 
+def classify(stream, status):
+    # Never persist raw server output, including startup links and credentials.
+    with stream:
+        for line in stream:
+            for marker in ("EADDRINUSE", "ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND",
+                           "ERR_DLOPEN_FAILED", "SQLITE_BUSY", "SQLITE_ERROR",
+                           "EACCES", "ENOSPC", "ProjectInvalidError", "Unknown option"):
+                if marker.encode() in line:
+                    status["diagnostic"] = marker
+                    break
+
+
 class Machine:
-    def __init__(self, root, name, port, stack):
+    def __init__(self, root, name, port, stack, status):
+        self.status = status
         self.port = port
         self.marker = f"Aurora / {name}\n".encode()
         self.project = root / name / "Aurora"
@@ -59,21 +72,34 @@ class Machine:
         self.process = subprocess.Popen(
             [*self.cli, "--base-dir", self.state, "--host", "127.0.0.1", "--port", str(port),
              "--no-browser", "--auto-bootstrap-project-from-cwd"],
-            stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL, **self.options)
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+            cwd=self.project, env=self.options["env"])
+        reader = Thread(target=classify, args=(self.process.stdout, status), daemon=True)
+        reader.start()
+        stack.callback(reader.join, 2)
         stack.callback(stop, self.process)
 
     def ready(self):
-        deadline = time.monotonic() + 60
+        started = time.monotonic()
+        deadline = started + 180
         while self.process.poll() is None and time.monotonic() < deadline:
             try:
+                self.status["state"] = "waiting-thread"
                 result = bootstrap(self.state)
                 if result:
+                    self.status.update(state="ready", seconds=round(time.monotonic() - started, 1))
                     self.identity, self.thread = result
                     return
-            except (FileNotFoundError, sqlite3.OperationalError):
-                pass
+            except FileNotFoundError:
+                self.status["state"] = "waiting-identity"
+            except sqlite3.OperationalError as exc:
+                self.status["state"] = "waiting-db"
+                self.status["sqliteCode"] = getattr(exc, "sqlite_errorcode", None)
             time.sleep(0.25)
-        raise RuntimeError("isolated project bootstrap failed")
+        self.status.update(exitCode=self.process.poll(), seconds=round(time.monotonic() - started, 1))
+        if self.status["exitCode"] is None:
+            raise TimeoutError("isolated project bootstrap timeout")
+        raise RuntimeError("isolated server exited")
 
     def link(self):
         result = subprocess.run([*self.cli, "pair", "--base-dir", self.state],
@@ -102,6 +128,13 @@ def run(language, device, *command):
         raise SystemExit("Requires a dedicated Business simulator in macOS CI")
     evidence = Path(os.environ["QA_EVIDENCE"]) / f"business-{language}.json"
     report = {"language": language, "passed": False, "completed": []}
+
+    started = time.monotonic()
+
+    def stage(name):
+        report["stage"] = name
+        report["elapsedSeconds"] = round(time.monotonic() - started, 1)
+        evidence.write_text(json.dumps(report, indent=2) + "\n")
 
     def sim(action, *args, data=b""):
         return subprocess.run(["xcrun", "simctl", action, device, *args], input=data,
@@ -143,9 +176,11 @@ def run(language, device, *command):
             if len(completed) >= len(STEPS) or self.path != "/" + STEPS[len(completed)]:
                 self.send_error(409)
                 return
+            stage(STEPS[len(completed)])
             try:
                 dispatch(self.path[1:])
-            except Exception:
+            except Exception as exc:
+                report["stepError"] = type(exc).__name__
                 self.send_error(500)
                 return
             completed.append(self.path[1:])
@@ -154,24 +189,37 @@ def run(language, device, *command):
 
     try:
         with ExitStack() as stack:
+            stage("setup")
             root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"])))
-            machines = {key: Machine(root, key, port, stack) for key, port in (("A", 19791), ("B", 19792))}
-            for machine in machines.values():
-                machine.ready()
+            # Avoid two concurrent cold module loads and database migrations on the simulator host.
+            machines = {}
+            for key, port in (("A", 19791), ("B", 19792)):
+                report[key] = {}
+                stage(key + "/bootstrap")
+                machines[key] = Machine(root, key, port, stack, report[key])
+                machines[key].ready()
+            stage("bridge")
             if machines["A"].identity == machines["B"].identity:
                 raise RuntimeError("duplicate environment")
             stack.callback(sim, "pbcopy")
             server = stack.enter_context(HTTPServer(("127.0.0.1", 19793), Handler))
             Thread(target=server.serve_forever, daemon=True).start()
             stack.callback(server.shutdown)
+            stage("xcodebuild")
             test = subprocess.Popen(command)
             stack.callback(stop, test)
             code = test.wait(timeout=900)
+            report["testExitCode"] = code
             if code or report["completed"] != STEPS or not verify(machines):
                 raise SystemExit(code or 1)
+            stage("cleanup")
         report["passed"] = True
+        report["stage"] = "done"
+    except BaseException as exc:
+        report["error"] = type(exc).__name__
+        raise
     finally:
-        evidence.write_text(json.dumps(report, indent=2) + "\n")
+        stage(report.get("stage", "setup"))
 
 
 if __name__ == "__main__":
