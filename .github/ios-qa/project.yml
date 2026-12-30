@@ -1,0 +1,44 @@
+name: C3Acceptance
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  Harness:
+    type: application
+    platform: iOS
+    sources: [Harness.swift]
+    info:
+      path: Harness-Info.plist
+      properties:
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: tech.ziqi.qa.harness
+  Smoke:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/Smoke.swift]
+    info:
+      path: Smoke-Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: tech.ziqi.qa.smoke
+      TEST_TARGET_NAME: Harness
+    dependencies:
+      - target: Harness
+schemes:
+  Acceptance:
+    build:
+      targets:
+        Harness: all
+        Smoke: [test]
+    test:
+      targets: [Smoke]
