@@ -24,7 +24,7 @@ jobs:
       github.sha == inputs.sha && inputs.confirm == '0.1.18-2'
     environment: c3-macos-signing
     concurrency: c3-macos-signing
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     defaults:
       run:
