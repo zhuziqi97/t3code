@@ -1,6 +1,6 @@
 import { type ConvenePairing } from "@t3tools/contracts/convene";
 import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { msg } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { useTranslate } from "../../i18n";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -27,11 +27,18 @@ export function useConveneStatus(environmentId: EnvironmentId) {
   return useAtomValue(conveneEnvironment.status({ environmentId, input: {} }));
 }
 
-export function ConveneConnectionPanel({ environmentId }: { environmentId: EnvironmentId }) {
-  return <ConveneConnectionPanelContent key={environmentId} environmentId={environmentId} />;
+type PanelProps = { environmentId: EnvironmentId; computerName?: string };
+export function ConveneConnectionPanel(props: PanelProps) {
+  return <ConveneConnectionPanelContent key={props.environmentId} {...props} />;
 }
 
-function ConveneConnectionPanelContent({ environmentId }: { environmentId: EnvironmentId }) {
+function ConveneConnectionPanelContent({ environmentId, computerName }: PanelProps) {
+  const gt = useGT();
+  const [removal, setRemoval] = useState<{
+    operation: "disconnect" | "disconnect-local";
+    runnerId: string | null;
+    baseUrl: string | null;
+  } | null>(null);
   const t = useTranslate();
   const urlId = useId();
   const result = useConveneStatus(environmentId);
@@ -54,6 +61,8 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const paired = status?.runnerId !== null && status?.runnerId !== undefined;
+  if (removal && (removal.runnerId !== status?.runnerId || removal.baseUrl !== status.baseUrl))
+    setRemoval(null);
   if (status?.runnerId === null && addressDraft !== null) setAddressDraft(null);
   const connectionError = (
     cause: unknown,
@@ -270,7 +279,40 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
         <p className="text-sm text-muted-foreground">{t("convene.connection.noPermission")}</p>
       )}
       {paired ? (
-        addressDraft !== null ? (
+        removal ? (
+          <div className="space-y-2" role="group" aria-label={gt`Confirm unpairing`}>
+            <p className="wrap-anywhere text-sm font-medium">
+              {removal.operation === "disconnect"
+                ? gt`Unpair computer`
+                : t("convene.connection.localDisconnect")}{" "}
+              · {computerName || status?.runnerId}
+            </p>
+            {removal.operation === "disconnect" && (
+              <p className="text-sm">{gt`Other devices will need this computer to be paired again before they can access it through Convene.`}</p>
+            )}
+            <p className="text-sm">{gt`This removes Convene project links and MCP configuration from this computer. Local projects and sessions are kept.`}</p>
+            {removal.operation === "disconnect-local" && (
+              <p className="text-sm">{t("convene.connection.localDisconnectDescription")}</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={busy} onClick={() => setRemoval(null)}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={busy || !permitted}
+                onClick={() => {
+                  setRemoval(null);
+                  void run({ operation: removal.operation });
+                }}
+              >
+                {removal.operation === "disconnect"
+                  ? gt`Confirm unpairing`
+                  : gt`Confirm local removal`}
+              </Button>
+            </div>
+          </div>
+        ) : addressDraft !== null ? (
           <form
             className="space-y-3"
             onSubmit={(event) => {
@@ -305,7 +347,7 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
         ) : (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">
-              {t("convene.connection.disconnectDescription")}
+              {gt`Pairing lets other devices access this computer through Convene.`} {computerName}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -328,9 +370,16 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
               <Button
                 variant="outline"
                 disabled={busy || !permitted}
-                onClick={() => void run({ operation: "disconnect" })}
+                onClick={() =>
+                  status &&
+                  setRemoval({
+                    operation: "disconnect",
+                    runnerId: status.runnerId,
+                    baseUrl: status.baseUrl,
+                  })
+                }
               >
-                {t("convene.connection.disconnect")}
+                {gt`Unpair computer`}
               </Button>
             </div>
             {(status?.phase === "offline" || disconnectFailed) && (
@@ -341,7 +390,14 @@ function ConveneConnectionPanelContent({ environmentId }: { environmentId: Envir
                 <Button
                   variant="outline"
                   disabled={busy || !permitted}
-                  onClick={() => void run({ operation: "disconnect-local" })}
+                  onClick={() =>
+                    status &&
+                    setRemoval({
+                      operation: "disconnect-local",
+                      runnerId: status.runnerId,
+                      baseUrl: status.baseUrl,
+                    })
+                  }
                 >
                   {t("convene.connection.localDisconnect")}
                 </Button>

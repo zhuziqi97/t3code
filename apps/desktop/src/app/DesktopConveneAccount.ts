@@ -35,7 +35,11 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 
 export class DesktopConveneAccountError extends Schema.TaggedError<DesktopConveneAccountError>()(
   "DesktopConveneAccountError",
-  { detail: Schema.String, denied: Schema.optionalKey(Schema.Boolean) },
+  {
+    detail: Schema.String,
+    denied: Schema.optionalKey(Schema.Boolean),
+    unavailableAt: Schema.optionalKey(Schema.Literals(["open", "activation"])),
+  },
 ) {
   override get message() {
     return this.detail;
@@ -47,6 +51,7 @@ export class DesktopConveneAccount extends Context.Service<
   {
     readonly liveConnections: Effect.Effect<ReadonlyMap<string, string>>;
     readonly get: Effect.Effect<Account | null, DesktopConveneAccountError>;
+    readonly cancelSignIn: Effect.Effect<void>;
     readonly signIn: (base: string) => Effect.Effect<Account | null, DesktopConveneAccountError>;
     readonly signOut: Effect.Effect<void, DesktopConveneAccountError>;
     readonly list: Effect.Effect<ReadonlyArray<DesktopConveneComputer>, DesktopConveneAccountError>;
@@ -192,6 +197,9 @@ const make = Effect.gen(function* () {
       catch: (cause) =>
         new DesktopConveneAccountError({
           denied: isDenial(cause),
+          ...(isHttpError(cause) && cause.unavailableAt
+            ? { unavailableAt: cause.unavailableAt }
+            : {}),
           detail: isHttpError(cause)
             ? cause.message
             : "Could not complete the Convene account request.",
@@ -249,6 +257,7 @@ const make = Effect.gen(function* () {
       }),
     );
 
+  let pendingConsent: AbortController | undefined;
   return DesktopConveneAccount.of({
     liveConnections: Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
@@ -261,44 +270,56 @@ const make = Effect.gen(function* () {
       );
     }),
     get: run(async () => publicAccount(await runPromise(readAccount))),
+    // The pending sign-in holds the account lock until the browser returns.
+    cancelSignIn: Effect.sync(() => pendingConsent?.abort()),
     signIn: Effect.fn("DesktopConveneAccount.signIn")((baseValue: string) =>
       run(async (signal) => {
-        const existing = await runPromise(readAccount);
-        if (existing) return publicAccount(existing);
-        const base = normalizeConvenePlatform(baseValue.trim() || DEFAULT_CONVENE_PLATFORM);
-        const available = await runPromise(storage.isEncryptionAvailable);
-        const backend = await runPromise(storage.selectedStorageBackend);
-        if (!available || Option.getOrNull(backend) === "basic_text") {
-          throw new Error("Desktop account storage requires an operating system keyring.");
-        }
-        const consent = await requestConveneConsent(
-          base,
-          "C3 Code Desktop",
-          async (url) => {
-            if (!(await runPromise(shell.openExternal(url)))) {
-              throw new Error("Could not open the system browser.");
-            }
-          },
-          AbortSignal.any([signal, AbortSignal.timeout(180_000)]),
-        );
-        if (!consent) return null;
-        const api = conveneDesktopApi(base);
-        const grant = await api.exchange(consent);
-        const account = {
-          base,
-          deviceId: grant.device_id,
-          username: grant.username,
-          displayName: grant.display_name,
-          refreshToken: grant.refresh_token,
-        };
+        const controller = new AbortController();
+        pendingConsent = controller;
         try {
-          await runPromise(saveAccount(account));
-        } catch (error) {
-          await api.logout(account).catch(() => {});
-          throw error;
+          const existing = await runPromise(readAccount);
+          if (existing) return publicAccount(existing);
+          const base = normalizeConvenePlatform(baseValue.trim() || DEFAULT_CONVENE_PLATFORM);
+          const available = await runPromise(storage.isEncryptionAvailable);
+          const backend = await runPromise(storage.selectedStorageBackend);
+          if (!available || Option.getOrNull(backend) === "basic_text") {
+            throw new Error("Desktop account storage requires an operating system keyring.");
+          }
+          const consent = await requestConveneConsent(
+            base,
+            "C3 Code Desktop",
+            async (url) => {
+              if (!(await runPromise(shell.openExternal(url)))) {
+                throw new Error("Could not open the system browser.");
+              }
+            },
+            AbortSignal.any([signal, controller.signal, AbortSignal.timeout(180_000)]),
+          );
+          if (!consent || controller.signal.aborted) return null;
+          const api = conveneDesktopApi(base);
+          const grant = await api.exchange(consent);
+          const account = {
+            base,
+            deviceId: grant.device_id,
+            username: grant.username,
+            displayName: grant.display_name,
+            refreshToken: grant.refresh_token,
+          };
+          if (controller.signal.aborted) {
+            await api.logout(account);
+            return null;
+          }
+          try {
+            await runPromise(saveAccount(account));
+          } catch (error) {
+            await api.logout(account).catch(() => {});
+            throw error;
+          }
+          access = grant;
+          return publicAccount(account);
+        } finally {
+          pendingConsent = undefined;
         }
-        access = grant;
-        return publicAccount(account);
       }),
     ),
     signOut: run(async () => {

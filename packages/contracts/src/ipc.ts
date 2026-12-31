@@ -1213,6 +1213,14 @@ export const DesktopConveneConnectionSchema = Schema.Struct({
 });
 export type DesktopConveneConnection = typeof DesktopConveneConnectionSchema.Type;
 
+export const DesktopConveneOpenResultSchema = Schema.NullOr(
+  Schema.Union([
+    DesktopConveneConnectionSchema,
+    Schema.Struct({ unavailableAt: Schema.Literals(["open", "activation"]) }),
+  ]),
+);
+export type DesktopConveneOpenResult = typeof DesktopConveneOpenResultSchema.Type;
+
 export const DesktopConveneOpenComputerSchema = Schema.Struct({
   runnerId: Schema.String.check(Schema.isUUID()),
   expectedEnvironmentId: Schema.optionalKey(EnvironmentId),
@@ -1224,9 +1232,10 @@ export interface DesktopBridge {
     readonly onRevoked: (listener: (deviceId: string) => void) => () => void;
     readonly get: () => Promise<DesktopConveneAccount | null>;
     readonly signIn: (base: string) => Promise<DesktopConveneAccount | null>;
+    readonly cancelSignIn: () => Promise<void>;
     readonly signOut: () => Promise<void>;
     readonly list: () => Promise<ReadonlyArray<DesktopConveneComputer>>;
-    readonly open: (input: DesktopConveneOpenComputer) => Promise<DesktopConveneConnection | null>;
+    readonly open: (input: DesktopConveneOpenComputer) => Promise<DesktopConveneOpenResult>;
     readonly close: (runnerId: string) => Promise<void>;
   };
   isCustomFrontend?: () => boolean;

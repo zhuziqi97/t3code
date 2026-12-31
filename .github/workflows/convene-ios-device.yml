@@ -1,0 +1,49 @@
+name: C3 iOS unsigned device archive
+
+on:
+  push:
+    branches: [ci/c3-ios-device-1.0.2-18]
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: convene
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "true"
+    defaults:
+      run:
+        working-directory: apps/mobile
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --frozen-lockfile --filter=@t3tools/mobile... --filter=@t3tools/scripts... --filter=@t3tools/monorepo
+          save-pnpm-store: "false"
+      - name: Generate C3 native targets
+        run: |
+          xcodebuild -version
+          node node_modules/expo/bin/cli prebuild --platform ios --no-install --template ./node_modules/expo/template.tgz
+          pod install --project-directory=ios
+      - name: Archive for iPhoneOS without signing and check both targets
+        working-directory: .
+        env:
+          C3_ARCHIVE_PATH: ${{ runner.temp }}/C3Code.xcarchive
+        run: |
+          node scripts/c3-ios/archive-unsigned.ts
+          app="$C3_ARCHIVE_PATH/Products/Applications/C3Code.app"
+          test -s "$app/main.jsbundle"
+          for bundle in "$app" "$app"/PlugIns/*.appex; do
+            exe=$(plutil -extract CFBundleExecutable raw "$bundle/Info.plist")
+            lipo "$bundle/$exe" -verify_arch arm64
+            xcrun vtool -show-build "$bundle/$exe" | grep -E 'platform +IOS$'
+            plutil -p "$bundle/PrivacyInfo.xcprivacy"
+          done

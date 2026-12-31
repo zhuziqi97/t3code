@@ -234,7 +234,8 @@ export function PlatformGate(props: {
   };
   const mismatch =
     props.requiredAccountKey !== undefined &&
-    (account === null || props.requiredAccountKey !== platformAccountKey(account));
+    account !== null &&
+    props.requiredAccountKey !== platformAccountKey(account);
   if (ready && !mismatch && account?.platformData) {
     return (
       <View key={platformAccountKey(account)} className="flex-1">

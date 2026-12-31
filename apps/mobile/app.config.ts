@@ -577,7 +577,24 @@ if (isConveneBuild) {
   };
   config.version = release.version;
   config.android = { ...config.android, versionCode: release.build };
-  config.ios = { ...config.ios, buildNumber: String(release.build) };
+  config.ios = {
+    ...config.ios,
+    buildNumber: String(release.build),
+    ...(!isIosPersonalTeamBuild && {
+      privacyManifests: {
+        NSPrivacyAccessedAPITypes: [
+          {
+            NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+            NSPrivacyAccessedAPITypeReasons: ["1C8F.1"],
+          },
+          {
+            NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+            NSPrivacyAccessedAPITypeReasons: ["C617.1"],
+          },
+        ],
+      },
+    }),
+  };
 }
 
 export default config;

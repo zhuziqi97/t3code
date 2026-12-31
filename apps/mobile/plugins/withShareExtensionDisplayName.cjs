@@ -4,7 +4,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { withDangerousMod, withXcodeProject } = require("expo/config-plugins");
+const { IOSConfig, withDangerousMod, withXcodeProject } = require("expo/config-plugins");
 
 const TARGET_NAME = "expo-sharing-extension";
 
@@ -59,6 +59,31 @@ function withExtensionDisplayNameBuildSetting(config, displayName) {
       throw new Error(
         `${TARGET_NAME} Xcode target was not generated. Register withShareExtensionDisplayName before expo-sharing.`,
       );
+    }
+    if (cfg.extra?.appVariant === "convene") {
+      // CocoaPods aggregates SDK reasons for the app only. The extension has its own resources.
+      const filepath = "PrivacyInfo.xcprivacy";
+      fs.copyFileSync(
+        path.join(__dirname, "ShareExtension.xcprivacy"),
+        path.join(cfg.modRequest.platformProjectRoot, TARGET_NAME, filepath),
+      );
+      // expo-sharing names this phase "Embed Foundation Extensions". xcode's
+      // default "Resources" lookup would instead add both files to the main app.
+      const resources = targetEntry[1].buildPhases
+        .map(({ value }) => objects.PBXResourcesBuildPhase[value])
+        .find(Boolean);
+      if (!resources) throw new Error(`Missing resources phase for ${TARGET_NAME}.`);
+      IOSConfig.XcodeUtils.addFileToGroupAndLink({
+        filepath,
+        groupName: TARGET_NAME,
+        project: cfg.modResults,
+        targetUuid: targetEntry[0],
+        addFileToProject({ project, file }) {
+          project.addToPbxFileReferenceSection(file);
+          project.addToPbxBuildFileSection(file);
+          resources.files.push({ value: file.uuid, comment: filepath });
+        },
+      });
     }
     const target = targetEntry[1];
     const configurationList = stripComments(objects.XCConfigurationList)[

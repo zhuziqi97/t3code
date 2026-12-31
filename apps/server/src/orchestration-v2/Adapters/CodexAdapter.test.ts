@@ -1880,6 +1880,52 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect(
+    "uses the current project Convene MCP grant on start and resume only when enabled",
+    () =>
+      Effect.gen(function* () {
+        const scenario = "project-convene";
+        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const session = {
+          environmentId: EnvironmentId.make("environment-codex-mcp"),
+          threadId: ThreadId.make(`thread-${scenario}`),
+          providerSessionId: "provider-session-project-convene",
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          endpoint: "http://127.0.0.1:43123/mcp",
+          authorizationHeader: "Bearer internal",
+          browserToolsAvailable: true,
+        };
+        const endpoint = "http://127.0.0.1:43123/convene/mcp";
+        const grant = (authorizationHeader: string) => ({
+          convene: { endpoint, authorizationHeader },
+        });
+        yield* sessions.set({ ...session, additionalServers: grant("Bearer first") });
+        const { controller, thread, harness } = yield* openCodexHarness({ scenario });
+        yield* sessions.set({ ...session, additionalServers: grant("Bearer renewed") });
+        yield* thread.resume();
+        const disabled = ThreadId.make("thread-disabled-convene");
+        yield* sessions.set({ ...session, threadId: disabled, additionalServers: {} });
+        yield* harness.ensureThread({ threadId: disabled });
+        const configs = controller
+          .requests()
+          .filter(({ method }) => method === "thread/start" || method === "thread/resume")
+          .map(({ params }) => (params as { config: Record<string, unknown> }).config);
+        assert.deepEqual(
+          configs.map((config) => config["mcp_servers.convene"]),
+          [
+            { url: endpoint, http_headers: { Authorization: "Bearer first" } },
+            { url: endpoint, http_headers: { Authorization: "Bearer renewed" } },
+            undefined,
+          ],
+        );
+        for (const config of configs) {
+          assert.property(config, "mcp_servers.t3-code");
+          assert.property(config, "mcp_servers.t3-code-direct");
+          assert.notProperty(config, "mcp_servers");
+        }
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("adds session MCP servers, stdio thread ids, user MCP servers and skill switches", () =>
     Effect.gen(function* () {
       const scenario = "launch-mcp-servers";
@@ -1892,6 +1938,12 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer secret-codex-token",
         browserToolsAvailable: true,
+        additionalServers: {
+          convene: {
+            endpoint: "http://127.0.0.1:43123/convene/mcp",
+            authorizationHeader: "Bearer project",
+          },
+        },
         relayCommands: (session) =>
           Effect.sync(() => {
             relayed ??= session.tools?.servers.flatMap(({ name, transport, eager }) =>
@@ -1968,6 +2020,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
               ? Effect.succeed({
                   config: {
                     mcp_servers: {
+                      codex_apps: { url: "https://apps.example.test/mcp" },
                       envprobe: { command: "python3", env: { FOO: "bar" } },
                       playwright: {
                         command: "npx",
@@ -2039,6 +2092,11 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       // A command it already has under that name stays a command, not a relay address.
       assert.deepEqual(relayed, ["managed", "devtools"]);
       assert.equal(config["mcp_servers.remote.enabled"], false);
+      assert.notProperty(config, "mcp_servers.codex_apps");
+      assert.deepEqual(config["mcp_servers.convene"], {
+        url: "http://127.0.0.1:43123/convene/mcp",
+        http_headers: { Authorization: "Bearer project" },
+      });
       assert.deepEqual(config["mcp_servers.linear"], {
         url: "https://mcp.linear.app/mcp",
         http_headers: { Authorization: "Bearer lin" },

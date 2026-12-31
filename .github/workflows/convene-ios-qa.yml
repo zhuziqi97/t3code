@@ -1,0 +1,98 @@
+name: C3 iOS Build 18 acceptance
+
+on:
+  push:
+    branches: [ci/c3-ios-qa-1.0.2-18]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  acceptance:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Verify frozen simulator artifact and prepare XCTest
+        id: prepare
+        working-directory: .github/ios-qa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          repo=repos/zhuziqi97/t3code
+          run=52436906241
+          artifact=18113431671
+          sha=069200144b9f9ebde60a45253d89b1e44435d25e
+          digest=9674a737b85de2ee04c1771be6bcad0b26781d7a7d9881a32d9df96c573057d1
+          gh api "$repo/actions/runs/$run" | jq -e --arg sha "$sha" '
+            .head_sha == $sha and .conclusion == "success" and .event == "push" and
+            .path == ".github/workflows/convene-ios.yml" and .head_branch == "ci/c3-0182-build18-rc1"'
+          gh api "$repo/actions/artifacts/$artifact" | jq -e --arg sha "$sha" --arg digest "$digest" '
+            select(.id == 18113431671 and .workflow_run.id == 52436906241 and
+                   .workflow_run.head_sha == $sha and .expired == false and
+                   .digest == ("sha256:" + $digest) and .name == "C3Code-1.0.2-18-ios-simulator-arm64")
+            | {id,name,digest,workflow_run}' > "$RUNNER_TEMP/evidence/source.json"
+          gh api "$repo/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/archive.zip"
+          cd "$RUNNER_TEMP"
+          echo "$digest  archive.zip" | shasum -a 256 -c -
+          unzip -q archive.zip C3Code.app.zip
+          cd "$GITHUB_WORKSPACE/.github/ios-qa"
+          python3 verify.py "$RUNNER_TEMP" | tee "$RUNNER_TEMP/evidence/package.txt"
+          ditto -x -k "$RUNNER_TEMP/C3Code.app.zip" "$RUNNER_TEMP"
+      - name: Generate isolated test harness
+        id: harness
+        working-directory: .github/ios-qa
+        run: |
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Signed-out controls and system sharing
+        working-directory: .github/ios-qa
+        run: |
+          failed=0
+          for language in Chinese English; do
+            bash run.sh Smoke "$language" || failed=1
+            bash run.sh Share "$language" || failed=1
+          done
+          exit "$failed"
+      - name: Install frozen server dependencies
+        id: dependencies
+        if: ${{ !cancelled() && steps.harness.outcome == 'success' }}
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --frozen-lockfile --filter=t3... --filter=@t3tools/scripts... --filter=@t3tools/monorepo
+          save-pnpm-store: "false"
+      - name: Compile local business fixtures
+        id: business
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          node -e 'if (process.versions.node.split(".")[0] !== "26") process.exit(1)'
+          (cd apps/server && vp pack)
+          test -s apps/server/dist/bin.mjs
+          cd .github/ios-qa
+          test -s Tests/Business.swift
+          test -s fixtures/run.sh
+          test -s fixtures/business.py
+          sed 's|Tests/Smoke.swift|Tests/Business.swift|' project.yml > business.yml
+          xcodegen generate --spec business.yml
+      - name: Local business journeys
+        if: ${{ !cancelled() && steps.business.outcome == 'success' }}
+        working-directory: .github/ios-qa
+        run: |
+          failed=0
+          for language in Chinese English; do
+            bash run.sh Business "$language" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: C3-iOS-1.0.2-18-acceptance
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 7

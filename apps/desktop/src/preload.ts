@@ -215,6 +215,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       return () => ipcRenderer.removeListener(IpcChannels.CONVENE_REVOKED_CHANNEL, handler);
     },
     get: () => ipcRenderer.invoke(IpcChannels.GET_CONVENE_ACCOUNT_CHANNEL),
+    cancelSignIn: () => ipcRenderer.invoke(IpcChannels.CANCEL_CONVENE_SIGN_IN_CHANNEL),
     signIn: (base) => ipcRenderer.invoke(IpcChannels.SIGN_IN_CONVENE_CHANNEL, base),
     signOut: () => ipcRenderer.invoke(IpcChannels.SIGN_OUT_CONVENE_CHANNEL),
     list: () => ipcRenderer.invoke(IpcChannels.LIST_CONVENE_COMPUTERS_CHANNEL),

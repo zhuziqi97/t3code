@@ -53,18 +53,35 @@ const decodeOpen = Schema.decodeUnknownSync(Open);
 const decodeActivation = Schema.decodeUnknownSync(Activation);
 const decodeSessionId = Schema.decodeUnknownOption(Schema.Struct({ session_id: Uuid }));
 
+const RequestStage = Schema.Literals(["refresh", "list", "close", "open", "activation"]);
+
 export class ConveneDesktopHttpError extends Schema.TaggedError<ConveneDesktopHttpError>()(
   "ConveneDesktopHttpError",
-  { status: Schema.Number, invalidCredentials: Schema.optionalKey(Schema.Boolean) },
+  {
+    status: Schema.Number,
+    invalidCredentials: Schema.optionalKey(Schema.Boolean),
+    stage: Schema.optionalKey(RequestStage),
+  },
 ) {
+  get unavailableAt() {
+    return this.status === 503 && (this.stage === "open" || this.stage === "activation")
+      ? this.stage
+      : undefined;
+  }
+
   override get message() {
+    if (this.stage) return `Convene ${this.stage} failed (HTTP ${this.status}).`;
     return `Convene request failed (HTTP ${this.status}).`;
   }
 }
 
 async function request(
   url: string,
-  input: { readonly body?: object; readonly token?: string; readonly activation?: true } = {},
+  input: {
+    readonly body?: object;
+    readonly token?: string;
+    readonly stage?: typeof RequestStage.Type;
+  },
 ) {
   const response = await fetch(url, {
     method: input.body ? "POST" : "GET",
@@ -82,11 +99,12 @@ async function request(
     const failure = response.status === 401 ? await response.json().catch(() => null) : null;
     throw new ConveneDesktopHttpError({
       status: response.status,
+      ...(input.stage ? { stage: input.stage } : {}),
       invalidCredentials: isInvalidCredentials(failure),
     });
   }
   const payload: unknown = await response.json();
-  if (input.activation) return payload;
+  if (input.stage === "activation") return payload;
   if (
     !payload ||
     typeof payload !== "object" ||
@@ -114,7 +132,7 @@ function verifyAccess<A extends AccountAccess>(access: A, deviceId = access.devi
 export function conveneDesktopApi(base: string) {
   const root = `${base}/api/v1/desktop`;
   const close = (session_id: string, token: string) =>
-    request(`${root}/runners/close`, { body: { session_id }, token });
+    request(`${root}/runners/close`, { body: { session_id }, token, stage: "close" });
 
   return {
     exchange: async (body: { readonly code: string; readonly code_verifier: string }) =>
@@ -123,6 +141,7 @@ export function conveneDesktopApi(base: string) {
       verifyAccess(
         decodeAccess(
           await request(`${root}/refresh`, {
+            stage: "refresh",
             body: { device_id: account.deviceId, refresh_token: account.refreshToken },
           }),
         ),
@@ -133,10 +152,11 @@ export function conveneDesktopApi(base: string) {
         body: { device_id: account.deviceId, refresh_token: account.refreshToken },
       }),
     list: async (token: string) =>
-      decodeConveneRunners(await request(`${root}/runners`, { token })),
+      decodeConveneRunners(await request(`${root}/runners`, { token, stage: "list" })),
     close,
     open: async (runnerId: string, token: string) => {
       const payload = await request(`${root}/runners/open`, {
+        stage: "open",
         body: { runner_id: runnerId, transport: "CLOUD" },
         token,
       });
@@ -158,7 +178,7 @@ export function conveneDesktopApi(base: string) {
         const grant = decodeActivation(
           await request(activationUrl, {
             body: { handoff: route.activation_token },
-            activation: true,
+            stage: "activation",
           }),
         );
         if (!grant.access_token.startsWith("convene-desktop-session-")) {
