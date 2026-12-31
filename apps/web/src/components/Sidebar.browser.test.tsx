@@ -469,6 +469,11 @@ describe("sidebar project row variants", () => {
     expect(pinned.element().textContent?.match(/Laptop/g)).toHaveLength(1);
     const otherPin = screen.getByRole("button", { name: /^Thread 2.*Studio/ }).element();
     expect(otherPin.textContent).toContain("Studio");
+    expect(otherPin.textContent).toContain("🧭");
+    expect(otherPin.textContent).not.toContain("Atlas");
+    await act(() =>
+      persistClientSettingsPatch({ sidebarRowLayout: { hidden: ["projectIcon"] } }, async () => {}),
+    );
     expect(otherPin.textContent).toContain("Atlas");
     const studio = screen.getByRole("button", { name: /Studio/, expanded: true }).first();
     await studio.click();

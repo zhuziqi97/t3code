@@ -259,6 +259,7 @@ const DIMMED_PROJECT_ICON_CLASS_NAME =
   "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0";
 
 export function SidebarProviderStack(props: {
+  currentOnly?: boolean;
   thread: SidebarThreadSummary;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
 }) {
@@ -282,7 +283,7 @@ export function SidebarProviderStack(props: {
       iconClassName="opacity-60"
     />
   );
-  if (stack.length === 1) {
+  if (props.currentOnly || stack.length === 1) {
     return <span className="inline-flex shrink-0 items-center">{current}</span>;
   }
   return (
@@ -380,7 +381,7 @@ function SidebarThreadTooltip({
               />
             ) : null}
             <div
-              className="min-w-0 truncate text-foreground/75"
+              className="min-w-0 wrap-anywhere text-foreground/75"
               dir={textDirection(projectDisplayName)}
             >
               {projectDisplayName}
@@ -444,7 +445,7 @@ function SidebarThreadTooltip({
         {previousProviderNames.length > 0 ? (
           <div className="flex min-w-0 items-center gap-2">
             <ArrowRightLeftIcon className="size-3 shrink-0 stroke-muted-foreground" />
-            <div className="min-w-0 truncate text-foreground/75">
+            <div className="min-w-0 wrap-anywhere text-foreground/75">
               {t("thread.handoff.from")}
               {previousProviderNames.join(", ")}
             </div>
@@ -850,6 +851,7 @@ type SidebarThreadRowProps = {
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
+  defaultMachinePin?: boolean;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -1580,8 +1582,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const branchName = checkoutThread.branch ? (
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
+  const machineLine =
+    props.defaultMachinePin === true && projectFavicon !== null && displayEnvironmentLabel !== null;
   const providerIcon = (
     <SidebarProviderStack
+      currentOnly={machineLine}
       thread={thread}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
     />
@@ -1623,6 +1628,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "projectIcon":
         return projectFavicon;
       case "projectName":
+        if (machineLine) return null;
         return props.projectDisplayName ? (
           <span
             className={cn(
@@ -1642,7 +1648,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             label={displayEnvironmentLabel}
             machine={props.environmentMachine}
             compact={token.form === "compact"}
-            className={sidebarRowItemFlexClassName(token, titleStretches)}
+            className={machineLine ? "flex-1" : sidebarRowItemFlexClassName(token, titleStretches)}
           />
         );
       case "branch":
@@ -1675,6 +1681,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         );
       case "spacer":
+        if (machineLine) return null;
         return (
           <span
             className={cn(

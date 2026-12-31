@@ -4245,6 +4245,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
                           environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
                           showSourceEnvironment={needsMachine || multiline}
+                          defaultMachinePin={
+                            section === "pinned" &&
+                            needsMachine &&
+                            !customMultiline &&
+                            rowVariant !== "folder"
+                          }
                           inProjectFolder={folderRow !== undefined}
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
