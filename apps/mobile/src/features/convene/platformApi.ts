@@ -78,8 +78,13 @@ export function createConvenePlatformApi(
       message.kind === "issue"
         ? markIssueRead(message.activity_id)
         : call("/inbox/read", { slug: message.slug, attention_at: message.attention_at }),
-    markAllRead: (summary: ConveneMobileInboxSummary) =>
-      call("/inbox/read-all", { through: summary.server_time }),
+    markAllRead: async (summary: ConveneMobileInboxSummary) => {
+      const through = summary.server_time;
+      if (summary.unread_count > 0) await call("/inbox/read-all", { through });
+      if (summary.unread_agent_issue_count) {
+        await call("/inbox/issue/read-all", { through, source_group: "AGENT" });
+      }
+    },
     issues: (
       filter: ConveneIssueFilter,
       project: string | null,

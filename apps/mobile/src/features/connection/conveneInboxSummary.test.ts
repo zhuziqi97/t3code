@@ -52,6 +52,29 @@ describe("Convene inbox summary", () => {
     expect(changes).toHaveBeenCalledTimes(3);
   });
 
+  it("counts every unread source once, including agent-only updates, across refreshes", async () => {
+    const load = vi
+      .fn<() => Promise<ConveneMobileInboxSummary>>()
+      .mockResolvedValueOnce({ ...summary(2, "first"), unread_agent_issue_count: 8 })
+      .mockResolvedValueOnce({ ...summary(0, "partial"), unread_agent_issue_count: 8 })
+      .mockResolvedValueOnce({ ...summary(0, "read"), unread_agent_issue_count: 0 })
+      .mockResolvedValueOnce({ ...summary(99, "new"), unread_agent_issue_count: 1 });
+    const store = createConveneInboxSummary(load);
+    const owner = account("owner", true);
+    store.setAccount(owner);
+    await store.refresh();
+    expect(store.badge()).toBe("10");
+    await store.refresh(true, owner);
+    expect(store.badge()).toBe("8");
+    await store.refresh(true, owner);
+    expect(store.badge()).toBeUndefined();
+    store.setAccount(account("other", true));
+    await store.refresh();
+    expect(store.badge()).toBe("99+");
+    await expect(store.refresh(true, owner)).resolves.toBeNull();
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+
   it("drops older results after a read, account switch or authorization loss", async () => {
     const beforeRead = Promise.withResolvers<ConveneMobileInboxSummary>();
     const beforeSwitch = Promise.withResolvers<ConveneMobileInboxSummary>();

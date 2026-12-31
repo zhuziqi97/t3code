@@ -1358,6 +1358,36 @@ it("pages through the original snapshot but marks through the displayed count an
   });
 });
 
+it("marks both inbox sources through one cutoff and surfaces partial failure for retry", async () => {
+  let fail = true;
+  const calls = stubPlatform(({ path }) => {
+    if (path === refreshPath) return ok(credential);
+    if (path === "/api/v1/inbox/read-all") return ok({});
+    if (path === "/api/v1/inbox/issue/read-all") {
+      if (fail) throw new Error("agent write failed");
+      return ok({});
+    }
+    throw new Error(path);
+  });
+  const auth = createConveneAccess(
+    () => account,
+    () => 0,
+  );
+  const api = createConvenePlatformApi(account, auth.withConvenePlatformAccess);
+  const mixed = { ...inbox, unread_agent_issue_count: 8 };
+  await expect(api.markAllRead(mixed)).rejects.toThrow("agent write failed");
+  expect(calls.slice(-2)).toMatchObject([
+    { path: "/api/v1/inbox/read-all", body: { through: now } },
+    { path: "/api/v1/inbox/issue/read-all", body: { through: now, source_group: "AGENT" } },
+  ]);
+  fail = false;
+  const before = calls.length;
+  await api.markAllRead({ ...mixed, unread_count: 0 });
+  expect(calls.slice(before)).toMatchObject([
+    { path: "/api/v1/inbox/issue/read-all", body: { through: now, source_group: "AGENT" } },
+  ]);
+});
+
 it("keeps announcements distinct from issue reads and requests the linked comment directly", async () => {
   const calls = stubPlatform(({ path }) => (path === refreshPath ? ok(credential) : ok({})));
   const auth = createConveneAccess(

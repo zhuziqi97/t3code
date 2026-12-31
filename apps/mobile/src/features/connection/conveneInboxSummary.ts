@@ -6,6 +6,13 @@ import { platformAccountKey, type SavedConveneAccount } from "./conveneAccountSt
 
 const isConveneHttpError = Schema.is(ConveneHttpError);
 
+// The default inbox lists all sources, but unread_count covers only notices and members.
+export function conveneInboxBadge(summary: ConveneMobileInboxSummary | null) {
+  if (!summary) return undefined;
+  const unread = summary.unread_count + (summary.unread_agent_issue_count ?? 0);
+  return unread > 99 ? "99+" : unread > 0 ? String(unread) : undefined;
+}
+
 export function createConveneInboxSummary(
   load: (account: SavedConveneAccount) => Promise<ConveneMobileInboxSummary>,
 ) {
@@ -27,10 +34,7 @@ export function createConveneInboxSummary(
       return () => listeners.delete(listener);
     },
     snapshot: () => summary,
-    badge() {
-      const unread = summary?.unread_count ?? 0;
-      return unread > 99 ? "99+" : unread > 0 ? String(unread) : undefined;
-    },
+    badge: () => conveneInboxBadge(summary),
     setAccount(next: SavedConveneAccount | null) {
       consumedMentions.clear();
       account = next;
@@ -63,8 +67,9 @@ export function createConveneInboxSummary(
       }
       if (account === grant) await store.refresh(true);
     },
-    refresh(afterWrite = false) {
-      if (!account?.platformData) return Promise.resolve(null);
+    refresh(afterWrite = false, owner = account) {
+      if (!account?.platformData || owner?.identity !== account.identity)
+        return Promise.resolve(null);
       if (pending && !afterWrite) return pending;
       const request = load(account)
         .then(

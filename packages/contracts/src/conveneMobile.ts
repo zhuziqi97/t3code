@@ -21,6 +21,7 @@ export type ConveneMobileIssueNotice = MessageBase & {
     | "UNASSIGNED"
     | "ISSUE_CREATED"
     | "COMMENT_CREATED"
+    | "STATE_CHANGED"
     | "MENTIONED";
   readonly actor_name: string | null;
   readonly number: number;
@@ -38,6 +39,7 @@ export type ConveneMobileMessage = ConveneMobileIssueNotice | ConveneMobileAnnou
 
 export type ConveneMobileInboxSummary = {
   readonly unread_count: number;
+  readonly unread_agent_issue_count?: number;
   readonly server_time: string;
 };
 

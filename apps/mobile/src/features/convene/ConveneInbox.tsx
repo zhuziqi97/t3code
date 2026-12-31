@@ -16,6 +16,7 @@ import { Menu } from "../../components/ui/Menu";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { refreshConveneInboxSummary, useConveneInboxSummary } from "../connection/conveneAccount";
+import { conveneInboxBadge } from "../connection/conveneInboxSummary";
 import type { SavedConveneAccount } from "../connection/conveneAccountStorage";
 import {
   convenePlatformApi,
@@ -51,6 +52,7 @@ const NOTICE_LABELS = {
   UNASSIGNED: msg("Assignment removed"),
   ISSUE_CREATED: msg("Issue created"),
   COMMENT_CREATED: msg("New comment"),
+  STATE_CHANGED: msg("Status updated"),
   MENTIONED: msg("Mentioned you"),
   maintenance: msg("Maintenance"),
   release: msg("Release notes"),
@@ -83,6 +85,7 @@ function InboxContent(props: {
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [cursor, setCursor] = useState(FIRST_PAGE);
   const summary = useConveneInboxSummary();
+  const count = conveneInboxBadge(summary);
   const { selectedColor, selectedTextColor } = useConveneSegmentColors();
   const [pendingWrites, setPendingWrites] = useState(0);
   const [mutationError, setMutationError] = useState<{ cause: unknown; retry: () => void } | null>(
@@ -104,13 +107,14 @@ function InboxContent(props: {
     setPendingWrites((pending) => pending + 1);
     setMutationError(null);
     void operation()
-      .then(async () => {
-        if (resetPage) setCursor(FIRST_PAGE);
-        const result = await refreshConveneInboxSummary(true);
-        if (!result) await data.refresh();
-      })
       .catch((cause) => {
         setMutationError({ cause, retry: () => markRead(operation, resetPage) });
+      })
+      .then(async () => {
+        // Mark-all may have cleared only one source before the other request failed.
+        if (resetPage) setCursor(FIRST_PAGE);
+        const result = await refreshConveneInboxSummary(true, props.account);
+        if (!result) await data.refresh();
       })
       .finally(() => setPendingWrites((pending) => pending - 1));
   };
@@ -126,7 +130,7 @@ function InboxContent(props: {
   };
   const markAllLabel = gt`Mark all as read`;
   const markAll = () => {
-    if (!summary?.unread_count || pendingWrites > 0) return;
+    if (!summary || !count || pendingWrites > 0) return;
     confirm({
       title: gt`Mark all messages as read?`,
       cancelText: gt`Cancel`,
@@ -136,8 +140,6 @@ function InboxContent(props: {
   };
   const content = data.data;
   const extraFilter = filter === "read" || filter === "issues";
-  const unread = summary?.unread_count ?? 0;
-  const count = unread > 99 ? "99+" : unread > 0 ? String(unread) : undefined;
   const filters = (
     <View className="flex-row items-center gap-[6px]">
       <ConveneSegments
@@ -208,7 +210,7 @@ function InboxContent(props: {
                 id: "mark-all-read",
                 title: markAllLabel,
                 icon: "checkmark",
-                disabled: !summary?.unread_count || pendingWrites > 0,
+                disabled: !count || pendingWrites > 0,
                 onPress: markAll,
               },
             ],
@@ -246,7 +248,11 @@ function InboxContent(props: {
                       : `announcement:${message.slug}`
                   }
                   message={message}
-                  kind={m(NOTICE_LABELS[message.kind === "issue" ? message.event : message.kind])}
+                  kind={m(
+                    message.kind === "issue"
+                      ? (NOTICE_LABELS[message.event] ?? FILTERS.issues)
+                      : (NOTICE_LABELS[message.kind] ?? NOTICE_LABELS.notice),
+                  )}
                   time={formatConveneInboxTimestamp(message.attention_at, locale, gt`Yesterday`)}
                   open={() => open(message)}
                   markRead={() => markRead(() => api.markRead(message))}
