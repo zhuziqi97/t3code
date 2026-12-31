@@ -1,0 +1,102 @@
+name: C3 iOS TestFlight
+run-name: C3 1.0.2 (18) · ${{ inputs.action }} · ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Sign and verify only, or also upload to TestFlight
+        required: true
+        type: choice
+        default: sign
+        options: [sign, upload]
+      sha:
+        description: Reviewed main commit (full SHA)
+        type: string
+        required: true
+      confirm:
+        description: Type 1.0.2(18) to confirm this build
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    # A branch can edit its own workflow. Store secrets ONLY in c3-testflight,
+    # restrict deployments to branch main (no tags), and review the exact SHA before approval.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'zhuziqi97/t3code' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && github.sha == inputs.sha &&
+      inputs.confirm == '1.0.2(18)' &&
+      (inputs.action == 'sign' || inputs.action == 'upload')
+    environment: c3-testflight
+    concurrency:
+      group: c3-ios-testflight
+      cancel-in-progress: false
+    runs-on: xcode-27
+    timeout-minutes: 100
+    env:
+      T3CODE_CONVENE_APPLE_TEAM_ID: ${{ vars.C3_TEAM_ID }}
+      APP_VARIANT: convene
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "true"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: 39197d5cb953d08d34078ae05c114e007d37236d
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: .delivery
+          sparse-checkout: |
+            scripts/c3-ios
+            scripts/c3-testflight
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check reviewed revision and action
+        env:
+          REVIEWED_SHA: ${{ inputs.sha }}
+          MODE: ${{ inputs.action }}
+        run: |
+          test "$(git -C .delivery rev-parse HEAD)" = "$REVIEWED_SHA"
+          test "$(git rev-parse HEAD)" = 39197d5cb953d08d34078ae05c114e007d37236d
+          cp -R .delivery/scripts/c3-ios .delivery/scripts/c3-testflight scripts/
+          rm -rf .delivery
+          [[ "$MODE" == sign || "$MODE" == upload ]]
+          echo "C3_IPA_PATH=$RUNNER_TEMP/C3Code-1.0.2-18.ipa" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --frozen-lockfile --filter=@t3tools/mobile... --filter=@t3tools/scripts... --filter=@t3tools/monorepo
+          save-pnpm-store: "false"
+      - name: Generate native targets without credentials
+        working-directory: apps/mobile
+        run: |
+          xcodebuild -version
+          node node_modules/expo/bin/cli prebuild --platform ios --no-install --template ./node_modules/expo/template.tgz
+          pod install --project-directory=ios
+      - name: Sign and verify both targets
+        env:
+          C3_TEAM_ID: ${{ vars.C3_TEAM_ID }}
+          C3_P12_BASE64: ${{ secrets.C3_P12_BASE64 }}
+          C3_P12_PASSWORD: ${{ secrets.C3_P12_PASSWORD }}
+          C3_APP_PROFILE_BASE64: ${{ secrets.C3_APP_PROFILE_BASE64 }}
+          C3_SHARE_PROFILE_BASE64: ${{ secrets.C3_SHARE_PROFILE_BASE64 }}
+        run: node scripts/c3-testflight/run.ts --action sign --confirm '1.0.2(18)'
+      - name: Upload verified IPA to App Store Connect
+        if: success() && inputs.action == 'upload'
+        env:
+          C3_ASC_KEY_ID: ${{ secrets.C3_ASC_KEY_ID }}
+          C3_ASC_ISSUER_ID: ${{ secrets.C3_ASC_ISSUER_ID }}
+          C3_ASC_KEY_BASE64: ${{ secrets.C3_ASC_KEY_BASE64 }}
+        run: node scripts/c3-testflight/run.ts --action upload --confirm '1.0.2(18)'
+      - name: Remove temporary IPA
+        if: always()
+        run: rm -f "$RUNNER_TEMP/C3Code-1.0.2-18.ipa"

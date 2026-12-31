@@ -35,6 +35,9 @@
       "entry": [
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
+        // The TestFlight runner starts the packaging CLI in a separate signing process.
+        "c3-ios/package.ts",
+        "c3-testflight/run.ts",
         "generate-mobile-wrapped.ts",
         "knip-schemas.ts",
         "linux-after-pack.ts",

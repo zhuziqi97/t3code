@@ -1,0 +1,129 @@
+name: C3 private macOS signing
+run-name: C3 0.1.18-2 arm64 · ${{ github.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Reviewed main commit (full SHA)
+        type: string
+        required: true
+      confirm:
+        description: Type 0.1.18-2 to sign and notarize the reviewed ARM64 DMG
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  sign:
+    if: >-
+      github.repository == 'zhuziqi97/t3code' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.sha == inputs.sha && inputs.confirm == '0.1.18-2'
+    environment: c3-macos-signing
+    concurrency: c3-macos-signing
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --frozen-lockfile --filter=@t3tools/scripts... --filter=@t3tools/monorepo
+          save-pnpm-store: "false"
+      - name: Restore the reviewed 0.1.18-2 application from run 52441440318
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONVENE_PACKAGE_TRANSPORT_KEY: ${{ secrets.CONVENE_PACKAGE_TRANSPORT_KEY }}
+        run: |
+          umask 077
+          root="$RUNNER_TEMP/c3"
+          mkdir -p "$root"/{source,stage,out}
+          chmod 755 "$root/stage"
+          gh api repos/zhuziqi97/t3code/actions/artifacts/18152207873/zip > "$root/release.zip"
+          unzip -q "$root/release.zip" convene-client-publication.enc -d "$root"
+          node scripts/convene-private-package.mjs decrypt "$root/convene-client-publication.enc" "$root/candidate"
+          dmg="$root/candidate/macos-arm64/C3-Code-0.1.18-2-arm64.dmg"
+          echo "606e516d748e41b62216ae54f434208d8609cd5af23db8858415b9fa0693b3fb  $dmg" | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$root/source" "$dmg"
+          trap 'hdiutil detach "$root/source"' EXIT
+          app="$root/stage/C3 Code.app"
+          ditto "$root/source/C3 Code.app" "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = tech.ziqi.c3code
+          ln -s /Applications "$root/stage/Applications"
+          echo "APP=$app" >> "$GITHUB_ENV"
+          echo "DMG=$root/out/C3-Code-0.1.18-2-arm64.dmg" >> "$GITHUB_ENV"
+      - name: Sign nested code, application and disk image with Developer ID
+        env:
+          TEAM: ${{ vars.C3_TEAM_ID }}
+          P12: ${{ secrets.C3_MAC_P12_BASE64 }}
+          PASSWORD: ${{ secrets.C3_MAC_P12_PASSWORD }}
+        run: |
+          umask 077
+          cd "$RUNNER_TEMP/c3"
+          export KC="$PWD/c3.keychain-db"
+          pw=$(openssl rand -hex 32)
+          security create-keychain -p "$pw" "$KC"
+          trap 'security delete-keychain "$KC"; rm -f mac.p12' EXIT
+          security set-keychain-settings -lut 7200 "$KC"
+          security unlock-keychain -p "$pw" "$KC"
+          printf %s "$P12" | base64 -D > mac.p12
+          security import mac.p12 -k "$KC" -P "$PASSWORD" -T /usr/bin/codesign >/dev/null
+          unset P12 PASSWORD
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$KC" >/dev/null
+          [[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]]
+          ID=$(security find-identity -v -p codesigning "$KC" | grep -F 'Developer ID Application:' | grep -F "($TEAM)" | awk '{print $2}')
+          [[ "$ID" =~ ^[A-F0-9]{40}$ ]]
+          export ID
+          plutil -create xml1 rights.plist
+          for right in cs.allow-jit cs.allow-unsigned-executable-memory cs.disable-library-validation automation.apple-events device.camera device.audio-input; do
+            /usr/libexec/PlistBuddy -c "Add :com.apple.security.$right bool true" rights.plist
+          done
+          export RIGHTS="$PWD/rights.plist"
+          (cd "$GITHUB_WORKSPACE" && node --input-type=module <<'JS'
+          import sign from './scripts/sign-macos.ts';
+          const { APP, KC, ID, RIGHTS } = process.env;
+          await sign({ app: APP, keychain: KC, identity: ID, platform: 'darwin',
+            identityValidation: false, preAutoEntitlements: false, preEmbedProvisioningProfile: false,
+            optionsForFile: () => ({ hardenedRuntime: true, entitlements: RIGHTS }) });
+          JS
+          )
+          codesign --verify --deep --strict "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1 | grep -Fxq "TeamIdentifier=$TEAM"
+          hdiutil create -volname 'C3 Code' -srcfolder stage -format UDZO "$DMG"
+          codesign --keychain "$KC" --timestamp --sign "$ID" "$DMG"
+          codesign --verify --strict "$DMG"
+      - name: Notarize and staple the private disk image
+        env:
+          API_KEY: ${{ secrets.C3_ASC_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.C3_ASC_KEY_ID }}
+          ISSUER: ${{ secrets.C3_ASC_ISSUER_ID }}
+        run: |
+          umask 077
+          cd "$RUNNER_TEMP/c3"
+          trap 'rm -f auth.p8' EXIT
+          printf %s "$API_KEY" | base64 -D > auth.p8
+          unset API_KEY
+          xcrun notarytool submit "$DMG" --key auth.p8 --key-id "$KEY_ID" --issuer "$ISSUER" --wait --output-format json > result.json
+          jq -r '.status' result.json
+          jq -e '.status == "Accepted"' result.json
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl -a -t open --context context:primary-signature "$DMG"
+          spctl -a -t execute "$APP"
+      - name: Encrypt for private delivery
+        env:
+          CONVENE_PACKAGE_TRANSPORT_KEY: ${{ secrets.CONVENE_PACKAGE_TRANSPORT_KEY }}
+        run: node scripts/convene-private-package.mjs encrypt "$RUNNER_TEMP/c3/out" "$RUNNER_TEMP/signed.enc"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: c3-private-mac-arm64
+          path: ${{ runner.temp }}/signed.enc
+          if-no-files-found: error
+          retention-days: 3
