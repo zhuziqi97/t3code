@@ -53,7 +53,7 @@ const execute = Effect.fn("testflight.execute")(function* ({
       const diagnostic = (output + "\n" + errors)
         .split("\n")
         .filter((line) =>
-          /error: |IosError: |ARCHIVE FAILED|EXPORT FAILED|^C3 stage:|^.*?: errSec|^.*?: code object is not signed/i.test(
+          /error: |IosError: |ARCHIVE FAILED|EXPORT FAILED|^C3 stage:|^.*?: errSec|code object is not signed|invalid signature|sealed resource|resource envelope|In subcomponent:|bundle format|not signed at all|unrecognized option|invalid option|CSSMERR_|not valid for use|a sealed resource|resource fork|No such file or directory/i.test(
             line,
           ),
         )

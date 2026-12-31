@@ -2,6 +2,7 @@
 import * as Clock from "effect/Clock";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Console from "effect/Console";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -86,11 +87,14 @@ export const verifyIpa = Effect.fn("ios.verifyIpa")(function* (ipa: string) {
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: "c3-ipa-" });
   yield* run("ditto", ["-x", "-k", ipa, dir]);
   for (const { file, id } of yield* inspectBundles(dir + "/Payload")) {
-    yield* run("codesign", ["--verify", "--deep", "--strict", file]);
+    yield* Console.log("C3 stage: verify signature " + id);
+    yield* run("codesign", ["--verify", "--deep", "--strict", "--verbose=4", file]);
     const profile = yield* checkProfile(file + "/embedded.mobileprovision", id);
     const leaf = dir + "/" + id + "-cert";
-    yield* run("codesign", ["-d", "--extract-certificates", leaf, file]);
-    const raw = yield* plist("codesign", ["-d", "--entitlements", "-", file]);
+    yield* Console.log("C3 stage: extract signing certificate " + id);
+    yield* run("codesign", ["-d", "--extract-certificates=" + leaf, file]);
+    yield* Console.log("C3 stage: read entitlements " + id);
+    const raw = yield* plist("codesign", ["-d", "--entitlements", "-", "--xml", file]);
     const invalid = new IosError({ message: "Invalid exported signature: " + id });
     const ent = yield* Schema.decodeUnknownEffect(rights)(raw).pipe(Effect.mapError(() => invalid));
     if (
