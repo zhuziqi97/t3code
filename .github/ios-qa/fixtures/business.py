@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import shutil
 import signal
 import sqlite3
 import subprocess
@@ -50,7 +49,7 @@ def classify(stream, status):
 
 
 class Machine:
-    def __init__(self, root, name, port, stack, status):
+    def __init__(self, root, name, port, stack, status, node):
         self.status = status
         self.port = port
         self.marker = f"Aurora / {name}\n".encode()
@@ -62,7 +61,6 @@ class Machine:
         self.once.touch()
         home = self.project.parent
         self.state = home / "state"
-        node = Path(shutil.which("node")).resolve()
         self.cli = [node, Path(os.environ["GITHUB_WORKSPACE"]) / "apps/server/dist/bin.mjs"]
         self.options = dict(cwd=self.project, stderr=subprocess.DEVNULL, env={
             "HOME": str(home), "TMPDIR": str(home), "LANG": "en_US.UTF-8",
@@ -189,6 +187,16 @@ def run(language, device, *command):
 
     try:
         with ExitStack() as stack:
+            stage("node")
+            # Vite+ dispatches by argv[0]. Resolving its node symlink invokes vp instead.
+            runtime = subprocess.check_output(
+                ["node", "-p", "JSON.stringify([process.execPath, process.versions.node])"],
+                stderr=subprocess.DEVNULL, timeout=15)
+            executable, version = json.loads(runtime)
+            node = Path(executable)
+            if not node.is_absolute() or not re.fullmatch(r"26\.\d+\.\d+", version):
+                raise RuntimeError("expected Node 26")
+            report["nodeVersion"] = version
             stage("setup")
             root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"])))
             # Avoid two concurrent cold module loads and database migrations on the simulator host.
@@ -196,7 +204,7 @@ def run(language, device, *command):
             for key, port in (("A", 19791), ("B", 19792)):
                 report[key] = {}
                 stage(key + "/bootstrap")
-                machines[key] = Machine(root, key, port, stack, report[key])
+                machines[key] = Machine(root, key, port, stack, report[key], node)
                 machines[key].ready()
             stage("bridge")
             if machines["A"].identity == machines["B"].identity:

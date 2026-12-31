@@ -35,6 +35,21 @@ if [[ $suite == Business ]]; then
 fi
 failed=0
 "${cmd[@]}" -only-testing:"Smoke/$testcase" > "$RUNNER_TEMP/$name.log" 2>&1 || failed=1
+if [[ $failed == 1 && $suite != Business ]]; then
+  # Keep only known startup failure markers, never raw simulator messages.
+  if ! xcrun simctl spawn "$device" log show --last 5m --style compact --info \
+      --predicate 'process == "C3Code" OR process == "expo-sharing-extension" OR (process == "securityd" AND eventMessage CONTAINS "C3Code")' \
+      2>/dev/null | awk '
+        /-34018|errSecMissingEntitlement/ { entitlement++ }
+        /-25308|errSecInteractionNotAllowed/ { locked++ }
+        /Mobile database operation failed|SQLITE_ERROR|SQLITE_CANTOPEN/ { database++ }
+        /[Cc]ontainer.*[Gg]roup|[Gg]roup.*[Cc]ontainer/ { group++ }
+        END { print "missingEntitlement", entitlement+0, "interactionNotAllowed", locked+0,
+                    "databaseError", database+0, "groupMentions", group+0 }
+      ' > "$out/startup.txt"; then
+    echo "log unavailable" > "$out/startup.txt"
+  fi
+fi
 if [[ $suite == Business ]]; then
   cp "$QA_EVIDENCE/business-$language.json" "$out/" || failed=1
 else
