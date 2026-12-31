@@ -65,6 +65,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  LoaderCircleIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -1275,24 +1276,49 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // A thread dragged on its own can land in another group, so it drops its tint.
   const groupTint =
     variant === "outline" && props.dragInGroup == null ? props.groupTint : undefined;
+  const displayEnvironmentLabel =
+    variant !== "card" && props.showSourceEnvironment === false
+      ? null
+      : checkoutThread.branch === null
+        ? (props.scratchMachineLabel ?? props.environmentLabel)
+        : props.environmentLabel;
+  const projectFavicon =
+    props.project && (variant === "card" || props.inProjectFolder !== true) ? (
+      <ProjectFavicon
+        project={props.project}
+        fallbackProjects={projectIconFallbacks}
+        className={cn(
+          "size-4 shrink-0",
+          variant === "outline" &&
+            variantAction === "unsettle" &&
+            `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
+        )}
+      />
+    ) : null;
+  const machineLine =
+    props.defaultMachinePin === true && projectFavicon !== null && displayEnvironmentLabel !== null;
+  const compactPin = machineLine && variant === "folder-multiline";
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
-    props.isActive
-      ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
-      : isSelected || props.sweepAction !== null
-        ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-        : hasUnsentDraft
-          ? cn(
-              groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
-              "text-sidebar-foreground",
-            )
-          : shouldRecede
-            ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-            : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
-    shouldRecede &&
+    compactPin && (props.isActive || isSelected || props.sweepAction !== null)
+      ? "bg-sidebar-foreground/[0.065] text-sidebar-foreground dark:bg-sidebar-foreground/10 forced-colors:outline-2"
+      : props.isActive
+        ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+        : isSelected || props.sweepAction !== null
+          ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+          : hasUnsentDraft && !compactPin
+            ? cn(
+                groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
+                "text-sidebar-foreground",
+              )
+            : shouldRecede
+              ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+              : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+    !compactPin &&
+      shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
@@ -1505,7 +1531,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               onPointerDown={(event) => event.stopPropagation()}
               className={cn(
                 "group/pin inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-8",
-                props.isPinned ? "text-foreground" : "text-muted-foreground",
+                props.isPinned && !compactPin ? "text-foreground" : "text-muted-foreground",
               )}
             />
           }
@@ -1535,31 +1561,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     ) : null;
 
-  const displayEnvironmentLabel =
-    variant !== "card" && props.showSourceEnvironment === false
-      ? null
-      : checkoutThread.branch === null
-        ? (props.scratchMachineLabel ?? props.environmentLabel)
-        : props.environmentLabel;
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
-  const projectFavicon =
-    props.project && (variant === "card" || props.inProjectFolder !== true) ? (
-      <ProjectFavicon
-        project={props.project}
-        fallbackProjects={projectIconFallbacks}
-        className={cn(
-          "size-4 shrink-0",
-          variant === "outline" &&
-            variantAction === "unsettle" &&
-            `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
-        )}
-      />
-    ) : null;
   // A worktree's own icon names its branch too, so icon only keeps it for worktree threads.
   const compactBranch = checkoutThread.worktreePath?.trim() ? (
     <ThreadWorktreeIndicator thread={checkoutThread} />
@@ -1582,8 +1589,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const branchName = checkoutThread.branch ? (
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
-  const machineLine =
-    props.defaultMachinePin === true && projectFavicon !== null && displayEnvironmentLabel !== null;
   const providerIcon = (
     <SidebarProviderStack
       currentOnly={machineLine}
@@ -1642,6 +1647,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ) : null;
       case "environment":
         if (displayEnvironmentLabel === null) return null;
+        if (compactPin)
+          return (
+            <span className="flex min-w-0 flex-1 text-muted-foreground">
+              <MiddleTruncate value={displayEnvironmentLabel} tail={4} showTitle={false} />
+            </span>
+          );
         return (
           <MachineBadge
             environmentId={thread.environmentId}
@@ -1675,6 +1686,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "issues":
         return issueBadge;
       case "agents":
+        if (compactPin) return null;
         return (
           <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center gap-1">
             {providerIcon}
@@ -1826,7 +1838,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         // A kept line holds its height with nothing on it.
         "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
         // Clipped across only: the line can be shorter than the badge's reach below the icon.
-        LINE_BADGE_ROOM_CLASS_NAME,
+        compactPin ? "mt-0 ms-5.5 flex-1" : LINE_BADGE_ROOM_CLASS_NAME,
         titleLine === "bottom" &&
           !inFolderVariant &&
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
@@ -1858,11 +1870,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     // sizes the content box, so the surface's hint leaves out its own block padding.
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
-      hasMetaLine
-        ? outline
-          ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
-          : "[contain-intrinsic-size:auto_--spacing(11.5)]"
-        : "[contain-intrinsic-size:auto_--spacing(9)]",
+      compactPin
+        ? "[contain-intrinsic-size:auto_--spacing(12.5)]"
+        : hasMetaLine
+          ? outline
+            ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
+            : "[contain-intrinsic-size:auto_--spacing(11.5)]"
+          : "[contain-intrinsic-size:auto_--spacing(9)]",
     );
     const leadingIcon = shows("projectIcon") ? projectFavicon : null;
     // The label only steps aside for a control that takes its place.
@@ -1870,6 +1884,51 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       variantAction === "unsnooze"
         ? props.snoozeSupported
         : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton);
+    const heading = (
+      <>
+        {leadingIcon ? (
+          <span
+            className={cn(
+              "flex size-4 shrink-0 items-center justify-center",
+              props.inProjectFolder && "-ms-5.5",
+              !inFolder &&
+                (!props.isActive || variantAction === "unsettle") &&
+                DIMMED_PROJECT_ICON_CLASS_NAME,
+            )}
+          >
+            {leadingIcon}
+          </span>
+        ) : null}
+        {compactPin ? null : draftIndicator}
+        {title}
+        {compactPin ? draftIndicator : null}
+        {unreadIndicator}
+        {outline ? (
+          // The title keeps most of the line: a long machine name truncates first.
+          <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">{titleLineItems}</span>
+        ) : multiline ? (
+          titleLineItems
+        ) : null}
+        {!multiline && props.showSourceEnvironment === true && displayEnvironmentLabel !== null ? (
+          <MachineBadge
+            environmentId={thread.environmentId}
+            label={displayEnvironmentLabel}
+            machine={props.environmentMachine}
+            className="max-w-[28%]"
+          />
+        ) : null}
+        {pinIndicator}
+        {hostPressureIcon}
+        {multiline || !shows("terminals") ? null : terminalStatusIcon}
+        {multiline || !shows("subagents") ? null : subagentsBadge}
+        {multiline || !shows("issues") ? null : issueBadge}
+        {isRegeneratingTitle ? (
+          <span role="status" className="sr-only">
+            {t("thread.title.regenerating")}
+          </span>
+        ) : null}
+      </>
+    );
     return (
       <li
         data-thread-item={threadKey}
@@ -1938,9 +1997,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               className={cn(
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
-                hasMetaLine
-                  ? "flex flex-col justify-center px-2.5 py-0.5"
-                  : "flex h-9 items-center gap-1.5 px-2.5",
+                compactPin
+                  ? "flex flex-col px-2.5 py-1.5"
+                  : hasMetaLine
+                    ? "flex flex-col justify-center px-2.5 py-0.5"
+                    : "flex h-9 items-center gap-1.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : props.inProjectFolder && "ps-9",
               )}
@@ -1955,51 +2016,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={hasMetaLine ? "flex h-6 min-w-0 items-center gap-1.5" : "contents"}>
-            {leadingIcon ? (
-              <span
-                className={cn(
-                  "flex size-4 shrink-0 items-center justify-center",
-                  props.inProjectFolder && "-ms-5.5",
-                  !inFolder &&
-                    (!props.isActive || variantAction === "unsettle") &&
-                    DIMMED_PROJECT_ICON_CLASS_NAME,
-                )}
-              >
-                {leadingIcon}
-              </span>
-            ) : null}
-            {draftIndicator}
-            {title}
-            {unreadIndicator}
-            {outline ? (
-              // The title keeps most of the line: a long machine name truncates first.
-              <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
-                {titleLineItems}
-              </span>
-            ) : multiline ? (
-              titleLineItems
-            ) : null}
-            {!multiline &&
-            props.showSourceEnvironment === true &&
-            displayEnvironmentLabel !== null ? (
-              <MachineBadge
-                environmentId={thread.environmentId}
-                label={displayEnvironmentLabel}
-                machine={props.environmentMachine}
-                className="max-w-[28%]"
-              />
-            ) : null}
-            {pinIndicator}
-            {hostPressureIcon}
-            {multiline || !shows("terminals") ? null : terminalStatusIcon}
-            {multiline || !shows("subagents") ? null : subagentsBadge}
-            {multiline || !shows("issues") ? null : issueBadge}
-            {isRegeneratingTitle ? (
-              <span role="status" className="sr-only">
-                {t("thread.title.regenerating")}
-              </span>
-            ) : null}
+          {compactPin ? (
+            <div className="flex h-5.5 min-w-0 items-center gap-1.5">{heading}</div>
+          ) : null}
+          <div
+            className={
+              compactPin
+                ? "flex h-4 min-w-0 items-center gap-1.5"
+                : hasMetaLine
+                  ? "flex h-6 min-w-0 items-center gap-1.5"
+                  : "contents"
+            }
+          >
+            {compactPin ? metaLine : heading}
             {sortable?.isDragging ? (
               dragDestination
             ) : (
@@ -2014,7 +2043,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               >
                 <span
                   className={cn(
-                    "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
+                    "inline-flex justify-end tabular-nums text-secondary-label",
+                    !compactPin && "transition-opacity",
                     hoverControlRenders &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:opacity-0 group-has-[:focus-visible]/row-end:opacity-0",
                     snoozeMenuOpen && "pointer-events-none opacity-0",
@@ -2039,8 +2069,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         topStatus.className,
                       )}
                     >
-                      <TopStatusIcon icon={topStatus.icon} />
-                      {outline ? null : topStatus.label}
+                      {compactPin && topStatus.icon === "working" ? (
+                        <LoaderCircleIcon aria-label={topStatus.label} className="size-3.5" />
+                      ) : (
+                        <>
+                          {!compactPin || topStatus.icon === "done" ? (
+                            <TopStatusIcon icon={topStatus.icon} />
+                          ) : null}
+                          {outline ? null : topStatus.label}
+                        </>
+                      )}
                     </span>
                   ) : outline ? null : (
                     <span className="text-xs">
@@ -2087,7 +2125,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : (
                   <span
                     className={cn(
-                      "pointer-events-none -mr-2 flex items-stretch self-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                      !compactPin && "transition-opacity",
+                      "pointer-events-none -mr-2 flex items-stretch self-stretch opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
                       snoozeMenuOpen && "pointer-events-auto opacity-100",
                     )}
                   >
@@ -2129,7 +2168,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
-          {multiline ? metaLine : null}
+          {multiline && !compactPin ? metaLine : null}
         </ThreadHoverCardTrigger>
       </li>
     );
