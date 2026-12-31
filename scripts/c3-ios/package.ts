@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Console from "effect/Console";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -32,7 +33,9 @@ export const packageIpa = Effect.gen(function* () {
   const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "c3-export-" });
   const bundle = tmp + "/C3.xcarchive";
   // Expand per bundle so the host, extension and Pods do not inherit one profile.
+  yield* Console.log("C3 stage: archive");
   yield* archive(bundle, [
+    "-quiet",
     "CODE_SIGN_STYLE=Manual",
     "DEVELOPMENT_TEAM=" + config.team,
     "CODE_SIGN_IDENTITY=" + config.certificate,
@@ -57,6 +60,7 @@ export const packageIpa = Effect.gen(function* () {
     }),
   );
   const output = tmp + "/export";
+  yield* Console.log("C3 stage: export");
   yield* run("xcodebuild", [
     "-exportArchive",
     "-archivePath",
@@ -67,6 +71,7 @@ export const packageIpa = Effect.gen(function* () {
     output,
   ]);
   const file = yield* one(output, ".ipa");
+  yield* Console.log("C3 stage: verify IPA");
   yield* verifyIpa(file);
   yield* fs.makeDirectory(path.dirname(ipa), { recursive: true });
   yield* fs.copyFile(file, ipa);

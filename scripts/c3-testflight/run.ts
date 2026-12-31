@@ -32,16 +32,43 @@ const execute = Effect.fn("testflight.execute")(function* ({
   cwd,
 }: Invocation) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const packaging = args[0] === "scripts/c3-ios/package.ts";
   const child = yield* spawner.spawn(
     ChildProcess.make(command, args, {
       env,
       ...(cwd ? { cwd } : {}),
       stdout: "pipe",
-      stderr: "ignore",
+      stderr: packaging ? "pipe" : "ignore",
     }),
   );
-  const output = yield* Stream.mkString(Stream.decodeText(child.stdout));
-  if ((yield* child.exitCode) !== 0) return yield* fail(command + " failed");
+  const [output, errors] = yield* Effect.all(
+    [
+      Stream.mkString(Stream.decodeText(child.stdout)),
+      packaging ? Stream.mkString(Stream.decodeText(child.stderr)) : Effect.succeed(""),
+    ],
+    { concurrency: 2 },
+  );
+  if ((yield* child.exitCode) !== 0) {
+    if (packaging) {
+      const diagnostic = (output + "\n" + errors)
+        .split("\n")
+        .filter((line) =>
+          /error: |IosError: |ARCHIVE FAILED|EXPORT FAILED|^C3 stage:|^.*?: errSec|^.*?: code object is not signed/i.test(
+            line,
+          ),
+        )
+        .filter((line) => !/password|secret|token|base64|private.key|BEGIN .*KEY/i.test(line))
+        .slice(-12)
+        .map((line) =>
+          line
+            .replace(/"?(Apple Distribution|iPhone Distribution):.*/g, "distribution identity")
+            .replace(/[a-zA-Z0-9+/=]{32,}/g, "[redacted]")
+            .slice(0, 320),
+        );
+      return yield* fail("iOS package failed\n" + diagnostic.join("\n"));
+    }
+    return yield* fail(command + " failed");
+  }
   return output;
 }, Effect.scoped);
 
