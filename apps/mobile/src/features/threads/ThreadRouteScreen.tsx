@@ -57,6 +57,7 @@ import {
   projectScriptTerminalInput,
   resolveProjectScripts,
 } from "@t3tools/shared/projectScripts";
+import { useBarInset } from "../../components/ui/useBarInset";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { useConnectionsReady, workspaceConnections } from "../../state/workspace";
 import { useEnvironmentShellReadiness, useShellRemovedThread } from "../../state/shell";
@@ -789,6 +790,23 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
         void navigation.navigate("ConnectionsNew", { linked: environmentId });
       }}
     />,
+  );
+}
+
+function ThreadSyncIndicator({ label }: { readonly label: string }) {
+  const top = useBarInset() + 8;
+  return (
+    <View pointerEvents="none" className="absolute inset-x-3 z-50 items-center" style={{ top }}>
+      <View
+        accessible
+        accessibilityLabel={label}
+        accessibilityLiveRegion="polite"
+        className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5"
+      >
+        <AppActivityIndicator size={14} colorClassName="accent-primary-text" />
+        <Text className="shrink font-t3-medium text-sm text-primary-text">{label}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -1652,17 +1670,22 @@ function ThreadRouteContent(
           m,
         )
       : null;
-  // Transient states go in the header subtitle so the composer's status slot doesn't jump.
+  // Keep transient status out of the composer so the timeline stays anchored.
   const statusKey =
     selectedThread === null ? "" : scopedThreadKey(selectedThread.environmentId, selectedThread.id);
   const delayedConnectionLabel = useDelayedStatus(statusKey, connectionStatusLabel);
   const delayedSyncLabel = useDelayedStatus(statusKey, threadSyncLabel, SYNCING_SHOW_DELAY_MS);
-  const threadStatusLabel = delayedConnectionLabel ?? delayedSyncLabel;
+
   const syncingMessages =
     delayedConnectionLabel === null &&
     delayedSyncLabel !== null &&
     contentPresentation.kind === "ready" &&
     !syncError;
+  // A narrow title menu can truncate the sync label after the machine name.
+  const syncOverlay =
+    syncingMessages && gitActionProgress.phase === "idle" ? delayedSyncLabel : null;
+  const threadStatusLabel =
+    delayedConnectionLabel ?? (syncOverlay === null ? delayedSyncLabel : null);
   const sideChats = useSideChats(selectedThreadDetailRef);
   const pendingSideChats = sideChats.filter(resolveThreadRequest);
   const tasks = selectedThread?.pendingBackgroundTasks ?? [];
@@ -1780,6 +1803,7 @@ function ThreadRouteContent(
         environmentId={selectedThread.environmentId}
         threadId={selectedThread.id}
       />
+      {syncOverlay !== null ? <ThreadSyncIndicator label={syncOverlay} /> : null}
       <GitActionProgressOverlay
         progress={gitActionProgress}
         onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
