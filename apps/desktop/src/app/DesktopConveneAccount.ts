@@ -58,7 +58,10 @@ export class DesktopConveneAccount extends Context.Service<
     readonly open: (
       input: DesktopConveneOpenComputer,
     ) => Effect.Effect<DesktopConveneConnection, DesktopConveneAccountError>;
-    readonly close: (runnerId: string) => Effect.Effect<void, DesktopConveneAccountError>;
+    readonly close: (
+      runnerId: string,
+      expectedHttpBaseUrl?: string,
+    ) => Effect.Effect<void, DesktopConveneAccountError>;
   }
 >()("@t3tools/desktop/app/DesktopConveneAccount") {}
 
@@ -351,10 +354,11 @@ const make = Effect.gen(function* () {
       }),
     ),
     open: Effect.fn("DesktopConveneAccount.open")(
-      ({ runnerId, expectedEnvironmentId }: DesktopConveneOpenComputer) =>
+      ({ runnerId, expectedEnvironmentId, expectedDeviceId }: DesktopConveneOpenComputer) =>
         run((signal) =>
           withAccount(async (account, token) => {
             const api = conveneDesktopApi(account.base);
+            if (account.deviceId !== expectedDeviceId) throw new Error("Desktop account changed.");
             const prior = sessions.get(runnerId);
             if (prior) {
               prior.local.close();
@@ -487,19 +491,25 @@ const make = Effect.gen(function* () {
           }),
         ),
     ),
-    close: Effect.fn("DesktopConveneAccount.close")((runnerId: string) =>
-      run(async () => {
-        const existing = sessions.get(runnerId);
-        if (!existing) return;
-        await existing.local.drain();
-        sessions.delete(runnerId);
-        const lease = existing.lease;
-        if (lease) {
-          await withAccount(async (account, token) => {
-            await conveneDesktopApi(account.base).close(lease.sessionId, token);
-          });
-        }
-      }),
+    close: Effect.fn("DesktopConveneAccount.close")(
+      (runnerId: string, expectedHttpBaseUrl?: string) =>
+        run(async () => {
+          const existing = sessions.get(runnerId);
+          if (
+            !existing ||
+            (expectedHttpBaseUrl !== undefined &&
+              existing.local.httpBaseUrl !== expectedHttpBaseUrl)
+          )
+            return;
+          await existing.local.drain();
+          sessions.delete(runnerId);
+          const lease = existing.lease;
+          if (lease) {
+            await withAccount(async (account, token) => {
+              await conveneDesktopApi(account.base).close(lease.sessionId, token);
+            });
+          }
+        }),
     ),
   });
 });

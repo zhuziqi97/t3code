@@ -22,7 +22,13 @@ import {
 import { WifiOffIcon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
-import { closeConveneComputer } from "../../connection/onboarding";
+import {
+  type DesktopComputerFailure,
+  desktopComputerFailureText,
+  openDesktopComputer,
+} from "../../connection/desktopConvene";
+import { revokedDesktopEnvironments } from "../../state/convene";
+import { closeConveneComputer, connectConveneComputer } from "../../connection/onboarding";
 import { serverUpdateStageLabel } from "../ServerUpdateAction.logic";
 import { retryClerkLoad } from "../clerk/clerkLoadFailure";
 import { ConnectionDiagnosisHeadline } from "../settings/ConnectionDiagnosisDetails";
@@ -59,7 +65,9 @@ export function EnvironmentReconnectActions({
   phase,
   disconnectAction,
   onRetry,
+  busy,
 }: {
+  readonly busy?: boolean;
   readonly phase: EnvironmentConnectionPresentation["phase"];
   readonly disconnectAction: ReactNode;
   readonly onRetry: () => void;
@@ -68,7 +76,7 @@ export function EnvironmentReconnectActions({
   return (
     <>
       {disconnectAction}
-      <Button size="xs" variant="ghost" disabled={phase === "connecting"} onClick={onRetry}>
+      <Button size="xs" variant="ghost" disabled={busy || phase === "connecting"} onClick={onRetry}>
         {phase === "reconnecting" || phase === "connecting" ? gt`Retry now` : gt`Reconnect`}
       </Button>
     </>
@@ -108,6 +116,10 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const router = useRouter();
   const onRoute = useOwnerWindow() === window;
   const retryEnvironment = useAtomCommand(environmentCatalog.retryNow, { reportFailure: false });
+  const register = useAtomCommand(connectConveneComputer, { reportFailure: false });
+  const revoked = useAtomValue(revokedDesktopEnvironments);
+  const [openingComputer, setOpeningComputer] = useState(false);
+  const [disconnectingEnvironment, setDisconnectingEnvironment] = useState(false);
   const closeComputer = useAtomCommand(closeConveneComputer, { reportFailure: false });
   const setEnvironmentEnabled = useAtomCommand(environmentCatalog.setEnabled, {
     reportFailure: false,
@@ -131,6 +143,44 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     ENVIRONMENT_RECONNECT_WARNING_GRACE_MS,
   );
   const handleReconnectActiveEnvironment = async (environmentId: EnvironmentId) => {
+    if (
+      openingComputer ||
+      disconnectingEnvironment ||
+      activeEnvironment?.environmentId !== environmentId
+    )
+      return;
+    if (managedRoutes.length || revoked.has(environmentId)) {
+      const bridge = window.desktopBridge?.conveneAccount;
+      const [route] = managedRoutes;
+      const failed = (reason: DesktopComputerFailure) =>
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: messages(msg("Could not reconnect environment")),
+            description: desktopComputerFailureText(reason, gt),
+          }),
+        );
+      if (!bridge || !route || managedRoutes.length !== 1 || revoked.has(environmentId)) {
+        failed(revoked.has(environmentId) ? "denied" : "connect");
+        return;
+      }
+      setOpeningComputer(true);
+      const opened = await openDesktopComputer({
+        bridge,
+        connectionId: connectionRouteId(route.target),
+        expectedEnvironmentId: environmentId,
+        label: activeEnvironment.label,
+        register,
+        enable: async () => {
+          if (activeEnvironment.entry.enabled) return;
+          const enabled = await setEnvironmentEnabled({ environmentId, enabled: true });
+          if (enabled._tag === "Failure") throw squashAtomCommandFailure(enabled);
+        },
+      }).catch(() => null);
+      setOpeningComputer(false);
+      if (!opened || typeof opened === "string") failed(opened ?? "connect");
+      return;
+    }
     // A retry does nothing while the environment is switched off.
     const result =
       activeEnvironment?.entry.enabled === false
@@ -142,9 +192,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         stackedThreadToast({
           type: "error",
           title: messages(msg("Could not reconnect environment")),
-          description:
-            (managedRoutes.length ? null : thrownErrorMessage(error, messages)) ??
-            messages(msg("Failed to reconnect.")),
+          description: thrownErrorMessage(error, messages) ?? messages(msg("Failed to reconnect.")),
         }),
       );
     }
@@ -160,8 +208,8 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     activeEnvironment !== null &&
     activeEnvironment.entry.target._tag !== "PrimaryConnectionTarget" &&
     !isDesktopLocalConnectionTarget(activeEnvironment.entry.target);
-  const [disconnectingEnvironment, setDisconnectingEnvironment] = useState(false);
   const handleDisconnectActiveEnvironment = async (environmentId: EnvironmentId) => {
+    if (openingComputer || disconnectingEnvironment) return;
     setDisconnectingEnvironment(true);
     const pathname = router.latestLocation.pathname;
     const disconnect = async () => {
@@ -243,7 +291,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         <Button
           size="xs"
           variant="ghost"
-          disabled={disconnectingEnvironment}
+          disabled={disconnectingEnvironment || openingComputer}
           title={
             managedRoutes.length
               ? gt`Disconnect`
@@ -287,11 +335,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
               : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
         description: awaitingApproval ? (
           (unavailableConnection.error ?? undefined)
-        ) : managedRoutes.length ? (
-          unavailableConnection.phase === "error" ? (
-            gt`In My computers, refresh the list and click Connect. If you see Disconnect, click it first.`
-          ) : undefined
-        ) : signInMissing ? (
+        ) : managedRoutes.length ? undefined : signInMissing ? (
           gt`Reload to reconnect ${{ environment: activeEnvironmentUnavailableState.label }}.`
         ) : activeEnvironment ? (
           <ConnectionDiagnosisHeadline environment={activeEnvironment} />
@@ -319,6 +363,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         ) : (
           <EnvironmentReconnectActions
             phase={unavailableConnection.phase}
+            busy={openingComputer || disconnectingEnvironment}
             disconnectAction={disconnectAction}
             onRetry={() =>
               void handleReconnectActiveEnvironmentStable(

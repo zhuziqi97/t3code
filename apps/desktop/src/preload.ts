@@ -220,7 +220,11 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     signOut: () => ipcRenderer.invoke(IpcChannels.SIGN_OUT_CONVENE_CHANNEL),
     list: () => ipcRenderer.invoke(IpcChannels.LIST_CONVENE_COMPUTERS_CHANNEL),
     open: (input) => ipcRenderer.invoke(IpcChannels.OPEN_CONVENE_COMPUTER_CHANNEL, input),
-    close: (runnerId) => ipcRenderer.invoke(IpcChannels.CLOSE_CONVENE_COMPUTER_CHANNEL, runnerId),
+    close: (runnerId, expectedHttpBaseUrl) =>
+      ipcRenderer.invoke(IpcChannels.CLOSE_CONVENE_COMPUTER_CHANNEL, {
+        runnerId,
+        expectedHttpBaseUrl,
+      }),
   },
   setConnectionCatalog: (catalog, sshTunnelClaim) =>
     ipcRenderer.invoke(

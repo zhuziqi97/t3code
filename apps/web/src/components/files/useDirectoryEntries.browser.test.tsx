@@ -217,6 +217,21 @@ it("reads a folder that failed while unreachable again once a new session is up"
   await expect.element(screen.getByText("README.md")).toBeInTheDocument();
 });
 
+it("retries only the failed folder when the old read rejects after reconnection", async () => {
+  const state = setup();
+  await using _screen = await render(<state.Probe />, { router: false });
+  await state.settle(0, [{ path: "src", kind: "directory" }]);
+  await act(() => {
+    void state.view.load("src");
+  });
+  await act(() => appAtomRegistry.set(mocks.connectedSession, 2));
+  await state.fail(1, new Error("Disconnected"));
+  expect(state.calls.map((call) => call.path)).toEqual(["", "src", "src"]);
+  await state.fail(2, new Error("Access denied"));
+  expect(state.view.error).toBe("Access denied");
+  expect(state.calls).toHaveLength(3);
+});
+
 it("reads again the listings a new explorer joins that a closed one left pending", async () => {
   const state = setup();
   // The hook probe does not navigate.

@@ -13,14 +13,19 @@ export function useOpenAssetUrlState(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
   revision?: string | null,
+  sessionGeneration = 0,
 ): { readonly assetUrl: AssetUrlState; readonly reconnects: number } {
   const live = useAssetUrlState(environmentId, resource, revision);
   const assetUrl = useShownImageAssetUrlState(environmentId, resource, live);
-  const [outage, setOutage] = useState({ isLost: false, reconnects: 0 });
+  const [outage, setOutage] = useState({ isLost: false, reconnects: 0, sessionGeneration });
   if (!outage.isLost && live._tag !== "Success" && assetUrl._tag === "Success") {
-    setOutage({ isLost: true, reconnects: outage.reconnects });
-  } else if (outage.isLost && live._tag === "Success" && !live.waiting) {
-    setOutage({ isLost: false, reconnects: outage.reconnects + 1 });
+    setOutage({ ...outage, isLost: true });
+  } else if (
+    (outage.isLost || outage.sessionGeneration !== sessionGeneration) &&
+    live._tag === "Success" &&
+    !live.waiting
+  ) {
+    setOutage({ isLost: false, reconnects: outage.reconnects + 1, sessionGeneration });
   }
   return { assetUrl, reconnects: outage.reconnects };
 }

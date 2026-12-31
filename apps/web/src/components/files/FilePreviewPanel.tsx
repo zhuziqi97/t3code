@@ -78,6 +78,7 @@ import { i18n, useTranslate } from "~/i18n";
 
 import { isBrowserPreviewFile, openFileInPreview } from "~/browser/openFileInPreview";
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
+import { environmentCatalog } from "~/connection/catalog";
 import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
 import { dismissChatOverlaysIn } from "~/components/chat/dismissChatOverlaysIn";
@@ -191,6 +192,7 @@ import {
   useProjectFileQuery,
 } from "./projectFilesQueryState";
 
+const NO_PDF_SESSION = Atom.make(0);
 const NO_FILE_REVISION_ATOM = Atom.make(null);
 
 interface FilePreviewPanelProps {
@@ -366,6 +368,10 @@ export function WorkspaceBrowserPreview(props: {
   const t = useTranslate();
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
   const pdf = isPdfPreviewFile(props.absolutePath);
+  // A cached URL can stay available while the PDF download itself fails.
+  const pdfSession = useAtomValue(
+    pdf ? environmentCatalog.sessionGenerationAtom(props.environmentId) : NO_PDF_SESSION,
+  );
   const resource = workspaceAssetResource({
     kind: pdf ? "media-file" : "workspace-file",
     threadRef: props.threadRef,
@@ -380,6 +386,7 @@ export function WorkspaceBrowserPreview(props: {
     props.environmentId,
     resource,
     assetRevision,
+    pdfSession,
   );
   const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource);
   // Servers that report the file's revision let an unchanged page stay loaded; older ones only

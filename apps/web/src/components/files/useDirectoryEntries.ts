@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProjectEntry } from "@t3tools/contracts/project";
-import { useAtomMount, useAtomSubscribe } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
@@ -16,7 +16,9 @@ import { projectEnvironment } from "~/state/projects";
 export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
   const m = useMessages();
   const [directories, setDirectories] = useState(new Map<string, readonly ProjectEntry[]>());
-  const [errors, setErrors] = useState(new Map<string, string>());
+  const sessionGeneration = environmentCatalog.sessionGenerationAtom(environmentId);
+  const generation = useAtomValue(sessionGeneration);
+  const [errors, setErrors] = useState(new Map<string, { message: string; generation: number }>());
   const [pending, setPending] = useState(1);
   const [loadingDirectories, setLoadingDirectories] = useState<ReadonlySet<string>>(
     () => new Set([""]),
@@ -38,6 +40,7 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     loaded.current.add(directoryPath);
     requested.current.add(directoryPath);
     stale.current.delete(directoryPath);
+    const startedIn = appAtomRegistry.get(sessionGeneration);
     const atom = projectEnvironment.listEntries({ environmentId, input: { cwd, directoryPath } });
     const detached = detachedRequests.current.get(directoryPath);
     let readAgain = false;
@@ -135,10 +138,10 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
           loaded.current.delete(directoryPath);
           const cause = Cause.squash(result.cause);
           setErrors((previous) =>
-            new Map(previous).set(
-              directoryPath,
-              thrownErrorMessage(cause, m) ?? m(msg("Unable to load folder.")),
-            ),
+            new Map(previous).set(directoryPath, {
+              message: thrownErrorMessage(cause, m) ?? m(msg("Unable to load folder.")),
+              generation: startedIn,
+            }),
           );
         }
       })
@@ -191,14 +194,12 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     };
   }, [startRequest]);
 
-  // A folder read fails at once while its environment is unreachable; read it again once a new
-  // session is up rather than leaving the error until someone retries by hand.
-  const sessionGeneration = environmentCatalog.sessionGenerationAtom(environmentId);
-  // A listener alone does not compute the atom, so nothing would follow the connection.
-  useAtomMount(sessionGeneration);
-  useAtomSubscribe(sessionGeneration, () => {
-    for (const path of errors.keys()) void load(path);
-  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a failed read can settle after the replacement session is already connected
+  useEffect(() => {
+    for (const [path, failure] of errors) {
+      if (failure.generation !== generation) void load(path);
+    }
+  }, [errors, generation, load]);
 
   const entries: ProjectEntry[] = [];
   const visit = (path: string) => {
@@ -244,6 +245,6 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     isPending: pending > 0,
     loadingDirectories,
     ready: directories.has(""),
-    error: [...errors].find(([path]) => reachableDirectories.has(path))?.[1] ?? null,
+    error: [...errors].find(([path]) => reachableDirectories.has(path))?.[1].message ?? null,
   };
 }

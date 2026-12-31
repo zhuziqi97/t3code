@@ -9,7 +9,7 @@ import { act, render } from "../../../test/render";
 import { DesktopConveneComputers } from "./DesktopConveneComputers";
 
 function fixture() {
-  let revoke: ((id: string) => void) | undefined;
+  const listeners = new Set<(id: string) => void>();
   const account = {
     deviceId: "a",
     username: "Owner",
@@ -35,13 +35,13 @@ function fixture() {
     close: vi.fn(),
     open: vi.fn(),
     onRevoked: (listener: (id: string) => void) => {
-      revoke = listener;
+      listeners.add(listener);
       return () => {
-        revoke = undefined;
+        listeners.delete(listener);
       };
     },
   } satisfies NonNullable<DesktopBridge["conveneAccount"]>;
-  return { bridge, revoke: () => revoke?.("a") };
+  return { bridge, revoke: () => listeners.forEach((listener) => listener("a")) };
 }
 
 it("drops the revoked directory even when the pending open fails and allows a fresh sign-in", async () => {
@@ -59,6 +59,7 @@ it("drops the revoked directory even when the pending open fails and allows a fr
   await screen.getByRole("button", { name: "Sign in with Convene" }).click();
   expect(bridge.signIn).toHaveBeenCalledExactlyOnceWith("https://qa.invalid");
   expect(bridge.open).toHaveBeenCalledOnce();
+  expect(bridge.open).toHaveBeenCalledWith({ runnerId: "Home", expectedDeviceId: "a" });
 });
 
 it("keeps other computers after denial or a temporary failure without replaying open", async () => {

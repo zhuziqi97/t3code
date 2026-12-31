@@ -1,3 +1,7 @@
+import { RegistryContext } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
+import { environmentCatalog } from "~/connection/catalog";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { getClientSettings } from "~/hooks/useSettings";
 import VirtualTablePreview from "./VirtualTablePreview";
 import DocumentPages, { sanitizeDocumentHtml } from "./DocumentPages";
@@ -1755,16 +1759,22 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
   using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
   const original = URL.createObjectURL(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
   const edited = URL.createObjectURL(new Blob(["%PDF-1.4 edited"], { type: "application/pdf" }));
+  const session = Atom.make(1);
+  using _generation = vi
+    .spyOn(environmentCatalog, "sessionGenerationAtom")
+    .mockReturnValue(session);
   const preview = (mutation: string) => (
-    <WorkspaceBrowserPreview
-      environmentId={EnvironmentId.make("test")}
-      threadRef={{ environmentId: EnvironmentId.make("test"), threadId: ThreadId.make("test") }}
-      draft={false}
-      workspaceRoot="/repo"
-      absolutePath="/repo/planning.pdf"
-      title="Planning PDF"
-      workspaceMutationId={mutation}
-    />
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <WorkspaceBrowserPreview
+        environmentId={EnvironmentId.make("test")}
+        threadRef={{ environmentId: EnvironmentId.make("test"), threadId: ThreadId.make("test") }}
+        draft={false}
+        workspaceRoot="/repo"
+        absolutePath="/repo/planning.pdf"
+        title="Planning PDF"
+        workspaceMutationId={mutation}
+      />
+    </RegistryContext.Provider>
   );
   assetUrlState.mockReturnValue({
     _tag: "Success",
@@ -1788,6 +1798,12 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
     expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "second");
     expect(screen.container.querySelector("iframe")).toBe(opened);
 
+    // The cached URL never left Success, even though the plugin lost its download.
+    await act(() => appAtomRegistry.set(session, 2));
+    const recovered = screen.container.querySelector("iframe");
+    expect(recovered).not.toBe(opened);
+    expect(recovered?.src.startsWith(original)).toBe(true);
+
     assetUrlState.mockReturnValue({
       _tag: "Success",
       url: edited,
@@ -1796,7 +1812,7 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
     });
     await screen.rerender(preview("third"));
     const reloaded = screen.container.querySelector("iframe");
-    expect(reloaded).not.toBe(opened);
+    expect(reloaded).not.toBe(recovered);
     expect(reloaded?.src.startsWith(edited)).toBe(true);
 
     // Servers without revisions hold the preview back until a fresh grant arrives.

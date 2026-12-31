@@ -45,8 +45,6 @@ export const list = DesktopIpc.makeIpcMethod({
   handler: () => DesktopConveneAccount.pipe(Effect.flatMap((account) => account.list)),
 });
 
-const RunnerId = Schema.String.check(Schema.isUUID());
-
 export const open = DesktopIpc.makeIpcMethod({
   channel: Channels.OPEN_CONVENE_COMPUTER_CHANNEL,
   payload: DesktopConveneOpenComputerSchema,
@@ -64,8 +62,13 @@ export const open = DesktopIpc.makeIpcMethod({
 
 export const close = DesktopIpc.makeIpcMethod({
   channel: Channels.CLOSE_CONVENE_COMPUTER_CHANNEL,
-  payload: RunnerId,
+  payload: Schema.Struct({
+    runnerId: Schema.String.check(Schema.isUUID()),
+    expectedHttpBaseUrl: Schema.optional(Schema.String),
+  }),
   result: Schema.Void,
-  handler: (runnerId) =>
-    DesktopConveneAccount.pipe(Effect.flatMap((account) => account.close(runnerId))),
+  handler: ({ runnerId, expectedHttpBaseUrl }) =>
+    DesktopConveneAccount.pipe(
+      Effect.flatMap((account) => account.close(runnerId, expectedHttpBaseUrl)),
+    ),
 });

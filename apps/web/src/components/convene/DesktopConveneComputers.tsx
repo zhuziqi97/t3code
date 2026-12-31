@@ -19,6 +19,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
+import {
+  type DesktopComputerFailure,
+  desktopComputerFailureText,
+  openDesktopComputer,
+} from "../../connection/desktopConvene";
 import { environmentCatalog } from "../../connection/catalog";
 import { closeConveneComputer, connectConveneComputer } from "../../connection/onboarding";
 import { revokedDesktopEnvironments } from "../../state/convene";
@@ -92,7 +97,7 @@ export function DesktopConveneComputers({
   >(null);
   const [rowError, setRowError] = useState<{
     runnerId: string;
-    reason: "denied" | "open" | "activation" | "connect" | "disconnect";
+    reason: DesktopComputerFailure;
   } | null>(null);
   const [approval, setApproval] = useState<"idle" | "waiting" | "cancelled">("idle");
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -253,47 +258,37 @@ export function DesktopConveneComputers({
     const runnerId = runner.runner_id;
     const expectedEnvironmentId =
       verifiedConnections.get(runnerId)?.environmentId ?? bindings[runnerId]?.environmentId;
-    const route = await bridge.open({
-      runnerId,
-      ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
-    });
-    if (route === null || "unavailableAt" in route) {
-      if (currentAccount.current)
-        setRowError({ runnerId, reason: route === null ? "denied" : route.unavailableAt });
-      return;
-    }
-    const registerConnection = async () => {
-      const result = await register({
-        ...route,
-        label: runner.name,
-        ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
-      });
-      if (!AsyncResult.isSuccess(result)) throw new Error("Could not open the desktop connection.");
-      // A separately saved route keeps the environment's disabled state across registration.
-      const saved = environments.find((environment) => environment.environmentId === result.value);
-      if (saved?.entry.enabled === false) {
-        const enabled = await setEnabled({ environmentId: result.value, enabled: true });
+    const connectionId = `convene-desktop:${account.deviceId}:${runnerId}`;
+    const opened = await openDesktopComputer({
+      bridge,
+      connectionId,
+      expectedEnvironmentId,
+      label: runner.name,
+      register,
+      enable: async (environmentId) => {
+        // A separately saved route keeps its disabled state across registration.
+        const saved = environments.find(
+          (environment) => environment.environmentId === environmentId,
+        );
+        if (saved?.entry.enabled !== false) return;
+        const enabled = await setEnabled({ environmentId, enabled: true });
         if (!AsyncResult.isSuccess(enabled)) {
-          await removeLocalConnection({
-            environmentId: result.value,
-            connectionId: route.connectionId,
-          });
+          await removeLocalConnection({ environmentId, connectionId });
           throw new Error("Could not enable the desktop connection.");
         }
-      }
-      const next = { ...bindings, [runnerId]: { environmentId: result.value } };
-      setBindings(next);
-      storeBindings(account.deviceId, next);
-      setRunners((current) =>
-        current.map((item) =>
-          item.runner_id === runnerId ? { ...item, sessionOpen: true } : item,
-        ),
-      );
-    };
-    await registerConnection().catch(async (error: unknown) => {
-      await bridge.close(runnerId).catch(() => {});
-      throw error;
+      },
     });
+    if (currentAccount.current?.deviceId !== account.deviceId) return;
+    if (typeof opened === "string") {
+      setRowError({ runnerId, reason: opened });
+      return;
+    }
+    const next = { ...bindings, [runnerId]: opened };
+    setBindings(next);
+    storeBindings(account.deviceId, next);
+    setRunners((current) =>
+      current.map((item) => (item.runner_id === runnerId ? { ...item, sessionOpen: true } : item)),
+    );
   }
 
   async function close(runnerId: string) {
@@ -473,16 +468,7 @@ export function DesktopConveneComputers({
                       ) : null}
                       {reason && (
                         <p role="alert" className="text-sm text-destructive wrap-anywhere">
-                          {runner.name} ·{" "}
-                          {reason === "denied"
-                            ? gt`Access to this computer was denied.`
-                            : reason === "open"
-                              ? gt`Could not start a session. Try connecting again later.`
-                              : reason === "activation"
-                                ? gt`The session could not be activated. Try connecting again later.`
-                                : reason === "disconnect"
-                                  ? gt`Could not disconnect. Refresh to check the session.`
-                                  : gt`Could not connect. Check the computer and try again.`}
+                          {runner.name} · {desktopComputerFailureText(reason, gt)}
                         </p>
                       )}
                     </div>
