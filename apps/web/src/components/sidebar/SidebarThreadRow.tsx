@@ -65,7 +65,6 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
-  LoaderCircleIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -2051,7 +2050,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   )}
                 >
                   {pendingSync ? (
-                    <span className="text-xs">
+                    <span
+                      className={cn(
+                        "text-xs",
+                        compactPin && "inline-flex items-center gap-1 font-medium",
+                      )}
+                    >
+                      {compactPin ? <ClockIcon aria-hidden className="size-3.5 shrink-0" /> : null}
                       <PendingSyncLabel />
                     </span>
                   ) : variantAction === "unsnooze" && props.snoozedUntil !== null ? (
@@ -2069,16 +2074,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         topStatus.className,
                       )}
                     >
-                      {compactPin && topStatus.icon === "working" ? (
-                        <LoaderCircleIcon aria-label={topStatus.label} className="size-3.5" />
-                      ) : (
-                        <>
-                          {!compactPin || topStatus.icon === "done" ? (
-                            <TopStatusIcon icon={topStatus.icon} />
-                          ) : null}
-                          {outline ? null : topStatus.label}
-                        </>
-                      )}
+                      <TopStatusIcon icon={topStatus.icon} />
+                      {outline ? null : topStatus.label}
                     </span>
                   ) : outline ? null : (
                     <span className="text-xs">
