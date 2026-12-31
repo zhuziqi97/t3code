@@ -2,7 +2,7 @@ name: C3 iOS acceptance
 
 on:
   push:
-    branches: [ci/c3-0183-build19-rc1]
+    branches: [ci/c3-0183-build19-rc4]
   workflow_dispatch:
 
 permissions:
