@@ -4,6 +4,7 @@ export {
   SUPPORTED_LANGUAGES,
   isLanguagePreference,
   resolveLanguage,
+  resolveLanguageSelection,
   type LanguagePreference,
   type SupportedLanguage,
 } from "./languages.ts";

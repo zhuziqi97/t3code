@@ -42,12 +42,23 @@ export function resolveLanguage(
   preference: LanguagePreference,
   systemLocales: readonly string[] = [],
 ): SupportedLanguage {
-  if (preference !== "system") return preference;
+  return resolveLanguageSelection(preference, systemLocales).catalogLocale;
+}
+
+export function resolveLanguageSelection(
+  preference: LanguagePreference | undefined,
+  systemLocales: readonly string[],
+): { readonly catalogLocale: SupportedLanguage; readonly formattingLocale: string } {
+  if (preference !== undefined && preference !== "system") {
+    return { catalogLocale: preference, formattingLocale: preference };
+  }
 
   for (const locale of systemLocales) {
     const primary = primarySubtag(locale);
-    if (isSupportedLanguage(primary)) return primary;
+    if (isSupportedLanguage(primary)) {
+      return { catalogLocale: primary, formattingLocale: locale.trim().replaceAll("_", "-") };
+    }
   }
 
-  return DEFAULT_LANGUAGE;
+  return { catalogLocale: DEFAULT_LANGUAGE, formattingLocale: DEFAULT_LANGUAGE };
 }

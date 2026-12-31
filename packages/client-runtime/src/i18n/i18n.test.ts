@@ -7,6 +7,7 @@ import {
   LANGUAGE_LABELS,
   SUPPORTED_LANGUAGES,
   resolveLanguage,
+  resolveLanguageSelection,
 } from "./languages.ts";
 import { resources } from "./resources.ts";
 
@@ -35,6 +36,26 @@ describe("preference and catalog agreement", () => {
 });
 
 describe("resolveLanguage", () => {
+  it.each([
+    [undefined, ["zh-Hans-CN", "en-US"], "zh", "zh-Hans-CN"],
+    [undefined, ["en-CN", "zh-Hans-CN"], "en", "en-CN"],
+    ["system", ["zh_SG"], "zh", "zh-SG"],
+    ["system", ["zh-Hant-HK", "en-US"], "zh", "zh-Hant-HK"],
+    ["system", ["zh-TW"], "zh", "zh-TW"],
+    ["system", ["en-US"], "en", "en-US"],
+    ["en", ["zh-CN"], "en", "en"],
+    ["zh", ["en-GB"], "zh", "zh"],
+    [undefined, [], "en", "en"],
+  ] as const)(
+    "selects the catalog and regional formats for %s on %j",
+    (preference, locales, catalogLocale, formattingLocale) => {
+      expect(resolveLanguageSelection(preference, locales)).toEqual({
+        catalogLocale,
+        formattingLocale,
+      });
+    },
+  );
+
   it("honours an explicit preference regardless of the host", () => {
     expect(resolveLanguage("zh", ["en-US"])).toBe("zh");
     expect(resolveLanguage("en", ["zh-Hans-CN"])).toBe("en");

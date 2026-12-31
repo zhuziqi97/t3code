@@ -58,6 +58,7 @@ it("uses Convene's app identity and leaves the upstream cloud configuration out"
   expect(config.icon).toBe("../../assets/convene/app-icon-1024.png");
   expect(config.ios).toMatchObject({
     bundleIdentifier: "tech.ziqi.c3code.mobile",
+    infoPlist: { CFBundleLocalizations: ["en", "zh-Hans"] },
     appleTeamId: "TESTTEAMID",
     entitlements: {
       "keychain-access-groups": ["$(AppIdentifierPrefix)tech.ziqi.c3code.mobile"],

@@ -1,6 +1,9 @@
-import { isLanguagePreference, type LanguagePreference } from "@t3tools/client-runtime/i18n";
+import {
+  isLanguagePreference,
+  resolveLanguageSelection,
+  type LanguagePreference,
+} from "@t3tools/client-runtime/i18n";
 import { changeLanguage, i18n } from "../i18n";
-import { resolveLocaleSelection } from "@t3tools/client-runtime/locales";
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getNativeLocales, GTProvider, setLocale } from "gt-react-native";
@@ -9,7 +12,7 @@ import { View } from "react-native";
 
 import { mobilePreferencesAtom } from "../state/preferences";
 import { FormattingLocaleContext } from "./formattingLocale";
-import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
+import { DEFAULT_LOCALE } from "./locales";
 
 export function useLanguagePreference(): LanguagePreference {
   const preferences = useAtomValue(mobilePreferencesAtom);
@@ -26,11 +29,9 @@ export function I18nProvider(props: { readonly children: ReactNode }) {
   const language = AsyncResult.isSuccess(preferences)
     ? preferences.value.languagePreference
     : undefined;
-  const { catalogLocale, formattingLocale } = resolveLocaleSelection(
-    language ?? DEFAULT_LOCALE,
+  const { catalogLocale, formattingLocale } = resolveLanguageSelection(
+    language,
     getNativeLocales(),
-    SUPPORTED_LOCALES,
-    DEFAULT_LOCALE,
   );
   const [displayedFormat, setDisplayedFormat] = useState<string>();
   const started = useRef(false);
@@ -53,11 +54,7 @@ export function I18nProvider(props: { readonly children: ReactNode }) {
         displayedLocale = DEFAULT_LOCALE;
       }
       if (cancelled) return;
-      if (
-        isLanguagePreference(displayedLocale) &&
-        displayedLocale !== "system" &&
-        i18n.resolvedLanguage !== displayedLocale
-      ) {
+      if (i18n.resolvedLanguage !== displayedLocale) {
         await changeLanguage(displayedLocale);
       }
       if (cancelled) return;
