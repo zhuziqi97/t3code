@@ -15,6 +15,7 @@ const decode = Schema.decodeUnknownOption(ConveneLeaseControl);
 
 type Lease = {
   readonly session: string;
+  readonly source: string | undefined;
   readonly revision: number;
   readonly expiresAt: string;
   readonly deadline: bigint;
@@ -32,8 +33,13 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
     readonly connectionId: string;
     readonly dataUrl: string;
     readonly longLease: boolean;
+    readonly peerEnvironmentId?: string | undefined;
     readonly send: (frame: object) => Effect.Effect<void, Socket.SocketError>;
-    readonly open: (control: Open, receivedAt: bigint) => Effect.Effect<void, never, R>;
+    readonly open: (
+      control: Open,
+      receivedAt: bigint,
+      peerLink: boolean,
+    ) => Effect.Effect<void, never, R>;
   }) {
     const owner = yield* Effect.scope;
     const timers = yield* FiberMap.make<string, void>();
@@ -66,6 +72,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
           prior === "revoked" ||
           prior.deadline <= now ||
           prior.session !== frame.REMOTE_SESSION_ID ||
+          (prior.source !== undefined && frame.KIND !== "HTTP") ||
           new URL(frame.DATA_URL).href !== options.dataUrl ||
           streams.has(frame.REQUEST_ID)
         ) {
@@ -84,7 +91,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
           return;
         }
         const fiber = yield* options
-          .open(frame, clock.currentTimeNanosUnsafe())
+          .open(frame, clock.currentTimeNanosUnsafe(), prior.source !== undefined)
           .pipe(
             Effect.ensuring(Effect.sync(() => streams.delete(frame.REQUEST_ID))),
             Effect.withTracerEnabled(false),
@@ -103,6 +110,10 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
 
       const expiresAt = Date.parse(frame.EXPIRES_AT);
       if (
+        (frame.ACCESS !== undefined) !== (frame.SOURCE_RUNNER_ID !== undefined) ||
+        (frame.ACCESS !== undefined) !== (frame.ENVIRONMENT_ID !== undefined) ||
+        (frame.ACCESS && frame.ENVIRONMENT_ID !== options.peerEnvironmentId) ||
+        (prior && prior.source !== frame.SOURCE_RUNNER_ID) ||
         !Number.isFinite(expiresAt) ||
         (prior && (prior.session !== frame.REMOTE_SESSION_ID || prior.deadline <= now))
       )
@@ -115,6 +126,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         ? prior
         : {
             session: frame.REMOTE_SESSION_ID,
+            source: frame.SOURCE_RUNNER_ID,
             revision: frame.REVISION,
             expiresAt: frame.EXPIRES_AT,
             deadline: now + Duration.toNanosUnsafe(Duration.millis(Math.max(0, remaining))),

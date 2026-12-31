@@ -113,7 +113,11 @@ export function PairingLinkDetails(props: {
           </Pressable>
           {option === null ? (
             <Text fontSize={14} color={theme.muted} numberOfLines={1}>
-              {m(msg("No address to share. Enter this code instead."))}
+              {m(
+                msg(
+                  "No shareable address. On the other device, enter this code with the computer’s LAN or HTTPS address, or connect through Convene.",
+                ),
+              )}
             </Text>
           ) : null}
         </View>

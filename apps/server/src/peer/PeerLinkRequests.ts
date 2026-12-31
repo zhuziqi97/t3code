@@ -386,7 +386,14 @@ const make = Effect.gen(function* () {
               linkStatus: "failed",
               failure: "This request is from before an update. Ask for the link again.",
             }
-          : yield* answerOutcome(input.answer);
+          : yield* answerOutcome(
+              input.answer.type === "link" &&
+                input.answer.environmentId === undefined &&
+                card.url === undefined &&
+                card.environmentId !== undefined
+                ? { ...input.answer, environmentId: card.environmentId }
+                : input.answer,
+            );
       // If Stop closed the card while linking, the card keeps that; the link
       // itself stands and Settings lists it.
       yield* lifecycleLocks.withLock(

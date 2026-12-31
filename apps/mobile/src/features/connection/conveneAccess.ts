@@ -83,12 +83,12 @@ export async function refreshRunnerConnections(
   failedRoutes: ReadonlySet<string>,
   connect: (runner: ConveneRunner) => Promise<unknown>,
   update: (unreachable: ReadonlyMap<string, RunnerConnectionIssue>) => void,
-  denied = new Map<string, 401 | 403 | null>(),
+  manualRetry = new Map<string, RunnerConnectionIssue>(),
   retryRunnerId?: string,
 ) {
   const pending = usable.filter((runner) => {
     if (retryRunnerId !== undefined) return runner.runner_id === retryRunnerId;
-    if (denied.has(runner.runner_id)) return false;
+    if (manualRetry.has(runner.runner_id)) return false;
     const prior = relays.get(runner.runner_id);
     if (prior?.transport === "P2P") {
       const state = prior.peerState?.();
@@ -122,14 +122,14 @@ export async function refreshRunnerConnections(
       failedRoutes.has(runner.runner_id)
     );
   });
-  const unreachable = new Map<string, RunnerConnectionIssue>(denied);
+  const unreachable = new Map<string, RunnerConnectionIssue>(manualRetry);
   for (const runner of pending) unreachable.set(runner.runner_id, "connecting");
   update(new Map(unreachable));
   await Promise.all(
     pending.map(async (runner) => {
       try {
         await connect(runner);
-        denied.delete(runner.runner_id);
+        manualRetry.delete(runner.runner_id);
         unreachable.delete(runner.runner_id);
       } catch (error) {
         const issue = isConveneHttpError(error)
@@ -139,12 +139,13 @@ export async function refreshRunnerConnections(
             : connectionFailure(error) === "network"
               ? "network"
               : null;
-        if (issue === 401 || issue === 403) denied.set(runner.runner_id, issue);
-        else if (
-          isConnectionBlocked(error) ||
-          (isConveneHttpError(error) && error.code === "P2P_REJECT")
-        )
-          denied.set(runner.runner_id, null);
+        // A directory refresh must not start a second grant after an ambiguous handoff.
+        manualRetry.set(
+          runner.runner_id,
+          isConveneHttpError(error) && error.code === "P2P_REJECT" && issue !== 401 && issue !== 403
+            ? null
+            : issue,
+        );
         unreachable.set(runner.runner_id, issue);
       }
       update(new Map(unreachable));

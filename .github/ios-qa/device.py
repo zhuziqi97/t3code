@@ -11,12 +11,19 @@ for runtime in devices:
     if match:
         version = tuple(map(int, match[1].split("-")))
         versions[runtime] = (version, match.end() == len(runtime))
-for runtime in sorted(versions, key=versions.get, reverse=True):
-    choices = [d for d in devices[runtime] if d["name"].startswith(family)]
-    if choices:
-        chosen = next((d for d in choices if "Pro" in d["name"]), choices[0])
-        print(chosen["name"], runtime, file=sys.stderr)
-        print(chosen["deviceTypeIdentifier"], runtime)
-        break
-else:
+choices = [(runtime, d) for runtime in versions for d in devices[runtime]
+           if d["name"].startswith(family) and d.get("isAvailable", True)]
+if not choices:
     sys.exit("No available " + family)
+
+
+def preference(choice):
+    runtime, device = choice
+    name = device["name"]
+    large = "Pro Max" in name if family == "iPhone" else "Pro 13" in name
+    return large, versions[runtime], "Pro" in name
+
+
+runtime, chosen = max(choices, key=preference)
+print(chosen["name"], runtime, file=sys.stderr)
+print(chosen["deviceTypeIdentifier"], runtime)

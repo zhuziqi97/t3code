@@ -1,3 +1,4 @@
+import { guestCloudConfigured } from "../../cloud/config.ts";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
@@ -384,7 +385,7 @@ function OpenCommandPaletteContent() {
   // Selected, so a provider status push that replaces the config leaves the palette alone.
   const shareWithGuestAllowed = useAtomValue(
     serverEnvironment.configValueAtom(activeThreadRef?.environmentId ?? null),
-    (config) => canShareWithGuest(guestSharePermitted, config ?? undefined),
+    (config) => canShareWithGuest(guestCloudConfigured && guestSharePermitted, config ?? undefined),
   );
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
 

@@ -116,7 +116,7 @@ STEPS = ["A/form", "A/paste", "A/clear", "A/thread", "A/files", "A/read",
 def verify(machines):
     return all(m.process.poll() is None and (m.project / "target.txt").read_bytes() == m.marker
                for m in machines.values()) and machines["A"].once.read_bytes() == b"" and (
-               machines["B"].once.read_bytes() == b"C3QA18\n")
+               machines["B"].once.read_bytes() == b"C3QA19\n")
 
 
 def run(language, device, *command):

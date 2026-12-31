@@ -1,4 +1,4 @@
-import { isConveneMobileBuild } from "../../lib/mobileBranding";
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAtomValue } from "@effect/atom-react";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -15,7 +15,7 @@ export function useCanShareWithGuest(environmentId: EnvironmentId | null): boole
   return useAtomValue(
     environmentServerConfigsAtom,
     (configs) =>
-      !isConveneMobileBuild &&
+      hasCloudPublicConfig() &&
       canShareWithGuest(permitted, environmentId === null ? undefined : configs.get(environmentId)),
   );
 }

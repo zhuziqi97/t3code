@@ -1,8 +1,10 @@
 name: C3 iOS Simulator
 
 on:
-  push:
-    branches: [ci/c3-0182-build18-rc1]
+  workflow_call:
+    outputs:
+      artifact_id:
+        value: ${{ jobs.simulator.outputs.artifact_id }}
   workflow_dispatch:
 
 permissions:
@@ -10,6 +12,8 @@ permissions:
 
 jobs:
   simulator:
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     runs-on: xcode-27
     timeout-minutes: 90
     env:
@@ -31,6 +35,8 @@ jobs:
           save-pnpm-store: "false"
       - name: Generate C3 native targets
         run: |
+          export C3_MOBILE_REVISION="${GITHUB_SHA:0:10}"
+          echo "C3_MOBILE_REVISION=$C3_MOBILE_REVISION" >> "$GITHUB_ENV"
           xcodebuild -version
           node node_modules/expo/bin/cli prebuild --platform ios --no-install --template ./node_modules/expo/template.tgz
           pod install --project-directory=ios
@@ -43,23 +49,27 @@ jobs:
       - name: Verify app and sharing extension
         run: |
           app="$RUNNER_TEMP/c3/Build/Products/Release-iphonesimulator/C3Code.app"
+          version=$(jq -er .version convene-version.json)
+          build=$(jq -er .build convene-version.json)
+          echo "ARTIFACT=C3Code-$version-$build-ios-simulator-arm64" >> "$GITHUB_ENV"
           extensions=("$app"/PlugIns/*.appex)
           test "${#extensions[@]}" = 1
           verify_target() {
             local plist="$1/Info.plist"
             plutil -p "$plist" | grep -E 'CFBundle(Identifier|ShortVersionString|Version)'
             test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$2"
-            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 1.0.2
-            test "$(plutil -extract CFBundleVersion raw "$plist")" = 18
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
+            test "$(plutil -extract CFBundleVersion raw "$plist")" = "$build"
             test -s "$1/$(plutil -extract CFBundleExecutable raw "$plist")"
           }
           verify_target "$app" tech.ziqi.c3code.mobile
           verify_target "${extensions[0]}" tech.ziqi.c3code.mobile.sharing
           test -s "$app/main.jsbundle"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/C3Code.app.zip"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: C3Code-1.0.2-18-ios-simulator-arm64
+          name: ${{ env.ARTIFACT }}
           path: ${{ runner.temp }}/C3Code.app.zip
           if-no-files-found: error
           compression-level: 0

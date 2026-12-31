@@ -1,3 +1,4 @@
+import { CONVENE_ROUTE_NAME } from "@t3tools/client-runtime/connection";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
@@ -416,10 +417,24 @@ function LinkRequestSheet(props: {
         <Text fontSize={14} lineHeight={20} color={theme.muted}>
           {m(
             msg(
-              "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
+              "Agents get only the access you choose. To revoke it, open Sharing & access on the target computer and remove the agent under Authorized clients.",
             ),
           )}
         </Text>
+        {machine?.convene && !useExisting ? (
+          <>
+            <Text fontSize={14} color={theme.muted}>
+              {m(
+                msg(
+                  "Convene connects the computers. Linking grants agents on the source computer separate access to the target with the permissions you choose.",
+                ),
+              )}
+            </Text>
+            <Text fontSize={12} color={theme.muted}>
+              {props.environmentId} → {machine.environmentId}
+            </Text>
+          </>
+        ) : null}
         {item.url !== undefined && target.kind === "machine" ? (
           <Text fontSize={12} color={theme.muted} numberOfLines={1} iosRenderer="label">
             {item.url}
@@ -717,7 +732,15 @@ function MachineRow(props: {
     <ChoiceRow
       icon={MACHINE_SYMBOLS[machine.machine]}
       title={machine.label}
-      {...(status === undefined ? {} : { subtitle: status })}
+      {...(machine.convene
+        ? {
+            subtitle: [`${CONVENE_ROUTE_NAME} · ${machine.environmentId}`, status]
+              .filter(Boolean)
+              .join(" · "),
+          }
+        : status === undefined
+          ? {}
+          : { subtitle: status })}
       selected={props.selected}
       disabled={props.disabled}
       onPress={props.onPress}

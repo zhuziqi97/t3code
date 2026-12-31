@@ -5,7 +5,7 @@ import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts/orchestrationV2";
-import type { PeerLinkClientPairingResult } from "@t3tools/contracts/peerLink";
+import { isConvenePeerUrl, type PeerLinkClientPairingResult } from "@t3tools/contracts/peerLink";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -97,7 +97,9 @@ export async function connectLinkedEnvironment(options: {
 }): Promise<LinkedEnvironmentConnection> {
   const pairing = await options.requestPairing();
   if (pairing === null) return { type: "manual", label: options.label, host: null };
-  const { label, urls } = pairing;
+  const { label } = pairing;
+  const urls = pairing.urls.filter((url) => !isConvenePeerUrl(url));
+  if (!urls.length && pairing.urls.length) return { type: "unreachable", label };
   // Asked together, taken in the linking environment's order of preference.
   const probes = urls.map((url) =>
     options.reaches(url).then(

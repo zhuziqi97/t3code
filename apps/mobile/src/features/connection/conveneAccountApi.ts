@@ -1,5 +1,7 @@
 import {
   decodeConveneRunners,
+  isCloudOpenNotStarted,
+  openConveneCloud,
   type ConveneRunner,
 } from "@t3tools/client-runtime/convene-computer-directory";
 import * as Schema from "effect/Schema";
@@ -81,6 +83,7 @@ type OpenRoute = {
 
 export class ConveneHttpError extends Schema.TaggedError<ConveneHttpError>()("ConveneHttpError", {
   status: Schema.Number,
+  cloudOpenNotStarted: Schema.optionalKey(Schema.Boolean),
   code: Schema.optionalKey(Schema.String),
   message: Schema.String,
 }) {}
@@ -197,6 +200,9 @@ export function fetchConvene<T>(
         const message = errorText(json?.error?.message) ?? errorText(json?.message);
         throw new ConveneHttpError({
           status: response.status,
+          ...(response.status === 503 && isCloudOpenNotStarted(json)
+            ? { cloudOpenNotStarted: true }
+            : {}),
           ...(code ? { code } : {}),
           message: message ?? `HTTP ${response.status}`,
         });
@@ -374,14 +380,19 @@ export function conveneApi(base: string) {
       fetchConvene(root + "/runners/close", { session_id }, token),
     logout: (device_id: string, refresh_token: string) =>
       fetchConvene(root + "/logout", { device_id, refresh_token }),
-    openStrictCloud: async (runnerId: string, token: string) => {
-      const route = await fetchConvene<OpenRoute>(
-        root + "/runners/open",
-        { runner_id: runnerId, transport: "CLOUD" },
-        token,
+    openStrictCloud: async (runnerId: string, token: string, current = () => true) => {
+      const route = await openConveneCloud(
+        () =>
+          fetchConvene<OpenRoute>(
+            root + "/runners/open",
+            { runner_id: runnerId, transport: "CLOUD" },
+            token,
+          ),
+        current,
       );
-      const expected = validateOpenRoute(route, runnerId, base);
       try {
+        if (!current()) throw new Error("Connection cancelled");
+        const expected = validateOpenRoute(route, runnerId, base);
         if (
           route.transport !== "CLOUD" ||
           route.strict_cloud !== true ||
@@ -395,6 +406,7 @@ export function conveneApi(base: string) {
         const grant = await fetchConvene<{ access_token: string }>(route.activation_url, {
           handoff: route.activation_token,
         });
+        if (!current()) throw new Error("Connection cancelled");
         if (!grant.access_token?.startsWith("convene-mobile-"))
           throw new Error("Convene returned an invalid relay credential");
         return {
@@ -405,9 +417,12 @@ export function conveneApi(base: string) {
           access_token: grant.access_token,
         };
       } catch (error) {
-        await fetchConvene(root + "/runners/close", { session_id: route.session_id }, token).catch(
-          () => {},
-        );
+        if (route?.runner_id === runnerId && /^[0-9a-f-]{36}$/.test(route.session_id))
+          await fetchConvene(
+            root + "/runners/close",
+            { session_id: route.session_id },
+            token,
+          ).catch(() => {});
         throw error;
       }
     },

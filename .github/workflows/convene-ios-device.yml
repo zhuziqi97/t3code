@@ -2,7 +2,8 @@ name: C3 iOS unsigned device archive
 
 on:
   push:
-    branches: [ci/c3-ios-device-1.0.2-18]
+    branches: [ci/c3-0183-build19-rc1]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,6 +31,8 @@ jobs:
           save-pnpm-store: "false"
       - name: Generate C3 native targets
         run: |
+          export C3_MOBILE_REVISION="${GITHUB_SHA:0:10}"
+          echo "C3_MOBILE_REVISION=$C3_MOBILE_REVISION" >> "$GITHUB_ENV"
           xcodebuild -version
           node node_modules/expo/bin/cli prebuild --platform ios --no-install --template ./node_modules/expo/template.tgz
           pod install --project-directory=ios

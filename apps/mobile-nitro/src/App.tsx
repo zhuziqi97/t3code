@@ -37,7 +37,7 @@ import { UsageAccountScreen } from "./features/usage/UsageAccountScreen.tsx";
 import { UsageScreen } from "./features/usage/UsageScreen.tsx";
 import { WrappedScreen } from "./features/wrapped/WrappedScreen.tsx";
 import { WidgetSyncCoordinator } from "./widgets/WidgetSyncCoordinator.tsx";
-import { useMessages } from "./i18n/messages.ts";
+import { m as resolveMessage, useMessages } from "./i18n/messages.ts";
 import { createSheetSplitNavigator } from "./navigation/createSheetSplitNavigator.tsx";
 import { detailScreens } from "./navigation/detailScreens.tsx";
 import {
@@ -59,7 +59,12 @@ import { subscribeTabSplitLayout } from "./navigation/splitView.ts";
 import type { RootRoutes, TabRoutes, TabStackRoutes, UsageRoutes } from "./routes.ts";
 import { beginNewChat, restoreUnsentNewChats } from "./state/newChat.ts";
 import { preferencesAtom, preferencesLoadedAtom } from "./state/preferences.ts";
-import { installIdleThreadPages } from "./state/threads.ts";
+import { environmentThreadShells, installIdleThreadPages } from "./state/threads.ts";
+import {
+  installMobileAiSharing,
+  SHARING_DENIED_MESSAGE,
+} from "@t3tools/client-runtime/mobile-ai-sharing";
+import { serverEnvironment } from "./state/server.ts";
 import { appAtomRegistry } from "./state/registry.ts";
 import { workspaceConnections } from "./state/threadList.ts";
 import { installMovedThreadDrafts } from "./state/threadRun.ts";
@@ -67,7 +72,21 @@ import { onAppStateChange } from "./platform/deviceSignals.ts";
 import { flushComposerDrafts } from "./state/composerDrafts.ts";
 import { useAppearanceTypography } from "./ui/fonts.ts";
 import { buildAndroidChromeConfigJson, useTheme } from "./ui/theme.ts";
-import { installComposeTab, setAlertButtonTitles, setAndroidNavigationStyle } from "./ui/uikit.ts";
+import {
+  confirmAlert,
+  showAlert,
+  installComposeTab,
+  setAlertButtonTitles,
+  setAndroidNavigationStyle,
+} from "./ui/uikit.ts";
+
+installMobileAiSharing({
+  thread: (environmentId, threadId) =>
+    appAtomRegistry.get(environmentThreadShells.quietThreadShellAtom({ environmentId, threadId })),
+  config: (id) => appAtomRegistry.get(serverEnvironment.configValueAtom(id)),
+  unavailable: () => void showAlert(resolveMessage(SHARING_DENIED_MESSAGE), ""),
+  confirm: (copy) => confirmAlert(copy(resolveMessage)),
+});
 
 const Tabs = createBottomTabNavigator<TabRoutes>();
 const RootStack = createStackNavigator<RootRoutes>();

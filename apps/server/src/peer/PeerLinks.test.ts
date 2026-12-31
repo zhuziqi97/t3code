@@ -116,6 +116,109 @@ const serveApart = (descriptor: ExecutionEnvironmentDescriptor) =>
     Effect.flatMap((server) => serveB(descriptor).pipe(Effect.provideContext(server))),
   );
 
+it.effect(
+  "links by Convene identity with a separate revocable MCP session and never replays a tool",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveB(box);
+        const base = "https://relay.example";
+        const runner = "00000000-0000-4000-8000-000000000001";
+        const session = "00000000-0000-4000-8000-000000000002";
+        const gateway = base + "/clients/" + runner + "/_sessions/" + session + "/";
+        const nativeFetch = yield* FetchHttpClient.Fetch;
+        let calls = 0;
+        let wrong = true;
+        let opens = 0;
+        const relay: typeof globalThis.fetch = async (input, init) => {
+          const url = String(input);
+          const headers = new Headers(init?.headers);
+          const ok = (data: object) => Response.json({ success: true, data });
+          if (url.endsWith("/execution-runner-tokens/refresh"))
+            return ok({ access_token: "source", expires_in: 3600 });
+          if (url.startsWith(base + "/api/v1/execution-runners/peer-links/")) {
+            expect(headers.get("authorization")).toBe("Bearer source");
+            expect(headers.has("x-c3-peer-authorization")).toBe(false);
+            if (url.endsWith("/targets?environment_id=environment-box"))
+              return ok({
+                runner_id: runner,
+                environment_id: wrong ? "other" : box.environmentId,
+                capabilities: [],
+                ice_servers: [],
+                transport: "CLOUD",
+              });
+            if (url.endsWith("/close")) return ok({});
+            expect(url.endsWith("/open")).toBe(true);
+            opens++;
+            return ok({
+              runner_id: runner,
+              session_id: session,
+              transport: "CLOUD",
+              http_base_url: gateway,
+              activation_url: gateway + "_session/desktop",
+              activation_token: "once",
+              expires_at: "2099-01-01T00:00:00Z",
+            });
+          }
+          if (url === gateway + "_session/desktop") return Response.json({ access_token: "route" });
+          expect(url.startsWith(gateway)).toBe(true);
+          expect(headers.get("authorization")).toBe("Bearer route");
+          const token = headers.get("x-c3-peer-authorization");
+          headers.delete("authorization");
+          headers.delete("x-c3-peer-authorization");
+          if (token) headers.set("authorization", token);
+          if (
+            url.endsWith("/mcp") &&
+            init?.body &&
+            (await new Response(init.body).text()).includes("tools/call")
+          ) {
+            calls++;
+            if (calls === 2) return new Response(null, { status: 404 });
+          }
+          return nativeFetch(b.url + "/" + url.slice(gateway.length), { ...init, headers });
+        };
+        yield* Effect.gen(function* () {
+          const context = yield* Layer.build(layerLinkingEnvironment(laptop));
+          const a = {
+            links: Context.get(context, PeerLinks.PeerLinks),
+            peer: Context.get(context, PeerMcpClient.PeerMcpClient),
+            sql: Context.get(context, SqlClient.SqlClient),
+            settings: Context.get(context, ServerSettings.ServerSettingsService),
+          };
+          yield* Context.get(context, ServerSecretStore.ServerSecretStore).set(
+            "convene-connection.json",
+            new TextEncoder().encode(
+              JSON.stringify({ runnerId: "source", refreshCredential: "fixture", baseUrl: base }),
+            ),
+          );
+          const grant = yield* b.auth.issuePairingCredential({
+            access: "auto",
+            purpose: "peer-link",
+          });
+          const input = {
+            url: "convene://peer/environment-box",
+            expectedEnvironmentId: box.environmentId,
+            access: "auto" as const,
+            pairingCode: grant.credential,
+          };
+          yield* a.links.link(input).pipe(Effect.flip);
+          expect(opens).toBe(0);
+          wrong = false;
+          yield* a.links.link(input);
+          expect(yield* probe(a)).toEqual({ caller: "C3 Code · Laptop", modes: "auto/default" });
+          yield* probe(a).pipe(Effect.flip);
+          expect(calls).toBe(2);
+          expect(opens).toBe(1);
+          expect(yield* a.links.unlink(box.environmentId)).toEqual({
+            removed: true,
+            endedThere: true,
+          });
+          expect(yield* linkedSessions(b)).toEqual([]);
+        }).pipe(Effect.provideService(FetchHttpClient.Fetch, relay));
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("links with a pairing code, and the peer holds its agents to the limits they carry", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -145,7 +248,7 @@ it.effect("links with a pairing code, and the peer holds its agents to the limit
       });
       // B lists the link under A's name, where it can be revoked.
       expect((yield* linkedSessions(b)).map((session) => session.client.label)).toEqual([
-        "T3 Code · Laptop",
+        "C3 Code · Laptop",
       ]);
       expect(
         (yield* a.links.list).map(({ environmentId, status }) => [environmentId, status]),
@@ -154,8 +257,8 @@ it.effect("links with a pairing code, and the peer holds its agents to the limit
       // The caller's limits narrow the link's access; they never widen it.
       expect(
         yield* probe(a, { runtimeMode: "approval-required", interactionMode: "plan" }),
-      ).toEqual({ caller: "T3 Code · Laptop", modes: "approval-required/plan" });
-      expect(yield* probe(a)).toEqual({ caller: "T3 Code · Laptop", modes: "auto/default" });
+      ).toEqual({ caller: "C3 Code · Laptop", modes: "approval-required/plan" });
+      expect(yield* probe(a)).toEqual({ caller: "C3 Code · Laptop", modes: "auto/default" });
 
       // A refusal keeps the peer's reason.
       const notFound = yield* probe(a, undefined, "refuse").pipe(Effect.flip);
@@ -200,10 +303,10 @@ it.effect("the peer names a linked environment by its current name after it is r
         })).credential,
         access: "auto",
       });
-      expect((yield* probe(a)).caller).toBe("T3 Code · Laptop");
+      expect((yield* probe(a)).caller).toBe("C3 Code · Laptop");
 
       renamable.label = "Desk";
-      expect((yield* probe(a)).caller).toBe("T3 Code · Desk");
+      expect((yield* probe(a)).caller).toBe("C3 Code · Desk");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

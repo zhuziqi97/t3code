@@ -182,6 +182,7 @@ export const ConveneDataResult = Schema.Struct({
     socket_closed: Schema.optional(Schema.Number),
   }),
 });
+export const CONVENE_PEER_LINK_CAPABILITY = "PEER_LINK_V1";
 export const CONVENE_SESSION_LEASE_CAPABILITY = "SESSION_LEASE_V1";
 export const CONVENE_NO_HEARTBEAT_CAPABILITY = "NO_HEARTBEAT_V1";
 export const CONVENE_LONG_SESSION_LEASE_CAPABILITY = "LONG_SESSION_LEASE_V1";
@@ -195,6 +196,9 @@ const leaseFields = {
 export const ConveneLeaseControl = Schema.Union([
   Schema.Struct({
     TYPE: Schema.Literal("LEASE_UPSERT"),
+    ACCESS: Schema.optionalKey(Schema.Literal("PEER_LINK")),
+    SOURCE_RUNNER_ID: Schema.optionalKey(leaseUuid),
+    ENVIRONMENT_ID: Schema.optionalKey(Schema.NonEmptyString),
     ...leaseFields,
     REMOTE_SESSION_ID: leaseUuid,
     EXPIRES_AT: Schema.String.check(
@@ -222,7 +226,7 @@ export const ConveneHttpOpen = Schema.Struct({
   METHOD: Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
   PATH: Schema.String,
   HEADERS: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
-  ACCESS: Schema.Literals(["NATIVE", "WEB"]),
+  ACCESS: Schema.Literals(["NATIVE", "WEB", "PEER_LINK"]),
 });
 export const ConveneWsOpen = Schema.Struct({
   TYPE: Schema.Literal("WS_OPEN"),
@@ -403,6 +407,8 @@ const candidateBatch = {
 export const ConvenePeerControl = Schema.Union([
   Schema.Struct({
     TYPE: Schema.Literal("P2P_OFFER"),
+    ACCESS: Schema.optionalKey(Schema.Literal("PEER_LINK")),
+    SOURCE_RUNNER_ID: Schema.optionalKey(leaseUuid),
     SESSION_ID: leaseUuid,
     RUNNER_ID: Schema.NonEmptyString,
     ENVIRONMENT_ID: Schema.NonEmptyString,

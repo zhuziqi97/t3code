@@ -1,3 +1,4 @@
+import { allowMobileTask } from "@t3tools/client-runtime/mobile-ai-sharing";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -190,6 +191,11 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
 
   const act = async (task: ScheduledTask, action: "run" | "toggle" | "delete") => {
     const input = { id: task.id };
+    if (
+      (action === "run" || (action === "toggle" && !task.enabled)) &&
+      !(await allowMobileTask(environmentId, task))
+    )
+      return;
     const outcome =
       action === "run"
         ? await runAtomCommand(appAtomRegistry, serverEnvironment.runScheduledTaskNow, {
@@ -750,6 +756,10 @@ function ScheduledTaskEditor(props: {
       creationSource: task?.creationSource ?? "mobile",
     };
     submissionPending.current = true;
+    if (input.enabled && !(await allowMobileTask(currentEnvId, input, shownSelection))) {
+      submissionPending.current = false;
+      return;
+    }
     setSaving(true);
     const result = await runAtomCommand(
       appAtomRegistry,

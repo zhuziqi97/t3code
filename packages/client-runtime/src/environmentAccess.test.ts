@@ -67,6 +67,8 @@ describe("canRevokeOtherClients", () => {
 describe("resolveCurrentOriginPairingUrl", () => {
   it.each([
     ["t3code://app/settings/connections", null],
+    ["https://app.t3.codes/settings", null],
+    ["https://platform.example/clients/a/_sessions/b/settings", null],
     ["http://127.0.0.1:3774/settings", null],
     ["http://127.0.0.2:3773/settings", null],
     ["http://[::ffff:127.0.0.1]:3773/settings", null],
@@ -171,10 +173,23 @@ describe("connectedPairingEndpoints", () => {
         connectHttpBaseUrl: "https://host.t3.example/",
       }),
     ).toEqual([
-      "https://app.t3.codes/pair?host=https%3A%2F%2Fhost.t3.example%2F#token=CODE",
+      "https://host.t3.example/pair#token=CODE",
       "http://192.168.1.5:3773/pair#token=CODE",
       "http://100.80.1.2:3773/pair#token=CODE",
     ]);
+  });
+
+  it("never turns a Convene session or upstream endpoint into a pairing origin", () => {
+    const session = "https://platform.example/clients/runner/_sessions/session/";
+    const saved = bearer(session);
+    expect(
+      share({
+        entry: { ...saved, enabled: true },
+        prepared: { target: saved.target, httpBaseUrl: session },
+        directEndpoints: [],
+        connectHttpBaseUrl: "https://relay.t3.codes/",
+      }),
+    ).toEqual([]);
   });
 
   it("offers nothing when the environment is only known by a loopback address", () => {

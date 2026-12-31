@@ -1,4 +1,3 @@
-import { isConveneMobileBuild } from "../../lib/mobileBranding";
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -39,8 +38,7 @@ function guestShareAtom(ref: ScopedThreadRef) {
 
 export function useThreadGuestShare(threadRef: ScopedThreadRef | null): ThreadGuestShare | null {
   const shareAtom = useMemo(
-    () =>
-      threadRef === null || isConveneMobileBuild ? NO_GUEST_SHARE_ATOM : guestShareAtom(threadRef),
+    () => (threadRef === null ? NO_GUEST_SHARE_ATOM : guestShareAtom(threadRef)),
     [threadRef],
   );
   return useAtomValue(shareAtom);

@@ -168,7 +168,7 @@ import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
-import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
+import { hasCloudPublicConfig, usableStoredRelayUrl } from "./cloud/publicConfig.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as ManagedLimits from "./policy/managedLimits.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -701,10 +701,12 @@ const layerScheduledTaskWebhookOrigin = Layer.effect(
       if (Option.isNone(relayUrl) || Option.isNone(tunnelConfig)) {
         return { relayHookBaseUrl: null };
       }
+      const configuredRelay = yield* usableStoredRelayUrl(new TextDecoder().decode(relayUrl.value));
+      if (configuredRelay === null) return { relayHookBaseUrl: null };
       const config = decodeRuntimeConfig(new TextDecoder().decode(tunnelConfig.value));
       return {
         relayHookBaseUrl: relayHookBaseUrl({
-          relayUrl: new TextDecoder().decode(relayUrl.value),
+          relayUrl: configuredRelay,
           tunnelName: Option.isSome(config) ? config.value.tunnelName : undefined,
         }),
       };

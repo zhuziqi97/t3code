@@ -2,6 +2,7 @@ import * as NodeModule from "node:module";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import { CONVENE_SUPPORTED_PROTOCOLS } from "@t3tools/contracts/conveneProtocol";
 import {
+  CONVENE_PEER_LINK_CAPABILITY,
   CONVENE_P2P_CAPABILITY,
   CONVENE_TRICKLE_CAPABILITY,
   ConveneDataControl,
@@ -459,7 +460,11 @@ const start = Effect.fn("ConveneConnection.start")(function* (
       yield* send({ TYPE: "AUTHENTICATE", TOKEN: token });
       yield* sendMessage("HELLO", {
         CLIENT_TYPE: "t3",
-        ...(peer ? { CAPABILITIES: [CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY] } : {}),
+        ENVIRONMENT_ID: yield* identity.getEnvironmentId,
+        CAPABILITIES: [
+          CONVENE_PEER_LINK_CAPABILITY,
+          ...(peer ? [CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY] : []),
+        ],
         CLIENT_VERSION: packageJson.version,
         INSTANCE_ID: direct.instanceId,
         RUNNER_BUILD_ID:

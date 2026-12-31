@@ -20,7 +20,7 @@ import { peerLinkEnvironment, useLinkableMachines, useLinkBackOffers } from "~/s
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentsWithScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { LinkMachineName } from "./LinkMachineSelect";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -38,26 +38,6 @@ import { LinkAccessPicker } from "./LinkAccessPicker";
 const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
 const NO_OUTCOMES: ReadonlyMap<EnvironmentId, LinkBatchOutcome> = new Map();
 
-export function LinkSeveralEnvironmentsAction({
-  environmentId,
-}: {
-  readonly environmentId: EnvironmentId;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="xs" variant="outline" onClick={() => setOpen(true)}>
-        <T>Link several…</T>
-      </Button>
-      <LinkSeveralEnvironmentsDialog
-        environmentId={environmentId}
-        open={open}
-        onOpenChange={setOpen}
-      />
-    </>
-  );
-}
-
 /**
  * Links the machines this app already reaches in one go. Each pairing code is
  * minted on its machine and passed straight to the linking environment; none
@@ -69,6 +49,7 @@ export function LinkSeveralEnvironmentsDialog({
   onOpenChange,
   preset,
   presetOnly = false,
+  onManual,
 }: {
   readonly environmentId: EnvironmentId;
   readonly open: boolean;
@@ -77,6 +58,7 @@ export function LinkSeveralEnvironmentsDialog({
   readonly preset?: ReadonlyArray<EnvironmentId>;
   /** Lists only the `preset` machines: they were picked for this link, not as a suggestion. */
   readonly presetOnly?: boolean;
+  readonly onManual: (id: EnvironmentId) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -213,11 +195,7 @@ export function LinkSeveralEnvironmentsDialog({
               : gt`Link several machines from ${{ source: sourceLabel }}`}
           </DialogTitle>
           <DialogDescription>
-            <T>
-              Agents here can then launch, message and wait on threads on each machine you pick.
-              Each appears under Authorized clients in that machine's Sharing & access, where it can
-              be revoked.
-            </T>
+            {gt`Choose what agents on the source machine can do on each target. Revoke their access in Sharing & access on each target machine.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -319,14 +297,8 @@ export function LinkSeveralEnvironmentsDialog({
                             disabled={busy || !available}
                             onCheckedChange={(checked) => toggle(id, checked)}
                           />
-                          <EnvironmentMachineIcon
-                            kind={machine.machine}
-                            className="size-4 shrink-0 text-muted-foreground"
-                          />
                           <span className="min-w-0 flex-1">
-                            <span dir="auto" className="block truncate font-medium">
-                              {machine.label}
-                            </span>
+                            <LinkMachineName machine={machine} />
                             {outcome?.kind === "failed" && outcome.detail !== null ? (
                               <span className="block text-xs text-destructive">
                                 {outcome.detail}
@@ -350,6 +322,23 @@ export function LinkSeveralEnvironmentsDialog({
                             </span>
                           )}
                         </label>
+                        {machine.convene &&
+                        (blocked === "no_access" ||
+                          blocked === "not_connected" ||
+                          (available && outcome?.kind === "failed")) ? (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost-muted"
+                            disabled={busy}
+                            onClick={() => {
+                              handleOpenChange(false);
+                              onManual(id);
+                            }}
+                          >
+                            {gt`Enter address manually`}
+                          </Button>
+                        ) : null}
                       </li>
                     );
                   })}

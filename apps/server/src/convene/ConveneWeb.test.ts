@@ -38,6 +38,18 @@ it.live(
       const routes = Layer.mergeAll(
         HttpRouter.add(
           "POST",
+          "/mcp",
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            assert.equal(request.headers.authorization, "Bearer peer-only");
+            assert.equal(request.headers.cookie, undefined);
+            assert.equal(request.headers["x-c3-peer-authorization"], undefined);
+            assert.equal(request.headers["t3-mode-limit"], "auto/default");
+            return HttpServerResponse.empty();
+          }),
+        ),
+        HttpRouter.add(
+          "POST",
           "/api/upload",
           Effect.gen(function* () {
             const request = yield* HttpServerRequest.HttpServerRequest;
@@ -96,6 +108,20 @@ it.live(
         Effect.gen(function* () {
           const webContext = yield* Layer.build(webLayer);
           const web = Context.get(webContext, ConveneWeb.ConveneWeb);
+          const peer = {
+            peerLink: true,
+            method: "POST" as const,
+            headers: [
+              ["cookie", "owner"],
+              ["authorization", "Bearer gateway"],
+              ["x-c3-peer-authorization", "Bearer peer-only"],
+              ["t3-mode-limit", "auto/default"],
+            ] as const,
+            body: Stream.empty,
+          };
+          assert.equal((yield* web.http({ ...peer, path: "/mcp" })).status, 204);
+          assert.isTrue(yield* Effect.isFailure(web.http({ ...peer, path: "/api/upload" })));
+          assert.lengthOf(yield* auth.listSessions(), 0);
           const bytes = new Uint8Array([0, 1, 127, 128, 255]);
           for (let repeat = 0; repeat < 2; repeat++) {
             const response = yield* web.http({

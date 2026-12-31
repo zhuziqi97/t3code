@@ -84,6 +84,7 @@ import {
   sessionRevokeRun,
 } from "./AccessRevokeDialog";
 import { formatAccessTimestamp } from "./ConnectionsSettings.logic";
+import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { openUseInAnotherApp } from "../mcp/useInAnotherAppDialogStore";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AccessScopeSummary, PairingLinkListRow } from "./AuthorizedClientsSettings";
@@ -179,10 +180,10 @@ export function AccessClientsSettings(props: {
       <SettingsSection
         id={ALL_CLIENTS_SECTION_ID}
         title={gt`Clients`}
-        description={gt`Every device and browser that can connect, and when each environment last saw it.`}
+        description={gt`Revoke a client on the selected computers to end its access there. Other clients and Convene computer pairings are managed separately.`}
         headerAction={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {single === null ? null : (
+            {single === null || !hasCloudPublicConfig() ? null : (
               <Button size="xs" variant="outline" onClick={() => openUseInAnotherApp(single)}>
                 <PlugIcon aria-hidden className="size-3" />
                 <T>Use in another app (MCP)</T>

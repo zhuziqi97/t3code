@@ -4,7 +4,7 @@ import { peerLinkHealth, type PeerLinkHealth } from "./state/peerLinks.ts";
 import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
+import { isConvenePeerUrl, type PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import { normalizeSearchText } from "@t3tools/shared/searchRanking";
 import type * as DateTime from "effect/DateTime";
 
@@ -258,7 +258,7 @@ export function buildFleetGraph(input: {
           kind: "target",
           environmentId: link.environmentId,
           label: link.label,
-          address: link.urls[0] ?? null,
+          address: link.urls.find((url) => !isConvenePeerUrl(url)) ?? null,
         });
       }
       edges.set(id, {
@@ -682,7 +682,8 @@ export function fleetLinkOffer(
         ),
     );
     // A link the source has keeps its own addresses, even if the client thinks it expired.
-    const ownUrls = own?.link.urls.filter((url) => url.trim() !== "") ?? [];
+    const ownUrls =
+      own?.link.urls.filter((url) => url.trim() !== "" && !isConvenePeerUrl(url)) ?? [];
     return {
       ...base,
       path: via === undefined ? "pairing-code" : "through-link",

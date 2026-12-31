@@ -1,3 +1,8 @@
+import {
+  mobileSharingThread,
+  requireMobileAiSharing,
+  usesMobileAiSharing,
+} from "../mobileAiSharing.ts";
 import { mSource, msg, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
@@ -510,6 +515,20 @@ export function createVcsActionManager<R, E>(
             operation: "run_change_request",
             environmentId: requestedTarget.environmentId,
             cwd: requestedTarget.cwd,
+          });
+        }
+        const mayGenerate =
+          input.action === "create_pr" ||
+          input.action === "commit_push_pr" ||
+          (input.action !== "push" && !input.commitMessage?.trim());
+        if (mayGenerate && usesMobileAiSharing()) {
+          const projectId = input.threadId
+            ? mobileSharingThread(target.environmentId, input.threadId)?.projectId
+            : input.projectId;
+          yield* requireMobileAiSharing({
+            kind: "git",
+            environmentId: target.environmentId,
+            projectId: projectId ?? null,
           });
         }
         const transportActionId = createVcsActionTransportId(target, input.actionId);

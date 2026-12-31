@@ -17,11 +17,15 @@ export function webhookAddress(
   if (endpoint.url !== null) {
     return { address: endpoint.url, copyable: true, note: null };
   }
-  if (httpBaseUrl === null) {
+  if (
+    httpBaseUrl === null ||
+    httpBaseUrl.includes("/_sessions/") ||
+    httpBaseUrl.includes("/client-web/")
+  ) {
     return {
       address: endpoint.path,
       copyable: false,
-      note: resolve(msg("Link this environment to T3 Connect for a public URL.")),
+      note: resolve(msg("Use this path with a direct server address or your own reverse proxy.")),
     };
   }
   const url = new URL(endpoint.path, httpBaseUrl);
@@ -29,10 +33,10 @@ export function webhookAddress(
     address: url.href,
     copyable: true,
     note: isLocalLoopbackHost(url.hostname)
-      ? resolve(msg("Only this computer can call this address. Link T3 Connect for a public URL."))
+      ? resolve(msg("Only this computer can call this address."))
       : resolve(
           msg(
-            "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy. Link T3 Connect for a public URL.",
+            "The sender must be able to reach this address over your network, Tailscale or a reverse proxy.",
           ),
         ),
   };

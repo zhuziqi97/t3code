@@ -1,4 +1,4 @@
-import { isConveneMobileBuild } from "../lib/mobileBranding";
+import { hasCloudPublicConfig } from "../features/cloud/publicConfig";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -19,7 +19,7 @@ export const threadRowPermissionsAtom = createThreadRowPermissionsAtom({
   configsAtom: environmentServerConfigsAtom,
   sessionStateAtom: environmentSession.sessionStateAtom,
   guestSharePermissionAtom: (environmentId) =>
-    isConveneMobileBuild
+    !hasCloudPublicConfig()
       ? noGuestSharing
       : serverEnvironment.createGuestShare.permissionAtom(environmentId),
   moveThreadPermissionAtom: threadHandoffEnvironment.start.permissionAtom,

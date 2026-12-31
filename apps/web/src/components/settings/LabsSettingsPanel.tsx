@@ -55,7 +55,7 @@ export function LabsSettingsPanel() {
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
+        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <DisableGuestLinksRow />}
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
         <BackgroundCompactionRow />
@@ -250,6 +250,36 @@ function ThreadPopoutWindowsRow() {
           }
           aria-label={gt`Thread pop-out windows`}
         />
+      }
+    />
+  );
+}
+
+function DisableGuestLinksRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const mixed = useScopedSettingsMixed(["guestSharingEnabled"]);
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("guest-links")}
+      settingKeys={["guestSharingEnabled"]}
+      description={
+        <T>
+          This build cannot create guest links. Turning off sharing stops all existing guest links.
+        </T>
+      }
+      control={
+        settings.guestSharingEnabled || mixed ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => updateSettings({ guestSharingEnabled: false })}
+          >
+            <T>Turn off guest sharing</T>
+          </Button>
+        ) : null
       }
     />
   );

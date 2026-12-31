@@ -1504,8 +1504,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               className={cn(
                 "group/pin inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-8",
                 props.isPinned ? "text-foreground" : "text-muted-foreground",
-                variant !== "card" &&
-                  "pointer-events-none absolute opacity-0 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
               )}
             />
           }
@@ -1951,29 +1949,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={hasMetaLine ? "flex h-6 min-w-0 items-center gap-1.5" : "contents"}>
-            {leadingIcon || pinIndicator ? (
+            {leadingIcon ? (
               <span
                 className={cn(
-                  "relative flex size-4 shrink-0 items-center justify-center",
+                  "flex size-4 shrink-0 items-center justify-center",
                   props.inProjectFolder && "-ms-5.5",
-                  pinIndicator && "pointer-coarse:me-4 has-[:focus-visible]:[&>span]:invisible",
+                  !inFolder &&
+                    (!props.isActive || variantAction === "unsettle") &&
+                    DIMMED_PROJECT_ICON_CLASS_NAME,
                 )}
               >
-                {leadingIcon && (
-                  <span
-                    className={cn(
-                      "flex",
-                      !inFolder &&
-                        (!props.isActive || variantAction === "unsettle") &&
-                        DIMMED_PROJECT_ICON_CLASS_NAME,
-                      pinIndicator &&
-                        "group-any-hover/sidebar-row:invisible pointer-coarse:invisible",
-                    )}
-                  >
-                    {leadingIcon}
-                  </span>
-                )}
-                {pinIndicator}
+                {leadingIcon}
               </span>
             ) : null}
             {draftIndicator}
@@ -1997,6 +1983,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 className="max-w-[28%]"
               />
             ) : null}
+            {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("subagents") ? null : subagentsBadge}
@@ -2036,7 +2023,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
-                  ) : (inFolder || isWokeStatus) && topStatus && topStatus.icon !== "done" ? (
+                  ) : (inFolder || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span

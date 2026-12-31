@@ -93,7 +93,7 @@ final class Business: XCTestCase {
         let dismiss = element(label("Dismiss keyboard", "收起键盘"))
         if !dismiss.exists && show.waitForExistence(timeout: 15) { tap(show) }
         XCTAssertTrue(dismiss.waitForExistence(timeout: 15))
-        app.typeText("echo C3QA18 >> once.txt\n")
+        app.typeText("echo C3QA19 >> once.txt\n")
         try await host("B/check")
         tap(dismiss)
         try await read("A", "return-a")

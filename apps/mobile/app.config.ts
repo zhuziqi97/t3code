@@ -298,7 +298,9 @@ const config: ExpoConfig = {
       NSAppTransportSecurity: {
         NSAllowsArbitraryLoads: true,
       },
-      NSLocalNetworkUsageDescription: `Allow ${productName} to connect to T3 Code servers on your local network or tailnet.`,
+      NSLocalNetworkUsageDescription: isConveneBuild
+        ? "Allow C3 Code to connect to your development computers on the local network to open projects and sessions."
+        : `Allow ${productName} to connect to T3 Code servers on your local network or tailnet.`,
       // Built with the iOS 27 SDK, only view controllers can hide or style the status bar.
       UIViewControllerBasedStatusBarAppearance: true,
       NSPhotoLibraryAddUsageDescription: `Allow ${productName} to save images and videos to your photo library.`,

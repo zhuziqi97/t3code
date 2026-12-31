@@ -165,6 +165,7 @@ export async function openConvenePeer(input: {
   signal: AbortSignal;
   iceServers?: readonly string[];
   trickleConnectionId?: string;
+  peerLink?: { cancel: (sessionId: string, signal: AbortSignal) => Promise<Response> };
 }) {
   const session_id = crypto.randomUUID();
   const connection_id = input.trickleConnectionId;
@@ -172,13 +173,19 @@ export async function openConvenePeer(input: {
   let expiresAt = Infinity;
   const session = new AbortController();
   const signal = session.signal;
-  const endpoint = input.baseUrl.replace(/\/$/, "") + "/api/v1/desktop/p2p/";
+  const endpoint =
+    input.baseUrl.replace(/\/$/, "") +
+    (input.peerLink ? "/api/v1/execution-runners/peer-links/" : "/api/v1/desktop/p2p/");
   const post = (path: string, body: object, abort: AbortSignal) =>
     fetch(endpoint + path, {
       method: "POST",
       redirect: "error",
       signal: abort,
-      headers: { "content-type": "application/json", authorization: "Bearer " + input.accessToken },
+      headers: {
+        ...(input.peerLink ? { "Client-Protocol": "1.0" } : {}),
+        "content-type": "application/json",
+        authorization: "Bearer " + input.accessToken,
+      },
       body: JSON.stringify({ session_id, ...body }),
     });
   let offered = false;
@@ -192,7 +199,11 @@ export async function openConvenePeer(input: {
     input.signal.removeEventListener("abort", close);
     session.abort();
     if (offered)
-      cancellation = post("cancel", {}, AbortSignal.timeout(5000)).catch(() => undefined);
+      cancellation = (
+        input.peerLink
+          ? input.peerLink.cancel(session_id, AbortSignal.timeout(5000))
+          : post("cancel", {}, AbortSignal.timeout(5000))
+      ).catch(() => undefined);
   }
   input.signal.throwIfAborted();
   input.signal.addEventListener("abort", close, { once: true });
@@ -201,7 +212,15 @@ export async function openConvenePeer(input: {
     close();
   }, 30000);
   try {
-    const pc = await createPeer(signal, input.iceServers);
+    const pc = await createPeer(signal, input.iceServers).catch((error: unknown) => {
+      if (
+        input.peerLink &&
+        isRecord(error) &&
+        (error.code === "MODULE_NOT_FOUND" || error.code === "ERR_DLOPEN_FAILED")
+      )
+        throw new ConvenePeerUnavailable();
+      throw error;
+    });
     pc.onStateChange((state) => {
       if (!signal.aborted && (state === "failed" || state === "closed")) {
         unavailable ||= state === "failed" && pc.iceState() === "failed";
@@ -349,6 +368,13 @@ export async function openConvenePeer(input: {
     }
     if (offerTimedOut && error instanceof DOMException && error.name === "AbortError")
       throw new DOMException("Peer offer timed out", "TimeoutError");
+    if (
+      input.peerLink &&
+      !offered &&
+      error instanceof Error &&
+      error.message === "Missing local UDP candidate"
+    )
+      throw new ConvenePeerUnavailable();
     if (unavailable && confirmed && expiresAt > Date.now()) throw new ConvenePeerUnavailable();
     throw error;
   }

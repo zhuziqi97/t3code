@@ -1,6 +1,10 @@
 // oxlint-disable effecttsgo/global-fetch, effecttsgo/global-date -- Native HTTPS uses the desktop process trust store and the platform lease deadline.
 import * as Schema from "effect/Schema";
-import { decodeConveneRunners } from "@t3tools/client-runtime/convene-computer-directory";
+import {
+  decodeConveneRunners,
+  isCloudOpenNotStarted,
+  openConveneCloud,
+} from "@t3tools/client-runtime/convene-computer-directory";
 
 export const DEFAULT_CONVENE_PLATFORM = "https://frps.ziqi.ac.cn:11001";
 
@@ -59,6 +63,7 @@ export class ConveneDesktopHttpError extends Schema.TaggedError<ConveneDesktopHt
   "ConveneDesktopHttpError",
   {
     status: Schema.Number,
+    cloudOpenNotStarted: Schema.optionalKey(Schema.Boolean),
     invalidCredentials: Schema.optionalKey(Schema.Boolean),
     stage: Schema.optionalKey(RequestStage),
   },
@@ -96,10 +101,14 @@ async function request(
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) {
-    const failure = response.status === 401 ? await response.json().catch(() => null) : null;
+    const failure =
+      response.status === 401 || (input.stage === "open" && response.status === 503)
+        ? await response.json().catch(() => null)
+        : null;
     throw new ConveneDesktopHttpError({
       status: response.status,
       ...(input.stage ? { stage: input.stage } : {}),
+      cloudOpenNotStarted: response.status === 503 && isCloudOpenNotStarted(failure),
       invalidCredentials: isInvalidCredentials(failure),
     });
   }
@@ -154,14 +163,19 @@ export function conveneDesktopApi(base: string) {
     list: async (token: string) =>
       decodeConveneRunners(await request(`${root}/runners`, { token, stage: "list" })),
     close,
-    open: async (runnerId: string, token: string) => {
-      const payload = await request(`${root}/runners/open`, {
-        stage: "open",
-        body: { runner_id: runnerId, transport: "CLOUD" },
-        token,
-      });
+    open: async (runnerId: string, token: string, signal?: AbortSignal) => {
+      const payload = await openConveneCloud(
+        () =>
+          request(`${root}/runners/open`, {
+            stage: "open",
+            body: { runner_id: runnerId, transport: "CLOUD" },
+            token,
+          }),
+        () => !signal?.aborted,
+      );
       const sessionId = decodeSessionId(payload);
       try {
+        signal?.throwIfAborted();
         const route = decodeOpen(payload);
         const httpBaseUrl = `${base}/clients/${runnerId}/_sessions/${route.session_id}/`;
         const activationUrl = httpBaseUrl + "_session/desktop";

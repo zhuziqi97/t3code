@@ -1,3 +1,4 @@
+import { requireMobileAiSharing } from "../mobileAiSharing.ts";
 import {
   EnvironmentInternalError,
   EnvironmentRequestInvalidError,
@@ -217,28 +218,36 @@ export const transcribeCloudPcm = (
   model?: CloudSpeechModelId,
 ) => {
   const query = model === undefined ? {} : { model };
-  return request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    canSend,
-    timeoutMs: 130_000,
-    path: (urls) => urls.transcribeCloud({ params: { provider }, query }),
-    run: ({ client, headers }) =>
-      client.transcribeCloud({
-        headers,
-        params: { provider },
-        query,
-        payload: encodeSpeechPcmRequest(uploadableAudio(prepared, pcm), options),
-      }),
-  }).pipe(
-    Effect.mapError((error) =>
-      error._tag === "RemoteEnvironmentAuthFetchError" && isCloudSpeechError(error.cause)
-        ? new VoiceTranscriptionError({
-            code: "transcription-failed",
-            message: error.cause.message,
-          })
-        : error,
+  return Effect.andThen(
+    requireMobileAiSharing({
+      kind: "dictation",
+      environmentId: prepared.environmentId,
+      provider,
+      model,
+    }),
+    request({
+      group: "voice",
+      prepared,
+      method: "POST",
+      canSend,
+      timeoutMs: 130_000,
+      path: (urls) => urls.transcribeCloud({ params: { provider }, query }),
+      run: ({ client, headers }) =>
+        client.transcribeCloud({
+          headers,
+          params: { provider },
+          query,
+          payload: encodeSpeechPcmRequest(uploadableAudio(prepared, pcm), options),
+        }),
+    }).pipe(
+      Effect.mapError((error) =>
+        error._tag === "RemoteEnvironmentAuthFetchError" && isCloudSpeechError(error.cause)
+          ? new VoiceTranscriptionError({
+              code: "transcription-failed",
+              message: error.cause.message,
+            })
+          : error,
+      ),
     ),
   );
 };
@@ -362,16 +371,19 @@ export const postProcessEnvironmentTranscript = (
   options: SpeechPostProcessingOptions,
   canSend: () => boolean,
 ) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.postProcess(),
-    canSend,
-    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
-    run: ({ client, headers }) =>
-      client.postProcess({ headers, payload: { transcript, draft, options } }),
-  });
+  Effect.andThen(
+    requireMobileAiSharing({ kind: "cleanup", environmentId: prepared.environmentId }),
+    request({
+      group: "voice",
+      prepared,
+      method: "POST",
+      path: (urls) => urls.postProcess(),
+      canSend,
+      timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
+      run: ({ client, headers }) =>
+        client.postProcess({ headers, payload: { transcript, draft, options } }),
+    }),
+  );
 
 export const updateEnvironmentSpeechAcceleration = (
   prepared: PreparedConnection,
@@ -510,27 +522,38 @@ export const startSpeechSynthesis = (
   payload: SpeechSynthesisRequest,
 ) => {
   let endpoint = prepared.httpBaseUrl;
-  return request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    timeoutMs: 130_000,
-    path: (urls) => {
-      endpoint = urls.startSynthesis({ params: { provider } });
-      return endpoint;
-    },
-    run: ({ client, headers }) => client.startSynthesis({ headers, params: { provider }, payload }),
-  }).pipe(
-    Effect.mapError((error) =>
-      error._tag === "RemoteEnvironmentAuthFetchError" && isSpeechSynthesisError(error.cause)
-        ? error.cause
-        : error,
+  return Effect.andThen(
+    provider === "local"
+      ? Effect.void
+      : requireMobileAiSharing({
+          kind: "speech",
+          environmentId: prepared.environmentId,
+          provider,
+          model: payload.model,
+        }),
+    request({
+      group: "voice",
+      prepared,
+      method: "POST",
+      timeoutMs: 130_000,
+      path: (urls) => {
+        endpoint = urls.startSynthesis({ params: { provider } });
+        return endpoint;
+      },
+      run: ({ client, headers }) =>
+        client.startSynthesis({ headers, params: { provider }, payload }),
+    }).pipe(
+      Effect.mapError((error) =>
+        error._tag === "RemoteEnvironmentAuthFetchError" && isSpeechSynthesisError(error.cause)
+          ? error.cause
+          : error,
+      ),
+      Effect.map(({ token }) => {
+        const url = new URL(SPEECH_SYNTHESIS_AUDIO_PATH, endpoint);
+        url.searchParams.set("token", token);
+        return { url: url.toString(), token };
+      }),
     ),
-    Effect.map(({ token }) => {
-      const url = new URL(SPEECH_SYNTHESIS_AUDIO_PATH, endpoint);
-      url.searchParams.set("token", token);
-      return { url: url.toString(), token };
-    }),
   );
 };
 

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { guestCloudConfigured } from "../../cloud/config.ts";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import {
@@ -42,7 +43,7 @@ type CreateState =
 export function useCanShareWithGuest(environmentId: EnvironmentId): boolean {
   const permitted = useAtomValue(serverEnvironment.createGuestShare.permissionAtom(environmentId));
   return useAtomValue(environmentServerConfigsAtom, (configs) =>
-    canShareWithGuest(permitted, configs.get(environmentId)),
+    canShareWithGuest(guestCloudConfigured && permitted, configs.get(environmentId)),
   );
 }
 
@@ -81,7 +82,8 @@ export function ThreadGuestShareScreen() {
   const activeShare = shareExpired ? null : guestShare;
   const hasPendingMessages =
     guestShare?.messages.some((message) => message.status === "pending") ?? false;
-  const canCreate = useAtomValue(serverEnvironment.createGuestShare.permissionAtom(environmentId));
+  const permitted = useAtomValue(serverEnvironment.createGuestShare.permissionAtom(environmentId));
+  const canCreate = permitted && guestCloudConfigured;
   const [state, setState] = useState<CreateState>({ status: "idle" });
   const [copiedAt, setCopiedAt] = useState<number | null>(null);
   const copyEnded = useDeadlinePassed(copiedAt === null ? null : copiedAt + COPY_FEEDBACK_MS);
@@ -90,6 +92,7 @@ export function ThreadGuestShareScreen() {
   const threadLoaded = thread !== null;
 
   const create = async () => {
+    if (!canCreate) return;
     if (hasPendingMessages) {
       void showAlert(m(msg("Guest messages are waiting")), m(PENDING_MESSAGES_NOTICE));
       return;

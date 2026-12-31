@@ -1,3 +1,5 @@
+import { revokeMobileAiSharing } from "@t3tools/client-runtime/mobile-ai-sharing";
+import { openConvenePrivacy } from "../connection/convenePrivacy";
 import { useAtomValue } from "@effect/atom-react";
 import { storeReviewUrl } from "@t3tools/client-runtime/app-store";
 import { T, useGT } from "gt-react-native";
@@ -174,7 +176,24 @@ function AppSettingsSection() {
         label={gt`Open source licenses`}
         target="SettingsOpenSourceLicenses"
       />
-      {!isConveneMobileBuild && (
+      <SettingsRow
+        icon="lock"
+        label={gt`Revoke AI sharing permission`}
+        onPress={() => {
+          revokeMobileAiSharing();
+          Dialog.alert(
+            gt`AI sharing permission revoked`,
+            gt`New requests will ask again. To stop scheduled tasks, disable them in Settings.`,
+          );
+        }}
+      />
+      {isConveneMobileBuild ? (
+        <SettingsRow
+          icon="doc.text"
+          label={gt`Privacy Policy`}
+          onPress={() => void openConvenePrivacy()}
+        />
+      ) : (
         <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />
       )}
       {updateCheckAvailable ? (

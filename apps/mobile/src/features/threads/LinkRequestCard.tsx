@@ -1,3 +1,4 @@
+import { CONVENE_ROUTE_NAME } from "@t3tools/client-runtime/connection";
 import { useAtomValue } from "@effect/atom-react";
 import {
   ANOTHER_ADDRESS,
@@ -342,11 +343,16 @@ function LinkRequestSheet(props: {
       >
         <View className="gap-1">
           <Text className="font-sans text-sm leading-5 text-foreground-muted">
-            <T>
-              Agents here can then launch, message and wait on threads there. It appears under
-              Authorized clients in that machine's Sharing & access, where it can be revoked.
-            </T>
+            {gt`Agents get only the access you choose. To revoke it, open Sharing & access on the target computer and remove the agent under Authorized clients.`}
           </Text>
+          {machine?.convene && !useExisting ? (
+            <>
+              <Text className="font-sans text-sm text-foreground-muted">{gt`Convene connects the computers. Linking grants agents on the source computer separate access to the target with the permissions you choose.`}</Text>
+              <Text selectable className="font-sans text-xs text-foreground-muted">
+                {props.environmentId} → {machine.environmentId}
+              </Text>
+            </>
+          ) : null}
           {item.url !== undefined && target.kind === "machine" ? (
             <Text className="font-sans text-xs text-foreground-muted" numberOfLines={1}>
               {item.url}
@@ -635,6 +641,11 @@ function MachineRow(props: {
         <Text className="text-lg text-foreground android:text-base" numberOfLines={1}>
           {machine.label}
         </Text>
+        {machine.convene ? (
+          <Text className="text-sm text-foreground-muted">
+            {CONVENE_ROUTE_NAME} · {machine.environmentId}
+          </Text>
+        ) : null}
         {status === null ? null : <Text className="text-sm text-foreground-muted">{status}</Text>}
       </View>
       {props.selected ? (

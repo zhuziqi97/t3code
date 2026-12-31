@@ -84,6 +84,9 @@ it.layer(layer)("cascadeRebaseStack", (it) => {
       const main = yield* repo.head("main");
       const bottom = yield* repo.head("feat/answer-42");
       const top = yield* repo.head("feat/answer-doc");
+      expect(yield* repo.git("log", "-1", "--format=%an <%ae> / %cn <%ce>", top)).toBe(
+        "t <t@t> / C3 Code <noreply@c3.invalid>",
+      );
       expect(yield* repo.git("rev-parse", `${bottom}~1`)).toBe(main);
       expect(yield* repo.git("rev-parse", `${top}~1`)).toBe(bottom);
       expect(yield* repo.git("log", "--format=%s", `${bottom}..${top}`)).toBe(

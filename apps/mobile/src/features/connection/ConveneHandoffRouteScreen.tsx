@@ -1,3 +1,4 @@
+import { openConvenePrivacy } from "./convenePrivacy";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -148,19 +149,17 @@ function ConveneHandoffScreen({ target }: { readonly target?: OpenComputerParams
                   ? gt`Enable this computer’s Convene connection in My computers, then reopen the session link.`
                   : status === "not-connected"
                     ? gt`Not connected`
-                    : status === "denied"
+                    : status === "denied" || status === "network"
                       ? gt`In My computers, select this computer and tap Reconnect.`
-                      : status === "network"
-                        ? gt`Check your network connection, then refresh the computer list.`
-                        : typeof status === "number"
-                          ? gt`Connection unavailable (HTTP ${{ status }})`
-                          : status === "unavailable"
-                            ? gt`Connection unavailable`
-                            : state.runnersLoaded && status === "missing"
-                              ? gt`This computer is unavailable in the signed-in Convene account.`
-                              : status === "reconnecting"
-                                ? gt`Reconnecting…`
-                                : gt`Connecting…`}
+                      : typeof status === "number"
+                        ? gt`Connection unavailable (HTTP ${{ status }})`
+                        : status === "unavailable"
+                          ? gt`Connection unavailable`
+                          : state.runnersLoaded && status === "missing"
+                            ? gt`This computer is unavailable in the signed-in Convene account.`
+                            : status === "reconnecting"
+                              ? gt`Reconnecting…`
+                              : gt`Connecting…`}
               </Text>
             ) : null}
             <Button label={gt`Your computers`} onPress={openEnvironments} fullWidth />
@@ -575,6 +574,7 @@ function ConveneAccountContent({ state }: { state: ReturnType<typeof useConveneA
                 onPress={() =>
                   confirm({
                     title: gt`Sign out?`,
+                    message: gt`This phone will disconnect from Convene. Your computers stay paired with Convene. Separate device and agent authorizations remain in effect.`,
                     cancelText: gt`Cancel`,
                     confirmText: gt`Sign out`,
                     destructive: true,
@@ -685,6 +685,12 @@ function ConveneSignIn({
             await signInConvene(platform, options);
           })
         }
+      />
+      <Button
+        label={gt`Privacy Policy`}
+        fullWidth
+        tone="text"
+        onPress={() => void openConvenePrivacy()}
       />
       {!fixedAddress && !editingAddress && !editing ? (
         <Button

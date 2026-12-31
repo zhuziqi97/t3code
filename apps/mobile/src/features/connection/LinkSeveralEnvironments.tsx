@@ -1,3 +1,4 @@
+import { CONVENE_ROUTE_NAME } from "@t3tools/client-runtime/connection";
 import { useAtomValue } from "@effect/atom-react";
 import {
   linkBatchBlockLabel,
@@ -37,7 +38,6 @@ import { LINK_ACCESS_CHOICES } from "../threads/LinkRequestCard";
 const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
 const NO_OUTCOMES: ReadonlyMap<EnvironmentId, LinkBatchOutcome> = new Map();
 
-/** Offers a batch link from `environmentId` once this app has two other machines saved. */
 export function LinkSeveralEnvironmentsAction(props: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
@@ -47,11 +47,15 @@ export function LinkSeveralEnvironmentsAction(props: {
   const config = useEnvironmentServerConfig(props.environmentId);
   const canLink = useAtomValue(peerLinkEnvironment.link.permissionAtom(props.environmentId));
   const otherMachines = useEnvironments().environments.length - 1;
-  if (!canLink || !offersLinkedEnvironments(config) || otherMachines < 2) return null;
+  if (!canLink || !offersLinkedEnvironments(config) || otherMachines < 1) return null;
   return (
     <View className="mt-3">
       <Button
-        label={gt`Link several machines to ${{ environment: props.environmentLabel }}…`}
+        label={
+          otherMachines === 1
+            ? gt`Link a machine to ${{ environment: props.environmentLabel }}…`
+            : gt`Link several machines to ${{ environment: props.environmentLabel }}…`
+        }
         onPress={() => setOpen(true)}
         fullWidth
       />
@@ -148,7 +152,7 @@ function LinkSeveralSheet(props: {
 
   return (
     <Sheet
-      title={gt`Link several environments`}
+      title={machines.length === 1 ? gt`Link a machine` : gt`Link several environments`}
       onClose={props.onClose}
       // A batch that lands after a close would still link.
       dismissDisabled={busy}
@@ -161,11 +165,7 @@ function LinkSeveralSheet(props: {
         contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
       >
         <Text className="font-sans text-sm leading-5 text-foreground-muted">
-          <T>
-            Agents here can then launch, message and wait on threads on each machine you pick. Each
-            appears under Authorized clients in that machine's Sharing & access, where it can be
-            revoked.
-          </T>
+          {gt`Agents get only the access you choose. To revoke it, open Sharing & access on the target computer and remove the agent under Authorized clients.`}
         </Text>
         {candidates.length === 0 ? (
           <Text className="font-sans text-sm leading-5 text-foreground-muted">
@@ -242,6 +242,11 @@ function LinkSeveralSheet(props: {
                       >
                         {machine.label}
                       </Text>
+                      {machine.convene ? (
+                        <Text className="text-sm text-foreground-muted">
+                          {CONVENE_ROUTE_NAME} · {machine.environmentId}
+                        </Text>
+                      ) : null}
                       {status === null ? null : (
                         <Text
                           className={

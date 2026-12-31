@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import type { PeerLinkError } from "@t3tools/contracts/peerLink";
+import { isConvenePeerUrl, type PeerLinkError } from "@t3tools/contracts/peerLink";
 import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -156,10 +156,16 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   // One MCP session per peer and address, reused across calls. The peer keeps
   // sessions in memory, so a restart there answers 404 and we start a new one.
-  const sessions = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
+  const sessions = yield* Ref.make<ReadonlyMap<string, { id: string; linkedAt: DateTime.Utc }>>(
+    new Map(),
+  );
 
-  const post = (url: string, token: string, body: unknown, headers: Record<string, string>) =>
-    httpClient.execute(
+  const post = (
+    { url, token, httpClient: route }: PeerLinks.ResolvedPeerLink,
+    body: unknown,
+    headers: Record<string, string>,
+  ) =>
+    (route ?? httpClient).execute(
       HttpClientRequest.post(`${url}/mcp`).pipe(
         HttpClientRequest.setHeaders({
           accept: "application/json, text/event-stream",
@@ -190,13 +196,10 @@ const make = Effect.gen(function* () {
     );
 
   const openSession = Effect.fn("PeerMcpClient.openSession")(
-    function* (
-      { link, url, token }: PeerLinks.ResolvedPeerLink,
-      limitHeader: Record<string, string>,
-    ) {
+    function* (resolved: PeerLinks.ResolvedPeerLink, limitHeader: Record<string, string>) {
+      const { link } = resolved;
       const initialized = yield* post(
-        url,
-        token,
+        resolved,
         {
           jsonrpc: "2.0",
           id: 0,
@@ -225,11 +228,14 @@ const make = Effect.gen(function* () {
       }
       yield* recordLinkExpiry(link, initialized.headers);
       const notified = yield* post(
-        url,
-        token,
+        resolved,
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { ...limitHeader, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
       );
+      if (notified.status === 401 || notified.status === 403)
+        return yield* linkedEnvironmentsOffThere;
+      if (isConvenePeerUrl(resolved.url) && (notified.status < 200 || notified.status >= 300))
+        return yield* transportFailure.sessionNotStarted;
       if (notified.status >= 500) {
         return yield* new PeerGatewayError({ status: notified.status, toolRequestSent: false });
       }
@@ -275,8 +281,7 @@ const make = Effect.gen(function* () {
       const sessionKey = `${input.environmentId} ${resolved.url}`;
       const callOnce = (sessionId: string) =>
         post(
-          resolved.url,
-          resolved.token,
+          resolved,
           {
             jsonrpc: "2.0",
             id: 1,
@@ -294,16 +299,31 @@ const make = Effect.gen(function* () {
             "mcp-protocol-version": PROTOCOL_VERSION,
           },
         );
-      const existing = (yield* Ref.get(sessions)).get(sessionKey);
+      const cached = (yield* Ref.get(sessions)).get(sessionKey);
+      const linkedAt = resolved.link.linkedAt;
+      const existing =
+        cached && DateTime.Equivalence(cached.linkedAt, linkedAt) ? cached.id : undefined;
       const sessionId = existing ?? (yield* openSession(resolved, limitHeader));
       // The initialized session outlives a tool request, including a long wait or cancellation.
       if (existing === undefined) {
-        yield* Ref.update(sessions, (current) => new Map(current).set(sessionKey, sessionId));
+        yield* Ref.update(sessions, (current) =>
+          new Map(current).set(sessionKey, { id: sessionId, linkedAt }),
+        );
       }
       let response = yield* callOnce(sessionId);
+      if (response.status === 404 && isConvenePeerUrl(resolved.url)) {
+        yield* Ref.update(sessions, (current) => {
+          const next = new Map(current);
+          next.delete(sessionKey);
+          return next;
+        });
+        return yield* transportFailure.replyLost;
+      }
       if (response.status === 404) {
         const renewed = yield* openSession(resolved, limitHeader);
-        yield* Ref.update(sessions, (current) => new Map(current).set(sessionKey, renewed));
+        yield* Ref.update(sessions, (current) =>
+          new Map(current).set(sessionKey, { id: renewed, linkedAt }),
+        );
         response = yield* callOnce(renewed);
       }
       if (response.status === 401) {

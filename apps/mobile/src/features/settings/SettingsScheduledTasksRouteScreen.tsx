@@ -1,3 +1,4 @@
+import { allowMobileTask } from "@t3tools/client-runtime/mobile-ai-sharing";
 import { useTranslate } from "../../i18n";
 import { getMessages, msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
@@ -887,6 +888,10 @@ function TaskForm({
       creationSource: draft.task?.creationSource ?? "mobile",
     };
     submissionPending.current = true;
+    if (input.enabled && !(await allowMobileTask(environmentId, input, shownSelection))) {
+      submissionPending.current = false;
+      return;
+    }
     setSaving(true);
     const result = await upsert({ environmentId, input });
     setSaving(false);
@@ -1650,6 +1655,11 @@ function EnvironmentTasks({
 
   const act = async (task: ScheduledTask, action: "run" | "toggle" | "delete") => {
     if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
+    if (
+      (action === "run" || (action === "toggle" && !task.enabled)) &&
+      !(await allowMobileTask(environmentId, task))
+    )
+      return;
     const result =
       action === "run"
         ? await runNow({ environmentId, input: { id: task.id } })

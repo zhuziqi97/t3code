@@ -1,6 +1,8 @@
-# C3 Code for TestFlight
+# C3 Code for internal TestFlight and App Store review
 
-For Build 18, use source commit `39197d5cb953d08d34078ae05c114e007d37236d` and copy the reviewed main branch’s `scripts/c3-ios` and `scripts/c3-testflight` directories over it as the workflow does. Use the Convene variant of `apps/mobile`. The upstream EAS production and TestFlight profiles target another product. The simulator ZIP cannot be signed for distribution. Start with the reviewed source revision for the device archive.
+Freeze one full commit for the app, sharing extension, signing scripts and workflows. On a Mac, start from a fresh detached checkout of that commit and compare `git rev-parse HEAD` with the reviewed SHA. In Actions, the protected workflow requires that same commit at the tip of main. If the merge changes the SHA, rebuild and review that revision before signing. The upstream EAS profiles target a different app.
+
+The simulator acceptance workflow builds its own unsigned ZIP on the same commit. It verifies the ZIP before applying a temporary simulator signature to the extracted copy for Keychain testing. Preserve the original ZIP for the missing-entitlement control (`-34018`). A simulator result cannot establish production push or device signing readiness.
 
 ## After membership activation
 
@@ -14,6 +16,7 @@ For Build 18, use source commit `39197d5cb953d08d34078ae05c114e007d37236d` and c
 From the repository root, install dependencies and generate the native project in that fresh checkout. Keep `T3CODE_IOS_PERSONAL_TEAM`, `T3CODE_CONVENE_APNS_SANDBOX`, `C3_MOBILE_INTERNAL` and custom test endpoints unset.
 
 ```bash
+export C3_MOBILE_REVISION="$(git rev-parse HEAD | cut -c1-10)"
 export APP_VARIANT=convene EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1
 vp install --frozen-lockfile --filter=@t3tools/mobile... --filter=@t3tools/scripts... --filter=@t3tools/monorepo
 (
@@ -25,7 +28,7 @@ export C3_ARCHIVE_PATH="$(mktemp -d)/C3Code.xcarchive"
 node scripts/c3-ios/archive-unsigned.ts
 ```
 
-## Sign and upload only with release approval
+## Export only with signing approval
 
 For a local release, set `T3CODE_CONVENE_APPLE_TEAM_ID` to the paid team ID before generating the project. Use the same value for `C3_TEAM_ID`. Supply the following values privately for the indicated process only. Base64 is an encoding, not encryption. Keep the IPA in a private directory outside the checkout.
 
@@ -35,10 +38,19 @@ For a local release, set `T3CODE_CONVENE_APPLE_TEAM_ID` to the paid team ID befo
 | Sign   | `C3_TEAM_ID`, `C3_P12_BASE64`, `C3_P12_PASSWORD`, `C3_APP_PROFILE_BASE64`, `C3_SHARE_PROFILE_BASE64` |
 | Upload | `C3_ASC_KEY_ID`, `C3_ASC_ISSUER_ID`, `C3_ASC_KEY_BASE64` (contents of the team API .p8)              |
 
-Run `node scripts/c3-testflight/run.ts --action sign --confirm '1.0.2(18)'` first. Only after both bundled targets pass verification, remove signing inputs and use the upload inputs with the same IPA path. Run `node scripts/c3-testflight/run.ts --action upload --confirm '1.0.2(18)'` once. On a lost response check the build and delivery history in App Store Connect before retrying.
+Choose the distribution before signing. Both modes export locally with the version in `apps/mobile/convene-version.json`. Use separate IPA paths for each mode. For version 1.0.3 build 19, run only the approved command.
 
-Restrict the c3-testflight environment to the main branch only, excluding tags. The designated reviewer may also trigger the run. Check the exact commit and action before approving deployment. Use its environment variable for the team ID and environment secrets for all credential inputs. Never store these as repository-wide secrets. Select sign for a temporary validation run or upload to sign, verify and deliver in one job. No signed IPA is retained by Actions.
+```bash
+node scripts/c3-testflight/run.ts --distribution internal --confirm 'sign internal 1.0.3(19)'
+node scripts/c3-testflight/run.ts --distribution release --confirm 'sign release 1.0.3(19)'
+```
 
-## After upload
+Internal sets `testFlightInternalTestingOnly` to true. Release sets it to false for possible App Store review. Neither command uploads. Both run the same profile, archive, export and IPA checks for both identifiers, versions, privacy manifests, signatures and App Group. Only the main app should carry production APNs. Stop at the failing stage and correct its inputs before rebuilding.
 
-Wait for [processing](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/), review export compliance and confirm the build in TestFlight. This export is for internal testers only. On a physical device verify sign-in, sharing from another app, reconnect, production APNs delivery and account isolation.
+Restrict the `c3-testflight` environment to main, excluding tags. Use environment secrets for credentials and an environment variable for the team ID. Review the full SHA, distribution and action before approval. Actions defaults to internal and sign, verifies both targets and removes the temporary IPA. Local signing retains the verified IPA in the chosen private location.
+
+## Separate upload approval
+
+Only with explicit upload authorization, select upload and type the matching confirmation, for example `upload release 1.0.3(19)`. Actions signs, verifies and uploads in one protected job with separate step credentials. For local upload, remove signing inputs, supply the upload inputs and use the exact verified IPA, distribution and build with `--action upload` and the matching upload confirmation. The separate local command rechecks bundle metadata and signatures. It cannot establish the original export mode of an arbitrary IPA. If the response is lost, check delivery history before retrying.
+
+Wait for [processing](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) and review export compliance. Verify sign-in, sharing, reconnect, production APNs and account isolation on a physical device. Upload approval does not authorize external testing, review submission or release.

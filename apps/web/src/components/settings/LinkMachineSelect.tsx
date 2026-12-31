@@ -5,6 +5,7 @@ import {
   linkDestination,
   linkPairingNotice,
 } from "@t3tools/client-runtime/link-request";
+import { isConvenePeerUrl } from "@t3tools/contracts/peerLink";
 import { T, useGT, useMessages } from "gt-react";
 import { CloudOffIcon } from "lucide-react";
 import { useId } from "react";
@@ -19,6 +20,11 @@ import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
 const T3_CONNECT_NAME = "T3 Connect";
+const CONVENE_NAME = "Convene";
+
+export function linkRouteLabel(url: string, environmentId: string) {
+  return isConvenePeerUrl(url) ? `${CONVENE_NAME} · ${environmentId}` : url;
+}
 
 /**
  * Shown wherever a link goes to an address this app does not already have for a
@@ -121,12 +127,19 @@ export function LinkMachineBadge({ machine }: { readonly machine: LinkableMachin
   );
 }
 
-function MachineName({ machine }: { readonly machine: LinkableMachine }) {
+export function LinkMachineName({ machine }: { readonly machine: LinkableMachine }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
       <EnvironmentMachineIcon kind={machine.machine} className="size-4 shrink-0 opacity-80" />
-      <span dir="auto" className="min-w-0 truncate">
-        {machine.label}
+      <span className="min-w-0">
+        <span dir="auto" className="block truncate">
+          {machine.label}
+        </span>
+        {machine.convene ? (
+          <span className="block break-all text-xs text-muted-foreground">
+            {CONVENE_NAME} · {machine.environmentId}
+          </span>
+        ) : null}
       </span>
     </span>
   );
@@ -166,7 +179,7 @@ export function LinkMachineSelect({
               return machine === undefined ? (
                 gt`Choose a machine`
               ) : (
-                <MachineName machine={machine} />
+                <LinkMachineName machine={machine} />
               );
             }}
           </SelectValue>
@@ -175,7 +188,7 @@ export function LinkMachineSelect({
           {machines.map((machine) => (
             <SelectItem key={machine.environmentId} value={machine.environmentId} hideIndicator>
               <span className="flex min-w-0 items-center justify-between gap-3">
-                <MachineName machine={machine} />
+                <LinkMachineName machine={machine} />
                 <LinkMachineBadge machine={machine} />
               </span>
             </SelectItem>

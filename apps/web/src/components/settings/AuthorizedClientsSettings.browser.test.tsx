@@ -142,6 +142,28 @@ describe("PairingLinkListRow", () => {
   const renderRow = (options: { endpointUrl: string | null; shareOpen: boolean }) =>
     render(row(options));
 
+  it.each([
+    "https://app.t3.codes",
+    "https://example.test/clients/runner/_sessions/temporary/",
+    "http://127.0.0.1:3773",
+  ])("offers only the code for a non-shareable desktop address (%s)", async (endpointUrl) => {
+    await using screen = await renderRow({ endpointUrl, shareOpen: true });
+    await expect.element(screen.getByRole("button", { name: "Copy code" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+  });
+
+  it("copies the direct HTTPS link even with an upstream hosted app configured", async () => {
+    vi.stubEnv("VITE_HOSTED_APP_URL", "https://app.t3.codes");
+    try {
+      using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+      await using screen = await renderRow({ endpointUrl: "https://host.test", shareOpen: true });
+      await screen.getByRole("button", { name: "Copy link" }).click();
+      expect(write).toHaveBeenCalledWith("https://host.test/pair#token=PAIRCODE");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("confirms a copied pairing code on the button", async () => {
     using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     await using screen = await renderRow({ endpointUrl: null, shareOpen: false });

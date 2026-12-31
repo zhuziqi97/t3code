@@ -1,5 +1,6 @@
 import { ConveneIceServers } from "@t3tools/contracts/convene";
 import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 const Runner = Schema.Struct({
@@ -16,6 +17,32 @@ const Runner = Schema.Struct({
 
 export const decodeConveneRunners = Schema.decodeUnknownSync(Schema.Array(Runner));
 export type ConveneRunner = typeof Runner.Type;
+
+export const isCloudOpenNotStarted = Schema.is(
+  Schema.Struct({
+    success: Schema.Literal(false),
+    error: Schema.Struct({
+      code: Schema.Literal("RELAY_DIRECT_UNAVAILABLE"),
+      detail: Schema.Struct({ attempt_state: Schema.Literal("not_started") }),
+    }),
+  }),
+);
+
+const canRetryCloudOpen = Schema.is(
+  Schema.Struct({ status: Schema.Literal(503), cloudOpenNotStarted: Schema.Literal(true) }),
+);
+
+// Only the platform can confirm cleanup before issuing a handoff. Activation is single-use.
+export async function openConveneCloud<T>(open: () => Promise<T>, current: () => boolean) {
+  try {
+    return await open();
+  } catch (error) {
+    if (!canRetryCloudOpen(error) || !current()) throw error;
+    await Effect.runPromise(Effect.sleep("2 seconds"));
+    if (!current()) throw error;
+    return open();
+  }
+}
 
 export type ConveneRunnerPreference = {
   readonly environmentId?: EnvironmentId;

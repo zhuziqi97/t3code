@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { Platform, ScrollView, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { AppBar } from "../../components/ui/AppBar";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -69,7 +70,8 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
     (status) => status === "deleted",
   );
   const threadLoadError = useAtomValue(environmentThreadDetails.errorAtom(threadRef));
-  const canCreate = useAtomValue(serverEnvironment.createGuestShare.permissionAtom(environmentId));
+  const permitted = useAtomValue(serverEnvironment.createGuestShare.permissionAtom(environmentId));
+  const canCreate = permitted && hasCloudPublicConfig();
   const createGuestShare = useAtomCommand(serverEnvironment.createGuestShare, {
     reportFailure: false,
   });
@@ -85,6 +87,7 @@ export function ThreadGuestShareSheet({ route }: StaticScreenProps<GuestShareTar
   usePreventRemove(creating, () => {});
 
   const create = async () => {
+    if (!canCreate) return;
     if (hasPendingMessages) {
       Dialog.alert(gt`Guest messages are waiting`, m(PENDING_MESSAGES_NOTICE));
       return;

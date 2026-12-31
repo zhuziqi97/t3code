@@ -1,3 +1,4 @@
+import { allowMobileTask, SHARING_DENIED_MESSAGE } from "@t3tools/client-runtime/mobile-ai-sharing";
 import { atomCommandFailureMessage, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   EnvironmentId,
@@ -209,6 +210,17 @@ async function perform(request: IntentRequest, expiresAt: number | undefined): P
       };
     }
     case "runScheduledTask": {
+      const tasks = await waitForValue(
+        Atom.map(
+          serverEnvironment.scheduledTasksLive({ environmentId: request.environmentId, input: {} }),
+          (result) => AsyncResult.getOrElse(result, () => null),
+        ),
+      );
+      if (expired()) return expiredReply();
+      const task = tasks?.tasks.find((entry) => entry.id === request.taskId);
+      if (!task || !(await allowMobileTask(request.environmentId, task))) {
+        return { ok: false, message: m(SHARING_DENIED_MESSAGE) };
+      }
       if (expired()) return expiredReply();
       const outcome = await runAtomCommand(appAtomRegistry, serverEnvironment.runScheduledTaskNow, {
         environmentId: request.environmentId,

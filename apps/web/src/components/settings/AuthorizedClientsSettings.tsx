@@ -2,13 +2,13 @@ import {
   type AccessPairingLink,
   accessScopeCountLabel,
   isHostedAppPairingUrl,
+  isReusablePairingAddress,
   isTailscaleHttpsEndpoint,
   pairingScopePreset,
   pairingScopeWarning,
   pairingShareOptions,
   resolveAdvertisedEndpointPairingUrl,
   resolveCurrentOriginPairingUrl,
-  resolveDirectPairingUrl,
   resolveHostedPairingUrl,
   selectedPairingScopes,
   selectPairingEndpoint,
@@ -39,6 +39,7 @@ import {
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
+import { webRequestBasePath } from "../../webBasePath";
 import { configuredHostedAppOrigin } from "../../hostedPairing";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { Input } from "../ui/input";
@@ -177,13 +178,17 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
   const qrPanelId = useId();
 
   const hostedAppUrl = configuredHostedAppOrigin();
-  const currentOriginPairingUrl = credential
-    ? resolveCurrentOriginPairingUrl(credential, window.location.href)
-    : null;
-  const hostedPairingUrl =
-    credential && endpointUrl != null && endpointUrl !== ""
-      ? resolveHostedPairingUrl(endpointUrl, credential, hostedAppUrl)
+  const fallbackPairingUrl = (() => {
+    if (!credential) return null;
+    if (endpointUrl) {
+      if (!isReusablePairingAddress(endpointUrl)) return null;
+      const direct = resolveCurrentOriginPairingUrl(credential, endpointUrl);
+      return direct && (resolveHostedPairingUrl(endpointUrl, credential, hostedAppUrl) ?? direct);
+    }
+    return servedByEnvironment && !webRequestBasePath()
+      ? resolveCurrentOriginPairingUrl(credential, window.location.href)
       : null;
+  })();
   const endpointPairingUrl = (() => {
     const endpoint = selectPairingEndpoint(endpoints, defaultEndpointKey);
     return endpoint && credential
@@ -193,13 +198,7 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
   const endpointCopyOptions = credential
     ? pairingShareOptions({ endpoints, credential, hostedAppUrl }, m)
     : [];
-  const shareablePairingUrl =
-    endpointPairingUrl ??
-    (credential && endpointUrl != null && endpointUrl !== ""
-      ? (hostedPairingUrl ?? resolveDirectPairingUrl(endpointUrl, credential))
-      : servedByEnvironment
-        ? currentOriginPairingUrl
-        : null);
+  const shareablePairingUrl = endpointPairingUrl ?? fallbackPairingUrl;
   const [failedCopyValue, setFailedCopyValue] = useState<string | null>(null);
   const revealValue = failedCopyValue ?? shareablePairingUrl ?? credential ?? "";
   const isRevealValueUrl = revealValue !== credential;
@@ -299,8 +298,8 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
           ) : shareablePairingUrl === null ? (
             <p className="text-2xs text-muted-foreground/70">
               <T>
-                Copy the token and pair from another client using this backend&apos;s reachable
-                host.
+                No shareable address. On the other device, enter this code with the computer’s LAN
+                or HTTPS address, or connect through Convene.
               </T>
             </p>
           ) : null}

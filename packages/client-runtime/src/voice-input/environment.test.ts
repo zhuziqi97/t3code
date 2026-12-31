@@ -1,3 +1,6 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { installMobileAiSharing } from "../mobileAiSharing.ts";
+import { mSource } from "gt-i18n";
 import { describe, expect, it } from "@effect/vitest";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -120,6 +123,50 @@ const start = (response: Response) =>
   }).pipe(Effect.provide(RpcHttp.layerRemoteHttpClient(() => Promise.resolve(response))));
 
 describe("startSpeechSynthesis", () => {
+  it.effect("never posts text to a refused cloud voice but still plays local speech", () =>
+    Effect.gen(function* () {
+      const prompts: string[] = [];
+      let sent = false;
+      installMobileAiSharing({
+        thread: () => null,
+        config: () => ({
+          environment: SPEECH_TARGET,
+          providers: [],
+          settings: DEFAULT_SERVER_SETTINGS,
+        }),
+        confirm: async (copy) => {
+          prompts.push(copy(mSource).message);
+          return false;
+        },
+      });
+      try {
+        const error = yield* Effect.flip(
+          startSpeechSynthesis(SPEECH_PREPARED, "openrouter", {
+            text: "private text",
+            model: "test/voice",
+            voice: "",
+            speed: 1,
+            language: "en",
+          }).pipe(
+            Effect.provide(
+              RpcHttp.layerRemoteHttpClient(() => {
+                sent = true;
+                return Promise.resolve(Response.json({ token: "token" }));
+              }),
+            ),
+          ),
+        );
+        expect(error._tag).toBe("MobileSharingDenied");
+        expect(sent).toBe(false);
+        yield* start(Response.json({ token: "local" }));
+        expect(prompts).toHaveLength(1);
+        expect(prompts[0]).toContain("OpenRouter");
+        expect(prompts[0]).not.toContain("private text");
+      } finally {
+        installMobileAiSharing(undefined);
+      }
+    }),
+  );
   it.effect("returns the environment's stream URL and token for the started synthesis", () =>
     Effect.gen(function* () {
       expect(yield* start(Response.json({ token: "stream-token" }))).toEqual({

@@ -27,20 +27,30 @@ final class IceGathering {
     notifyAll();
   }
 
-  void awaitOffer() throws Exception {
-    first.get(3, TimeUnit.SECONDS);
+  void awaitOffer(long remainingMs) throws Exception {
+    first.get(remainingMs, TimeUnit.MILLISECONDS);
   }
 
-  synchronized void offered(String sdp, long now) throws IOException {
+  synchronized void awaitSnapshot(long remainingMs) throws Exception {
     if (closed) throw new IOException("Peer closed");
+    if (remainingMs > 0) wait(Math.min(20, remainingMs));
+  }
+
+  void completed() {
+    first.complete(null);
+  }
+
+  synchronized boolean tryOffer(String sdp, long now) throws IOException {
+    if (closed) throw new IOException("Peer closed");
+    sent.clear();
     for (String line : sdp.split("\\r?\\n")) {
       if (line.startsWith("a=mid:")) mid = line.substring(6);
       if (line.startsWith("a=candidate:")) sent.add(line.substring(2));
     }
-    if (sent.stream().noneMatch(line -> UDP.matcher(line).find()))
-      throw new IOException("No local candidate");
+    if (sent.stream().noneMatch(line -> UDP.matcher(line).find())) return false;
     pending.keySet().removeAll(sent);
     offeredAt = now;
+    return true;
   }
 
   synchronized void seal(String sdp, long now) {

@@ -38,6 +38,7 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
     readonly receivedAt: bigint;
     readonly noHeartbeat: boolean;
     readonly peer?: Socket.Socket;
+    readonly peerLink?: boolean;
   },
 ) {
   const started = options?.receivedAt ?? (yield* Clock.currentTimeNanos);
@@ -127,6 +128,11 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
     const frames = yield* pull;
     yield* mark("request_received");
     const first = typeof frames[0] === "string" ? frames[0] : "";
+    if (options?.peerLink && control.KIND !== "HTTP")
+      return yield* new ConveneIntegrationError({
+        operation: "data-channel",
+        code: "INVALID_PARAMS",
+      });
     if (control.KIND === "WS") {
       const request = yield* decodeWsOpen(first);
       const web = yield* ConveneWeb.ConveneWeb;
@@ -174,7 +180,11 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
       return;
     }
     const request = yield* decodeHttpOpen(first);
-    if ((cloud || options?.peer) && request.ACCESS !== "WEB")
+    if (
+      options?.peerLink
+        ? request.ACCESS !== "PEER_LINK"
+        : request.ACCESS === "PEER_LINK" || ((cloud || options?.peer) && request.ACCESS !== "WEB")
+    )
       return yield* new ConveneIntegrationError({
         operation: "data-channel",
         code: "INVALID_PARAMS",
@@ -189,10 +199,11 @@ export const open = Effect.fn("ConveneDataChannel.open")(function* (
       Stream.takeWhile(Option.isSome),
       Stream.map(Option.getOrThrow),
     );
-    if (request.ACCESS === "WEB") {
+    if (request.ACCESS === "WEB" || request.ACCESS === "PEER_LINK") {
       const web = yield* ConveneWeb.ConveneWeb;
       stage = "upstream";
       const response = yield* web.http({
+        peerLink: request.ACCESS === "PEER_LINK",
         method: request.METHOD,
         path: request.PATH,
         headers: request.HEADERS,

@@ -61,6 +61,7 @@ const presentation = (
   id: string,
   label: string,
   options: {
+    readonly convene?: boolean;
     readonly saved?: ReadonlyArray<string>;
     readonly reported?: ReadonlyArray<string>;
     readonly connected?: boolean;
@@ -78,6 +79,7 @@ const presentation = (
           label,
           httpBaseUrl,
           wsBaseUrl: httpBaseUrl,
+          ...(options.convene ? { authorization: "convene" as const } : {}),
         }),
       ),
     };
@@ -213,6 +215,21 @@ describe("linkableMachines", () => {
         urls: [],
       },
     ]);
+  });
+
+  it("selects a Convene machine by identity without forwarding the client gateway or LAN addresses", () => {
+    const box = presentation("environment-box", "Box", {
+      convene: true,
+      saved: ["https://platform.example/clients/box"],
+      reported: ["https://box.local"],
+    });
+    const [machine] = linkableMachines({
+      environments: [box],
+      threadEnvironmentId: null,
+      links: [],
+      connect: new Map(),
+    });
+    expect(machine).toMatchObject({ convene: true, urls: ["convene://peer/environment-box"] });
   });
 
   it("reaches a machine saved only over T3 Connect at its Connect address", () => {

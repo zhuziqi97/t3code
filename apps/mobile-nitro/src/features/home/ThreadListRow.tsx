@@ -3,6 +3,7 @@ import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
+import { guestCloudConfigured } from "../../cloud/config.ts";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import {
   formatWorkingDurationLabel,
@@ -1503,7 +1504,7 @@ function ThreadListRowView(props: ThreadRowData) {
       snoozeEntries,
       canMoveUp: item.canMoveUp,
       canMoveDown: item.canMoveDown,
-      canShareWithGuest: canShareWithGuest(sharePermitted, config),
+      canShareWithGuest: canShareWithGuest(guestCloudConfigured && sharePermitted, config),
       canMoveWorkspace,
       canContinueElsewhere,
       canTurnIntoProject:

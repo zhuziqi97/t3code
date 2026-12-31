@@ -1,5 +1,6 @@
-import { ANOTHER_ADDRESS } from "@t3tools/client-runtime/link-request";
+import { ANOTHER_ADDRESS, type LinkableMachine } from "@t3tools/client-runtime/link-request";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { convenePeerUrl } from "@t3tools/contracts/peerLink";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   link: vi.fn(async (_request: unknown): Promise<unknown> => undefined),
   pairThrough: vi.fn(async (_request: unknown): Promise<unknown> => undefined),
   through: { allowed: false },
+  machines: [] as LinkableMachine[],
 }));
 
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
@@ -37,7 +39,7 @@ vi.mock(import("~/state/peerLinks"), async (original) => {
         permissionAtom: () => (mocks.through.allowed ? allowed : denied),
       },
     },
-    useLinkableMachines: (() => []) as never,
+    useLinkableMachines: () => mocks.machines,
     useLinkThroughRoutes: (() => new Map()) as never,
     useLinkBackOffers: (() => ({ source: null, offerFor: () => ({ kind: "none" }) })) as never,
   };
@@ -182,6 +184,54 @@ describe("LinkEnvironmentDialog", () => {
       pairingCode: "MINTED",
     });
     expect(linkInput()).not.toHaveProperty("alternateUrls");
+  });
+
+  it("keeps the Convene target but drops its code when switching to a typed address", async () => {
+    mocks.machines = [
+      {
+        environmentId: vmId,
+        label: "vm",
+        machine: "server",
+        connected: true,
+        connectOnly: false,
+        convene: true,
+        linked: false,
+        saved: null,
+        urls: [convenePeerUrl(vmId)],
+      },
+    ];
+    try {
+      await using _screen = await renderDialog({ choice: vmId, address: "" });
+      const code = page.getByPlaceholder("Paste the code");
+      const submit = page.getByRole("button", { name: "Link", exact: true });
+      await userEvent.fill(code, "FIRST");
+      await userEvent.click(submit);
+      await vi.waitFor(() => expect(mocks.link).toHaveBeenCalledOnce());
+      expect(linkInput()).toMatchObject({
+        url: convenePeerUrl(vmId),
+        expectedEnvironmentId: vmId,
+        access: "approval-required",
+        pairingCode: "FIRST",
+      });
+      mocks.link.mockClear();
+      await userEvent.click(page.getByRole("button", { name: "Enter address manually" }));
+      await userEvent.fill(
+        page.getByPlaceholder("https://box.example.ts.net"),
+        "https://vm.example",
+      );
+      await expect.element(code).toHaveValue("");
+      await expect.element(submit).toBeDisabled();
+      await userEvent.fill(code, "SECOND");
+      await userEvent.click(submit);
+      await vi.waitFor(() => expect(mocks.link).toHaveBeenCalledOnce());
+      expect(linkInput()).toMatchObject({
+        url: "https://vm.example",
+        expectedEnvironmentId: vmId,
+        pairingCode: "SECOND",
+      });
+    } finally {
+      mocks.machines = [];
+    }
   });
 
   it("links a typed address alone", async () => {

@@ -15,6 +15,7 @@ const { Slot, sharing, created } = vi.hoisted(() => ({
   sharing: { messages: [] as Array<{ status: "pending" | "dismissed" }> },
 }));
 
+vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => true }));
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
   ScrollView: Slot,

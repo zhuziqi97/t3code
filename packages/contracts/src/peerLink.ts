@@ -3,6 +3,10 @@ import * as Schema from "effect/Schema";
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
 import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
 
+/** An environment selector, never a client gateway address or a credential. */
+export const convenePeerUrl = (id: EnvironmentId) => `convene://peer/${encodeURIComponent(id)}`;
+export const isConvenePeerUrl = (url: string) => url.startsWith("convene://peer/");
+
 /**
  * A link from this environment to another one (the peer). This environment
  * signed in to the peer's `/mcp` as an outside agent, with a pairing code from

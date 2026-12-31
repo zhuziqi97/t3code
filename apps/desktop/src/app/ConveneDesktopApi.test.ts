@@ -34,6 +34,39 @@ it("reports a failed session open without activating or retrying", async () => {
   expect(requests).toHaveBeenCalledOnce();
 });
 
+it.each([true, false])(
+  "bounds confirmed CLOUD recovery and respects cancellation (%s)",
+  async (cancel) => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      using requests = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+        Response.json(
+          {
+            success: false,
+            error: { code: "RELAY_DIRECT_UNAVAILABLE", detail: { attempt_state: "not_started" } },
+          },
+          { status: 503 },
+        ),
+      );
+      const opening = conveneDesktopApi("https://qa.invalid").open(
+        "runner",
+        "token",
+        controller.signal,
+      );
+      const failed = expect(opening).rejects.toMatchObject({ unavailableAt: "open" });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(requests).toHaveBeenCalledOnce();
+      if (cancel) controller.abort();
+      await vi.advanceTimersByTimeAsync(2000);
+      await failed;
+      expect(requests).toHaveBeenCalledTimes(cancel ? 1 : 2);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 it.each([503, 403])(
   "closes once after activation HTTP %s and preserves the failure",
   async (status) => {

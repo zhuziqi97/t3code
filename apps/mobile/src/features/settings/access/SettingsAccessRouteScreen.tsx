@@ -96,6 +96,10 @@ export function SettingsAccessRouteScreen({
         </Text>
       ) : (
         <>
+          <Text
+            textRole="footnote"
+            className="px-2 text-foreground-muted"
+          >{gt`Disconnecting pauses access. Signing out of Convene removes its connections on this phone. Unpairing a computer ends its Convene access. Revoke separately paired devices and agents under Authorized clients on the target computer.`}</Text>
           <UnreadAccess environments={environments} />
           <Clients {...access} />
           <AccessSettingsSection environments={online}>

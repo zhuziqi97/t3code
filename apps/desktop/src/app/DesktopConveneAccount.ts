@@ -458,7 +458,7 @@ const make = Effect.gen(function* () {
               }
             }
             signal.throwIfAborted();
-            const route = await api.open(runnerId, token);
+            const route = await api.open(runnerId, token, signal);
             try {
               signal.throwIfAborted();
               const local = await openConveneDesktopSession({

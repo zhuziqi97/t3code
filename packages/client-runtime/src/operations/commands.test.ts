@@ -1,3 +1,6 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { mSource } from "gt-i18n";
+import { installMobileAiSharing, revokeMobileAiSharing } from "../mobileAiSharing.ts";
 import {
   CheckpointId,
   CheckpointRef,
@@ -165,6 +168,74 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
 });
 
 describe("V2 environment commands", () => {
+  it.effect(
+    "keeps refused mobile messages off the wire and asks again for a new receiver or after revocation",
+    () =>
+      Effect.gen(function* () {
+        const commands: OrchestrationV2Command[] = [];
+        const supervisor = yield* makeSupervisor({ commands, projects: [] });
+        const prompts: string[] = [];
+        const first = v2Projection.thread.modelSelection.instanceId;
+        const second = ProviderInstanceId.make("work");
+        let allowed = false;
+        installMobileAiSharing({
+          thread: () => v2Projection.thread,
+          config: () => ({
+            environment: TARGET,
+            settings: DEFAULT_SERVER_SETTINGS,
+            providers: [first, second].map((instanceId) => ({
+              instanceId,
+              driver: ProviderDriverKind.make("codex"),
+              enabled: true,
+              installed: true,
+              version: "1",
+              status: "ready",
+              auth: { status: "authenticated" },
+              checkedAt: "2026-08-23T00:00:00.000Z",
+              models: [],
+              slashCommands: [],
+              skills: [],
+            })),
+          }),
+          confirm: async (copy) => {
+            prompts.push(copy(mSource).message);
+            return allowed;
+          },
+        });
+        const send = (instanceId: ProviderInstanceId, model: string) =>
+          startThreadTurn({
+            threadId: v2ThreadId,
+            modelSelection: { instanceId, model },
+            message: {
+              messageId: MessageId.make("mobile-message"),
+              role: "user",
+              text: "private prompt",
+              attachments: [],
+            },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+          }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
+        try {
+          yield* Effect.flip(send(first, "a"));
+          expect(commands).toHaveLength(0);
+          allowed = true;
+          yield* send(first, "a");
+          yield* send(first, "b");
+          expect(prompts).toHaveLength(2);
+          allowed = false;
+          yield* Effect.flip(send(second, "b"));
+          expect(prompts.at(-1)).toContain("work");
+          expect(prompts.at(-1)).not.toContain("private prompt");
+          revokeMobileAiSharing();
+          yield* Effect.flip(send(first, "b"));
+          expect(prompts).toHaveLength(4);
+          expect(commands).toHaveLength(2);
+        } finally {
+          installMobileAiSharing(undefined);
+        }
+      }).pipe(Effect.provide(layerTestRandom)),
+  );
+
   it.effect("distinguishes sending a selected queued message from resuming queue order", () =>
     Effect.gen(function* () {
       const commands: OrchestrationV2Command[] = [];

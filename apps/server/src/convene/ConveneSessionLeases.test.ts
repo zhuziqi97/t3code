@@ -31,11 +31,12 @@ const fixture = Effect.gen(function* () {
       .connect({
         connectionId,
         longLease,
+        peerEnvironmentId: "target",
         dataUrl,
         send: (frame) => Queue.offer(sent, frame).pipe(Effect.asVoid),
-        open: ({ REQUEST_ID }) =>
+        open: ({ REQUEST_ID }, _, peerLink) =>
           Effect.acquireUseRelease(
-            Queue.offer(started, REQUEST_ID),
+            Queue.offer(started, peerLink ? "peer:" + REQUEST_ID : REQUEST_ID),
             () => Effect.never,
             () => Queue.offer(stopped, REQUEST_ID),
           ),
@@ -215,4 +216,27 @@ it.effect(
       assert.equal(yield* Queue.take(stopped), "resumed");
       assert.isFalse(yield* leases.hasLiveLease);
     }).pipe(Effect.scoped),
+);
+
+it.effect("isolates peer leases by target and never upgrades them to owner Web access", () =>
+  Effect.gen(function* () {
+    const { connection, upsert, started, sent } = yield* fixture;
+    const { handle } = yield* connection(firstConnection);
+    const grant = {
+      ...upsert(firstLease, firstSession, 60),
+      ACCESS: "PEER_LINK",
+      SOURCE_RUNNER_ID: nextConnection,
+      ENVIRONMENT_ID: "target",
+    };
+    yield* handle({ ...grant, ENVIRONMENT_ID: "other" });
+    assert.isTrue(Option.isNone(yield* Queue.poll(sent)));
+    yield* handle(grant);
+    assert.deepInclude(yield* Queue.take(sent), { TYPE: "LEASE_ACK" });
+    yield* handle(upsert(firstLease, firstSession, 60, 2));
+    const request = open("request", firstLease, firstSession);
+    yield* handle(request);
+    assert.deepInclude(yield* Queue.take(sent), { OUTCOME: "failed" });
+    yield* handle({ ...request, KIND: "HTTP" });
+    assert.equal(yield* Queue.take(started), "peer:request");
+  }).pipe(Effect.scoped),
 );

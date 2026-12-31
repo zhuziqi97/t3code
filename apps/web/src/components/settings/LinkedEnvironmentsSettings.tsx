@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/link-request";
 import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
+import { isConvenePeerUrl, type PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,
@@ -64,8 +64,13 @@ import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
 import { LinkAccessPicker } from "./LinkAccessPicker";
-import { LinkAddressWarning, LinkMachineSelect, LinkPairingWait } from "./LinkMachineSelect";
-import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
+import {
+  linkRouteLabel,
+  LinkAddressWarning,
+  LinkMachineSelect,
+  LinkPairingWait,
+} from "./LinkMachineSelect";
+import { LinkSeveralEnvironmentsDialog } from "./LinkSeveralEnvironments";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 
@@ -144,6 +149,7 @@ export function LinkedEnvironmentsSettings({
           </>
         )
       }
+      description={gt`Connecting to a computer through Convene or a pairing link does not give agents access. Grant access here and revoke it on the target computer under Sharing & access.`}
       headerAction={
         canLink ? (
           <div className="flex items-center gap-2">
@@ -216,7 +222,9 @@ function LinkedEnvironmentRow({
           <p className="text-xs text-muted-foreground">
             {m(accessConfig[link.access].label)} · {status}
           </p>
-          <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
+          <p className="truncate text-xs text-muted-foreground/80">
+            {link.urls.map((url) => linkRouteLabel(url, link.environmentId)).join(", ")}
+          </p>
         </div>
         {canUnlink ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
@@ -232,6 +240,38 @@ function LinkedEnvironmentRow({
         ) : null}
       </div>
     </div>
+  );
+}
+
+function LinkSeveralEnvironmentsAction({
+  environmentId,
+}: {
+  readonly environmentId: EnvironmentId;
+}) {
+  const [open, setOpen] = useState(false);
+  const [manual, setManual] = useState<EnvironmentId | null>(null);
+  return (
+    <>
+      <Button size="xs" variant="outline" onClick={() => setOpen(true)}>
+        <T>Link several…</T>
+      </Button>
+      <LinkSeveralEnvironmentsDialog
+        environmentId={environmentId}
+        open={open}
+        onOpenChange={setOpen}
+        onManual={setManual}
+      />
+      {manual !== null ? (
+        <LinkEnvironmentDialog
+          environmentId={environmentId}
+          open
+          prefill={{ choice: manual, manualAddress: true }}
+          onOpenChange={(next) => {
+            if (!next) setManual(null);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -261,6 +301,7 @@ function LinkEnvironmentAction({ environmentId }: { readonly environmentId: Envi
 export interface LinkEnvironmentPrefill {
   /** The machine to link to, by environment id, or `ANOTHER_ADDRESS` with `address`. */
   readonly choice: string | null;
+  readonly manualAddress?: boolean;
   readonly address?: string;
   /** With `address`: more addresses for the same machine, used while `address` is left as is. */
   readonly alternateAddresses?: ReadonlyArray<string>;
@@ -322,6 +363,7 @@ export function LinkEnvironmentDialog({
   ];
   // Null until the user picks; with no other machines known, only an address is left.
   const [choice, setChoice] = useState<string | null>(prefill?.choice ?? null);
+  const [manualAddress, setManualAddress] = useState(prefill?.manualAddress ?? false);
   const [address, setAddress] = useState(prefill?.address ?? "");
   // Kept with the target it was pasted for, so it never goes to another machine or address.
   const [pasted, setPasted] = useState({ key: "", code: "" });
@@ -362,7 +404,8 @@ export function LinkEnvironmentDialog({
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
   // A picked machine that left the list has no address here either.
-  const needsAddress = selected !== null && (machine === null || machine.urls.length === 0);
+  const needsAddress =
+    selected !== null && (manualAddress || machine === null || machine.urls.length === 0);
   const targetKey = `${selected ?? ""}\n${needsAddress ? address.trim() : ""}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
   const failedHere = targetId !== null && mintFailed.has(targetId);
@@ -385,9 +428,11 @@ export function LinkEnvironmentDialog({
   const canMint = pairing.kind === "mint";
   // Minting with this client's own session there comes first: it needs no third machine. A pasted
   // code wins over a route, even one that shows up after the paste.
-  const throughCandidate = pairingInput.pasted
-    ? null
-    : (prefilledThrough ?? (targetId === null || canMint ? null : (routes.get(targetId) ?? null)));
+  const throughCandidate =
+    manualAddress || pairingInput.pasted
+      ? null
+      : (prefilledThrough ??
+        (targetId === null || canMint ? null : (routes.get(targetId) ?? null)));
   const via = useEnvironment(throughCandidate?.viaEnvironmentId ?? null);
   // The environment holding the link refuses a level this client's session there does not hold.
   const mayPairThrough = useAtomValue(
@@ -414,12 +459,14 @@ export function LinkEnvironmentDialog({
   const ready =
     through !== null ||
     (selected !== null &&
+      (!manualAddress || machine !== null) &&
       (!needsAddress || address.trim().length > 0) &&
       (canMint || pairingCode.trim().length > 0));
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
       setChoice(prefill?.choice ?? null);
+      setManualAddress(prefill?.manualAddress ?? false);
       setAddress(prefill?.address ?? "");
       setPasted({ key: "", code: "" });
       setManualFor(null);
@@ -498,9 +545,7 @@ export function LinkEnvironmentDialog({
               input: {
                 url,
                 ...(alternateUrls.length > 0 ? { alternateUrls } : {}),
-                // A typed address links alone: only this app's own addresses, or the machine the
-                // dialog opened for at its address, name a machine.
-                ...(machine !== null && !needsAddress
+                ...(machine !== null && (!needsAddress || manualAddress)
                   ? { expectedEnvironmentId: machine.environmentId, expectedLabel: machine.label }
                   : prefilledExpected !== null
                     ? {
@@ -583,10 +628,7 @@ export function LinkEnvironmentDialog({
             )}
           </DialogTitle>
           <DialogDescription>
-            <T>
-              Agents here can then launch, message and wait on threads there. It appears under
-              Authorized clients in that environment's Sharing & access, where it can be revoked.
-            </T>
+            {gt`Choose what agents on the source machine can do on the target. Revoke their access in Sharing & access on the target machine.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -607,9 +649,25 @@ export function LinkEnvironmentDialog({
                 onChange={(next) => {
                   // The opt-in names one machine: it does not carry over to another.
                   if (next !== selected) setAlsoLinkBack(false);
+                  setManualAddress(false);
                   setChoice(next);
                 }}
               />
+            ) : null}
+            {machine?.urls.some(isConvenePeerUrl) ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setManualAddress(!manualAddress);
+                  setAddress("");
+                  setPasted({ key: "", code: "" });
+                }}
+              >
+                {manualAddress ? gt`Use Convene` : gt`Enter address manually`}
+              </Button>
             ) : null}
             {machine?.linked ? (
               <p className="text-xs text-muted-foreground">
@@ -639,7 +697,7 @@ export function LinkEnvironmentDialog({
                   nativeInput
                   spellCheck={false}
                 />
-                {machine !== null ? (
+                {machine !== null && !manualAddress ? (
                   <span className="block text-xs text-muted-foreground">
                     <T>
                       This app has no address for <Var>{machine.label}</Var> that another machine
@@ -775,7 +833,7 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
         toastManager.add({
           type: "warning",
           title: gt`${{ label: link.label }} did not answer`,
-          description: gt`Revoke "T3 Code · …" in ${{ label: link.label }}'s Sharing & access to end the session there too.`,
+          description: gt`Revoke "C3 Code · …" in ${{ label: link.label }}'s Sharing & access to end the session there too.`,
         });
       }
     } else if (!isAtomCommandInterrupted(result)) {

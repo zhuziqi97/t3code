@@ -1,3 +1,4 @@
+import { revokeMobileAiSharing } from "@t3tools/client-runtime/mobile-ai-sharing";
 import {
   connectionRouteId,
   connectionRoutes,
@@ -128,7 +129,7 @@ let lastCallback: { url: string; result: Promise<boolean> } | undefined;
 
 const routeSubscriptions = new Map<string, () => void>();
 const cloudChecks = new Map<string, ReturnType<typeof createConveneCloudSessionCheck>>();
-let deniedRunners = new Map<string, 401 | 403 | null>();
+let manualRetryRunners = new Map<string, RunnerConnectionIssue>();
 const opening = new Map<string, AbortController>();
 const runnerRemovals = new Map<string, Promise<void>>();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -263,6 +264,14 @@ function setAccount(
   issue: AccountView["issue"] = null,
   homeLanding: AccountView["homeLanding"] = null,
 ) {
+  if (
+    !account ||
+    view.account?.base !== account.base ||
+    view.account.identity.user_id !== account.identity.user_id ||
+    view.account.identity.device_id !== account.identity.device_id
+  ) {
+    revokeMobileAiSharing();
+  }
   if (issue !== "revoked") revokedEnvironments.clear();
   access.credential = null;
   inboxSummary.setAccount(account);
@@ -270,7 +279,7 @@ function setAccount(
   for (const stop of routeSubscriptions.values()) stop();
   routeSubscriptions.clear();
   cloudChecks.clear();
-  deniedRunners = new Map();
+  manualRetryRunners = new Map();
   clearTimeout(expiryTimer);
   recovery.reset();
   if (saved.revoking?.length) recovery.schedule();
@@ -642,7 +651,7 @@ async function checkFailedCloudRelays(account: SavedConveneAccount, version: num
         return;
       const next = conveneCloudRelayRecovery(relay, result);
       if (next.action === "remove") {
-        deniedRunners.set(id, 401);
+        manualRetryRunners.set(id, 401);
         publish({ unreachable: new Map(view.unreachable).set(id, 401) });
         await removeRunnerRelay(account, id, access.credential?.access_token ?? null);
         return;
@@ -752,7 +761,7 @@ async function connectRunner(
             current.transport === "P2P" &&
             (state.value.refusedRouteIds.includes(routeId) || state.value.phase === "blocked")
           ) {
-            deniedRunners.set(
+            manualRetryRunners.set(
               runner.runner_id,
               state.value.lastFailure?.reason === "authentication" ? 401 : null,
             );
@@ -800,7 +809,8 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
     return refreshInFlight.then(() => {
       if (
         current === epoch &&
-        (deniedRunners.has(retryRunnerId) || view.relays.get(retryRunnerId)?.transport === "P2P")
+        (manualRetryRunners.has(retryRunnerId) ||
+          view.relays.get(retryRunnerId)?.transport === "P2P")
       )
         return refreshAccount(retryRunnerId);
     });
@@ -856,11 +866,12 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
             unreachable: failures,
           });
         },
-        deniedRunners,
+        manualRetryRunners,
         retryRunnerId,
       );
       if (version !== epoch) return;
-      for (const id of deniedRunners.keys()) {
+      for (const [id, issue] of manualRetryRunners) {
+        if (issue !== 401 && issue !== 403 && issue !== null) continue;
         if (view.relays.get(id)?.transport === "P2P") await removeRunnerRelay(account, id, token);
         if (version !== epoch) return;
       }
@@ -937,6 +948,8 @@ export async function setConveneRunnerPreference(
       },
     };
     await store({ ...saved, account: next });
+    if (change.disabled === false && account.preferences[runnerId]?.disabled)
+      manualRetryRunners.delete(runnerId);
     publish({ account: next });
     const environmentId =
       view.relays.get(runnerId)?.environmentId ?? account.preferences[runnerId]?.environmentId;
@@ -956,7 +969,7 @@ export async function setConveneRunnerPreference(
 
 export function retryConveneRunner(runnerId: string) {
   if (!view.account || view.account.preferences[runnerId]?.disabled) return;
-  if (deniedRunners.has(runnerId)) return refreshAccount(runnerId);
+  if (manualRetryRunners.has(runnerId)) return refreshAccount(runnerId);
   const relay = view.relays.get(runnerId);
   if (relay?.transport === "CLOUD") {
     if (relay.sessionEnded === true) return refreshConvene();

@@ -33,7 +33,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                                    .flexibleLeftMargin, .flexibleRightMargin]
         button.addAction(UIAction { [weak root, weak button = self.button] _ in
             guard let root, let button else { return }
-            let sheet = UIActivityViewController(activityItems: ["C3 QA Build 18 share"],
+            let sheet = UIActivityViewController(activityItems: ["C3 QA share"],
                                                   applicationActivities: nil)
             sheet.popoverPresentationController?.sourceView = button
             sheet.popoverPresentationController?.sourceRect = button.bounds

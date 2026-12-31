@@ -9,12 +9,16 @@ import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/enviro
 import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import {
+  convenePeerUrl,
+  isConvenePeerUrl,
   type PeerLink,
   type PeerLinkCreateInput,
   type PeerLinkName,
   type PeerLinkSummary,
   PeerLinkError,
 } from "@t3tools/contracts/peerLink";
+import * as ConvenePlatform from "../convene/ConvenePlatform.ts";
+import * as ConvenePeerTransport from "./ConvenePeerTransport.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -59,7 +63,11 @@ const LINK_REDIRECT_URI = "http://127.0.0.1/t3code-peer-link";
  * as unreachable. A tailnet or relayed route to a machine that is waking up takes longer.
  */
 export const probeTimeout = (origin: string) =>
-  isLocalLoopbackHost(new URL(origin).hostname) ? Duration.seconds(3) : Duration.seconds(10);
+  isConvenePeerUrl(origin)
+    ? Duration.seconds(65)
+    : isLocalLoopbackHost(new URL(origin).hostname)
+      ? Duration.seconds(3)
+      : Duration.seconds(10);
 /** How long a listing waits on a link's addresses; a real call still gives a waking peer `probeTimeout`. */
 const LIST_PROBE_TIMEOUT = Duration.seconds(3);
 /**
@@ -88,6 +96,7 @@ const certificateErrorCode = (error: unknown) => {
 /** A usable link: where to reach the peer and the token to send there. */
 export interface ResolvedPeerLink {
   readonly link: PeerLink;
+  readonly httpClient?: HttpClient.HttpClient;
   /** The first address that answered as this peer. */
   readonly url: string;
   readonly token: string;
@@ -96,7 +105,7 @@ export interface ResolvedPeerLink {
 }
 
 /** What a link's session is called in the peer's Connections, before this environment's label. */
-export const LINK_CLIENT_NAME_PREFIX = "T3 Code · ";
+export const LINK_CLIENT_NAME_PREFIX = "C3 Code · ";
 
 /**
  * Links from this environment to others. Linking signs this environment in to
@@ -158,6 +167,7 @@ interface PeerLinkRow {
   readonly fenced: number;
 }
 
+const isPeerLinkError = Schema.is(PeerLinkError);
 const decodeUrls = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 const encodeUrls = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 const decodeAccess = Schema.decodeUnknownEffect(AuthMcpClientAccess);
@@ -288,10 +298,14 @@ const make = Effect.gen(function* () {
     Effect.sync(() => PeerNameLookup.makeFetch(peerNames.lookup)),
     (made) => Effect.promise(() => made.close()),
   );
-  const peerHttpClient = HttpClient.transform(httpClient, (response) =>
+  const convene = yield* ConvenePeerTransport.make;
+  const peerHttpClient = HttpClient.transform(httpClient, (response, request) =>
     response.pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-      Effect.provideService(FetchHttpClient.Fetch, peerFetch.fetch),
+      Effect.provideService(
+        FetchHttpClient.Fetch,
+        isConvenePeerUrl(request.url) ? convene.send : peerFetch.fetch,
+      ),
     ),
   );
 
@@ -303,8 +317,22 @@ const make = Effect.gen(function* () {
   /** The environment answering at `origin`, or why nothing there answers as T3 Code. */
   const probe = (origin: string, retryDelay = Duration.seconds(1)) => {
     const timeout = probeTimeout(origin);
-    return clientFor(origin).pipe(
-      Effect.flatMap((client) => client.metadata.descriptor()),
+    const read = clientFor(origin).pipe(Effect.flatMap((client) => client.metadata.descriptor()));
+    if (isConvenePeerUrl(origin))
+      return convene.prepare(origin).pipe(
+        Effect.andThen(read),
+        Effect.timeout(timeout),
+        Effect.mapError((error) =>
+          isPeerLinkError(error)
+            ? error
+            : new PeerLinkError({
+                reason: "unreachable",
+                message:
+                  "The selected computer did not answer over Convene. Check both Runners and the CLOUD relay, or use a manual address.",
+              }),
+        ),
+      );
+    return read.pipe(
       // A brief network drop must not list a live peer as down; the timeout still bounds both tries.
       Effect.retry({
         times: 1,
@@ -385,7 +413,7 @@ const make = Effect.gen(function* () {
         yield* digest.digest(Digest.sha256, new TextEncoder().encode(verifier)).pipe(Effect.orDie),
       );
       const state = Base64Url.encode(yield* random.randomBytes(16));
-      const resource = `${origin}/mcp`;
+      const resource = isConvenePeerUrl(origin) ? {} : { resource: `${origin}/mcp` };
       const decided = yield* client.mcpOAuth
         .decision({
           headers: {},
@@ -397,7 +425,7 @@ const make = Effect.gen(function* () {
               code_challenge: challenge,
               code_challenge_method: "S256",
               state: Redacted.make(state),
-              resource,
+              ...resource,
             },
             decision: { _tag: "pairing-code", access: input.access, code: input.pairingCode },
           },
@@ -434,7 +462,7 @@ const make = Effect.gen(function* () {
             redirect_uri: LINK_REDIRECT_URI,
             client_id: registered.client_id,
             code_verifier: Redacted.make(verifier),
-            resource,
+            ...resource,
           },
         })
         .pipe(
@@ -488,7 +516,7 @@ const make = Effect.gen(function* () {
       urls,
       (url) =>
         Effect.gen(function* () {
-          const origin = yield* peerOrigin(url);
+          const origin = url === convenePeerUrl(environmentId) ? url : yield* peerOrigin(url);
           // Loopback is this machine, where anything may answer as the one picked.
           if (isOwnLoopback(new URL(origin).hostname)) {
             return yield* new PeerLinkError({
@@ -543,6 +571,16 @@ const make = Effect.gen(function* () {
       return yield* new PeerLinkError({ reason: "disabled", message: disabled });
     }
     const urls = [input.url, ...(input.alternateUrls ?? [])];
+    if (
+      urls.some(isConvenePeerUrl) &&
+      (urls.length !== 1 ||
+        !input.expectedEnvironmentId ||
+        input.url !== convenePeerUrl(input.expectedEnvironmentId))
+    )
+      return yield* new PeerLinkError({
+        reason: "unreachable",
+        message: "Choose a single Convene computer by its environment ID.",
+      });
     // The user picked a machine: link through the addresses that answer as
     // it, so one that now answers as another never receives the pairing code.
     const { primary, peer, origins } =
@@ -770,6 +808,7 @@ const make = Effect.gen(function* () {
           );
         }
       }
+      convene.close(convenePeerUrl(environmentId));
       return { removed: deleted.length > 0, endedThere };
     },
   );
@@ -833,7 +872,9 @@ const make = Effect.gen(function* () {
       if (Option.isNone(answered)) {
         return yield* new PeerLinkError({
           reason: "unreachable",
-          message: `${link.label} did not answer at ${link.urls.join(", ")}.`,
+          message: link.urls.some(isConvenePeerUrl)
+            ? `${link.label} did not answer over Convene. Check both Runners and the CLOUD relay, or reconnect manually.`
+            : `${link.label} did not answer at ${link.urls.join(", ")}.`,
         });
       }
       const { url, peer } = answered.value;
@@ -848,6 +889,7 @@ const make = Effect.gen(function* () {
       return {
         link: yield* withLabel(link, peer.label),
         url,
+        ...(isConvenePeerUrl(url) ? { httpClient: peerHttpClient } : {}),
         token: new TextDecoder().decode(stored.value),
         capabilities: peer.capabilities,
       };
@@ -892,4 +934,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(PeerLinks, make);
+export const layer = Layer.effect(PeerLinks, make).pipe(Layer.provide(ConvenePlatform.layer));

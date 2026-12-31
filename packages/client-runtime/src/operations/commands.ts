@@ -1,3 +1,8 @@
+import {
+  mobileSharingThread,
+  requireMobileAiSharing,
+  usesMobileAiSharing,
+} from "../mobileAiSharing.ts";
 import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
@@ -462,6 +467,36 @@ const getProjection = (
     ...options,
   });
 
+const authorizeThreadSharing = Effect.fn("EnvironmentCommands.authorizeThreadSharing")(
+  function* (input: {
+    threadId: ThreadId;
+    modelSelection?: ModelSelection;
+    bootstrap?: StartThreadBootstrap;
+    titleSeed?: string;
+    regenerateTitle?: boolean;
+  }) {
+    if (!usesMobileAiSharing()) return;
+    const { environmentId } = (yield* EnvironmentSupervisor.EnvironmentSupervisor).target;
+    const thread =
+      input.bootstrap?.createThread ??
+      mobileSharingThread(environmentId, input.threadId) ??
+      (yield* getProjection(input.threadId, { fields: [] })).thread;
+    const projectId = thread.projectId;
+    yield* requireMobileAiSharing(
+      input.regenerateTitle
+        ? { kind: "title", environmentId, projectId }
+        : {
+            kind: "chat",
+            environmentId,
+            projectId,
+            selection: input.modelSelection ?? thread.modelSelection,
+            title: input.titleSeed !== undefined,
+            branch: input.bootstrap?.prepareWorktree !== undefined,
+          },
+    );
+  },
+);
+
 // A dispatch uses the mode at commit time. Replaying after a lost reply could start a
 // new run under permissions another client raised, so recovery only reads the original run.
 export const confirmSideChatTurn = Effect.fn("EnvironmentCommands.confirmSideChatTurn")(
@@ -656,6 +691,7 @@ export const resolveGuestMessage = Effect.fn("EnvironmentCommands.resolveGuestMe
       guestMessageId: input.guestMessageId,
     });
   }
+  yield* authorizeThreadSharing(input);
   return yield* dispatch({
     type: "message.dispatch",
     commandId,
@@ -804,6 +840,7 @@ export const markThreadUnread = Effect.fn("EnvironmentCommands.markThreadUnread"
 
 export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadMetadata")(
   function* (input: UpdateThreadMetadataInput) {
+    if (input.regenerateTitle) yield* authorizeThreadSharing(input);
     const commandId = yield* allocateCommandId(input);
     let result = null;
     if (
@@ -894,6 +931,7 @@ const MANUAL_CONTINUATION_FALLBACK_TEXT = "Continue where you left off.";
 export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(function* (
   input: StartThreadTurnInput,
 ) {
+  yield* authorizeThreadSharing(input);
   if (input.waitForSession) yield* awaitSession();
   const commandId = yield* allocateCommandId(input);
   const attachments = yield* persistAttachments(
@@ -1139,6 +1177,8 @@ export const interruptThreadTurn = Effect.fn("EnvironmentCommands.interruptThrea
 
 export const respondToThreadApproval = Effect.fn("EnvironmentCommands.respondToThreadApproval")(
   function* (input: RespondToThreadApprovalInput) {
+    if (input.feedback || (input.decision !== "decline" && input.decision !== "cancel"))
+      yield* authorizeThreadSharing(input);
     return yield* dispatch({
       type: "runtime-request.respond",
       commandId: yield* allocateCommandId(input),
@@ -1152,6 +1192,7 @@ export const respondToThreadApproval = Effect.fn("EnvironmentCommands.respondToT
 
 export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondToThreadUserInput")(
   function* (input: RespondToThreadUserInputInput) {
+    yield* authorizeThreadSharing(input);
     return yield* dispatch({
       type: "runtime-request.respond",
       commandId: yield* allocateCommandId(input),
@@ -1281,6 +1322,7 @@ export const forkSideChat = Effect.fn("EnvironmentCommands.forkSideChat")(functi
 export const mergeThreadBack = Effect.fn("EnvironmentCommands.mergeThreadBack")(function* (
   input: MergeThreadBackInput,
 ) {
+  yield* authorizeThreadSharing({ threadId: input.targetThreadId });
   return yield* dispatch({
     type: "thread.merge_back",
     commandId: yield* allocateCommandId(input),
@@ -1295,6 +1337,7 @@ export const mergeThreadBack = Effect.fn("EnvironmentCommands.mergeThreadBack")(
 export const resumeThreadQueue = Effect.fn("EnvironmentCommands.resumeThreadQueue")(function* (
   input: ResumeThreadQueueInput,
 ) {
+  yield* authorizeThreadSharing(input);
   return yield* resendAfterSocketLoss(
     dispatch({
       ...(input.runId === undefined
@@ -1309,6 +1352,7 @@ export const resumeThreadQueue = Effect.fn("EnvironmentCommands.resumeThreadQueu
 export const promoteQueuedRun = Effect.fn("EnvironmentCommands.promoteQueuedRun")(function* (
   input: PromoteQueuedRunInput,
 ) {
+  yield* authorizeThreadSharing(input);
   return yield* resendAfterSocketLoss(
     dispatch({
       type: "queued-message.promote-to-steer",
@@ -1357,6 +1401,7 @@ export const retryWorkspacePreparation = Effect.fn("EnvironmentCommands.retryWor
 export const editQueuedRun = Effect.fn("EnvironmentCommands.editQueuedRun")(function* (
   input: EditQueuedRunInput,
 ) {
+  yield* authorizeThreadSharing(input);
   const attachments =
     input.edit === undefined
       ? undefined

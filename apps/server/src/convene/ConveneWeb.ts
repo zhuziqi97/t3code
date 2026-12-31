@@ -18,6 +18,30 @@ import * as HttpServer from "effect/http/HttpServer";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ConveneSocket from "./ConveneSocket.ts";
 
+const peerRoutes = new Set([
+  "GET /.well-known/t3/environment",
+  "POST /oauth/mcp/register",
+  "POST /oauth/mcp/decision",
+  "POST /oauth/mcp/token",
+  "POST /oauth/mcp/revoke",
+  "POST /mcp",
+  "POST /api/peer-link/client-pairing",
+  "GET /api/links/thread/stream",
+  "GET /api/links/thread/history",
+  "GET /api/links/thread/item",
+]);
+const peerHeaders = new Set([
+  "accept",
+  "content-type",
+  "mcp-session-id",
+  "mcp-protocol-version",
+  "t3-mode-limit",
+  "t3-sender-thread",
+  "t3-question-cursor",
+  "t3-link-label",
+  "x-c3-peer-authorization",
+]);
+
 export const CONVENE_NO_HEARTBEAT_HEADER = "x-c3-convene-no-heartbeat";
 
 export class ConveneWebError extends Schema.TaggedError<ConveneWebError>()("ConveneWebError", {
@@ -32,6 +56,7 @@ export class ConveneWeb extends Context.Service<
   ConveneWeb,
   {
     readonly http: (input: {
+      readonly peerLink?: boolean;
       readonly method: HttpMethod.HttpMethod;
       readonly path: string;
       readonly headers: ReadonlyArray<readonly [string, string]>;
@@ -88,25 +113,33 @@ const make = Effect.gen(function* () {
   };
   return ConveneWeb.of({
     http: Effect.fn("ConveneWeb.http")(function* (input) {
-      const token = yield* credential;
+      const url = localUrl(input.path);
+      if (input.peerLink && !peerRoutes.has(`${input.method} ${url.pathname}`))
+        return yield* new ConveneWebError({ cause: new Error("Unsupported peer link route") });
       const headers = Object.fromEntries(
         input.headers
-          .filter(
-            ([key]) =>
-              ![
-                "authorization",
-                "cookie",
-                "host",
-                "content-length",
-                "accept-encoding",
-                CONVENE_NO_HEARTBEAT_HEADER,
-              ].includes(key.toLowerCase()),
+          .filter(([key]) =>
+            input.peerLink
+              ? peerHeaders.has(key.toLowerCase())
+              : ![
+                  "authorization",
+                  "cookie",
+                  "host",
+                  "content-length",
+                  "accept-encoding",
+                  CONVENE_NO_HEARTBEAT_HEADER,
+                ].includes(key.toLowerCase()),
           )
           .map(([key, value]) => [key.toLowerCase(), value]),
       );
-      let request = HttpClientRequest.make(input.method)(localUrl(input.path).toString()).pipe(
+      // Peer channels authenticate at the native OAuth and MCP endpoints, never as the owner.
+      if (input.peerLink) {
+        const bearer = headers["x-c3-peer-authorization"];
+        delete headers["x-c3-peer-authorization"];
+        if (bearer) headers.authorization = bearer;
+      } else headers.authorization = `Bearer ${yield* credential}`;
+      let request = HttpClientRequest.make(input.method)(url.toString()).pipe(
         HttpClientRequest.setHeaders(headers),
-        HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
         HttpClientRequest.setHeader("accept-encoding", "identity"),
       );
       if (input.method !== "GET" && input.method !== "HEAD")

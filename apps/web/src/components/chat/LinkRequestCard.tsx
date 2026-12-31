@@ -35,15 +35,16 @@ import {
   useEnvironmentScopeDenied,
   usePreparedConnection,
 } from "../../state/session";
+import { useEnvironmentLabel } from "../../state/environments";
 import { mintPairingCodeOn } from "../../state/peerPairingCode";
 import { peerLinkEnvironment, useLinkableMachines } from "../../state/peerLinks";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { accessConfig } from "../auth/ConnectAgentSurface";
-import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { LinkAccessPicker } from "../settings/LinkAccessPicker";
 import {
   LinkAddressWarning,
   LinkMachineBadge,
+  LinkMachineName,
   LinkPairingWait,
 } from "../settings/LinkMachineSelect";
 import { Button } from "../ui/button";
@@ -89,6 +90,7 @@ export function LinkRequestCard(props: {
         data-v2-item-type={item.type}
         icon={<Icon className="size-3.5 text-icon-muted" aria-hidden />}
         label={display.label}
+        wrapLabel={display.kind === "answered" && display.outcome === "failed"}
       />
     );
   }
@@ -198,10 +200,12 @@ function LinkRequestDialog(props: {
   const messages = useMessages();
   const formId = useId();
   const pickMachine = picksMachine(item);
+  const source = useEnvironmentLabel(props.environmentId) ?? props.environmentId;
   const listed = useLinkableMachines(props.environmentId, props.open);
   const machines = rankMachinesByHint(listed, item.hint);
   // Null until the user picks; until then the hint's best match is picked.
   const [choice, setChoice] = useState<string | null>(null);
+  const [manualAddress, setManualAddress] = useState(false);
   const [address, setAddress] = useState(item.url ?? "");
   const [access, setAccess] = useState<AuthMcpClientAccess>(() => linkRequestDefaultAccess(item));
   // Kept with the target it was pasted for, so it never goes to another machine or address.
@@ -237,7 +241,9 @@ function LinkRequestDialog(props: {
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
   const needsAddress =
-    target.kind === "address" || (target.kind === "machine" && target.urls.length === 0);
+    manualAddress ||
+    target.kind === "address" ||
+    (target.kind === "machine" && target.urls.length === 0);
   const machine = machines.find((candidate) => candidate.environmentId === targetId);
   const targetKey = `${targetId ?? target.kind}\n${needsAddress ? address.trim() : ""}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
@@ -274,6 +280,7 @@ function LinkRequestDialog(props: {
 
   const reset = () => {
     setChoice(null);
+    setManualAddress(false);
     setAddress(item.url ?? "");
     setAccess(linkRequestDefaultAccess(item));
     setPasted({ key: "", code: "" });
@@ -310,7 +317,12 @@ function LinkRequestDialog(props: {
     }
     return linkRequestAnswerInput(item, {
       type: "link",
-      target: target.kind === "machine" && target.urls.length > 0 ? target : { url: address },
+      target:
+        target.kind === "machine" && manualAddress
+          ? { ...target, urls: [address.trim()] }
+          : target.kind === "machine" && target.urls.length > 0
+            ? target
+            : { url: address },
       access,
       pairingCode: code,
     });
@@ -354,8 +366,12 @@ function LinkRequestDialog(props: {
     >
       <WizardPopup>
         <WizardHeader
-          title={pickMachine || unnamed ? gt`Link a machine` : gt`Link ${{ targetName }}`}
-          description={gt`Agents here can then launch, message and wait on threads there. Revoke it in that machine's Sharing & access.`}
+          title={
+            target.kind === "machine" && !unnamed
+              ? gt`Link ${{ source }} to ${{ target: targetName }}`
+              : gt`Link ${{ label: source }} to another machine`
+          }
+          description={gt`Choose what agents on the source machine can do on the target. Revoke their access in Sharing & access on the target machine.`}
         >
           {steps.length > 1 && !useExisting ? (
             <WizardSteps
@@ -385,6 +401,26 @@ function LinkRequestDialog(props: {
               else if (machineReady) setStep("access");
             }}
           >
+            {machine?.convene &&
+            !useExisting &&
+            item.url === undefined &&
+            (current === "machine" || !pickMachine) ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setManualAddress(!manualAddress);
+                  setAddress("");
+                  setPasted({ key: "", code: "" });
+                  setStep("machine");
+                  setError(null);
+                }}
+              >
+                {manualAddress ? gt`Use Convene` : gt`Enter address manually`}
+              </Button>
+            ) : null}
             {current === "machine" ? (
               <>
                 {pickMachine ? (
@@ -393,6 +429,7 @@ function LinkRequestDialog(props: {
                     value={selected}
                     disabled={busy}
                     onChange={(next) => {
+                      setManualAddress(false);
                       setChoice(next);
                       setError(null);
                     }}
@@ -411,7 +448,7 @@ function LinkRequestDialog(props: {
                       nativeInput
                       spellCheck={false}
                     />
-                    {target.kind === "machine" ? (
+                    {target.kind === "machine" && !manualAddress ? (
                       <span className="block text-xs text-muted-foreground">
                         {unnamed ? (
                           <T>
@@ -435,6 +472,7 @@ function LinkRequestDialog(props: {
               </>
             ) : (
               <>
+                {machine?.convene ? <LinkMachineName machine={machine} /> : null}
                 {item.url !== undefined && target.kind === "machine" ? (
                   <p className="truncate text-xs text-muted-foreground">{item.url}</p>
                 ) : null}
@@ -570,12 +608,8 @@ function MachinePicker(props: {
             className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm"
           >
             <Radio value={machine.environmentId} />
-            <EnvironmentMachineIcon
-              kind={machine.machine}
-              className="size-4 shrink-0 text-muted-foreground"
-            />
-            <span dir="auto" className="min-w-0 flex-1 truncate font-medium">
-              {machine.label}
+            <span className="min-w-0 flex-1 font-medium">
+              <LinkMachineName machine={machine} />
             </span>
             <LinkMachineBadge machine={machine} />
           </label>

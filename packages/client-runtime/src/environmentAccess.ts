@@ -37,6 +37,7 @@ import {
   addressLabelText,
   connectionRoutes,
   directAddressKind,
+  isConveneRoute,
   isLearned,
   routeHttpBaseUrl,
   T3_CONNECT_NAME,
@@ -435,11 +436,26 @@ export function endpointDefaultPreferenceKey(endpoint: AdvertisedEndpoint): stri
   return `${endpoint.provider.id}:${endpoint.reachability}:${scheme}:${endpoint.label}`;
 }
 
+export function isReusablePairingAddress(value: string): boolean {
+  const url = parseUrl(value);
+  return (
+    url !== null &&
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    !/(?:^|\.)t3\.codes\.?$/iu.test(url.hostname) &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash
+  );
+}
+
 export function selectPairingEndpoint(
   endpoints: ReadonlyArray<AdvertisedEndpoint>,
   defaultEndpointKey?: string | null,
 ): AdvertisedEndpoint | null {
-  const availableEndpoints = endpoints.filter((endpoint) => endpoint.status !== "unavailable");
+  const availableEndpoints = endpoints.filter(
+    (endpoint) =>
+      endpoint.status !== "unavailable" && isReusablePairingAddress(endpoint.httpBaseUrl),
+  );
   if (defaultEndpointKey) {
     const selectedEndpoint = availableEndpoints.find(
       (endpoint) => endpointDefaultPreferenceKey(endpoint) === defaultEndpointKey,
@@ -468,7 +484,12 @@ export function resolveHostedPairingUrl(
   credential: string,
   hostedAppUrl: string | null,
 ): string | null {
-  if (hostedAppUrl === null || new URL(endpointUrl).protocol !== "https:") {
+  if (
+    hostedAppUrl === null ||
+    !isReusablePairingAddress(hostedAppUrl) ||
+    !isReusablePairingAddress(endpointUrl) ||
+    new URL(endpointUrl).protocol !== "https:"
+  ) {
     return null;
   }
   const url = new URL("/pair", hostedAppUrl);
@@ -510,7 +531,10 @@ export function resolveCurrentOriginPairingUrl(
   credential: string,
   currentHref: string,
 ): string | null {
-  const url = new URL("/pair", currentHref);
+  const current = new URL(currentHref);
+  if (!isReusablePairingAddress(current.origin) || current.pathname.includes("/_sessions/"))
+    return null;
+  const url = new URL("/pair", current);
   return namesThisMachineElsewhere(url) ? setPairingTokenOnUrl(url, credential).toString() : null;
 }
 
@@ -560,7 +584,8 @@ export function pairingShareOptions(
   resolve: M = mSource,
 ): ReadonlyArray<PairingShareOption> {
   return input.endpoints.flatMap((endpoint) => {
-    if (endpoint.status === "unavailable") return [];
+    if (endpoint.status === "unavailable" || !isReusablePairingAddress(endpoint.httpBaseUrl))
+      return [];
     const url = resolveAdvertisedEndpointPairingUrl(endpoint, input.credential, input.hostedAppUrl);
     return [
       {
@@ -610,8 +635,16 @@ export function connectedPairingEndpoints(
 ): ReadonlyArray<AdvertisedEndpoint> {
   const { prepared } = input;
   const reported = input.directEndpoints ?? [];
+  const routes = connectionRoutes(input.entry);
+  const temporary = routes.some(
+    (route) =>
+      isConveneRoute(route) &&
+      route.target._tag === "BearerConnectionTarget" &&
+      prepared?.target._tag === "BearerConnectionTarget" &&
+      route.target.connectionId === prepared.target.connectionId,
+  );
   const candidates = [
-    ...(prepared === null
+    ...(prepared === null || temporary
       ? []
       : [
           {
@@ -621,8 +654,9 @@ export function connectedPairingEndpoints(
         ]),
     ...reported.map(({ httpBaseUrl }) => ({ httpBaseUrl, relay: false })),
     // Learned routes repeat what the server reported, possibly on a network it has since left.
-    ...connectionRoutes(input.entry).flatMap((route) => {
-      const httpBaseUrl = isLearned(route) ? null : routeHttpBaseUrl(route);
+    ...routes.flatMap((route) => {
+      const httpBaseUrl =
+        isConveneRoute(route) || isLearned(route) ? null : routeHttpBaseUrl(route);
       return httpBaseUrl === null ? [] : [{ httpBaseUrl, relay: false }];
     }),
     ...(input.connectHttpBaseUrl === undefined
@@ -637,7 +671,13 @@ export function connectedPairingEndpoints(
   const endpoints = new Map<string, AdvertisedEndpoint>();
   for (const { httpBaseUrl, relay } of candidates) {
     const url = parseUrl(httpBaseUrl);
-    if (url === null || endpoints.has(url.origin) || !namesThisMachineElsewhere(url)) continue;
+    if (
+      url === null ||
+      !isReusablePairingAddress(httpBaseUrl) ||
+      endpoints.has(url.origin) ||
+      !namesThisMachineElsewhere(url)
+    )
+      continue;
     const kind = relay ? "public" : directAddressKind(url.hostname, tailnetOrigins.has(url.origin));
     endpoints.set(
       url.origin,

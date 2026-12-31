@@ -128,7 +128,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (
     yield* Effect.logInfo("Convene peer connected", selectedPeerTypes(pc));
     while (true) {
       const { label, channel } = yield* Queue.take(incoming);
-      if (!ready || (label !== "HTTP" && label !== "WS")) {
+      if (!ready || (offer.ACCESS && label !== "HTTP") || (label !== "HTTP" && label !== "WS")) {
         channel.close();
         continue;
       }
@@ -141,7 +141,12 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (
           REQUEST_ID: offer.SESSION_ID,
         },
         undefined,
-        { receivedAt: yield* Clock.currentTimeNanos, noHeartbeat: true, peer: makeSocket(channel) },
+        {
+          receivedAt: yield* Clock.currentTimeNanos,
+          noHeartbeat: true,
+          peerLink: offer.ACCESS === "PEER_LINK",
+          peer: makeSocket(channel),
+        },
       ).pipe(
         Effect.raceFirst(stopped(channel.closed)),
         Effect.ensuring(Effect.sync(channel.close)),
@@ -191,6 +196,8 @@ export function make(runnerId: string, environmentId: string, send: Send) {
       active ||
       control.CONNECTION_ID !== (control.TRICKLE ? connectionId : undefined) ||
       control.RUNNER_ID !== runnerId ||
+      (control.ACCESS !== undefined) !== (control.SOURCE_RUNNER_ID !== undefined) ||
+      control.SOURCE_RUNNER_ID === runnerId ||
       control.ENVIRONMENT_ID !== environmentId ||
       !(ttl > 0)
     )

@@ -39,6 +39,7 @@ import {
   linkNeedsAttention,
   linkTroubleRank,
 } from "@t3tools/client-runtime/environments-map";
+import { linkRouteLabel } from "./LinkMachineSelect";
 import { peerLinkStatusText, useForgetPeerLink } from "./LinkedEnvironmentsSettings";
 import { savedBackendStatus } from "./SavedEnvironmentRows";
 
@@ -335,7 +336,7 @@ function LinkButton({
           {m(accessConfig[edge.link.access].label)}
         </span>
         <span className="hidden truncate font-mono text-2xs text-muted-foreground lg:block">
-          {edge.link.urls[0]}
+          {linkRouteLabel(edge.link.urls[0] ?? "", edge.link.environmentId)}
         </span>
         <span
           className={cn(
@@ -930,7 +931,7 @@ function LinkDetails({
         <dd className="min-w-0 font-mono text-2xs break-all text-foreground">
           {link.urls.map((url) => (
             <span key={url} className="block">
-              {url}
+              {linkRouteLabel(url, link.environmentId)}
             </span>
           ))}
         </dd>

@@ -19,6 +19,14 @@ export function ConveneSettingsPanel() {
     ? (environments.find((environment) => environment.environmentId === search.machine)
         ?.environmentId ?? null)
     : (primaryId ?? environments[0]?.environmentId ?? null);
+  const machines = environments.map(({ environmentId, label }) => ({
+    value: environmentId,
+    label: environments.some(
+      (other) => other.environmentId !== environmentId && other.label === label,
+    )
+      ? `${label} · ${environmentId}`
+      : label,
+  }));
   return (
     <SettingsPageContainer>
       {desktopAccount ? (
@@ -33,18 +41,15 @@ export function ConveneSettingsPanel() {
                 onValueChange={(value) => {
                   if (value) void navigate({ to: "/settings/convene", search: { machine: value } });
                 }}
-                items={environments.map((environment) => ({
-                  value: environment.environmentId,
-                  label: environment.label,
-                }))}
+                items={machines}
               >
                 <SelectTrigger aria-label={t("convene.settings.environment")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectPopup>
-                  {environments.map((environment) => (
-                    <SelectItem key={environment.environmentId} value={environment.environmentId}>
-                      {environment.label}
+                  {machines.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
                     </SelectItem>
                   ))}
                 </SelectPopup>
@@ -56,8 +61,7 @@ export function ConveneSettingsPanel() {
               key={environmentId}
               environmentId={environmentId}
               computerName={
-                environments.find((item) => item.environmentId === environmentId)?.label ??
-                environmentId
+                machines.find((item) => item.value === environmentId)?.label ?? environmentId
               }
             />
           ) : (

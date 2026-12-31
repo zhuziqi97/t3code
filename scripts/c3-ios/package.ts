@@ -6,14 +6,28 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import Plist from "plist";
 import { absolute, app, share, archive, IosError, one, run } from "./archive.ts";
 import { checkProfile, signing, verifyIpa } from "./verify.ts";
 
+export const exportOptions = Config.schema(
+  Schema.Literals(["internal", "release"]),
+  "C3_DISTRIBUTION",
+).pipe(
+  Effect.map((distribution) => ({
+    method: "app-store-connect",
+    testFlightInternalTestingOnly: distribution === "internal",
+    destination: "export",
+    manageAppVersionAndBuildNumber: false,
+  })),
+);
+
 export const packageIpa = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const distribution = yield* exportOptions;
   const ipa = yield* absolute("C3_IPA_PATH", ".ipa");
   const keychain = yield* absolute("C3_KEYCHAIN_PATH", "");
   const config = yield* signing;
@@ -49,14 +63,11 @@ export const packageIpa = Effect.gen(function* () {
   yield* fs.writeFileString(
     options,
     Plist.build({
-      method: "app-store-connect",
-      testFlightInternalTestingOnly: true,
-      destination: "export",
+      ...distribution,
       signingStyle: "manual",
       teamID: config.team,
       signingCertificate: config.certificate,
       provisioningProfiles: profiles,
-      manageAppVersionAndBuildNumber: false,
     }),
   );
   const output = tmp + "/export";

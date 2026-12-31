@@ -3,6 +3,7 @@ import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { convenePeerUrl } from "@t3tools/contracts/peerLink";
 import type {
   PeerLinkRequestAnswerInput,
   PeerLinkName,
@@ -17,7 +18,7 @@ import {
   type EnvironmentConnectionPresentation,
   type EnvironmentPresentation,
 } from "./connection/presentation.ts";
-import { connectionRoutes, routeHttpBaseUrl } from "./connection/routes.ts";
+import { connectionRoutes, isConveneRoute, routeHttpBaseUrl } from "./connection/routes.ts";
 import type { RelayDiscoveredEnvironment } from "./relay/discovery.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -101,6 +102,7 @@ export interface LinkableMachine {
   readonly connected: boolean;
   /** Found on the user's T3 Connect account rather than saved in this client. */
   readonly connectOnly: boolean;
+  readonly convene?: true;
   /** Whether the thread's environment already has a link to it. */
   readonly linked: boolean;
   /** This client's saved connection to it; null when it has none (T3 Connect only, link-through). */
@@ -147,7 +149,9 @@ export function linkableMachines(input: {
       const reported = (environment.serverConfig?.directEndpoints ?? []).map(
         (endpoint) => endpoint.httpBaseUrl,
       );
-      const routes = connectionRoutes(environment.entry).flatMap((route) => {
+      const savedRoutes = connectionRoutes(environment.entry);
+      const convene = savedRoutes.some(isConveneRoute);
+      const routes = savedRoutes.flatMap((route) => {
         const url = route.target._tag === "RelayConnectionTarget" ? null : routeHttpBaseUrl(route);
         return url === null ? [] : [url];
       });
@@ -160,13 +164,16 @@ export function linkableMachines(input: {
         connectOnly: false,
         linked: linkedIds.has(environment.environmentId),
         saved: { enabled: environment.entry.enabled, connection: environment.connection },
-        urls: [
-          ...new Set([
-            ...reported,
-            ...routes,
-            ...(connect === undefined ? [] : [connect.httpBaseUrl]),
-          ]),
-        ].filter((url) => !isLoopbackUrl(url)),
+        ...(convene ? { convene: true as const } : {}),
+        urls: convene
+          ? [convenePeerUrl(environment.environmentId)]
+          : [
+              ...new Set([
+                ...reported,
+                ...routes,
+                ...(connect === undefined ? [] : [connect.httpBaseUrl]),
+              ]),
+            ].filter((url) => !isLoopbackUrl(url)),
       };
     });
   const savedIds = new Set<string>(saved.map((machine) => machine.environmentId));

@@ -49,7 +49,7 @@ import type { AtomCommandResult } from "./state/runtime.ts";
 
 // The server's `MCP_CLIENT_SUBJECT` and `LINK_CLIENT_NAME_PREFIX`.
 const MCP_CLIENT_SUBJECT = "mcp-client";
-const LINKED_MACHINE_PREFIX = "T3 Code · ";
+const LINKED_MACHINE_PREFIX = /^(?:C3|T3) Code · /u;
 
 export interface AccessEnvironment extends MatrixEnvironment {
   /** "denied": this client may not see who has access. "pending" also while offline. */
@@ -579,8 +579,8 @@ function linkedMachineName(
   session: Pick<AccessClientSession, "subject" | "client">,
 ): string | null {
   const label = session.client.label;
-  return session.subject === MCP_CLIENT_SUBJECT && label?.startsWith(LINKED_MACHINE_PREFIX)
-    ? label.slice(LINKED_MACHINE_PREFIX.length).trim() || null
+  return session.subject === MCP_CLIENT_SUBJECT && label && LINKED_MACHINE_PREFIX.test(label)
+    ? label.replace(LINKED_MACHINE_PREFIX, "").trim() || null
     : null;
 }
 
@@ -590,7 +590,7 @@ const linkedMachine = (kind: AccessClientRow["kind"], places: ReadonlyArray<Acce
 const lookAlikeKey = (session: AccessClientSession) =>
   JSON.stringify([
     linkedMachineName(session) !== null,
-    clientSessionName(session),
+    linkedMachineName(session) ?? clientSessionName(session),
     session.client.deviceType,
     session.client.os ?? null,
     session.client.browser ?? null,

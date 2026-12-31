@@ -303,6 +303,61 @@ const platformOpenRoute = {
   no_heartbeat: true,
 };
 
+it("retries one confirmed unstarted CLOUD open and never replays an ambiguous activation on refresh", async () => {
+  vi.useFakeTimers();
+  const unavailable = () =>
+    Response.json(
+      {
+        success: false,
+        error: { code: "RELAY_DIRECT_UNAVAILABLE", detail: { attempt_state: "not_started" } },
+      },
+      { status: 503 },
+    );
+  let opens = 0;
+  const calls = stubPlatform(({ path }) => {
+    if (path === runnerPath + "/open")
+      return ++opens === 1 ? unavailable() : ok({ ...cloudOpenRoute, strict_cloud: true });
+    if (path === activationPath) return unavailable();
+    if (path === runnerPath + "/close") return ok({});
+    throw new Error(path);
+  });
+  const api = conveneApi(account.base);
+  const stopped = new Map<string, number>();
+  const refresh = () =>
+    refreshRunnerConnections(
+      [
+        {
+          runner_id: fallbackRunner,
+          name: "QA",
+          online: true,
+          transport: "CLOUD",
+          connection_id: null,
+          client_version: null,
+          last_seen_at: null,
+        },
+      ],
+      new Map(),
+      new Set(),
+      (runner) => api.openStrictCloud(runner.runner_id, credential.access_token),
+      () => {},
+      stopped,
+    );
+  const pending = refresh();
+  await vi.advanceTimersByTimeAsync(2000);
+  await pending;
+  expect(await refresh()).toEqual(new Map([[fallbackRunner, 503]]));
+  expect(calls.map((call) => call.path)).toEqual([
+    runnerPath + "/open",
+    runnerPath + "/open",
+    activationPath,
+    runnerPath + "/close",
+  ]);
+  expect(calls[1]).toMatchObject({
+    body: { runner_id: fallbackRunner, transport: "CLOUD" },
+    bearer: "Bearer " + credential.access_token,
+  });
+});
+
 it("keeps denied computers stopped until a targeted reconnect earns a fresh grant", async () => {
   const other = "10000000-0000-4000-8000-000000000014";
   let restored = false;

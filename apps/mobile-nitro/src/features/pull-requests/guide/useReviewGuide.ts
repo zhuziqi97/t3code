@@ -1,3 +1,4 @@
+import { allowMobileReview } from "@t3tools/client-runtime/mobile-ai-sharing";
 import { useAtomValue } from "@effect/atom-react";
 import { reviewGuideState } from "@t3tools/client-runtime/review-guide-tour";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -64,6 +65,10 @@ export function useReviewGuide(params: PullRequestParams, visible = true) {
   const write = useCallback(async () => {
     if (!enabled || !canWrite || running || pending.current) return;
     pending.current = true;
+    if (!(await allowMobileReview(target.environmentId, target.input.projectId))) {
+      pending.current = false;
+      return;
+    }
     setStarting(true);
     setStartError(null);
     const response = await runAtomCommand(

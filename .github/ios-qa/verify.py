@@ -1,4 +1,5 @@
 """Validate the archived simulator app before installing it on the QA devices."""
+import json
 import pathlib
 import plistlib
 import struct
@@ -6,6 +7,7 @@ import sys
 import zipfile
 
 root = pathlib.Path(sys.argv[1])
+version = json.loads((pathlib.Path(__file__).resolve().parents[2] / "apps/mobile/convene-version.json").read_text())
 with zipfile.ZipFile(root / "C3Code.app.zip") as archive:
     assert archive.testzip() is None
     files = [p for p in archive.namelist() if not p.startswith("__MACOSX/")]
@@ -18,7 +20,7 @@ with zipfile.ZipFile(root / "C3Code.app.zip") as archive:
     for prefix, suffix in [("C3Code.app/", ""), (extension, ".sharing")]:
         info = plistlib.loads(archive.read(prefix + "Info.plist"))
         assert info["CFBundleIdentifier"] == "tech.ziqi.c3code.mobile" + suffix
-        assert info["CFBundleShortVersionString"] == "1.0.2" and info["CFBundleVersion"] == "18"
+        assert info["CFBundleShortVersionString"] == version["version"] and info["CFBundleVersion"] == str(version["build"])
         assert {1, 2} <= set(info["UIDeviceFamily"])
         if suffix:
             ext = info["NSExtension"]
@@ -37,7 +39,7 @@ with zipfile.ZipFile(root / "C3Code.app.zip") as archive:
                 pos += length
             else:
                 raise ValueError("No simulator Mach-O build target")
-        print(info["CFBundleIdentifier"], "1.0.2 (18) arm64 iOS Simulator")
+        print(info["CFBundleIdentifier"], version["version"], version["build"], "arm64 iOS Simulator")
     bundle = archive.getinfo("C3Code.app/main.jsbundle")
     assert bundle.file_size > 0
     print("main.jsbundle bytes", bundle.file_size)

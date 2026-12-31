@@ -75,7 +75,7 @@ const execute = Effect.fn("testflight.execute")(function* ({
 const decodeBytes = Schema.decodeResult(Schema.Uint8ArrayFromBase64);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const perform = Effect.fn("testflight.perform")(function* (
-  { action, confirm }: { action: string; confirm: string },
+  { action, confirm, distribution }: { action: string; confirm: string; distribution: string },
   invoke: typeof execute = execute,
   inspect: typeof inspectBundles = inspectBundles,
 ) {
@@ -84,10 +84,11 @@ export const perform = Effect.fn("testflight.perform")(function* (
   const path = yield* Path.Path;
   const ipa = env.C3_IPA_PATH;
   if (
-    confirm !== release.version + "(" + release.build + ")" ||
+    confirm !== action + " " + distribution + " " + release.version + "(" + release.build + ")" ||
+    !["internal", "release"].includes(distribution) ||
     !["sign", "upload"].includes(action)
   )
-    return yield* fail("Confirm the exact mobile build and select sign or upload.");
+    return yield* fail("Confirm the exact action, distribution and mobile build.");
   if ((yield* Host.Platform) !== "darwin" || !ipa || !path.isAbsolute(ipa) || !ipa.endsWith(".ipa"))
     return yield* fail("Requires macOS and an absolute C3_IPA_PATH ending in .ipa");
   const clean = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("C3_")));
@@ -222,6 +223,8 @@ export const perform = Effect.fn("testflight.perform")(function* (
     env: {
       ...clean,
       APP_VARIANT: "convene",
+      C3_MOBILE_REVISION: env.C3_MOBILE_REVISION,
+      C3_DISTRIBUTION: distribution,
       C3_IPA_PATH: ipa,
       C3_TEAM_ID: team,
       C3_APP_PROFILE_UUID: app,
@@ -236,7 +239,11 @@ if (import.meta.main) {
   Command.run(
     Command.make(
       "c3-testflight",
-      { action: Flag.String("action"), confirm: Flag.String("confirm") },
+      {
+        action: Flag.Literals("action", ["sign", "upload"]).pipe(Flag.withDefault("sign")),
+        distribution: Flag.Literals("distribution", ["internal", "release"]),
+        confirm: Flag.String("confirm"),
+      },
       (options) => perform(options),
     ),
     { version: "1.0.0" },

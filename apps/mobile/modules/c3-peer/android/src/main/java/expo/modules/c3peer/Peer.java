@@ -29,6 +29,8 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   private final CompletableFuture<Void> confirmed = new CompletableFuture<>();
   private ScheduledFuture<?> cutoff;
   private long gatherDeadline;
+  private boolean gatheringComplete;
+  private boolean offerReady;
   private final Set<Pipe> pipes = ConcurrentHashMap.newKeySet();
   private final Pipe session;
   private final String id;
@@ -90,26 +92,48 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
     synchronized (this) {
       if (!state.equals("active")) throw new IOException();
       gatherDeadline = start + 3000;
-      cutoff = timer.schedule(this::seal, 3000, TimeUnit.MILLISECONDS);
+      cutoff = timer.schedule(() -> seal(), 3000, TimeUnit.MILLISECONDS);
     }
     try {
-      gathering.awaitOffer();
+      gathering.awaitOffer(gatherDeadline - SystemClock.elapsedRealtime());
     } catch (TimeoutException ignored) {
       seal();
     }
-    synchronized (this) {
-      if (!state.equals("active")) throw new IOException();
-      String sdp = pc.getLocalDescription().description;
-      gathering.offered(sdp, SystemClock.elapsedRealtime());
-      Log.i("C3Peer", "Gather ms=" + (SystemClock.elapsedRealtime() - start));
-      return sdp;
+    while (true) {
+      long remaining;
+      synchronized (this) {
+        if (!state.equals("active")) throw new IOException();
+        String sdp = pc.getLocalDescription().description;
+        long now = SystemClock.elapsedRealtime();
+        remaining = gatherDeadline - now;
+        // COMPLETE and the first candidate can both precede the readable local SDP.
+        if (gathering.tryOffer(sdp, now)) {
+          offerReady = true;
+          if (gatheringComplete || remaining <= 0) seal(sdp);
+          Log.i("C3Peer", "Gather ms=" + (now - start));
+          return sdp;
+        }
+        if (remaining <= 0) throw new IOException("No local candidate");
+      }
+      gathering.awaitSnapshot(remaining);
     }
+  }
+
+  private synchronized void onComplete() {
+    if (!state.equals("active")) return;
+    gatheringComplete = true;
+    gathering.completed();
+    if (offerReady) seal();
   }
 
   private synchronized void seal() {
     if (!state.equals("active")) return;
+    seal(pc.getLocalDescription().description);
+  }
+
+  private void seal(String sdp) {
     if (cutoff != null) cutoff.cancel(false);
-    gathering.seal(pc.getLocalDescription().description,
+    gathering.seal(sdp,
         Math.min(SystemClock.elapsedRealtime(), gatherDeadline));
   }
 
@@ -207,7 +231,7 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   }
 
   public void onIceGatheringChange(IceGatheringState state) {
-    if (state == IceGatheringState.COMPLETE) timer.execute(this::seal);
+    if (state == IceGatheringState.COMPLETE) timer.execute(this::onComplete);
   }
 
   private static String type(IceCandidate candidate) {

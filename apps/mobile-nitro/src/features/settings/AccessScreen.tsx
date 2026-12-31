@@ -63,6 +63,13 @@ export function AccessScreen() {
         </Note>
       ) : (
         <>
+          <Note>
+            {m(
+              msg(
+                "Disconnecting pauses access. Signing out of Convene removes its connections on this phone. Unpairing a computer ends its Convene access. Revoke separately paired devices and agents under Authorized clients on the target computer.",
+              ),
+            )}
+          </Note>
           <UnreadAccess environments={environments} />
           <Clients {...access} />
           <AccessSettingsSection environments={online}>

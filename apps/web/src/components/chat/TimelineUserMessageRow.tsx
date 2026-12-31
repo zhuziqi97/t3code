@@ -1417,8 +1417,7 @@ function UserMessageDeliveryMarker({ row }: { row: Extract<TimelineRow, { kind: 
   const failed = delivery.state === "failed";
   const cancelled = delivery.state === "cancelled";
   const unread = delivery.state === "unread";
-  const className =
-    "me-1 flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground";
+  const className = "me-1 flex items-center justify-end gap-1 text-xs text-muted-foreground";
   const problem = failed ? (
     <span className="text-destructive">{gt`Not sent`}</span>
   ) : cancelled ? (

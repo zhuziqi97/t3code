@@ -12,9 +12,9 @@ import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
-import { useLocale, useGT } from "gt-react-native";
+import { getMessages, msg, useLocale, useGT } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Platform, StatusBar } from "react-native";
+import { Alert, AppState, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -64,6 +64,11 @@ import {
 import { installAgentThreadRowLayout } from "./features/threads/agentThreadRowLayout";
 import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./Stack";
 import { I18nProvider } from "./i18n/I18nProvider";
+import {
+  installMobileAiSharing,
+  SHARING_DENIED_MESSAGE,
+} from "@t3tools/client-runtime/mobile-ai-sharing";
+import { serverEnvironment } from "./state/server";
 import { appAtomRegistry } from "./state/atom-registry";
 import {
   moveComposerDraftContent,
@@ -283,6 +288,28 @@ function installForegroundReturns(): () => void {
   });
   return () => subscription.remove();
 }
+
+installMobileAiSharing({
+  thread: (environmentId, threadId) =>
+    appAtomRegistry.get(environmentThreadShells.quietThreadShellAtom({ environmentId, threadId })),
+  config: (id) => appAtomRegistry.get(serverEnvironment.configValueAtom(id)),
+  unavailable: () => void getMessages().then((m) => Alert.alert(m(SHARING_DENIED_MESSAGE))),
+  confirm: async (copy) => {
+    const m = await getMessages();
+    const { title, message, confirmTitle } = copy(m);
+    return new Promise((resolve) =>
+      Alert.alert(
+        title,
+        message,
+        [
+          { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
+          { text: confirmTitle, onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      ),
+    );
+  },
+});
 
 const appServiceDisposers = [
   installUiRuntimeMemoryWarningGc(),

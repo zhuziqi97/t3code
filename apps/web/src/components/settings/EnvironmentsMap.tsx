@@ -580,6 +580,14 @@ export function EnvironmentsMap(
           open={batchRequest.open}
           preset={batchRequest.preset}
           presetOnly={batchRequest.presetOnly}
+          onManual={(id) =>
+            setLinkRequest((current) => ({
+              serial: (current?.serial ?? 0) + 1,
+              environmentId: batchRequest.environmentId,
+              open: true,
+              prefill: { choice: id, manualAddress: true },
+            }))
+          }
           onOpenChange={(open) =>
             setBatchRequest((current) => (current === null ? null : { ...current, open }))
           }

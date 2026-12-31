@@ -1,3 +1,4 @@
+import { revokeMobileAiSharing } from "@t3tools/client-runtime/mobile-ai-sharing";
 import { useAtomValue } from "@effect/atom-react";
 import { storeReviewUrl } from "@t3tools/client-runtime/app-store";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -27,7 +28,7 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { copyText, hitchRecorder, shareFile } from "../../ui/uikit.ts";
+import { copyText, hitchRecorder, shareFile, showAlert } from "../../ui/uikit.ts";
 import { WebView } from "../../ui/WebView.tsx";
 import { openStorePage, storePlatform, storeUpdateAtom } from "../appStore/storeUpdate.ts";
 import { ActionRow, ConfirmRow, Note, SettingsPage, TextBlock, ToggleRow } from "./controls.tsx";
@@ -103,6 +104,21 @@ export function AboutScreen() {
           title={m(msg("Open source licenses"))}
           chevron
           onPress={() => navigation.push("Licenses", undefined)}
+        />
+        <GroupedRow
+          icon="hand.raised"
+          title={m(msg("Revoke AI sharing permission"))}
+          onPress={() => {
+            revokeMobileAiSharing();
+            void showAlert(
+              m(msg("AI sharing permission revoked")),
+              m(
+                msg(
+                  "New requests will ask again. To stop scheduled tasks, disable them in Settings.",
+                ),
+              ),
+            );
+          }}
         />
         <GroupedRow
           icon="doc.text"

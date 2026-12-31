@@ -138,7 +138,12 @@ describe("access clients", () => {
         session("link-1", undefined, { subject: "mcp-client", client }),
         session("phone-with-that-name", undefined, { client }),
       ]),
-      environment("vps", [session("link-2", undefined, { subject: "mcp-client", client })]),
+      environment("vps", [
+        session("link-2", undefined, {
+          subject: "mcp-client",
+          client: { ...client, label: "C3 Code · cups" },
+        }),
+      ]),
       environment("cups", [], { machine: "laptop" }),
     ];
     const rows = rowsOf(environments).filter(({ kind }) => kind === "sessions");

@@ -332,6 +332,9 @@ export function DesktopConveneComputers({
             </AlertDescription>
           </Alert>
         ) : null}
+        <p className="text-sm text-muted-foreground">
+          {gt`Disconnect closes only this computer’s session on this device. Separately saved connections and agent permissions are managed independently.`}
+        </p>
         {loadingAccount ? (
           <p className="text-sm text-muted-foreground">{gt`Loading computers…`}</p>
         ) : account ? (
@@ -461,6 +464,13 @@ export function DesktopConveneComputers({
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium">{runner.name}</div>
                       <div className="text-xs text-muted-foreground">{status}</div>
+                      {accountComputers.some(
+                        (other) => other.runner !== runner && other.runner.name === runner.name,
+                      ) ? (
+                        <div className="break-all text-xs text-muted-foreground">
+                          {environmentId ?? runner.runner_id}
+                        </div>
+                      ) : null}
                       {reason && (
                         <p role="alert" className="text-sm text-destructive wrap-anywhere">
                           {runner.name} ·{" "}

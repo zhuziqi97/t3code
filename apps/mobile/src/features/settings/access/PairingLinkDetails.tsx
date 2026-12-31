@@ -111,7 +111,7 @@ export function PairingLinkDetails(props: {
           </Pressable>
           {option === null ? (
             <Text textRole="footnote" className="text-center text-foreground-muted">
-              {gt`No address to share. Enter this code instead.`}
+              {gt`No shareable address. On the other device, enter this code with the computer’s LAN or HTTPS address, or connect through Convene.`}
             </Text>
           ) : null}
         </View>

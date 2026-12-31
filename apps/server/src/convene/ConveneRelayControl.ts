@@ -1,6 +1,7 @@
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import {
   CONVENE_LONG_SESSION_LEASE_CAPABILITY,
+  CONVENE_PEER_LINK_CAPABILITY,
   CONVENE_NO_HEARTBEAT_CAPABILITY,
   CONVENE_SESSION_LEASE_CAPABILITY,
   ConveneIntegrationError,
@@ -19,6 +20,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Crypto from "effect/crypto/SecureRandom";
 import * as Socket from "effect/socket/Socket";
 import * as ConveneControlHeartbeat from "./ConveneControlHeartbeat.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ConveneDataChannel from "./ConveneDataChannel.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
 import * as ConveneSessionLeases from "./ConveneSessionLeases.ts";
@@ -85,6 +87,7 @@ export function closeCode(error: unknown) {
 type Stop = "revoked" | "replaced";
 type Credential = { readonly HANDOFF_TOKEN: string } | { readonly RESUME_TOKEN: string };
 type Pairing = {
+  readonly environmentId: string;
   readonly connection: ConvenePlatform.Connection;
   readonly instanceId: string;
   readonly source: SubscriptionRef.SubscriptionRef<string | null>;
@@ -129,7 +132,13 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   }
   const capabilities = [
     CONVENE_NO_HEARTBEAT_CAPABILITY,
-    ...(dataUrl ? [CONVENE_SESSION_LEASE_CAPABILITY, CONVENE_LONG_SESSION_LEASE_CAPABILITY] : []),
+    ...(dataUrl
+      ? [
+          CONVENE_PEER_LINK_CAPABILITY,
+          CONVENE_SESSION_LEASE_CAPABILITY,
+          CONVENE_LONG_SESSION_LEASE_CAPABILITY,
+        ]
+      : []),
   ];
   const send = (frame: object) => writer.write(encodeJson(frame));
   yield* requireSource;
@@ -166,11 +175,15 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
             leases.connect({
               connectionId: ready.CONNECTION_ID,
               dataUrl,
+              peerEnvironmentId: negotiated(CONVENE_PEER_LINK_CAPABILITY)
+                ? pairing.environmentId
+                : undefined,
               longLease: negotiated(CONVENE_LONG_SESSION_LEASE_CAPABILITY),
               send,
-              open: (frame, receivedAt) =>
+              open: (frame, receivedAt, peerLink) =>
                 ConveneDataChannel.open(pairing.connection.baseUrl, frame, send, {
                   receivedAt,
+                  peerLink,
                   noHeartbeat,
                 }).pipe(
                   Effect.provide(web),
@@ -351,6 +364,7 @@ export const make = Effect.fn("ConveneRelayControl.make")(function* () {
     yield* FiberHandle.clear(worker);
     current = {
       connection: paired,
+      environmentId: yield* (yield* ServerEnvironment.ServerEnvironmentIdentity).getEnvironmentId,
       instanceId: samePairing && !manuallyReplacing ? existing.instanceId : yield* crypto.uuidV4(),
       source: yield* SubscriptionRef.make<string | null>(null),
       terminated: yield* Deferred.make<void>(),

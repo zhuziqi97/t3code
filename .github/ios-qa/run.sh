@@ -3,6 +3,17 @@ set -euo pipefail
 suite=$1
 language=$2
 name=$suite-$language
+bundle="$RUNNER_TEMP/C3Code.app"
+if [[ $name == Smoke-Chinese && ${3:-} != control ]]; then
+  ditto -x -k "$RUNNER_TEMP/C3Code.app.zip" "$RUNNER_TEMP/original"
+  result=0
+  bash "$0" Smoke Chinese control || result=$?
+  test -s "$RUNNER_TEMP/evidence/Control-Chinese/summary.json"
+  echo "Original simulator Smoke exit: $result"
+elif [[ ${3:-} == control ]]; then
+  name=Control-Chinese
+  bundle="$RUNNER_TEMP/original/C3Code.app"
+fi
 out="$RUNNER_TEMP/evidence/$name"
 mkdir -p "$out"
 selection=$(xcrun simctl list devices available -j | python3 device.py "$language" 2>"$out/device.txt")
@@ -20,7 +31,7 @@ if [[ $language == English ]]; then
 fi
 xcrun simctl ui "$device" appearance "$appearance"
 echo "requested: $appearance" >> "$out/device.txt"
-xcrun simctl install "$device" "$RUNNER_TEMP/C3Code.app"
+xcrun simctl install "$device" "$bundle"
 results="$RUNNER_TEMP/$name.xcresult"
 testcase="$suite/test$language"
 cmd=(xcodebuild test -project C3Acceptance.xcodeproj -scheme Acceptance
@@ -35,7 +46,7 @@ if [[ $suite == Business ]]; then
 fi
 failed=0
 "${cmd[@]}" -only-testing:"Smoke/$testcase" > "$RUNNER_TEMP/$name.log" 2>&1 || failed=1
-if [[ $failed == 1 && $suite != Business ]]; then
+if [[ $suite != Business && ( $failed == 1 || ( $suite == Smoke && $language == Chinese ) ) ]]; then
   # Keep only known startup failure markers, never raw simulator messages.
   if ! xcrun simctl spawn "$device" log show --last 5m --style compact --info \
       --predicate 'process == "C3Code" OR process == "expo-sharing-extension" OR (process == "securityd" AND eventMessage CONTAINS "C3Code")' \
