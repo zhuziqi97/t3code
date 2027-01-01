@@ -90,7 +90,8 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         button.tap()
         let sheet = host.descendants(matching: .any)
-        let target = sheet.matching(NSPredicate(format: "label == %@", "C3 Code")).firstMatch
+        let name = chinese ? "星枢工坊" : "C3 Code"
+        let target = sheet.matching(NSPredicate(format: "label == %@", name)).firstMatch
         if !target.waitForExistence(timeout: 5) || !target.isHittable {
             let more = sheet.matching(NSPredicate(format: "label IN %@", ["More", "更多"])).firstMatch
             let row = host.collectionViews.firstMatch
