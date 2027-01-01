@@ -5220,14 +5220,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (action === "request") prediction.dismiss();
     return true;
   };
+  const predictionShortcut = shortcutLabelForCommand(keybindings, "chat.requestPrediction", {
+    context: predictionShortcutContext,
+  });
+  const showPredictionPlaceholderHint =
+    offeredPromptSuggestion === null &&
+    !isComposerApprovalState &&
+    !activePendingProgress &&
+    !projectSelectionRequired &&
+    !showProviderUnavailable &&
+    routeKind === "server" &&
+    prediction.hint &&
+    prediction.view.status === "idle" &&
+    isComposerFocused &&
+    predictionShortcut !== null;
   const predictionControls = (
     <ComposerPrediction
       view={prediction.view}
       dismiss={prediction.dismiss}
-      hint={routeKind === "server" && prediction.hint}
-      shortcut={shortcutLabelForCommand(keybindings, "chat.requestPrediction", {
-        context: predictionShortcutContext,
-      })}
+      shortcut={predictionShortcut}
+      offsetForScrollButton={Boolean(props.scrollToEndShown && !composerSuggestionsVisible)}
+      hidden={composerSuggestionsVisible}
     />
   );
   const stopShortcutLabel = backgroundThread
@@ -5306,6 +5319,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         // Zero height, so the composer and its banners keep their place under the floating meter.
         <div className="relative">{dictationPill}</div>
       )}
+      <div className="relative">{predictionControls}</div>
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
@@ -5452,12 +5466,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     )}
                   </button>
                 </CollapsedComposerStopAction>
-              </div>
-            ) : null}
-
-            {isComposerCollapsedMobile ? (
-              <div className="px-3 pb-2" data-chat-composer-collapsed-controls="true">
-                {predictionControls}
               </div>
             ) : null}
 
@@ -5651,6 +5659,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             <ArrowRightIcon className="size-3.5" />
                           </span>
                         </button>
+                      ) : showPredictionPlaceholderHint ? (
+                        <span
+                          aria-hidden="true"
+                          data-composer-prediction-hint="true"
+                          className="ms-2 hidden items-center align-baseline text-xs text-placeholder/75 sm:inline-flex pointer-coarse:hidden"
+                        >
+                          {t("prediction.requestHint", { shortcut: predictionShortcut })}
+                        </span>
                       ) : undefined
                     }
                     disabled={
@@ -5685,7 +5701,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   </div>
                 ) : null}
               </div>
-              {!isComposerCollapsedMobile ? predictionControls : null}
             </div>
 
             {keys.length > 0 ? (

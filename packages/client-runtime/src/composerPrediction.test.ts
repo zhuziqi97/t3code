@@ -187,19 +187,38 @@ describe("composer predictions", () => {
     "stale",
     "cancelled",
     "error",
-  ] as const)("retains the outcome without accepting or retrying %s", async (status) => {
+  ] as const)(
+    "keeps auto %s silent while retaining the outcome without accepting or retrying",
+    async (status) => {
+      const s = setup();
+      s.controller.update();
+      expect(s.controller.getSnapshot()).toEqual({ status: "idle", text: null });
+      await s.finish({ status });
+      expect(s.controller.getSnapshot()).toEqual({ status: "idle", text: null });
+      s.controller.update();
+      expect(s.request).toHaveBeenCalledTimes(1);
+      s.change({ draftRevision: 1 });
+      s.controller.update();
+      expect(s.controller.getSnapshot().status).toBe("idle");
+      expect(s.controller.accept()).toBeNull();
+      s.controller.update();
+      expect(s.request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("promotes an in-flight auto request to visible pending on manual trigger without duplicating RPC", async () => {
     const s = setup();
     s.controller.update();
-    await s.finish({ status });
-    expect(s.controller.getSnapshot()).toEqual({ status, text: null });
-    s.controller.update();
-    expect(s.request).toHaveBeenCalledTimes(1);
-    s.change({ draftRevision: 1 });
-    s.controller.update();
     expect(s.controller.getSnapshot().status).toBe("idle");
-    expect(s.controller.accept()).toBeNull();
-    s.controller.update();
+    expect(s.controller.requestManual()).toBe(true);
+    expect(s.controller.getSnapshot().status).toBe("pending");
     expect(s.request).toHaveBeenCalledTimes(1);
+    await s.finish({ status: "unsupported", reason: "model_unsupported" });
+    expect(s.controller.getSnapshot()).toMatchObject({
+      status: "unsupported",
+      reason: "model_unsupported",
+      text: null,
+    });
   });
 
   it.each([{ requestId: "other" }, { sourceRunId: RunId.make("other") }, { text: "   " }])(
@@ -234,11 +253,11 @@ it("uses catch-up when an existing completed thread becomes eligible", () => {
   );
 });
 
-it("settles a permission or transport failure without presenting or retrying", async () => {
+it("settles an auto permission or transport failure silently without presenting or retrying", async () => {
   const s = setup();
   s.controller.update();
   await s.finish(null);
-  expect(s.controller.getSnapshot().status).toBe("error");
+  expect(s.controller.getSnapshot().status).toBe("idle");
   expect(s.controller.accept()).toBeNull();
   s.controller.update();
   expect(s.request).toHaveBeenCalledTimes(1);
@@ -451,16 +470,31 @@ it.each(["empty", "error", "cancelled"] as const)(
   },
 );
 it.each(["disabled", "unsupported", "not_selected", "not_idle", "stale"] as const)(
-  "repeats the reason without re-requesting %s",
+  "reveals and repeats the reason on manual trigger without re-requesting %s",
   async (status) => {
     const s = setup();
     s.controller.update();
-    await s.finish({ status, ...(status === "not_idle" ? { reason: "plan_mode" as const } : {}) });
-    if (status === "not_idle")
-      expect(s.controller.getSnapshot()).toMatchObject({ reason: "plan_mode" });
-    s.controller.dismiss();
+    await s.finish({
+      status,
+      ...(status === "not_idle"
+        ? { reason: "plan_mode" as const }
+        : status === "unsupported"
+          ? { reason: "model_unsupported" as const }
+          : {}),
+    });
+    expect(s.controller.getSnapshot().status).toBe("idle");
     s.controller.requestManual();
-    expect(s.controller.getSnapshot().status).toBe(status);
+    const firstVisible = s.controller.getSnapshot();
+    expect(firstVisible.status).toBe(status);
+    if (status === "not_idle") expect(firstVisible).toMatchObject({ reason: "plan_mode" });
+    if (status === "unsupported")
+      expect(firstVisible).toMatchObject({ reason: "model_unsupported" });
+    s.controller.dismiss();
+    expect(s.controller.getSnapshot().status).toBe("idle");
+    s.controller.requestManual();
+    const secondVisible = s.controller.getSnapshot();
+    expect(secondVisible.status).toBe(status);
+    expect(secondVisible).not.toBe(firstVisible);
     expect(s.request).toHaveBeenCalledTimes(1);
   },
 );

@@ -102,6 +102,7 @@ export type PredictionView =
         | Exclude<ComposerPredictionResult["status"], "suggestion">;
       readonly text: null;
       readonly reason?: PredictionUnavailableReason;
+      readonly noticeId?: number;
     }
   | { readonly status: "suggestion"; readonly text: string };
 const IDLE: PredictionView = { status: "idle", text: null };
@@ -184,6 +185,7 @@ function sameSource(a: PredictionContext, b: PredictionContext): boolean {
 interface PredictionTicket {
   readonly context: PredictionContext;
   readonly requestId: string;
+  intent: "auto" | "manual";
   outcome: PredictionView;
   readonly cancellation?: Promise<void>;
 }
@@ -206,6 +208,7 @@ export class ComposerPredictionController {
   private ticket: PredictionTicket | null = null;
   private previous: PredictionContext | null = null;
   private attempted: PredictionContext | null = null;
+  private nextNoticeId = 0;
   private readContext: () => PredictionContext | null;
   private readonly listeners = new Set<() => void>();
 
@@ -227,6 +230,12 @@ export class ComposerPredictionController {
     };
   };
   readonly getSnapshot = () => this.view;
+
+  private visibleOutcome(intent: "auto" | "manual", outcome: PredictionView): PredictionView {
+    if (outcome.status === "suggestion") return outcome;
+    if (intent === "auto") return IDLE;
+    return outcome.status === "idle" ? IDLE : { ...outcome, noticeId: ++this.nextNoticeId };
+  }
 
   private publish(view: PredictionView) {
     if (this.view === view) return;
@@ -307,6 +316,7 @@ export class ComposerPredictionController {
                 ? "unsupported"
                 : "not_idle",
         text: null,
+        noticeId: ++this.nextNoticeId,
         ...(reason ? { reason } : {}),
       });
       return true;
@@ -314,12 +324,14 @@ export class ComposerPredictionController {
     if (this.ticket && !this.matches(this.ticket)) this.invalidate();
     const outcome = this.ticket?.outcome;
     if (
+      this.ticket &&
       outcome &&
       outcome.status !== "empty" &&
       outcome.status !== "error" &&
       outcome.status !== "cancelled"
     ) {
-      this.publish(outcome);
+      this.ticket.intent = "manual";
+      this.publish(this.visibleOutcome("manual", outcome));
       return true;
     }
     const cancelled = this.ticket;
@@ -328,11 +340,12 @@ export class ComposerPredictionController {
         outcome?.status === "error" ? this.cancel(cancelled) : cancelled.cancellation;
       const waiting: PredictionTicket = {
         ...cancelled,
+        intent: "manual",
         outcome: { status: "pending", text: null },
         cancellation,
       };
       this.ticket = waiting;
-      this.publish(waiting.outcome);
+      this.publish(this.visibleOutcome("manual", waiting.outcome));
       void cancellation.then(
         () => {
           if (this.matches(waiting)) this.start(context, "manual", "catch_up");
@@ -344,7 +357,7 @@ export class ComposerPredictionController {
             return;
           }
           waiting.outcome = { status: "error", text: null };
-          this.publish(waiting.outcome);
+          this.publish(this.visibleOutcome(waiting.intent, waiting.outcome));
         },
       );
       return true;
@@ -371,7 +384,7 @@ export class ComposerPredictionController {
         context.available !== previous.available ||
         context.unavailableReason !== previous.unavailableReason)
     )
-      this.publish({ status: "idle", text: null });
+      this.publish(IDLE);
     if (
       !eligible(context) ||
       context.mode !== "auto" ||
@@ -395,10 +408,11 @@ export class ComposerPredictionController {
     const ticket: PredictionTicket = {
       context,
       requestId: this.ports.requestId(),
+      intent,
       outcome: { status: "pending", text: null },
     };
     this.ticket = ticket;
-    this.publish(ticket.outcome);
+    this.publish(this.visibleOutcome(ticket.intent, ticket.outcome));
     const settle = (result: ComposerPredictionResult | null) => {
       if (!this.matches(ticket)) {
         if (this.ticket === ticket) this.invalidate();
@@ -414,7 +428,7 @@ export class ComposerPredictionController {
                 ...(result.reason ? { reason: result.reason } : {}),
               };
       } else ticket.outcome = { status: "error", text: null };
-      this.publish(ticket.outcome);
+      this.publish(this.visibleOutcome(ticket.intent, ticket.outcome));
     };
     void this.ports
       .request({

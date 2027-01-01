@@ -92,7 +92,7 @@ const make = Effect.gen(function* () {
   const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   const http = yield* HttpClient.HttpClient;
   const scope = yield* Scope.Scope;
-  type Outcome = Pick<ComposerPredictionResult, "status" | "text">;
+  type Outcome = Pick<ComposerPredictionResult, "status" | "text" | "reason">;
   type Attempt = {
     result: Deferred.Deferred<Outcome>;
     cancel: Deferred.Deferred<void>;
@@ -136,10 +136,12 @@ const make = Effect.gen(function* () {
       const result = (
         status: ComposerPredictionResult["status"],
         text: string | null = null,
+        reason?: ComposerPredictionResult["reason"],
       ): ComposerPredictionResult => ({
         requestId: input.requestId,
         sourceRunId: input.sourceRunId,
         status,
+        ...(reason ? { reason } : {}),
         text,
       });
       const projection = yield* projections.getThreadProjection(input.threadId);
@@ -159,7 +161,7 @@ const make = Effect.gen(function* () {
         } else {
           yield* discard(input.threadId, observed);
         }
-        return result("unsupported");
+        return result("unsupported", null, "provider_unsupported");
       }
       if (
         predictionSource(yield* projections.getThreadProjection(input.threadId), input.sourceRunId)
@@ -243,7 +245,7 @@ const make = Effect.gen(function* () {
                   }).pipe(Effect.flatMap(accountClaims));
                   const auth = claims["https://api.openai.com/auth"];
                   const accountId = auth.chatgpt_account_id ?? auth.account_id;
-                  if (!accountId) return result("unsupported");
+                  if (!accountId) return result("unsupported", null, "account_unsupported");
                   const response = yield* http.execute(
                     HttpClientRequest.get(
                       "https://chatgpt.com/backend-api/wham/predictions/config",
@@ -275,7 +277,12 @@ const make = Effect.gen(function* () {
                 });
               }
               const { config, status } = source.gate!;
-              if (status) return result(status);
+              if (status)
+                return result(
+                  status,
+                  null,
+                  status === "unsupported" ? "model_unsupported" : undefined,
+                );
               if (!(yield* isCurrent)) return result("stale");
               const sample = yield* native.sample({
                 providerThread: before.thread,
@@ -296,11 +303,13 @@ const make = Effect.gen(function* () {
               Effect.orElseSucceed(() => result("error")),
               Effect.flatMap((outcome) =>
                 Effect.gen(function* () {
-                  started.outcome = { status: outcome.status, text: outcome.text };
-                  yield* Deferred.succeed(started.result, {
+                  const settled: Outcome = {
                     status: outcome.status,
                     text: outcome.text,
-                  });
+                    ...(outcome.reason ? { reason: outcome.reason } : {}),
+                  };
+                  started.outcome = settled;
+                  yield* Deferred.succeed(started.result, settled);
                 }),
               ),
               Effect.interruptible,
@@ -309,7 +318,7 @@ const make = Effect.gen(function* () {
           }
           return yield* restore(
             Deferred.await(current.result).pipe(
-              Effect.map((outcome) => result(outcome.status, outcome.text)),
+              Effect.map((outcome) => result(outcome.status, outcome.text, outcome.reason)),
               Effect.raceFirst(Deferred.await(caller).pipe(Effect.as(result("cancelled")))),
             ),
           ).pipe(

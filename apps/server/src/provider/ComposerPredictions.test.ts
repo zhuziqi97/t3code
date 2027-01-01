@@ -283,8 +283,11 @@ const setup = (policy: typeof CodexPredictionConfig.Encoded = config) =>
       changeRuntime: () => {
         runtime = { ...runtime, nativePrediction: { ...nativePrediction } };
       },
-      changeAccount: () => {
-        currentToken = token("account-b");
+      changeAccount: (accountId?: string | null) => {
+        currentToken =
+          accountId === null
+            ? `fixture.${Buffer.from(JSON.stringify({ "https://api.openai.com/auth": {} })).toString("base64url")}.fixture`
+            : token(accountId ?? "account-b");
       },
       advanceParent: () => {
         const runId = RunId.make("run-b");
@@ -354,30 +357,54 @@ it.effect(
 );
 
 it.effect.each([
-  ["disabled", { ...config, is_enabled: false }, "disabled"],
-  ["model exclusion", { ...config, unsupported_models: ["native-model"] }, "unsupported"],
-  ["zero live rate", { ...config, live_sample_rate: 0 }, "not_selected"],
-  ["not selected", { ...config, live_sample_rate: 0.1 }, "not_selected"],
-] as const)("does not sample for %s", ([_name, policy, expected]) =>
+  ["disabled", { ...config, is_enabled: false }, "disabled", undefined],
+  [
+    "model exclusion",
+    { ...config, unsupported_models: ["native-model"] },
+    "unsupported",
+    "model_unsupported",
+  ],
+  ["zero live rate", { ...config, live_sample_rate: 0 }, "not_selected", undefined],
+  ["not selected", { ...config, live_sample_rate: 0.1 }, "not_selected", undefined],
+] as const)("does not sample for %s", ([_name, policy, expected, expectedReason]) =>
   Effect.gen(function* () {
     const h = yield* setup(policy);
-    assert.equal((yield* h.service.request(input)).status, expected);
+    const first = yield* h.service.request(input);
+    assert.equal(first.status, expected);
+    assert.equal(first.reason, expectedReason);
     h.setContextAvailable(false);
-    assert.equal(
-      (yield* h.service.request({ ...input, intent: "manual", requestId: "no-context" })).status,
-      "unsupported",
-    );
+    const noContext = yield* h.service.request({
+      ...input,
+      intent: "manual",
+      requestId: "no-context",
+    });
+    assert.equal(noContext.status, "unsupported");
+    assert.equal(noContext.reason, "provider_unsupported");
     h.setContextAvailable(true);
     h.setRandom(0);
-    yield* h.service.request({
+    const manual = yield* h.service.request({
       ...input,
       requestId: "manual",
       trigger: "catch_up",
       intent: "manual",
     });
+    assert.equal(manual.status, expected);
+    assert.equal(manual.reason, expectedReason);
     yield* h.service.request({ ...input, requestId: "manual-again", intent: "manual" });
     assert.equal(h.draws(), 1);
     assert.equal(h.requests.length, 1);
+    assert.equal(h.samples.length, 0);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("reports account_unsupported when the auth token has no ChatGPT account id", () =>
+  Effect.gen(function* () {
+    const h = yield* setup();
+    h.changeAccount(null);
+    const result = yield* h.service.request({ ...input, intent: "manual" });
+    assert.equal(result.status, "unsupported");
+    assert.equal(result.reason, "account_unsupported");
+    assert.equal(h.requests.length, 0);
     assert.equal(h.samples.length, 0);
   }).pipe(Effect.scoped),
 );

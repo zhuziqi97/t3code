@@ -140,7 +140,7 @@ export function ComposerPrediction(props: {
       controller.invalidate();
     };
   }, [controller, commands, props.environmentId, props.threadId]);
-  if (prediction.status === "idle" || !permitted || props.blocked || !focused) return null;
+  if (prediction.status !== "suggestion" || !permitted || props.blocked || !focused) return null;
   function accept() {
     const text = controller.accept();
     if (text === null) return;
@@ -149,43 +149,25 @@ export function ComposerPrediction(props: {
   }
   return (
     <View className="gap-2 rounded-2xl bg-composer-surface p-3">
-      {prediction.status === "suggestion" ? (
-        expandedText === prediction.text ? (
-          <ScrollView style={{ maxHeight: 240 }} keyboardShouldPersistTaps="handled">
-            <Text selectable className="text-sm text-foreground-muted">
-              {prediction.text}
-            </Text>
-          </ScrollView>
-        ) : (
-          <Text numberOfLines={4} className="text-sm text-foreground-muted">
+      {expandedText === prediction.text ? (
+        <ScrollView style={{ maxHeight: 240 }} keyboardShouldPersistTaps="handled">
+          <Text selectable className="text-sm text-foreground-muted">
             {prediction.text}
           </Text>
-        )
+        </ScrollView>
       ) : (
-        <Text accessibilityLiveRegion="polite" className="text-sm text-foreground-muted">
-          {t(`prediction.${prediction.status}`)}
+        <Text numberOfLines={4} className="text-sm text-foreground-muted">
+          {prediction.text}
         </Text>
       )}
       <View className="flex-row flex-wrap gap-2">
-        {prediction.status === "suggestion" ? (
-          <>
-            <Button label={t("prediction.accept")} tone="text" onPress={accept} />
-            <Button
-              label={t(
-                expandedText === prediction.text ? "prediction.collapse" : "prediction.view",
-              )}
-              tone="text"
-              onPress={() =>
-                setExpandedText(expandedText === prediction.text ? null : prediction.text)
-              }
-            />
-          </>
-        ) : null}
+        <Button label={t("prediction.accept")} tone="text" onPress={accept} />
         <Button
-          label={t(prediction.status === "pending" ? "prediction.cancel" : "prediction.dismiss")}
+          label={t(expandedText === prediction.text ? "prediction.collapse" : "prediction.view")}
           tone="text"
-          onPress={controller.dismiss}
+          onPress={() => setExpandedText(expandedText === prediction.text ? null : prediction.text)}
         />
+        <Button label={t("prediction.dismiss")} tone="text" onPress={controller.dismiss} />
       </View>
     </View>
   );

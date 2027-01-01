@@ -25,11 +25,18 @@ export const ComposerPredictionStatus = Schema.Literals([
   "cancelled",
   "error",
 ]);
+export const ComposerPredictionReason = Schema.Literals([
+  "plan_mode",
+  "model_unsupported",
+  "account_unsupported",
+  "provider_unsupported",
+]);
+export type ComposerPredictionReason = typeof ComposerPredictionReason.Type;
 export const ComposerPredictionResult = Schema.Struct({
   requestId: Schema.String,
   sourceRunId: RunId,
   status: ComposerPredictionStatus,
-  reason: Schema.optionalKey(Schema.Literal("plan_mode")),
+  reason: Schema.optionalKey(ComposerPredictionReason),
   text: Schema.NullOr(Schema.String),
 });
 export type ComposerPredictionResult = typeof ComposerPredictionResult.Type;
