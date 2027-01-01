@@ -9,7 +9,7 @@ export const isConvenePeerUrl = (url: string) => url.startsWith("convene://peer/
 
 export const ConvenePeerTarget = Schema.Struct({
   environmentId: EnvironmentId,
-  status: Schema.Literals(["available", "unpaired", "unavailable", "denied"]),
+  status: Schema.Literals(["available", "unpaired", "unavailable", "denied", "identity-mismatch"]),
 });
 export type ConvenePeerTarget = typeof ConvenePeerTarget.Type;
 

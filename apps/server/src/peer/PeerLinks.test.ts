@@ -129,9 +129,10 @@ it.effect(
         const nativeFetch = yield* FetchHttpClient.Fetch;
         let calls = 0;
         let loseNextReply = false;
-        let wrong = true;
+        let targetReply: "wrong" | "duplicate" | "offline" | "denied" | "available" = "wrong";
+        let relayReply: "offline" | "platform" | "cloud" = "cloud";
         let opens = 0;
-        let denied = false;
+        let activations = 0;
         const relay: typeof globalThis.fetch = async (input, init) => {
           const url = String(input);
           const headers = new Headers(init?.headers);
@@ -142,10 +143,12 @@ it.effect(
             expect(headers.get("authorization")).toBe("Bearer source");
             expect(headers.has("x-c3-peer-authorization")).toBe(false);
             if (url.endsWith("/targets?environment_id=environment-box")) {
-              if (denied) return new Response(null, { status: 403 });
+              if (targetReply === "denied") return new Response(null, { status: 403 });
+              if (targetReply === "duplicate") return new Response(null, { status: 409 });
+              if (targetReply === "offline") return new Response(null, { status: 503 });
               return ok({
                 runner_id: runner,
-                environment_id: wrong ? "other" : box.environmentId,
+                environment_id: targetReply === "wrong" ? "other" : box.environmentId,
                 capabilities: [],
                 ice_servers: [],
                 transport: "CLOUD",
@@ -154,17 +157,21 @@ it.effect(
             if (url.endsWith("/close")) return ok({});
             expect(url.endsWith("/open")).toBe(true);
             opens++;
+            if (relayReply === "offline") return new Response(null, { status: 503 });
             return ok({
               runner_id: runner,
               session_id: session,
-              transport: "CLOUD",
+              transport: relayReply === "platform" ? "PLATFORM" : "CLOUD",
               http_base_url: gateway,
               activation_url: gateway + "_session/desktop",
               activation_token: "once",
               expires_at: "2099-01-01T00:00:00Z",
             });
           }
-          if (url === gateway + "_session/desktop") return Response.json({ access_token: "route" });
+          if (url === gateway + "_session/desktop") {
+            activations++;
+            return Response.json({ access_token: "route" });
+          }
           expect(url.startsWith(gateway)).toBe(true);
           expect(headers.get("authorization")).toBe("Bearer route");
           const token = headers.get("x-c3-peer-authorization");
@@ -212,22 +219,30 @@ it.effect(
             access: "auto" as const,
             pairingCode: grant.credential,
           };
-          expect(yield* lookUpBox).toEqual([
-            { environmentId: box.environmentId, status: "unavailable" },
-          ]);
-          denied = true;
-          expect(yield* lookUpBox).toEqual([
-            { environmentId: box.environmentId, status: "denied" },
-          ]);
-          denied = false;
-          yield* a.links.link(input).pipe(Effect.flip);
+          for (const [reply, status] of [
+            ["wrong", "identity-mismatch"],
+            ["duplicate", "identity-mismatch"],
+            ["offline", "unavailable"],
+            ["denied", "denied"],
+          ] as const) {
+            targetReply = reply;
+            expect(yield* lookUpBox).toEqual([{ environmentId: box.environmentId, status }]);
+            yield* a.links.link(input).pipe(Effect.flip);
+          }
           expect(opens).toBe(0);
-          wrong = false;
+          targetReply = "available";
           expect(yield* lookUpBox).toEqual([
             { environmentId: box.environmentId, status: "available" },
           ]);
           expect(opens).toBe(0);
+          for (const reply of ["offline", "platform"] as const) {
+            relayReply = reply;
+            yield* a.links.link(input).pipe(Effect.flip);
+          }
+          expect(opens).toBe(2);
+          expect(activations).toBe(0);
           expect(yield* linkedSessions(b)).toEqual([]);
+          relayReply = "cloud";
           const readOnly = yield* b.auth.issuePairingCredential({
             access: "read-only",
             purpose: "peer-link",

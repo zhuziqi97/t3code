@@ -3127,6 +3127,7 @@
   "2b3fab94dbbfda6f": "Checking Convene access from the source computer…",
   "ba1bd189a5585e1f": "The source computer is not paired with Convene.",
   "33249fdc1488a5aa": "Convene denied access from the source computer.",
+  "f1d695bd005e58c8": "Convene could not verify this computer’s identity.",
   "f36492a1cca6607a": "Convene cannot reach this computer from the source. It may be offline or unavailable to that account.",
   "8d1d96d8e8f6c0c8": "The source computer has no address for this machine.",
   "778771cda9fabf61": "a machine",

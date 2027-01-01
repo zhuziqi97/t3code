@@ -275,7 +275,11 @@ describe("linkableMachines", () => {
     ).toBe(local.environmentId);
   });
 
-  it("requires an explicit manual address when Convene denies a target with a saved direct address", () => {
+  it.each([
+    ["denied", []],
+    ["identity-mismatch", []],
+    ["unavailable", ["https://target.example"]],
+  ] as const)("chooses direct addresses when the Convene lookup returns %s", (status, urls) => {
     const source = presentation("environment-source", "Source", { convene: true });
     const target = presentation("environment-target", "Target", {
       saved: ["https://target.example"],
@@ -285,9 +289,9 @@ describe("linkableMachines", () => {
       threadEnvironmentId: source.environmentId,
       links: [],
       connect: new Map(),
-      conveneTargets: [{ environmentId: target.environmentId, status: "denied" }],
+      conveneTargets: [{ environmentId: target.environmentId, status }],
     });
-    expect(machine).toMatchObject({ conveneStatus: "denied", urls: [] });
+    expect(machine).toMatchObject({ conveneStatus: status, urls });
   });
 
   it("reaches a machine saved only over T3 Connect at its Connect address", () => {

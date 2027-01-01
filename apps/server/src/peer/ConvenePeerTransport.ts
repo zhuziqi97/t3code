@@ -187,13 +187,12 @@ export const make = Effect.gen(function* () {
         );
         if (response.status === 401 || response.status === 403)
           return { status: "denied" } as const;
+        if (response.status === 409) return { status: "identity-mismatch" } as const;
         if (!response.ok) return { status: "unavailable" } as const;
         const target = targetData(await response.json()).data;
-        if (
-          target.environment_id !== environmentId ||
-          target.runner_id === source.runnerId ||
-          (!target.capabilities.includes(CONVENE_P2P_CAPABILITY) && target.transport !== "CLOUD")
-        )
+        if (target.environment_id !== environmentId || target.runner_id === source.runnerId)
+          return { status: "identity-mismatch" } as const;
+        if (!target.capabilities.includes(CONVENE_P2P_CAPABILITY) && target.transport !== "CLOUD")
           return { status: "unavailable" } as const;
         return { status: "available", target } as const;
       },
@@ -261,6 +260,12 @@ export const make = Effect.gen(function* () {
     const finish = finishSession(platform, source, fetch);
     const found = yield* lookupTarget(source, token, environmentId);
     if (found.status === "denied") return yield* sourceDenied();
+    if (found.status === "identity-mismatch") {
+      return yield* new PeerLinkError({
+        reason: "incompatible",
+        message: "Convene could not verify the selected computer’s identity.",
+      });
+    }
     if (found.status !== "available") return yield* checkConnection();
     const { target } = found;
     if (target.capabilities.includes(CONVENE_P2P_CAPABILITY)) {

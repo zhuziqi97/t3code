@@ -181,7 +181,9 @@ export function linkableMachines(input: {
         ...(conveneStatus === undefined ? {} : { conveneStatus }),
         urls: convene
           ? [convenePeerUrl(environment.environmentId)]
-          : conveneStatus === "checking" || conveneStatus === "denied"
+          : conveneStatus === "checking" ||
+              conveneStatus === "denied" ||
+              conveneStatus === "identity-mismatch"
             ? []
             : [
                 ...new Set([
@@ -229,6 +231,8 @@ export function linkMachineRouteNotice(
       return resolve(msg("The source computer is not paired with Convene."));
     case "denied":
       return resolve(msg("Convene denied access from the source computer."));
+    case "identity-mismatch":
+      return resolve(msg("Convene could not verify this computer’s identity."));
     case "unavailable":
       return resolve(
         msg(
