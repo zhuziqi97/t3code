@@ -22,7 +22,18 @@ import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublish
 import * as IpcChannels from "../ipc/channels.ts";
 import type { DesktopUpdates } from "./DesktopUpdates.ts";
 import { createInitialDesktopUpdateState } from "./updateMachine.ts";
-import { ConveneRelease, conveneUrl, resolveConveneRelease } from "./conveneRelease.ts";
+import {
+  replaceAppImageAtomically,
+  stageAppImageUpdate,
+  type AppImageUpdateTarget,
+  type StagedAppImageUpdate,
+} from "./appImageStaticDelta.ts";
+import {
+  ConveneRelease,
+  conveneUrl,
+  resolveConveneAppImageUpdateTarget,
+  resolveConveneRelease,
+} from "./conveneRelease.ts";
 
 const CONNECT_FIRST = "Connect the desktop primary environment to Convene to check for updates.";
 const MANUAL_INSTALL =
@@ -94,7 +105,15 @@ export const make = Effect.gen(function* () {
   let baseUrl: string | null = null;
   let generation = 0;
   let checking: number | undefined;
+  let downloading: number | undefined;
+  let installing = false;
   let configured = false;
+  let appImageTarget: AppImageUpdateTarget | null = null;
+  let stagedAppImage: {
+    readonly epoch: number;
+    readonly version: string;
+    readonly staged: StagedAppImageUpdate;
+  } | null = null;
   const setState = (next: DesktopUpdateState) =>
     mutex
       .withPermits(1)(Ref.set(state, next).pipe(Effect.andThen(PubSub.publish(changes, next))))
@@ -120,6 +139,7 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((manifest) =>
         Effect.try({
           try: () => {
+            const appImage = Option.isSome(config.appImagePath);
             const release = resolveConveneRelease(manifest, {
               version: environment.appVersion,
               buildId,
@@ -127,12 +147,20 @@ export const make = Effect.gen(function* () {
               platform: environment.platform,
               runtimeInfo: environment.runtimeInfo,
               packageType,
-              appImage: Option.isSome(config.appImagePath),
+              appImage,
+            });
+            const deltaTarget = resolveConveneAppImageUpdateTarget(manifest, {
+              baseUrl: source,
+              platform: environment.platform,
+              runtimeInfo: environment.runtimeInfo,
+              packageType,
+              appImage,
             });
             const notes =
               typeof manifest.release_notes === "string" ? manifest.release_notes.trim() : "";
             return {
               release,
+              deltaTarget,
               releaseNotes: notes
                 ? [{ version: manifest.version, intro: notes, items: [], totalItems: 0 }]
                 : [],
@@ -164,8 +192,12 @@ export const make = Effect.gen(function* () {
         checkedAt: timestamp,
       });
     } else {
-      const { release, releaseNotes } = result.value;
+      const { release, deltaTarget, releaseNotes } = result.value;
       const available = release.relation === "newer" || release.relation === "different-build";
+      appImageTarget = available ? deltaTarget : null;
+      if (!available || stagedAppImage?.version !== release.releaseVersion) {
+        stagedAppImage = null;
+      }
       yield* setState({
         ...previous,
         status: available
@@ -193,8 +225,10 @@ export const make = Effect.gen(function* () {
   );
   return {
     getState,
-    isActionActive: Effect.sync(() => checking !== undefined),
-    isInstallActive: Effect.succeed(false),
+    isActionActive: Effect.sync(
+      () => checking !== undefined || downloading !== undefined || installing,
+    ),
+    isInstallActive: Effect.sync(() => installing),
     subscribe: mutex.withPermits(1)(
       Effect.gen(function* () {
         const subscription = yield* PubSub.subscribe(changes);
@@ -221,6 +255,9 @@ export const make = Effect.gen(function* () {
             generation += 1;
             baseUrl = next;
             checking = undefined;
+            downloading = undefined;
+            appImageTarget = null;
+            stagedAppImage = null;
             yield* setState({
               ...initial(),
               convene: emptySource(next),
@@ -249,11 +286,79 @@ export const make = Effect.gen(function* () {
         current.availableVersion === null ||
         (current.status !== "available" && current.status !== "error") ||
         !url ||
-        release.baseUrl !== baseUrl
+        release.baseUrl !== baseUrl ||
+        downloading !== undefined
       ) {
         return { accepted: false, completed: false, state: current };
       }
       const epoch = generation;
+      if (Option.isSome(config.appImagePath) && appImageTarget !== null) {
+        const target = appImageTarget;
+        const baselinePath = config.appImagePath.value;
+        const stagingDir = environment.path.join(
+          environment.baseDir,
+          "runtime",
+          "appimage-delta-pilot",
+        );
+        downloading = epoch;
+        yield* setState({
+          ...current,
+          status: "downloading",
+          downloadPercent: 0,
+          message: null,
+          errorContext: null,
+          canRetry: false,
+        });
+        const stagedResult = yield* stageAppImageUpdate({
+          http,
+          baselinePath,
+          stagingDir,
+          target,
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (downloading === epoch) downloading = undefined;
+            }),
+          ),
+          Effect.result,
+        );
+        if (epoch !== generation) {
+          return { accepted: false, completed: false, state: yield* getState };
+        }
+        if (stagedResult._tag === "Failure") {
+          yield* Effect.logWarning("Convene AppImage static delta staging failed", {
+            stage: stagedResult.failure.stage,
+            detail: stagedResult.failure.detail,
+          });
+          yield* setState({
+            ...current,
+            status: "error",
+            downloadPercent: null,
+            errorContext: "download",
+            canRetry: true,
+            message: "Could not download and verify the AppImage update. Please try again.",
+          });
+          return { accepted: true, completed: false, state: yield* getState };
+        }
+        stagedAppImage = {
+          epoch,
+          version: current.availableVersion,
+          staged: stagedResult.success,
+        };
+        yield* setState({
+          ...current,
+          status: "downloaded",
+          downloadedVersion: current.availableVersion,
+          downloadPercent: 100,
+          errorContext: null,
+          canRetry: false,
+          message:
+            stagedResult.success.route === "delta"
+              ? "AppImage update reconstructed from static delta and verified."
+              : "AppImage update downloaded in full and verified.",
+        });
+        return { accepted: true, completed: true, state: yield* getState };
+      }
       const opened = yield* shell.openExternal(url);
       if (epoch !== generation)
         return { accepted: false, completed: false, state: yield* getState };
@@ -275,7 +380,45 @@ export const make = Effect.gen(function* () {
         });
       return { accepted: true, completed: opened, state: yield* getState };
     }),
-    install: rejectInstall,
+    install: Effect.gen(function* () {
+      const current = yield* getState;
+      const prepared = stagedAppImage;
+      if (
+        !prepared ||
+        prepared.epoch !== generation ||
+        Option.isNone(config.appImagePath) ||
+        installing
+      ) {
+        return yield* rejectInstall;
+      }
+      installing = true;
+      const replaced = yield* replaceAppImageAtomically({
+        candidatePath: prepared.staged.candidatePath,
+        targetAppImagePath: config.appImagePath.value,
+        expectedSize: prepared.staged.size,
+        expectedSha256: prepared.staged.sha256,
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            installing = false;
+          }),
+        ),
+        Effect.result,
+      );
+      if (replaced._tag === "Failure") {
+        stagedAppImage = null;
+        yield* setState({
+          ...current,
+          status: "error",
+          errorContext: "install",
+          canRetry: true,
+          message: replaced.failure.message,
+        });
+        return { accepted: true, completed: false, state: yield* getState };
+      }
+      stagedAppImage = null;
+      return { accepted: true, completed: true, state: yield* getState };
+    }),
     installPrepared: () =>
       rejectInstall.pipe(Effect.map((result) => ({ ...result, failed: true }))),
   } satisfies DesktopUpdates["Service"];

@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 import { CONVENE_SUPPORTED_PROTOCOLS } from "../packages/contracts/src/conveneProtocol.ts";
+import { generateAppImageDeltas } from "./build-appimage-delta.mjs";
 
 const targets = [
   [
@@ -25,6 +26,7 @@ export async function prepareConveneRelease({
   commit,
   runId,
   platforms,
+  previousAppImages = [],
 }) {
   const selected = platforms ?? targets.map(([, platform]) => platform);
   if (
@@ -63,8 +65,35 @@ export async function prepareConveneRelease({
     const directory = NodePath.join(output, platform);
     await NodeFSP.mkdir(directory, { recursive: true });
     const selected = packages.filter((item) => item.platform === platform);
-    for (const item of selected)
-      await NodeFSP.copyFile(item.source, NodePath.join(directory, item.name));
+    const packageEntries = [];
+    for (const item of selected) {
+      const targetPath = NodePath.join(directory, item.name);
+      await NodeFSP.copyFile(item.source, targetPath);
+      if (platform === "linux-x64" && item.format === "appimage" && previousAppImages.length > 0) {
+        const deltas = await generateAppImageDeltas({
+          targetPath,
+          baselines: previousAppImages,
+          outputDir: directory,
+        });
+        packageEntries.push({
+          name: item.name,
+          format: item.format,
+          ...(deltas.length > 0
+            ? {
+                deltas: deltas.map(({ format, name, size, sha256, from_sha256 }) => ({
+                  format,
+                  name,
+                  size,
+                  sha256,
+                  from_sha256,
+                })),
+              }
+            : {}),
+        });
+      } else {
+        packageEntries.push({ name: item.name, format: item.format });
+      }
+    }
     await NodeFSP.writeFile(
       NodePath.join(directory, "build-info.json"),
       JSON.stringify(
@@ -80,7 +109,7 @@ export async function prepareConveneRelease({
             major: MAJOR,
             max_minor: MAX_MINOR,
           })),
-          packages: selected.map(({ name, format }) => ({ name, format })),
+          packages: packageEntries,
         },
         null,
         2,
@@ -103,6 +132,7 @@ if (
         ]),
       ),
       platform: { type: "string", multiple: true },
+      "previous-appimage": { type: "string", multiple: true },
     },
   });
   if (["artifacts", "output", "version", "commit", "run-id"].some((key) => !values[key]))
@@ -114,5 +144,6 @@ if (
     commit: values.commit,
     runId: values["run-id"],
     platforms: values.platform,
+    previousAppImages: values["previous-appimage"] ?? [],
   });
 }

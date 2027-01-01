@@ -1,3 +1,9 @@
+// oxlint-disable effecttsgo/node-builtin-import -- AppImage static delta integration test writes temporary fixtures and invokes zstd.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Context from "effect/Context";
@@ -28,6 +34,7 @@ import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublish
 import * as ConveneReleaseUpdates from "./ConveneReleaseUpdates.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import * as DesktopRemoteUpdates from "./DesktopRemoteUpdates.ts";
+import { sha256File } from "./appImageStaticDelta.ts";
 import type { ConveneRelease } from "./conveneRelease.ts";
 import type {
   DesktopTelemetryRequestDesktopUpdate,
@@ -49,6 +56,8 @@ const harness = (
     open?: boolean;
     blockOpen?: boolean;
     http?: ReturnType<typeof HttpClient.make>;
+    t3Home?: string;
+    appImagePath?: string;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -101,7 +110,10 @@ const harness = (
           );
         }),
       );
-    const config = DesktopConfig.layerTest({ T3CODE_HOME: "/tmp/t3-issue31-unit" });
+    const config = DesktopConfig.layerTest({
+      T3CODE_HOME: options.t3Home ?? "/tmp/t3-issue31-unit",
+      ...(options.appImagePath ? { APPIMAGE: options.appImagePath } : {}),
+    });
     const environment = DesktopEnvironment.layer({
       dirname: "/repo/apps/desktop/src",
       homeDirectory: "/tmp/t3-issue31-unit-home",
@@ -586,4 +598,136 @@ it.effect("does not restore the old platform when its OS open fails after switch
       assert.isNull(result.state.errorContext);
     }),
   ),
+);
+
+it.live(
+  "stages and installs an AppImage static delta through ConveneReleaseUpdates and falls back to full when baseline is corrupted",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* Effect.acquireRelease(
+          Effect.promise(() =>
+            NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "c3-convene-appimage-")),
+          ),
+          (path) => Effect.promise(() => NodeFSP.rm(path, { recursive: true, force: true })),
+        );
+        const baselineBuf = Buffer.alloc(128 * 1024);
+        for (let i = 0; i < baselineBuf.length; i += 64) {
+          NodeCrypto.createHash("sha512").update(`c3:${i}`).digest().copy(baselineBuf, i, 0, 64);
+        }
+        const targetBuf = Buffer.from(baselineBuf);
+        Buffer.from("C3-0.1.0-convene.10-appimage".repeat(16)).copy(targetBuf, 4096);
+
+        const appImagePath = NodePath.join(dir, "C3-Code.AppImage");
+        const targetPath = NodePath.join(dir, "target.AppImage");
+        const patchPath = NodePath.join(dir, "delta.zst");
+        yield* Effect.promise(async () => {
+          await NodeFSP.writeFile(appImagePath, baselineBuf);
+          await NodeFSP.writeFile(targetPath, targetBuf);
+          const encoded = NodeChildProcess.spawnSync(
+            "zstd",
+            ["-q", "-3", "-T1", `--patch-from=${appImagePath}`, targetPath, "-o", patchPath],
+            { encoding: "utf8" },
+          );
+          if (encoded.status !== 0) throw new Error(encoded.stderr);
+        });
+        const patchBuf = yield* Effect.promise(() => NodeFSP.readFile(patchPath));
+        const baselineSha = yield* Effect.promise(() => sha256File(appImagePath));
+        const targetSha = yield* Effect.promise(() => sha256File(targetPath));
+        const patchSha = yield* Effect.promise(() => sha256File(patchPath));
+
+        const versionKey = "versions/0.1.0-convene.10/delta-build/linux-x64/C3-Code.AppImage";
+        const deltaKey = `${versionKey}.from-${baselineSha.slice(0, 12)}.zst`;
+        const manifest: typeof ConveneRelease.Type = {
+          version: "0.1.0-convene.10",
+          build_id: "delta-build",
+          packages: [
+            {
+              platform: "linux-x64",
+              version_key: versionKey,
+              size: targetBuf.length,
+              sha256: targetSha,
+              deltas: [
+                {
+                  format: "zstd-patch",
+                  from_sha256: baselineSha,
+                  version_key: deltaKey,
+                  size: patchBuf.length,
+                  sha256: patchSha,
+                },
+              ],
+            },
+          ],
+        };
+
+        const served: Array<string> = [];
+        const route = HttpRouter.addAll([
+          HttpRouter.route(
+            "GET",
+            "/pilot/downloads/release.json",
+            HttpServerResponse.json(manifest),
+          ),
+          HttpRouter.route("GET", `/pilot/downloads/file/${deltaKey}`, () => {
+            served.push("delta");
+            return Effect.succeed(HttpServerResponse.uint8Array(patchBuf));
+          }),
+          HttpRouter.route("GET", `/pilot/downloads/file/${versionKey}`, () => {
+            served.push("full");
+            return Effect.succeed(HttpServerResponse.uint8Array(targetBuf));
+          }),
+        ]);
+        const serverContext = yield* Layer.build(
+          HttpRouter.serve(route, { disableListenLog: true }).pipe(
+            Layer.provideMerge(NodeHttpServer.layerTest),
+          ),
+        );
+        const server = Context.get(serverContext, HttpServer.HttpServer);
+        const clientContext = yield* Layer.build(FetchHttpClient.layer);
+        const h = yield* harness({
+          http: Context.get(clientContext, HttpClient.HttpClient),
+          t3Home: NodePath.join(dir, "t3home"),
+          appImagePath,
+        });
+        yield* h.updates.configure;
+        const { changes } = yield* h.updates.subscribe;
+        const ready = yield* changes.pipe(
+          Stream.filter((state) => state.status === "available"),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+        const baseUrl = `${HttpServer.formatAddress(server.address)}/pilot`;
+        yield* SubscriptionRef.set(h.source, baseUrl);
+        yield* Fiber.join(ready);
+
+        // 1) Matching baseline: downloads only the delta, reconstructs, and installs atomically.
+        const deltaDownload = yield* h.updates.download;
+        assert.isTrue(deltaDownload.accepted);
+        assert.isTrue(deltaDownload.completed);
+        assert.equal(deltaDownload.state.status, "downloaded");
+        assert.equal(deltaDownload.state.downloadedVersion, "0.1.0-convene.10");
+        assert.deepEqual(served, ["delta"]);
+        assert.deepEqual(h.opened, []);
+
+        const installed = yield* h.updates.install;
+        assert.isTrue(installed.accepted);
+        assert.isTrue(installed.completed);
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetSha);
+
+        // 2) Corrupted baseline: re-checking and downloading automatically falls back to full.
+        const corrupted = Buffer.from(baselineBuf);
+        corrupted[128] = (corrupted[128] ?? 0) ^ 0xff;
+        yield* Effect.promise(() => NodeFSP.writeFile(appImagePath, corrupted));
+        yield* h.updates.check("manual");
+        const fallbackDownload = yield* h.updates.download;
+        assert.isTrue(fallbackDownload.accepted);
+        assert.isTrue(fallbackDownload.completed);
+        assert.equal(fallbackDownload.state.status, "downloaded");
+        assert.deepEqual(served, ["delta", "full"]);
+
+        const installedFallback = yield* h.updates.install;
+        assert.isTrue(installedFallback.accepted);
+        assert.isTrue(installedFallback.completed);
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetSha);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
 );
