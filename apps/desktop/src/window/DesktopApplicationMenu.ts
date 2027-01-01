@@ -103,7 +103,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
   let updateState = result.state;
   const t = getTranslate();
 
-  if (updateState.convene) {
+  if (updateState.convene && updateState.status !== "downloaded") {
     const canDownload =
       updateState.status === "available" &&
       Boolean(updateState.convene.downloadUrl ?? updateState.convene.downloadsUrl);
@@ -118,8 +118,10 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
         : {}),
       buttons: canDownload ? [t("update.platform.download"), t("common.cancel")] : [t("common.ok")],
     });
-    if (canDownload && response.response === 0) yield* updates.download;
-    return;
+    if (!canDownload || response.response !== 0) return;
+    const download = yield* updates.download;
+    if (download.state.status !== "downloaded") return;
+    updateState = download.state;
   }
 
   while (updateState.status === "downloaded") {
@@ -138,7 +140,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
     });
     if (response !== 0) return;
     if (version === null) return yield* updates.install.pipe(Effect.asVoid);
-    const result = yield* updates.installPrepared(version);
+    const result = yield* updates.installConfirmed(version);
     if (result.accepted || result.state.downloadedVersion === version) return;
     updateState = result.state;
   }

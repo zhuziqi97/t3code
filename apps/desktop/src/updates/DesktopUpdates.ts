@@ -247,6 +247,10 @@ export class DesktopUpdates extends Context.Service<
     ) => Effect.Effect<DesktopUpdateCheckResult>;
     readonly download: Effect.Effect<DesktopUpdateActionResult>;
     readonly install: Effect.Effect<DesktopUpdateActionResult>;
+    /** Explicit user-confirmed local install bound to `expectedVersion` (IPC / native menu). */
+    readonly installConfirmed: (
+      expectedVersion: string,
+    ) => Effect.Effect<DesktopUpdateActionResult>;
     readonly installPrepared: (
       expectedVersion: string,
     ) => Effect.Effect<DesktopPreparedUpdateInstallResult>;
@@ -1796,6 +1800,11 @@ const makeFeedUpdates = Effect.gen(function* () {
     install: installWithExpectedVersion().pipe(
       Effect.map(({ accepted, completed, state }) => ({ accepted, completed, state })),
     ),
+    installConfirmed: Effect.fn("DesktopUpdates.installConfirmed")(function (expectedVersion) {
+      return installWithExpectedVersion(expectedVersion).pipe(
+        Effect.map(({ accepted, completed, state }) => ({ accepted, completed, state })),
+      );
+    }),
     installPrepared: Effect.fn("DesktopUpdates.installPrepared")(function (expectedVersion) {
       return installWithExpectedVersion(expectedVersion);
     }),

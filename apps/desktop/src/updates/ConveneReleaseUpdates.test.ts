@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
@@ -34,8 +35,10 @@ import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublish
 import * as ConveneReleaseUpdates from "./ConveneReleaseUpdates.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import * as DesktopRemoteUpdates from "./DesktopRemoteUpdates.ts";
+import { installUpdate } from "../ipc/methods/updates.ts";
 import { sha256File } from "./appImageStaticDelta.ts";
 import type { ConveneRelease } from "./conveneRelease.ts";
+import { DesktopUpdateActionResultSchema } from "@t3tools/contracts/ipc";
 import type {
   DesktopTelemetryRequestDesktopUpdate,
   DesktopUpdateStatusReport,
@@ -601,7 +604,7 @@ it.effect("does not restore the old platform when its OS open fails after switch
 );
 
 it.live(
-  "stages and installs an AppImage static delta through ConveneReleaseUpdates and falls back to full when baseline is corrupted",
+  "requires version-bound explicit confirmation for AppImage delta install, keeps remote/unversioned paths rejected, and recovers safely on failure",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -621,6 +624,7 @@ it.live(
         const appImagePath = NodePath.join(dir, "C3-Code.AppImage");
         const targetPath = NodePath.join(dir, "target.AppImage");
         const patchPath = NodePath.join(dir, "delta.zst");
+        const t3Home = NodePath.join(dir, "t3home");
         yield* Effect.promise(async () => {
           await NodeFSP.writeFile(appImagePath, baselineBuf);
           await NodeFSP.writeFile(targetPath, targetBuf);
@@ -638,7 +642,7 @@ it.live(
 
         const versionKey = "versions/0.1.0-convene.10/delta-build/linux-x64/C3-Code.AppImage";
         const deltaKey = `${versionKey}.from-${baselineSha.slice(0, 12)}.zst`;
-        const manifest: typeof ConveneRelease.Type = {
+        const manifestV10: typeof ConveneRelease.Type = {
           version: "0.1.0-convene.10",
           build_id: "delta-build",
           packages: [
@@ -659,13 +663,17 @@ it.live(
             },
           ],
         };
+        const manifestV11: typeof ConveneRelease.Type = {
+          ...manifestV10,
+          version: "0.1.0-convene.11",
+          build_id: "delta-build-11",
+        };
+        const activeManifest = yield* Ref.make<typeof ConveneRelease.Type>(manifestV10);
 
         const served: Array<string> = [];
         const route = HttpRouter.addAll([
-          HttpRouter.route(
-            "GET",
-            "/pilot/downloads/release.json",
-            HttpServerResponse.json(manifest),
+          HttpRouter.route("GET", "/pilot/downloads/release.json", () =>
+            Ref.get(activeManifest).pipe(Effect.map((m) => HttpServerResponse.jsonUnsafe(m))),
           ),
           HttpRouter.route("GET", `/pilot/downloads/file/${deltaKey}`, () => {
             served.push("delta");
@@ -685,9 +693,17 @@ it.live(
         const clientContext = yield* Layer.build(FetchHttpClient.layer);
         const h = yield* harness({
           http: Context.get(clientContext, HttpClient.HttpClient),
-          t3Home: NodePath.join(dir, "t3home"),
+          t3Home,
           appImagePath,
         });
+        const runInstallIpc = (expectedVersion?: string) =>
+          installUpdate
+            .handler(expectedVersion)
+            .pipe(
+              Effect.provideService(DesktopUpdates.DesktopUpdates, h.updates),
+              Effect.flatMap(Schema.decodeUnknownEffect(DesktopUpdateActionResultSchema)),
+            );
+
         yield* h.updates.configure;
         const { changes } = yield* h.updates.subscribe;
         const ready = yield* changes.pipe(
@@ -699,7 +715,7 @@ it.live(
         yield* SubscriptionRef.set(h.source, baseUrl);
         yield* Fiber.join(ready);
 
-        // 1) Matching baseline: downloads only the delta, reconstructs, and installs atomically.
+        // 1) Download via static delta stages the verified candidate without replacing the AppImage yet.
         const deltaDownload = yield* h.updates.download;
         assert.isTrue(deltaDownload.accepted);
         assert.isTrue(deltaDownload.completed);
@@ -707,27 +723,71 @@ it.live(
         assert.equal(deltaDownload.state.downloadedVersion, "0.1.0-convene.10");
         assert.deepEqual(served, ["delta"]);
         assert.deepEqual(h.opened, []);
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), baselineSha);
 
-        const installed = yield* h.updates.install;
+        // 2) Unversioned install, shared remote/recovery installPrepared, and wrong version all reject.
+        assert.isFalse((yield* h.updates.install).accepted);
+        assert.isFalse((yield* runInstallIpc(undefined)).accepted);
+        const preparedRejected = yield* h.updates.installPrepared("0.1.0-convene.10");
+        assert.isFalse(preparedRejected.accepted);
+        assert.isTrue(preparedRejected.failed);
+        assert.isFalse((yield* runInstallIpc("0.1.0-convene.99")).accepted);
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), baselineSha);
+
+        // 3) Re-checking the same release keeps the staged download ready; a newer release invalidates it.
+        const sameCheck = yield* h.updates.check("menu");
+        assert.equal(sameCheck.state.status, "downloaded");
+        assert.equal(sameCheck.state.downloadedVersion, "0.1.0-convene.10");
+
+        yield* Ref.set(activeManifest, manifestV11);
+        const changedCheck = yield* h.updates.check("manual");
+        assert.equal(changedCheck.state.status, "available");
+        assert.isNull(changedCheck.state.downloadedVersion);
+        assert.isFalse((yield* runInstallIpc("0.1.0-convene.10")).accepted);
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), baselineSha);
+
+        // 4) Re-stage 0.1.0-convene.10 and install through the real Web IPC confirm path.
+        yield* Ref.set(activeManifest, manifestV10);
+        yield* h.updates.check("manual");
+        assert.isTrue((yield* h.updates.download).completed);
+        const installed = yield* runInstallIpc("0.1.0-convene.10");
         assert.isTrue(installed.accepted);
         assert.isTrue(installed.completed);
         assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetSha);
 
-        // 2) Corrupted baseline: re-checking and downloading automatically falls back to full.
+        // 5) Corrupted baseline falls back to full; a tampered staged candidate fails safely without
+        //    touching the installed AppImage, and retrying download + confirm succeeds.
         const corrupted = Buffer.from(baselineBuf);
         corrupted[128] = (corrupted[128] ?? 0) ^ 0xff;
         yield* Effect.promise(() => NodeFSP.writeFile(appImagePath, corrupted));
+        const corruptedSha = yield* Effect.promise(() => sha256File(appImagePath));
         yield* h.updates.check("manual");
         const fallbackDownload = yield* h.updates.download;
-        assert.isTrue(fallbackDownload.accepted);
         assert.isTrue(fallbackDownload.completed);
         assert.equal(fallbackDownload.state.status, "downloaded");
-        assert.deepEqual(served, ["delta", "full"]);
 
-        const installedFallback = yield* h.updates.install;
-        assert.isTrue(installedFallback.accepted);
-        assert.isTrue(installedFallback.completed);
+        const stagedFile = NodePath.join(
+          t3Home,
+          "runtime",
+          "appimage-delta-pilot",
+          "candidate.AppImage.part",
+        );
+        yield* Effect.promise(() => NodeFSP.writeFile(stagedFile, "corrupted-before-install"));
+        const failedInstall = yield* runInstallIpc("0.1.0-convene.10");
+        assert.isTrue(failedInstall.accepted);
+        assert.isFalse(failedInstall.completed);
+        assert.equal(failedInstall.state.status, "error");
+        assert.equal(failedInstall.state.errorContext, "install");
+        assert.isNull(failedInstall.state.downloadedVersion);
+        assert.isTrue(failedInstall.state.canRetry);
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), corruptedSha);
+
+        assert.isTrue((yield* h.updates.download).completed);
+        const recovered = yield* runInstallIpc("0.1.0-convene.10");
+        assert.isTrue(recovered.accepted);
+        assert.isTrue(recovered.completed);
         assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetSha);
+        assert.deepEqual(served, ["delta", "delta", "full", "full"]);
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
 );

@@ -112,6 +112,7 @@ export const make = Effect.gen(function* () {
   let stagedAppImage: {
     readonly epoch: number;
     readonly version: string;
+    readonly buildId: string | null;
     readonly staged: StagedAppImageUpdate;
   } | null = null;
   const setState = (next: DesktopUpdateState) =>
@@ -195,20 +196,30 @@ export const make = Effect.gen(function* () {
       const { release, deltaTarget, releaseNotes } = result.value;
       const available = release.relation === "newer" || release.relation === "different-build";
       appImageTarget = available ? deltaTarget : null;
-      if (!available || stagedAppImage?.version !== release.releaseVersion) {
+      const keepsStaged =
+        available &&
+        stagedAppImage !== null &&
+        stagedAppImage.epoch === epoch &&
+        stagedAppImage.version === release.releaseVersion &&
+        stagedAppImage.buildId === release.releaseBuildId;
+      if (!keepsStaged) {
         stagedAppImage = null;
       }
       yield* setState({
         ...previous,
-        status: available
-          ? "available"
-          : release.relation === "unknown-build"
-            ? "idle"
-            : "up-to-date",
+        status: keepsStaged
+          ? "downloaded"
+          : available
+            ? "available"
+            : release.relation === "unknown-build"
+              ? "idle"
+              : "up-to-date",
         availableVersion: available ? release.releaseVersion : null,
+        downloadedVersion: keepsStaged ? stagedAppImage!.version : null,
+        downloadPercent: keepsStaged ? 100 : null,
         releaseNotes,
         checkedAt: timestamp,
-        message: releaseMessage(release),
+        message: keepsStaged ? previous.message : releaseMessage(release),
         errorContext: null,
         canRetry: false,
         convene: release,
@@ -343,6 +354,7 @@ export const make = Effect.gen(function* () {
         stagedAppImage = {
           epoch,
           version: current.availableVersion,
+          buildId: release.releaseBuildId,
           staged: stagedResult.success,
         };
         yield* setState({
@@ -380,16 +392,23 @@ export const make = Effect.gen(function* () {
         });
       return { accepted: true, completed: opened, state: yield* getState };
     }),
-    install: Effect.gen(function* () {
+    install: rejectInstall,
+    installConfirmed: Effect.fn("ConveneReleaseUpdates.installConfirmed")(function* (
+      expectedVersion: string,
+    ) {
       const current = yield* getState;
       const prepared = stagedAppImage;
       if (
+        !expectedVersion.trim() ||
         !prepared ||
         prepared.epoch !== generation ||
+        current.status !== "downloaded" ||
+        current.downloadedVersion !== expectedVersion ||
+        prepared.version !== expectedVersion ||
         Option.isNone(config.appImagePath) ||
         installing
       ) {
-        return yield* rejectInstall;
+        return { accepted: false, completed: false, state: current };
       }
       installing = true;
       const replaced = yield* replaceAppImageAtomically({
@@ -410,6 +429,8 @@ export const make = Effect.gen(function* () {
         yield* setState({
           ...current,
           status: "error",
+          downloadedVersion: null,
+          downloadPercent: null,
           errorContext: "install",
           canRetry: true,
           message: replaced.failure.message,
@@ -419,7 +440,8 @@ export const make = Effect.gen(function* () {
       stagedAppImage = null;
       return { accepted: true, completed: true, state: yield* getState };
     }),
-    installPrepared: () =>
+    // Remote commits and startup recovery stay rejected for Convene releases.
+    installPrepared: (_expectedVersion: string) =>
       rejectInstall.pipe(Effect.map((result) => ({ ...result, failed: true }))),
   } satisfies DesktopUpdates["Service"];
 });

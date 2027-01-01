@@ -6,7 +6,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { DesktopUpdateCheckResult, DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type {
+  DesktopUpdateActionResult,
+  DesktopUpdateCheckResult,
+  DesktopUpdateState,
+} from "@t3tools/contracts/ipc";
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
 
@@ -92,6 +96,7 @@ const layerDesktopUpdates = ({ checkResult }: MenuServices) =>
     check: () => (checkResult ? Effect.succeed(checkResult) : Effect.die("unexpected check")),
     download: Effect.die("unexpected download"),
     install: Effect.die("unexpected install"),
+    installConfirmed: () => Effect.die("unexpected installConfirmed"),
     installPrepared: () => Effect.die("unexpected installPrepared"),
   } satisfies DesktopUpdates.DesktopUpdates["Service"]);
 
@@ -520,5 +525,177 @@ describe("DesktopApplicationMenu", () => {
       });
       assert.include(`${dialog.title ?? ""} ${dialog.message} ${dialog.detail ?? ""}`, "0.1.7");
     }),
+  );
+
+  it.effect(
+    "prompts for explicit confirmation in the native menu before calling version-bound installConfirmed on staged Convene AppImage updates",
+    () =>
+      Effect.gen(function* () {
+        const downloadedState: DesktopUpdateState = {
+          ...createInitialDesktopUpdateState(
+            "0.1.18-2",
+            { hostArch: "x64", appArch: "x64", runningUnderArm64Translation: false },
+            "latest",
+          ),
+          enabled: true,
+          status: "downloaded",
+          availableVersion: "0.1.18-3",
+          downloadedVersion: "0.1.18-3",
+          downloadPercent: 100,
+          convene: {
+            baseUrl: "https://platform.example/prefix",
+            currentBuildId: "old-build",
+            releaseVersion: "0.1.18-3",
+            releaseBuildId: "new-build",
+            relation: "newer",
+            downloadUrl:
+              "https://platform.example/prefix/downloads/file/versions/0.1.18-3/new-build/linux-x64/C3-Code.AppImage",
+            downloadsUrl: "https://platform.example/prefix/help/t3code",
+            helpUrl: "https://platform.example/prefix/help/t3code",
+          },
+        };
+        const availableState: DesktopUpdateState = {
+          ...downloadedState,
+          status: "available",
+          downloadedVersion: null,
+          downloadPercent: null,
+        };
+
+        const runLinuxMenuUpdate = (args: {
+          readonly initial: DesktopUpdateState;
+          readonly responses: Array<number>;
+          readonly onInstallConfirmed?: (version: string) => DesktopUpdateActionResult;
+        }) =>
+          Effect.gen(function* () {
+            const dialogs: Array<Electron.MessageBoxOptions> = [];
+            const confirmedVersions: Array<string> = [];
+            const applicationMenuTemplate =
+              yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
+            const updatesLayer = Layer.succeed(DesktopUpdates.DesktopUpdates, {
+              getState: Effect.succeed(args.initial),
+              isActionActive: Effect.succeed(false),
+              isInstallActive: Effect.succeed(false),
+              subscribe: Effect.die("unexpected subscribe"),
+              emitState: Effect.void,
+              disabledReason: Effect.succeedNone,
+              configure: Effect.void,
+              setChannel: () => Effect.die("unexpected setChannel"),
+              check: () => Effect.succeed({ checked: true, state: args.initial }),
+              download: Effect.succeed({
+                accepted: true,
+                completed: true,
+                state: downloadedState,
+              }),
+              install: Effect.die("unexpected unversioned install"),
+              installConfirmed: (version) =>
+                Effect.sync(() => {
+                  confirmedVersions.push(version);
+                  return (
+                    args.onInstallConfirmed?.(version) ?? {
+                      accepted: true,
+                      completed: true,
+                      state: downloadedState,
+                    }
+                  );
+                }),
+              installPrepared: () => Effect.die("unexpected remote/recovery installPrepared"),
+            } satisfies DesktopUpdates.DesktopUpdates["Service"]);
+            const dialogLayer = Layer.mock(ElectronDialog.ElectronDialog)({
+              showMessageBox: (options) =>
+                Effect.sync(() => {
+                  dialogs.push(options);
+                  return {
+                    response: args.responses.shift() ?? options.cancelId ?? 1,
+                    checkboxChecked: false,
+                  };
+                }),
+              showMessageBoxSync: (options) => Effect.succeed(options.cancelId ?? 0),
+              showErrorBox: () => Effect.void,
+            });
+
+            yield* DesktopApplicationMenu.DesktopApplicationMenu.pipe(
+              Effect.flatMap((menu) => menu.configure),
+              Effect.provide(
+                DesktopApplicationMenu.layer.pipe(
+                  Layer.provideMerge(layerElectronMenu(applicationMenuTemplate, "linux")),
+                  Layer.provideMerge(DesktopCustomFrontend.layer),
+                  Layer.provideMerge(layerDesktopWindow(yield* Deferred.make<string>())),
+                  Layer.provideMerge(DesktopAppSettings.layerTest()),
+                  Layer.provideMerge(ElectronShell.layer),
+                  Layer.provideMerge(NodeServices.layer),
+                  Layer.provideMerge(
+                    ElectronWindow.layer.pipe(
+                      Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
+                    ),
+                  ),
+                  Layer.provideMerge(updatesLayer),
+                  Layer.provideMerge(dialogLayer),
+                  Layer.provideMerge(layerElectronApp),
+                  Layer.provideMerge(DesktopClientSettings.layerTest()),
+                  Layer.provideMerge(
+                    DesktopEnvironment.layer({ ...environmentInput, platform: "linux" }).pipe(
+                      Layer.provide(
+                        Layer.mergeAll(NodeServices.layer, DesktopConfig.layerTest({})),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            const template = yield* Deferred.await(applicationMenuTemplate);
+            const allItems: Array<Electron.MenuItemConstructorOptions> = [];
+            const collect = (items: readonly Electron.MenuItemConstructorOptions[]) => {
+              for (const item of items) {
+                allItems.push(item);
+                if (Array.isArray(item.submenu)) collect(item.submenu);
+              }
+            };
+            collect(template);
+            const checkItem = allItems.find((item) => item.label === "Check for Updates...");
+            assert.isFunction(checkItem?.click);
+            checkItem!.click!(
+              {} as Electron.MenuItem,
+              {} as Electron.BrowserWindow,
+              {} as KeyboardEvent,
+            );
+            return { dialogs, confirmedVersions };
+          });
+
+        // 1) User downloads from menu, then clicks "Later" on confirmation -> no install runs.
+        const declined = yield* runLinuxMenuUpdate({
+          initial: availableState,
+          responses: [0, 1],
+        });
+        assert.equal(declined.dialogs.length, 2);
+        assert.include(declined.dialogs[1]!.message, "0.1.18-3");
+        assert.deepEqual(declined.confirmedVersions, []);
+
+        // 2) User confirms "Restart" -> calls installConfirmed with the exact version (never installPrepared).
+        const accepted = yield* runLinuxMenuUpdate({
+          initial: downloadedState,
+          responses: [0],
+        });
+        assert.equal(accepted.dialogs.length, 1);
+        assert.deepEqual(accepted.confirmedVersions, ["0.1.18-3"]);
+
+        // 3) If version changed before confirmation, installConfirmed rejects and menu re-prompts for the new version.
+        const newerState: DesktopUpdateState = {
+          ...downloadedState,
+          availableVersion: "0.1.18-4",
+          downloadedVersion: "0.1.18-4",
+        };
+        const changed = yield* runLinuxMenuUpdate({
+          initial: downloadedState,
+          responses: [0, 1],
+          onInstallConfirmed: (version) =>
+            version === "0.1.18-3"
+              ? { accepted: false, completed: false, state: newerState }
+              : { accepted: true, completed: true, state: newerState },
+        });
+        assert.deepEqual(changed.confirmedVersions, ["0.1.18-3"]);
+        assert.equal(changed.dialogs.length, 2);
+        assert.include(changed.dialogs[1]!.message, "0.1.18-4");
+      }),
   );
 });
