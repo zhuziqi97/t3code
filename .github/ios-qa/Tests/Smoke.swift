@@ -103,7 +103,7 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         let header = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@ OR label CONTAINS %@ OR label == %@ OR label == %@",
-            "Choose a project for what you shared", "为分享的内容选择项目", "Start a task", "开始任务"
+            "Choose a project", "选择项目", "Start a task", "开始任务"
         )).firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 90), "Missing incoming share screen")
         XCTAssertTrue(header.wait(for: \.isHittable, toEqual: true, timeout: 15),

@@ -10,7 +10,7 @@ root = pathlib.Path(source)
 required = {
     "Smoke": {"home", "address", "pairing", "settings", "authorization", "final"},
     "Share": {"share-extension", "share-result"},
-    "Business": {"business-safe-file-a", "business-safe-file-b", "business-safe-return-a"},
+    "Business": {"business-safe-file-a", "business-safe-file-b", "business-safe-written-b", "business-safe-return-a"},
 }[suite]
 found = set()
 for test in json.loads((root / "manifest.json").read_text()):

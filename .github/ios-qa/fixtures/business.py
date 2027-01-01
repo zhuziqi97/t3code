@@ -1,4 +1,4 @@
-"""Run only on a disposable macOS Actions runner with its own Business simulator."""
+"""Run on the disposable Business simulator created by run.sh."""
 import json
 import os
 import re
@@ -60,6 +60,9 @@ class Machine:
         self.once = self.project / "once.txt"
         self.once.touch()
         home = self.project.parent
+        # Manager starts /bin/bash -l on macOS. A keyboard alone does not imply a ready PTY.
+        self.shell_cwd = home / "shell-cwd"
+        (home / ".bash_profile").write_text('pwd -P > "$HOME/shell-cwd"\n')
         self.state = home / "state"
         self.cli = [node, Path(os.environ["GITHUB_WORKSPACE"]) / "apps/server/dist/bin.mjs"]
         self.options = dict(cwd=self.project, stderr=subprocess.DEVNULL, env={
@@ -110,7 +113,7 @@ class Machine:
 
 STEPS = ["A/form", "A/paste", "A/clear", "A/thread", "A/files", "A/read",
          "B/form", "B/paste", "B/clear", "B/thread", "B/files", "B/read",
-         "B/terminal", "B/check", "A/files", "A/read"]
+         "B/terminal", "B/ready", "B/check", "B/files", "B/result", "A/files", "A/read"]
 
 
 def verify(machines):
@@ -120,10 +123,15 @@ def verify(machines):
 
 
 def run(language, device, *command):
-    if (sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") != "true"
+    if (sys.platform != "darwin"
             or language not in ("Chinese", "English") or str(UUID(device)) != device.lower()
             or not command):
-        raise SystemExit("Requires a dedicated Business simulator in macOS CI")
+        raise SystemExit("Requires a dedicated Business simulator on macOS")
+    devices = json.loads(subprocess.check_output(
+        ["xcrun", "simctl", "list", "devices", "booted", "-j"], timeout=15))["devices"]
+    if not any(d["udid"].lower() == device.lower() and d["name"] == "QA-Business-" + language
+               for group in devices.values() for d in group):
+        raise SystemExit("Not the expected booted Business simulator")
     evidence = Path(os.environ["QA_EVIDENCE"]) / f"business-{language}.json"
     report = {"language": language, "passed": False, "completed": []}
 
@@ -146,16 +154,32 @@ def run(language, device, *command):
             sim("pbcopy", data=machine.link())
         elif action == "clear":
             sim("pbcopy")
-        elif action in ("read", "check"):
+        elif action == "ready":
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if machine.shell_cwd.exists() and machine.shell_cwd.read_text().strip():
+                    report["terminalInProject"] = (
+                        machine.shell_cwd.read_text().strip() == str(machine.project.resolve()))
+                    if not report["terminalInProject"]:
+                        raise RuntimeError("terminal outside project")
+                    sim("pbcopy", data=b"echo C3QA19 >> once.txt\n")
+                    return
+                time.sleep(0.2)
+            raise TimeoutError("terminal shell not ready")
+        elif action in ("read", "check", "result"):
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
-                if action == "read":
-                    if sim("pbpaste") == machine.marker:
+                if action != "check":
+                    expected = machine.marker if action == "read" else b"C3QA19\n"
+                    if sim("pbpaste") == expected:
                         sim("pbcopy")
                         return
                 elif verify(machines):
+                    sim("pbcopy")
                     return
                 time.sleep(0.2)
+            if action == "check":
+                report["terminalBytes"] = {k: m.once.stat().st_size for k, m in machines.items()}
             raise RuntimeError("missing exact business result")
         else:
             route = "connections/new"

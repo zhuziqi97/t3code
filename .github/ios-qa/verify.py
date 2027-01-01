@@ -8,7 +8,7 @@ import zipfile
 
 root = pathlib.Path(sys.argv[1])
 version = json.loads((pathlib.Path(__file__).resolve().parents[2] / "apps/mobile/convene-version.json").read_text())
-with zipfile.ZipFile(root / "C3Code.app.zip") as archive:
+with zipfile.ZipFile(root / (sys.argv[2] if len(sys.argv) > 2 else "C3Code.app.zip")) as archive:
     assert archive.testzip() is None
     files = [p for p in archive.namelist() if not p.startswith("__MACOSX/")]
     assert len(files) == len(set(files))

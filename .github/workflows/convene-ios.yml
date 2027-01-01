@@ -2,6 +2,10 @@ name: C3 iOS Simulator
 
 on:
   workflow_call:
+    inputs:
+      simulator_control:
+        type: boolean
+        default: false
     outputs:
       artifact_id:
         value: ${{ jobs.simulator.outputs.artifact_id }}
@@ -66,11 +70,22 @@ jobs:
           verify_target "${extensions[0]}" tech.ziqi.c3code.mobile.sharing
           test -s "$app/main.jsbundle"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/C3Code.app.zip"
+      - name: Build the QA copy with Xcode simulator signing
+        if: inputs.simulator_control
+        run: |
+          xcodebuild -workspace ios/C3Code.xcworkspace -scheme C3Code \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/c3" -jobs 3 -quiet \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- build
+          app="$RUNNER_TEMP/c3/Build/Products/Release-iphonesimulator/C3Code.app"
+          codesign --verify --strict "$app"/PlugIns/*.appex
+          codesign --verify --strict "$app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/C3Code.xcode.zip"
       - id: upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: ${{ env.ARTIFACT }}
-          path: ${{ runner.temp }}/C3Code.app.zip
+          path: ${{ runner.temp }}/C3Code.*.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

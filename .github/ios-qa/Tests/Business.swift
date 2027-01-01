@@ -37,14 +37,24 @@ final class Business: XCTestCase {
         }
     }
 
+    @MainActor private func openRoute(_ step: String) async throws {
+        try await host(step)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let confirm = springboard.alerts.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
+        if confirm.waitForExistence(timeout: 2) { tap(confirm) }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+    }
+
     @MainActor private func pair(_ name: String) async throws {
-        try await host(name + "/form")
+        try await openRoute(name + "/form")
         let field = app.textFields.matching(
             NSPredicate(format: "placeholderValue == %@", "192.168.1.100:3773")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         if !field.isHittable { app.swipeUp() }
         XCTAssertTrue(field.isHittable)
         try await host(name + "/paste")
+        field.tap()
         field.press(forDuration: 1.0)
         let paste = app.descendants(matching: .any).matching(
             NSPredicate(format: "label IN %@", ["Paste", "粘贴"])).firstMatch
@@ -54,20 +64,21 @@ final class Business: XCTestCase {
         try await host(name + "/clear")
         tap(add)
         XCTAssertTrue(field.waitForNonExistence(timeout: 30))
-        try await host(name + "/thread")
+        try await openRoute(name + "/thread")
         let title = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@", "New thread")).firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 30))
     }
 
     @MainActor private func read(_ name: String, _ proof: String) async throws {
-        try await host(name + "/files")
+        try await openRoute(name + "/files")
         XCTAssertTrue(element(name + "-only.txt").waitForExistence(timeout: 30))
-        tap(element("target.txt"))
+        let written = proof == "written-b"
+        tap(element(written ? "once.txt" : "target.txt"))
         tap(element(label("File actions", "文件操作")))
         let copy = element(label("Copy contents", "复制内容"))
         tap(copy)
-        try await host(name + "/read")
+        try await host(name + (written ? "/result" : "/read"))
         XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
         let image = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation,
                                   uniformTypeIdentifier: "public.png")
@@ -88,14 +99,25 @@ final class Business: XCTestCase {
         try await read("A", "file-a")
         try await pair("B")
         try await read("B", "file-b")
-        try await host("B/terminal")
+        try await openRoute("B/terminal")
         let show = element(label("Show keyboard", "显示键盘"))
         let dismiss = element(label("Dismiss keyboard", "收起键盘"))
         if !dismiss.exists && show.waitForExistence(timeout: 15) { tap(show) }
         XCTAssertTrue(dismiss.waitForExistence(timeout: 15))
-        app.typeText("echo C3QA19 >> once.txt\n")
+        try await host("B/ready")
+        // Paste one complete line through the terminal toolbar, never retry a mutation.
+        tap(element(label("Paste", "粘贴")))
+        let permission = NSPredicate(format: "label IN %@", ["Allow Paste", "允许粘贴"])
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let allow = owner.alerts.buttons.matching(permission).firstMatch
+            if allow.waitForExistence(timeout: 2) {
+                tap(allow)
+                break
+            }
+        }
         try await host("B/check")
         tap(dismiss)
+        try await read("B", "written-b")
         try await read("A", "return-a")
     }
 }

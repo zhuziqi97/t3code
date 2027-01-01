@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/convene-ios.yml
+    with:
+      simulator_control: true
   acceptance:
     needs: build
     runs-on: xcode-27
@@ -25,7 +27,7 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}
-      - name: Verify this run's simulator app and prepare the isolated copy
+      - name: Verify the unsigned control and Xcode simulator build
         shell: bash
         env:
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
@@ -35,8 +37,10 @@ jobs:
           jq -n --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg artifact "$ARTIFACT_ID" \
             '{sha:$sha,run:$run,artifact:$artifact}' > "$RUNNER_TEMP/evidence/source.json"
           (cd .github/ios-qa && python3 verify.py "$RUNNER_TEMP") | tee "$RUNNER_TEMP/evidence/package.txt"
-          ditto -x -k "$RUNNER_TEMP/C3Code.app.zip" "$RUNNER_TEMP"
-          bash .github/ios-qa/sign-simulator.sh "$RUNNER_TEMP/C3Code.app"
+          (cd .github/ios-qa && python3 verify.py "$RUNNER_TEMP" C3Code.xcode.zip) | tee "$RUNNER_TEMP/evidence/xcode-package.txt"
+          ditto -x -k "$RUNNER_TEMP/C3Code.xcode.zip" "$RUNNER_TEMP"
+          codesign --verify --strict "$RUNNER_TEMP/C3Code.app"/PlugIns/*.appex
+          codesign --verify --strict "$RUNNER_TEMP/C3Code.app"
       - name: Generate isolated test harness
         id: harness
         working-directory: .github/ios-qa
