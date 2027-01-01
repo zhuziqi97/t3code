@@ -2,9 +2,9 @@ import {
   parseConveneMobileIssueUri,
   type ConveneMobileMessage,
 } from "@t3tools/contracts/conveneMobile";
-import { StackActions, useNavigation } from "@react-navigation/native";
+import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { use, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 
@@ -15,6 +15,7 @@ import { confirm } from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { refreshConveneInboxSummary, useConveneInboxSummary } from "../connection/conveneAccount";
 import { conveneInboxBadge } from "../connection/conveneInboxSummary";
 import type { SavedConveneAccount } from "../connection/conveneAccountStorage";
@@ -82,6 +83,9 @@ function InboxContent(props: {
   const m = useMessages();
   const locale = useFormattingLocale();
   const navigation = useNavigation();
+  const focused = useIsFocused();
+  const pane = use(NativeWorkspaceTabActivityContext);
+  const active = focused && (pane?.active ?? true);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [cursor, setCursor] = useState(FIRST_PAGE);
   const summary = useConveneInboxSummary();
@@ -97,15 +101,22 @@ function InboxContent(props: {
     () => api.messages(filter, cursor, summary),
     summary?.server_time ?? null,
   );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refresh the server summary when Messages becomes active so badge, cutoff and mark-all stay current.
+  useEffect(() => {
+    if (!active) return;
+    void refreshConveneInboxSummary(false, props.account);
+  }, [active, props.account]);
   const refreshLatest = () => {
     setCursor(FIRST_PAGE);
-    void refreshConveneInboxSummary().then((result) => {
-      if (!result) void data.refresh();
+    const previousServerTime = summary?.server_time ?? null;
+    void refreshConveneInboxSummary(true, props.account).then((result) => {
+      if (!result || result.server_time === previousServerTime) void data.refresh();
     });
   };
   const markRead = (operation: () => Promise<unknown>, resetPage = false) => {
     setPendingWrites((pending) => pending + 1);
     setMutationError(null);
+    const previousServerTime = summary?.server_time ?? null;
     void operation()
       .catch((cause) => {
         setMutationError({ cause, retry: () => markRead(operation, resetPage) });
@@ -114,7 +125,7 @@ function InboxContent(props: {
         // Mark-all may have cleared only one source before the other request failed.
         if (resetPage) setCursor(FIRST_PAGE);
         const result = await refreshConveneInboxSummary(true, props.account);
-        if (!result) await data.refresh();
+        if (!result || result.server_time === previousServerTime) await data.refresh();
       })
       .finally(() => setPendingWrites((pending) => pending - 1));
   };
@@ -135,7 +146,7 @@ function InboxContent(props: {
       title: gt`Mark all messages as read?`,
       cancelText: gt`Cancel`,
       confirmText: markAllLabel,
-      onConfirm: () => markRead(() => api.markAllRead(summary), true),
+      onConfirm: () => markRead(api.startMarkAllRead(summary), true),
     });
   };
   const content = data.data;

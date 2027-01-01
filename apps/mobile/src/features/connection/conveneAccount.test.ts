@@ -1375,15 +1375,21 @@ it("marks both inbox sources through one cutoff and surfaces partial failure for
   );
   const api = createConvenePlatformApi(account, auth.withConvenePlatformAccess);
   const mixed = { ...inbox, unread_agent_issue_count: 8 };
-  await expect(api.markAllRead(mixed)).rejects.toThrow("agent write failed");
+  const retryable = api.startMarkAllRead(mixed);
+  await expect(retryable()).rejects.toThrow("agent write failed");
   expect(calls.slice(-2)).toMatchObject([
     { path: "/api/v1/inbox/read-all", body: { through: now } },
     { path: "/api/v1/inbox/issue/read-all", body: { through: now, source_group: "AGENT" } },
   ]);
   fail = false;
   const before = calls.length;
-  await api.markAllRead({ ...mixed, unread_count: 0 });
+  await retryable();
   expect(calls.slice(before)).toMatchObject([
+    { path: "/api/v1/inbox/issue/read-all", body: { through: now, source_group: "AGENT" } },
+  ]);
+  const beforeAgentOnly = calls.length;
+  await api.markAllRead({ ...mixed, unread_count: 0 });
+  expect(calls.slice(beforeAgentOnly)).toMatchObject([
     { path: "/api/v1/inbox/issue/read-all", body: { through: now, source_group: "AGENT" } },
   ]);
 });

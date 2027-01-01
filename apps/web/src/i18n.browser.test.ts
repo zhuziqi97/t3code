@@ -142,6 +142,16 @@ describe("LanguageSync", () => {
       await act(async () => renderSettingsScreen(root, createElement(Screen)));
       expect(container.textContent).toBe("Continue");
       expect(document.documentElement.lang).toBe("en");
+      settings.languagePreference = "system";
+      await act(async () => renderSettingsScreen(root, createElement(Screen)));
+      expect(container.textContent).toBe("继续");
+      expect(document.documentElement.lang).toBe("zh");
+      vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
+      await act(async () => {
+        window.dispatchEvent(new Event("languagechange"));
+      });
+      expect(container.textContent).toBe("Continue");
+      expect(document.documentElement.lang).toBe("en");
     } finally {
       await act(async () => root.unmount());
       vi.restoreAllMocks();

@@ -2,6 +2,7 @@ import {
   DEFAULT_THREAD_SWIPES,
   ThreadSwipePreferences,
 } from "@t3tools/client-runtime/state/thread-list";
+import { SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import { ModelOptionMemory } from "@t3tools/client-runtime/model-option-memory";
 import { ReviewPromptHistory } from "@t3tools/client-runtime/app-store";
 import { HostPressureDismissal } from "@t3tools/client-runtime/host-pressure-dismissals";
@@ -321,7 +322,7 @@ export type Preferences = typeof Preferences.Type;
 
 /** The RN app's defaults, so both clients start out alike. */
 export const DEFAULT_PREFERENCES: Preferences = {
-  language: "en",
+  language: SYSTEM_LANGUAGE,
   theme: "auto",
   lightThemeId: "t3-code",
   darkThemeId: "t3-code",

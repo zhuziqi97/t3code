@@ -55,6 +55,21 @@ export function createConvenePlatformApi(
       fetchConvene<T>(base + "/api/v1" + path, body, token),
     );
   const markIssueRead = (activity_id: string) => call("/inbox/issue/read", { activity_id });
+  const startMarkAllRead = (summary: ConveneMobileInboxSummary) => {
+    const through = summary.server_time;
+    let pendingGeneral = summary.unread_count > 0;
+    let pendingAgent = (summary.unread_agent_issue_count ?? 0) > 0;
+    return async () => {
+      if (pendingGeneral) {
+        await call("/inbox/read-all", { through });
+        pendingGeneral = false;
+      }
+      if (pendingAgent) {
+        await call("/inbox/issue/read-all", { through, source_group: "AGENT" });
+        pendingAgent = false;
+      }
+    };
+  };
   return {
     markIssueRead,
     messages: async (
@@ -78,13 +93,8 @@ export function createConvenePlatformApi(
       message.kind === "issue"
         ? markIssueRead(message.activity_id)
         : call("/inbox/read", { slug: message.slug, attention_at: message.attention_at }),
-    markAllRead: async (summary: ConveneMobileInboxSummary) => {
-      const through = summary.server_time;
-      if (summary.unread_count > 0) await call("/inbox/read-all", { through });
-      if (summary.unread_agent_issue_count) {
-        await call("/inbox/issue/read-all", { through, source_group: "AGENT" });
-      }
-    },
+    startMarkAllRead,
+    markAllRead: (summary: ConveneMobileInboxSummary) => startMarkAllRead(summary)(),
     issues: (
       filter: ConveneIssueFilter,
       project: string | null,

@@ -58,6 +58,7 @@ import {
   useServerConfigEnvironmentIds,
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
+import { useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -66,7 +67,7 @@ import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
-import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
+import { shouldShowSidebarUnreadDot, SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { SidebarProvider } from "./ui/sidebar";
 
@@ -2196,5 +2197,228 @@ describe("sidebar thread project name", () => {
     await expect
       .element(screen.getByRole("button", { name: "Thread 0, storefront" }))
       .toBeInTheDocument();
+  });
+});
+
+describe("sidebar unread completion and Done status", () => {
+  it("shows Done without duplicating the blue unread dot across pinned and normal rows, while preserving unread, read, follow-up, failed, and stopped states", async () => {
+    using stack = new DisposableStack();
+    const settings = getClientSettings();
+    const ui = useUiStateStore.getState();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    stack.defer(() => useUiStateStore.setState(ui));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarMultilineRows: false });
+    useUiStateStore.setState({
+      sidebarProjectScopeKeys: [],
+      sidebarExcludedEnvironmentIds: [],
+      projectExpandedById: {},
+      threadLastVisitedAtById: {},
+    });
+
+    const activeProject = {
+      ...project("atlas"),
+      title: "Atlas",
+      projectIcon: { kind: "emoji", emoji: "🧭" } as const,
+    };
+    vi.mocked(useEnvironmentIdentities).mockReturnValue([
+      { environmentId: activeProject.environmentId, label: "Laptop" },
+    ]);
+    stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(
+      new Set([activeProject.environmentId]),
+    );
+    stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
+    vi.mocked(useEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => vi.mocked(useEnvironmentScope).mockRestore());
+
+    const visitedAt = "2026-01-01T00:00:00.000Z";
+    const completedAt = "2026-01-01T00:05:00.000Z";
+    const laterCompletedAt = "2026-01-01T00:10:00.000Z";
+    const makeRun = (
+      id: string,
+      status: "completed" | "failed" | "interrupted",
+      at = completedAt,
+    ) => ({
+      runId: RunId.make(id),
+      status,
+      requestedAt: visitedAt,
+      startedAt: visitedAt,
+      completedAt: at,
+      assistantMessageId: null,
+    });
+
+    const baseThreads: EnvironmentThreadShell[] = [
+      {
+        ...threadShell(activeProject.id, 1),
+        id: ThreadId.make("pinned-done"),
+        title: "Pinned done",
+        pinnedAt: "2026-01-01T00:00:00.000Z",
+        lastVisitedAt: visitedAt,
+        latestRun: makeRun("run-pinned", "completed"),
+      },
+      {
+        ...threadShell(activeProject.id, 2),
+        id: ThreadId.make("normal-done"),
+        title: "Normal done",
+        lastVisitedAt: visitedAt,
+        latestRun: makeRun("run-normal", "completed"),
+      },
+      {
+        ...threadShell(activeProject.id, 3),
+        id: ThreadId.make("failed-row"),
+        title: "Failed row",
+        lastVisitedAt: visitedAt,
+        latestRun: makeRun("run-failed", "failed"),
+        runtime: {
+          status: "failed",
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "Codex",
+          activeRunId: null,
+          lastError: "boom",
+          lastErrorClass: null,
+          updatedAt: completedAt,
+        },
+      },
+      {
+        ...threadShell(activeProject.id, 4),
+        id: ThreadId.make("stopped-row"),
+        title: "Stopped row",
+        lastVisitedAt: visitedAt,
+        latestRun: makeRun("run-stopped", "interrupted"),
+      },
+    ];
+    vi.mocked(useQuietThreadShells).mockReturnValue(baseThreads);
+
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    const rowById = (id: string) =>
+      screen.container.querySelector<HTMLElement>(
+        `[data-sidebar-row="${activeProject.environmentId}:${id}"]`,
+      )!;
+
+    // Pinned and normal completed-unread rows show Done without the duplicate blue dot, keep unread emphasis, and keep the pin control.
+    for (const id of ["pinned-done", "normal-done"]) {
+      const row = rowById(id);
+      expect(row.textContent).toContain("Done");
+      expect(row.querySelector('[aria-label="Unread turn result"]')).toBeNull();
+      expect(row.querySelector("span.font-medium")).not.toBeNull();
+      expect(row.querySelector("button[aria-pressed]")).not.toBeNull();
+    }
+
+    // Failed shows Failed without Done or blue dot; stopped shows neither Done nor blue dot.
+    expect(rowById("failed-row").textContent).toContain("Failed");
+    expect(rowById("failed-row").textContent).not.toContain("Done");
+    expect(rowById("failed-row").querySelector('[aria-label="Unread turn result"]')).toBeNull();
+    expect(rowById("stopped-row").textContent).not.toContain("Done");
+    expect(rowById("stopped-row").querySelector('[aria-label="Unread turn result"]')).toBeNull();
+
+    // Reading the normal row clears Done and keeps no blue dot.
+    const afterRead: EnvironmentThreadShell[] = baseThreads.map((item) =>
+      item.id === "normal-done" ? { ...item, lastVisitedAt: completedAt } : item,
+    );
+    vi.mocked(useQuietThreadShells).mockReturnValue(afterRead);
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    expect(rowById("normal-done").textContent).not.toContain("Done");
+    expect(rowById("normal-done").querySelector('[aria-label="Unread turn result"]')).toBeNull();
+
+    // A follow-up turn running on the read thread shows Working without Done or blue dot;
+    // a follow-up turn running on the still-unread pinned thread keeps the unread blue dot while Working replaces Done.
+    const whileRunning: EnvironmentThreadShell[] = afterRead.map((item) =>
+      item.id === "normal-done" || item.id === "pinned-done"
+        ? {
+            ...item,
+            runtime: {
+              status: "running",
+              providerInstanceId: ProviderInstanceId.make("codex"),
+              providerName: "Codex",
+              activeRunId: null,
+              lastError: null,
+              lastErrorClass: null,
+              updatedAt: laterCompletedAt,
+            },
+          }
+        : item,
+    );
+    vi.mocked(useQuietThreadShells).mockReturnValue(whileRunning);
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    expect(rowById("normal-done").textContent).toContain("Working");
+    expect(rowById("normal-done").querySelector('[aria-label="Unread turn result"]')).toBeNull();
+    expect(rowById("pinned-done").textContent).toContain("Working");
+    expect(
+      rowById("pinned-done").querySelector('[aria-label="Unread turn result"]'),
+    ).not.toBeNull();
+
+    // Once the follow-up turn completes, both rows show Done with no blue dot.
+    const afterFollowUp: EnvironmentThreadShell[] = afterRead.map((item) =>
+      item.id === "normal-done" || item.id === "pinned-done"
+        ? { ...item, latestRun: makeRun("run-followup", "completed", laterCompletedAt) }
+        : item,
+    );
+    vi.mocked(useQuietThreadShells).mockReturnValue(afterFollowUp);
+    await screen.rerender(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    for (const id of ["pinned-done", "normal-done"]) {
+      expect(rowById(id).textContent).toContain("Done");
+      expect(rowById(id).querySelector('[aria-label="Unread turn result"]')).toBeNull();
+    }
+
+    // Slim, pendingSync, and unsnooze rows still show the blue dot because they do not render Done.
+    expect(
+      shouldShowSidebarUnreadDot({
+        isUnread: true,
+        pendingSync: false,
+        topStatusIcon: "done",
+        variant: "slim",
+        variantAction: "settle",
+        snoozedUntil: null,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowSidebarUnreadDot({
+        isUnread: true,
+        pendingSync: true,
+        topStatusIcon: "done",
+        variant: "folder",
+        variantAction: "settle",
+        snoozedUntil: null,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowSidebarUnreadDot({
+        isUnread: true,
+        pendingSync: false,
+        topStatusIcon: "done",
+        variant: "folder",
+        variantAction: "unsnooze",
+        snoozedUntil: laterCompletedAt,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowSidebarUnreadDot({
+        isUnread: true,
+        pendingSync: false,
+        topStatusIcon: "done",
+        variant: "card",
+        variantAction: "settle",
+        snoozedUntil: null,
+      }),
+    ).toBe(false);
   });
 });

@@ -361,7 +361,9 @@ function Activity(props: DiscussionData) {
       authorize={props.authorize}
       render={(item) => (
         <View key={item.id} className="gap-1 border-t border-border py-3">
-          <Text className="font-t3-semibold text-foreground">{m(ACTIONS[item.kind])}</Text>
+          <Text className="font-t3-semibold text-foreground">
+            {m(ACTIONS[item.kind] ?? PANELS.activities)}
+          </Text>
           <Text className="text-sm text-foreground-muted">
             {formatConveneTimestamp(item.created_at, locale)}
           </Text>

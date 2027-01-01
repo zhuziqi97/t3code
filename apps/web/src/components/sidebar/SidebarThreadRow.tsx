@@ -770,6 +770,22 @@ export function resolveThreadStatusPresentation(
                       : null;
 }
 
+/** Whether a row shows the unread dot; omitted whenever the row renders the Done status. */
+export function shouldShowSidebarUnreadDot(input: {
+  readonly isUnread: boolean;
+  readonly pendingSync: boolean;
+  readonly topStatusIcon: keyof typeof TOP_STATUS_ICONS | null;
+  readonly variant: SidebarThreadRowProps["variant"];
+  readonly variantAction: SidebarSweepAction;
+  readonly snoozedUntil: string | null;
+}): boolean {
+  if (!input.isUnread) return false;
+  if (input.pendingSync || input.topStatusIcon !== "done") return true;
+  if (input.variant === "card") return false;
+  if (input.variant === "slim") return true;
+  return input.variantAction === "unsnooze" && input.snoozedUntil !== null;
+}
+
 /** Resolves a thread row's status and top-right badge; null `topStatus` leaves the slot to time. */
 export function resolveSidebarThreadStatus(
   thread: SidebarThreadSummary,
@@ -1436,7 +1452,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ) : null}
     </span>
   );
-  const unreadIndicator = isUnread ? (
+  const showUnreadDot = shouldShowSidebarUnreadDot({
+    isUnread,
+    pendingSync,
+    topStatusIcon: topStatus?.icon ?? null,
+    variant,
+    variantAction,
+    snoozedUntil: props.snoozedUntil,
+  });
+  const unreadIndicator = showUnreadDot ? (
     <span
       role="img"
       aria-label={t("thread.unreadCompletion", { defaultValue: "Unread turn result" })}

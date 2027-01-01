@@ -8,11 +8,26 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getNativeLocales, GTProvider, setLocale } from "gt-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 
 import { mobilePreferencesAtom } from "../state/preferences";
 import { FormattingLocaleContext } from "./formattingLocale";
 import { DEFAULT_LOCALE } from "./locales";
+
+function readDeviceLocales(): readonly string[] {
+  const native = getNativeLocales();
+  if (native.length > 0) return native;
+  try {
+    const resolved = Intl.DateTimeFormat().resolvedOptions().locale;
+    return resolved ? [resolved] : [];
+  } catch {
+    return [];
+  }
+}
+
+function sameLocales(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((locale, index) => locale === b[index]);
+}
 
 export function useLanguagePreference(): LanguagePreference {
   const preferences = useAtomValue(mobilePreferencesAtom);
@@ -29,12 +44,20 @@ export function I18nProvider(props: { readonly children: ReactNode }) {
   const language = AsyncResult.isSuccess(preferences)
     ? preferences.value.languagePreference
     : undefined;
-  const { catalogLocale, formattingLocale } = resolveLanguageSelection(
-    language,
-    getNativeLocales(),
-  );
+  const [deviceLocales, setDeviceLocales] = useState(readDeviceLocales);
+  const { catalogLocale, formattingLocale } = resolveLanguageSelection(language, deviceLocales);
   const [displayedFormat, setDisplayedFormat] = useState<string>();
   const started = useRef(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- re-read system locales when returning to the foreground so "System default" follows OS language changes.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next !== "active") return;
+      const latest = readDeviceLocales();
+      setDeviceLocales((current) => (sameLocales(current, latest) ? current : latest));
+    });
+    return () => subscription.remove();
+  }, []);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- GT's native store can start with a different language from the saved T3 preference.
   useEffect(() => {
