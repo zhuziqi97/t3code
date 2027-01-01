@@ -181,7 +181,7 @@ export function linkableMachines(input: {
         ...(conveneStatus === undefined ? {} : { conveneStatus }),
         urls: convene
           ? [convenePeerUrl(environment.environmentId)]
-          : conveneStatus === "checking" || (viaConvene && conveneStatus === "denied")
+          : conveneStatus === "checking" || conveneStatus === "denied"
             ? []
             : [
                 ...new Set([

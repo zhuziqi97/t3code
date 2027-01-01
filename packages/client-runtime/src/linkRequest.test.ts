@@ -275,6 +275,21 @@ describe("linkableMachines", () => {
     ).toBe(local.environmentId);
   });
 
+  it("requires an explicit manual address when Convene denies a target with a saved direct address", () => {
+    const source = presentation("environment-source", "Source", { convene: true });
+    const target = presentation("environment-target", "Target", {
+      saved: ["https://target.example"],
+    });
+    const [machine] = linkableMachines({
+      environments: [source, target],
+      threadEnvironmentId: source.environmentId,
+      links: [],
+      connect: new Map(),
+      conveneTargets: [{ environmentId: target.environmentId, status: "denied" }],
+    });
+    expect(machine).toMatchObject({ conveneStatus: "denied", urls: [] });
+  });
+
   it("reaches a machine saved only over T3 Connect at its Connect address", () => {
     const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
     const box = presentation("environment-box", "Box");
