@@ -34,36 +34,76 @@ it("reports a failed session open without activating or retrying", async () => {
   expect(requests).toHaveBeenCalledOnce();
 });
 
-it.each([true, false])(
-  "bounds confirmed CLOUD recovery and respects cancellation (%s)",
-  async (cancel) => {
+it.each([
+  { hint: 2, delay: 2_000, cancel: true },
+  { hint: 2, delay: 2_000, cancel: false },
+  { hint: undefined, delay: 5_000, cancel: false },
+  { hint: "2", delay: 5_000, cancel: false },
+  { hint: 1, delay: 5_000, cancel: false },
+])(
+  "bounds one confirmed CLOUD retry after a slow response (hint=$hint, cancel=$cancel)",
+  async ({ hint, delay, cancel }) => {
     vi.useFakeTimers();
     try {
       const controller = new AbortController();
-      using requests = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      const unavailable = () =>
         Response.json(
           {
             success: false,
-            error: { code: "RELAY_DIRECT_UNAVAILABLE", detail: { attempt_state: "not_started" } },
+            error: {
+              code: "RELAY_DIRECT_UNAVAILABLE",
+              detail: { attempt_state: "not_started", retry_after_seconds: hint },
+            },
           },
           { status: 503 },
-        ),
-      );
+        );
+      const first = Promise.withResolvers<Response>();
+      using requests = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () => unavailable())
+        .mockReturnValueOnce(first.promise);
       const opening = conveneDesktopApi("https://qa.invalid").open(
         "runner",
         "token",
         controller.signal,
       );
       const failed = expect(opening).rejects.toMatchObject({ unavailableAt: "relay" });
-      await vi.advanceTimersByTimeAsync(1000);
+      await vi.advanceTimersByTimeAsync(10_058);
+      first.resolve(unavailable());
+      await vi.advanceTimersByTimeAsync(delay - 1);
       expect(requests).toHaveBeenCalledOnce();
       if (cancel) controller.abort();
-      else await vi.advanceTimersByTimeAsync(4000);
+      else await vi.advanceTimersByTimeAsync(1);
       await failed;
       expect(requests).toHaveBeenCalledTimes(cancel ? 1 : 2);
     } finally {
       vi.useRealTimers();
     }
+  },
+);
+
+it.each([
+  { status: 403, code: "RELAY_DIRECT_UNAVAILABLE", attempt: "not_started" },
+  { status: 503, code: "REMOTE_SESSION_UNAVAILABLE", attempt: "not_started" },
+  { status: 503, code: "RELAY_DIRECT_UNAVAILABLE", attempt: "unknown" },
+])(
+  "does not let a retry hint authorize $status $code ($attempt)",
+  async ({ status, code, attempt }) => {
+    using requests = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        {
+          success: false,
+          error: { code, detail: { attempt_state: attempt, retry_after_seconds: 2 } },
+        },
+        { status },
+      ),
+    );
+    await expect(
+      conveneDesktopApi("https://qa.invalid").open("runner", "token"),
+    ).rejects.toMatchObject({
+      status,
+    });
+    expect(requests).toHaveBeenCalledOnce();
   },
 );
 

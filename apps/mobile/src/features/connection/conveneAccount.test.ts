@@ -309,7 +309,10 @@ it("retries one confirmed unstarted CLOUD open and never replays an ambiguous ac
     Response.json(
       {
         success: false,
-        error: { code: "RELAY_DIRECT_UNAVAILABLE", detail: { attempt_state: "not_started" } },
+        error: {
+          code: "RELAY_DIRECT_UNAVAILABLE",
+          detail: { attempt_state: "not_started", retry_after_seconds: 2 },
+        },
       },
       { status: 503 },
     );
@@ -343,9 +346,9 @@ it("retries one confirmed unstarted CLOUD open and never replays an ambiguous ac
       stopped,
     );
   const pending = refresh();
-  await vi.advanceTimersByTimeAsync(3000);
+  await vi.advanceTimersByTimeAsync(1_999);
   expect(opens).toBe(1);
-  await vi.advanceTimersByTimeAsync(2000);
+  await vi.advanceTimersByTimeAsync(1);
   await pending;
   expect(await refresh()).toEqual(new Map([[fallbackRunner, 503]]));
   expect(calls.map((call) => call.path)).toEqual([

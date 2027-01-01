@@ -1,6 +1,7 @@
 import {
+  CloudOpenRetrySeconds,
+  cloudOpenRetry,
   decodeConveneRunners,
-  isCloudOpenNotStarted,
   openConveneCloud,
   type ConveneRunner,
 } from "@t3tools/client-runtime/convene-computer-directory";
@@ -83,7 +84,7 @@ type OpenRoute = {
 
 export class ConveneHttpError extends Schema.TaggedError<ConveneHttpError>()("ConveneHttpError", {
   status: Schema.Number,
-  cloudOpenNotStarted: Schema.optionalKey(Schema.Boolean),
+  cloudOpenRetrySeconds: Schema.optionalKey(CloudOpenRetrySeconds),
   code: Schema.optionalKey(Schema.String),
   message: Schema.String,
 }) {}
@@ -200,9 +201,7 @@ export function fetchConvene<T>(
         const message = errorText(json?.error?.message) ?? errorText(json?.message);
         throw new ConveneHttpError({
           status: response.status,
-          ...(response.status === 503 && isCloudOpenNotStarted(json)
-            ? { cloudOpenNotStarted: true }
-            : {}),
+          ...cloudOpenRetry(response.status, json),
           ...(code ? { code } : {}),
           message: message ?? `HTTP ${response.status}`,
         });

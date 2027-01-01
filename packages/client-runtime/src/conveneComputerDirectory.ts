@@ -18,18 +18,29 @@ const Runner = Schema.Struct({
 export const decodeConveneRunners = Schema.decodeUnknownSync(Schema.Array(Runner));
 export type ConveneRunner = typeof Runner.Type;
 
-export const isCloudOpenNotStarted = Schema.is(
+const isCloudOpenNotStarted = Schema.is(
   Schema.Struct({
     success: Schema.Literal(false),
     error: Schema.Struct({
       code: Schema.Literal("RELAY_DIRECT_UNAVAILABLE"),
-      detail: Schema.Struct({ attempt_state: Schema.Literal("not_started") }),
+      detail: Schema.Struct({
+        attempt_state: Schema.Literal("not_started"),
+        retry_after_seconds: Schema.optionalKey(Schema.Unknown),
+      }),
     }),
   }),
 );
 
+export const CloudOpenRetrySeconds = Schema.Literals([2, 5]);
+
+export function cloudOpenRetry(status: number, body: unknown) {
+  if (status !== 503 || !isCloudOpenNotStarted(body)) return {};
+  // Only a platform that exhausted the target readiness wait can shorten the Runner backoff.
+  return { cloudOpenRetrySeconds: body.error.detail.retry_after_seconds === 2 ? 2 : 5 } as const;
+}
+
 const canRetryCloudOpen = Schema.is(
-  Schema.Struct({ status: Schema.Literal(503), cloudOpenNotStarted: Schema.Literal(true) }),
+  Schema.Struct({ status: Schema.Literal(503), cloudOpenRetrySeconds: CloudOpenRetrySeconds }),
 );
 
 // Only the platform can confirm cleanup before issuing a handoff. Activation is single-use.
@@ -43,10 +54,11 @@ export async function openConveneCloud<T>(
     return await open();
   } catch (error) {
     if (!canRetryCloudOpen(error) || !current()) throw error;
-    // The Runner waits three seconds before its first handoff retry. Leave time for READY.
-    await Effect.runPromise(Effect.sleep("5 seconds"), { signal }).catch(() => {
-      throw error;
-    });
+    await Effect.runPromise(Effect.sleep(error.cloudOpenRetrySeconds * 1_000), { signal }).catch(
+      () => {
+        throw error;
+      },
+    );
     if (signal?.aborted || !current()) throw error;
     return open();
   }

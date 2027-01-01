@@ -1,8 +1,9 @@
 // oxlint-disable effecttsgo/global-fetch, effecttsgo/global-date -- Native HTTPS uses the desktop process trust store and the platform lease deadline.
 import * as Schema from "effect/Schema";
 import {
+  CloudOpenRetrySeconds,
+  cloudOpenRetry,
   decodeConveneRunners,
-  isCloudOpenNotStarted,
   openConveneCloud,
 } from "@t3tools/client-runtime/convene-computer-directory";
 
@@ -63,14 +64,14 @@ export class ConveneDesktopHttpError extends Schema.TaggedError<ConveneDesktopHt
   "ConveneDesktopHttpError",
   {
     status: Schema.Number,
-    cloudOpenNotStarted: Schema.optionalKey(Schema.Boolean),
+    cloudOpenRetrySeconds: Schema.optionalKey(CloudOpenRetrySeconds),
     invalidCredentials: Schema.optionalKey(Schema.Boolean),
     stage: Schema.optionalKey(RequestStage),
   },
 ) {
   get unavailableAt() {
     if (this.status < 500 || this.stage === "refresh") return undefined;
-    if (this.stage === "open" && this.cloudOpenNotStarted) return "relay" as const;
+    if (this.stage === "open" && this.cloudOpenRetrySeconds) return "relay" as const;
     return this.stage;
   }
 
@@ -108,7 +109,7 @@ async function request(
     throw new ConveneDesktopHttpError({
       status: response.status,
       ...(input.stage ? { stage: input.stage } : {}),
-      cloudOpenNotStarted: response.status === 503 && isCloudOpenNotStarted(failure),
+      ...cloudOpenRetry(response.status, failure),
       invalidCredentials: isInvalidCredentials(failure),
     });
   }
