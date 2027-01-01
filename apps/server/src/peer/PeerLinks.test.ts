@@ -129,7 +129,7 @@ it.effect(
         const nativeFetch = yield* FetchHttpClient.Fetch;
         let calls = 0;
         let loseNextReply = false;
-        let targetReply: "wrong" | "duplicate" | "offline" | "denied" | "available" = "wrong";
+        let targetReply: "wrong" | "duplicate" | "offline" | 401 | 403 | "available" = "wrong";
         let relayReply: "offline" | "platform" | "cloud" = "cloud";
         let opens = 0;
         let activations = 0;
@@ -143,7 +143,9 @@ it.effect(
             expect(headers.get("authorization")).toBe("Bearer source");
             expect(headers.has("x-c3-peer-authorization")).toBe(false);
             if (url.endsWith("/targets?environment_id=environment-box")) {
-              if (targetReply === "denied") return new Response(null, { status: 403 });
+              if (typeof targetReply === "number") {
+                return new Response(null, { status: targetReply });
+              }
               if (targetReply === "duplicate") return new Response(null, { status: 409 });
               if (targetReply === "offline") return new Response(null, { status: 503 });
               return ok({
@@ -223,7 +225,8 @@ it.effect(
             ["wrong", "identity-mismatch"],
             ["duplicate", "identity-mismatch"],
             ["offline", "unavailable"],
-            ["denied", "denied"],
+            [401, "denied"],
+            [403, "denied"],
           ] as const) {
             targetReply = reply;
             expect(yield* lookUpBox).toEqual([{ environmentId: box.environmentId, status }]);

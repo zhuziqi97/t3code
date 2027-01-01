@@ -279,7 +279,7 @@ describe("linkableMachines", () => {
     ["denied", []],
     ["identity-mismatch", []],
     ["unavailable", ["https://target.example"]],
-  ] as const)("chooses direct addresses when the Convene lookup returns %s", (status, urls) => {
+  ] as const)("resolves direct addresses for Convene lookup status %s", (status, urls) => {
     const source = presentation("environment-source", "Source", { convene: true });
     const target = presentation("environment-target", "Target", {
       saved: ["https://target.example"],
