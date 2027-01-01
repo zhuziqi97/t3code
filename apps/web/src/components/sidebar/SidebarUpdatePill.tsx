@@ -254,7 +254,18 @@ export async function confirmAndInstallLocalUpdate(
     );
     return;
   }
-  await installLocalUpdate(bridge, version);
+  const installed = await installLocalUpdate(bridge, version);
+  if (installed && isConveneAppImagePilotReadyToInstall(state)) {
+    toastManager.add(
+      stackedThreadToast({
+        type: "success",
+        title: m(msg("Update installed")),
+        description: m(
+          msg`Update ${{ version }} has been applied to the AppImage. Quit and reopen C3 Code to finish updating.`,
+        ),
+      }),
+    );
+  }
 }
 
 function ManualUpdateNotice({

@@ -332,6 +332,15 @@ describe("Convene manual client updates", () => {
       downloadedVersion: "0.1.18-3",
       downloadPercent: 100,
     };
+    const pilotApplied: DesktopUpdateState = {
+      ...pilotAvailable,
+      status: "up-to-date",
+      availableVersion: null,
+      downloadedVersion: null,
+      downloadPercent: null,
+      message:
+        "Update 0.1.18-3 has been applied to the AppImage. Quit and reopen C3 Code to finish updating.",
+    };
     const downloadUpdate = vi.fn(async () => ({
       accepted: true,
       completed: true,
@@ -340,7 +349,7 @@ describe("Convene manual client updates", () => {
     const installUpdate = vi.fn(async (_expectedVersion?: string) => ({
       accepted: true,
       completed: true,
-      state: pilotDownloaded,
+      state: pilotApplied,
     }));
     using _bridge = stubGlobal("desktopBridge", {
       downloadUpdate,
@@ -363,23 +372,19 @@ describe("Convene manual client updates", () => {
     expect(downloadUpdate).toHaveBeenCalledOnce();
     expect(installUpdate).not.toHaveBeenCalled();
 
-    // 2) Staged download: cancelling confirmation does not invoke installUpdate.
+    // 2) Staged download: cancelling confirmation does not invoke installUpdate, and copy states no auto-restart.
     await publish(pilotDownloaded);
-    const installTrigger = screen.getByRole("button", { name: /0\.1\.18-3/ });
+    const installTrigger = screen.getByRole("button", { name: /replace the AppImage/ });
     await userEvent.click(installTrigger);
     const confirmDialog = page.getByRole("alertdialog");
-    await expect.element(confirmDialog.getByText(/Install update 0\.1\.18-3/)).toBeVisible();
+    await expect
+      .element(confirmDialog.getByText(/Replace the AppImage with update 0\.1\.18-3/))
+      .toBeVisible();
+    await expect.element(confirmDialog.getByText(/will not restart automatically/)).toBeVisible();
     await userEvent.click(confirmDialog.getByRole("button", { name: "Cancel" }));
     expect(installUpdate).not.toHaveBeenCalled();
 
-    // 3) Confirming passes exact expectedVersion to desktopBridge.installUpdate.
-    await userEvent.click(installTrigger);
-    const confirmAgain = page.getByRole("alertdialog");
-    await userEvent.click(confirmAgain.getByRole("button", { name: "Confirm" }));
-    expect(installUpdate).toHaveBeenCalledExactlyOnceWith("0.1.18-3");
-    expect(mocks.run).not.toHaveBeenCalled();
-
-    // 4) Version mismatch rejection from IPC does not retry or claim success.
+    // 3) Version mismatch rejection from IPC does not retry or claim success.
     installUpdate.mockResolvedValueOnce({
       accepted: false,
       completed: false,
@@ -393,8 +398,20 @@ describe("Convene manual client updates", () => {
     await userEvent.click(installTrigger);
     const mismatchConfirm = page.getByRole("alertdialog");
     await userEvent.click(mismatchConfirm.getByRole("button", { name: "Confirm" }));
+    expect(installUpdate).toHaveBeenCalledExactlyOnceWith("0.1.18-3");
+
+    // 4) Confirming passes exact expectedVersion to IPC, and post-install up-to-date state clears the install trigger.
+    await userEvent.click(installTrigger);
+    const confirmAgain = page.getByRole("alertdialog");
+    await userEvent.click(confirmAgain.getByRole("button", { name: "Confirm" }));
     expect(installUpdate).toHaveBeenCalledTimes(2);
     expect(installUpdate).toHaveBeenLastCalledWith("0.1.18-3");
+    expect(mocks.run).not.toHaveBeenCalled();
+
+    await publish(pilotApplied);
+    await expect
+      .element(screen.getByRole("button", { name: /replace the AppImage/ }))
+      .not.toBeInTheDocument();
   });
 
   it("never exposes in-app install for non-pilot Convene packages even if status is downloaded", async () => {

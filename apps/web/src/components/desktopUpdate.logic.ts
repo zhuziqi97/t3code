@@ -196,6 +196,11 @@ export function getDesktopUpdateButtonTooltip(
       return m(msg`Install failed for ${{ version: state.downloadedVersion }}. Click to retry.`);
     }
     const version = state.downloadedVersion ?? state.availableVersion;
+    if (state.convene?.appImageDeltaPilot === true) {
+      return version === null
+        ? m(msg("Update downloaded. Click to replace the AppImage."))
+        : m(msg`Update ${{ version }} downloaded. Click to replace the AppImage.`);
+    }
     return version === null
       ? m(msg("Update ready downloaded. Click to restart and install."))
       : m(msg`Update ${{ version }} downloaded. Click to restart and install.`);
@@ -249,10 +254,21 @@ export function getDesktopUpdateCardTitle(
 }
 
 export function getDesktopUpdateInstallConfirmationMessage(
-  state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion">,
+  state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion" | "convene">,
   translate: TFunction = i18n.t,
 ): string {
   const version = state.downloadedVersion ?? state.availableVersion;
+  if (state.convene?.appImageDeltaPilot === true) {
+    return version
+      ? m(
+          msg`Replace the AppImage with update ${{ version }} now?\n\nC3 Code will not restart automatically. Quit and reopen C3 Code when you're ready to use the new version.`,
+        )
+      : m(
+          msg(
+            "Replace the AppImage with the downloaded update now?\n\nC3 Code will not restart automatically. Quit and reopen C3 Code when you're ready to use the new version.",
+          ),
+        );
+  }
   return version ? translate("update.confirmVersion", { version }) : translate("update.confirm");
 }
 

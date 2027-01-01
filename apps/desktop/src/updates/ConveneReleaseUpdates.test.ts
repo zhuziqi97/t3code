@@ -755,27 +755,48 @@ it.live(
         const installed = yield* runInstallIpc("0.1.0-convene.10");
         assert.isTrue(installed.accepted);
         assert.isTrue(installed.completed);
+        assert.equal(installed.state.status, "up-to-date");
+        assert.isNull(installed.state.downloadedVersion);
+        assert.isNull(installed.state.availableVersion);
+        assert.include(installed.state.message, "Quit and reopen");
         assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetSha);
+        // Re-confirming or re-checking the already-applied release must not re-offer install/download.
+        assert.isFalse((yield* runInstallIpc("0.1.0-convene.10")).accepted);
+        const afterInstallCheck = yield* h.updates.check("menu");
+        assert.equal(afterInstallCheck.state.status, "up-to-date");
+        assert.isNull(afterInstallCheck.state.downloadedVersion);
+        assert.include(afterInstallCheck.state.message, "Quit and reopen");
 
-        // 5) Corrupted baseline falls back to full; a tampered staged candidate fails safely without
-        //    touching the installed AppImage, and retrying download + confirm succeeds.
+        // 5) Corrupted baseline falls back to full when a newer release arrives; a tampered staged
+        //    candidate fails safely without touching the installed AppImage, and retrying recovers.
         const corrupted = Buffer.from(baselineBuf);
         corrupted[128] = (corrupted[128] ?? 0) ^ 0xff;
         yield* Effect.promise(() => NodeFSP.writeFile(appImagePath, corrupted));
         const corruptedSha = yield* Effect.promise(() => sha256File(appImagePath));
+        yield* Ref.set(activeManifest, manifestV11);
         yield* h.updates.check("manual");
         const fallbackDownload = yield* h.updates.download;
         assert.isTrue(fallbackDownload.completed);
         assert.equal(fallbackDownload.state.status, "downloaded");
+        assert.equal(fallbackDownload.state.downloadedVersion, "0.1.0-convene.11");
 
-        const stagedFile = NodePath.join(
-          t3Home,
-          "runtime",
-          "appimage-delta-pilot",
-          "candidate.AppImage.part",
-        );
+        const pilotRoot = NodePath.join(t3Home, "runtime", "appimage-delta-pilot");
+        const findStagedPart = async (root: string): Promise<string> => {
+          for (const entry of await NodeFSP.readdir(root, { withFileTypes: true })) {
+            const full = NodePath.join(root, entry.name);
+            if (entry.isDirectory()) {
+              const nested = await findStagedPart(full);
+              if (nested) return nested;
+            } else if (entry.name === "candidate.AppImage.part") {
+              return full;
+            }
+          }
+          return "";
+        };
+        const stagedFile = yield* Effect.promise(() => findStagedPart(pilotRoot));
+        assert.isNotEmpty(stagedFile);
         yield* Effect.promise(() => NodeFSP.writeFile(stagedFile, "corrupted-before-install"));
-        const failedInstall = yield* runInstallIpc("0.1.0-convene.10");
+        const failedInstall = yield* runInstallIpc("0.1.0-convene.11");
         assert.isTrue(failedInstall.accepted);
         assert.isFalse(failedInstall.completed);
         assert.equal(failedInstall.state.status, "error");
@@ -785,11 +806,364 @@ it.live(
         assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), corruptedSha);
 
         assert.isTrue((yield* h.updates.download).completed);
-        const recovered = yield* runInstallIpc("0.1.0-convene.10");
+        const recovered = yield* runInstallIpc("0.1.0-convene.11");
         assert.isTrue(recovered.accepted);
         assert.isTrue(recovered.completed);
+        assert.equal(recovered.state.status, "up-to-date");
+        assert.isNull(recovered.state.downloadedVersion);
         assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetSha);
         assert.deepEqual(served, ["delta", "delta", "full", "full"]);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live(
+  "cancels and isolates an in-flight AppImage download when switching paired platforms so old cleanup cannot corrupt the new download",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* Effect.acquireRelease(
+          Effect.promise(() =>
+            NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "c3-convene-switch-")),
+          ),
+          (path) => Effect.promise(() => NodeFSP.rm(path, { recursive: true, force: true })),
+        );
+        const baselineBuf = Buffer.alloc(64 * 1024);
+        for (let i = 0; i < baselineBuf.length; i += 64) {
+          NodeCrypto.createHash("sha512").update(`sw:${i}`).digest().copy(baselineBuf, i, 0, 64);
+        }
+        const targetBBuf = Buffer.from(baselineBuf);
+        Buffer.from("Platform-B-0.1.0-convene.20".repeat(16)).copy(targetBBuf, 2048);
+
+        const appImagePath = NodePath.join(dir, "C3-Code.AppImage");
+        const targetBPath = NodePath.join(dir, "target-b.AppImage");
+        const patchBPath = NodePath.join(dir, "delta-b.zst");
+        const t3Home = NodePath.join(dir, "t3home");
+        yield* Effect.promise(async () => {
+          await NodeFSP.writeFile(appImagePath, baselineBuf);
+          await NodeFSP.writeFile(targetBPath, targetBBuf);
+          const encoded = NodeChildProcess.spawnSync(
+            "zstd",
+            ["-q", "-3", "-T1", `--patch-from=${appImagePath}`, targetBPath, "-o", patchBPath],
+            { encoding: "utf8" },
+          );
+          if (encoded.status !== 0) throw new Error(encoded.stderr);
+        });
+        const patchBBuf = yield* Effect.promise(() => NodeFSP.readFile(patchBPath));
+        const baselineSha = yield* Effect.promise(() => sha256File(appImagePath));
+        const targetBSha = yield* Effect.promise(() => sha256File(targetBPath));
+        const patchBSha = yield* Effect.promise(() => sha256File(patchBPath));
+
+        const manifestA: typeof ConveneRelease.Type = {
+          version: "0.1.0-convene.10",
+          build_id: "build-a",
+          packages: [
+            {
+              platform: "linux-x64",
+              version_key: "versions/0.1.0-convene.10/build-a/linux-x64/C3-Code.AppImage",
+              size: targetBBuf.length,
+              sha256: "a".repeat(64),
+              deltas: [
+                {
+                  format: "zstd-patch",
+                  from_sha256: baselineSha,
+                  version_key: "versions/0.1.0-convene.10/build-a/linux-x64/delta-a.zst",
+                  size: 1024,
+                  sha256: "b".repeat(64),
+                },
+              ],
+            },
+          ],
+        };
+        const manifestB: typeof ConveneRelease.Type = {
+          version: "0.1.0-convene.20",
+          build_id: "build-b",
+          packages: [
+            {
+              platform: "linux-x64",
+              version_key: "versions/0.1.0-convene.20/build-b/linux-x64/C3-Code.AppImage",
+              size: targetBBuf.length,
+              sha256: targetBSha,
+              deltas: [
+                {
+                  format: "zstd-patch",
+                  from_sha256: baselineSha,
+                  version_key: "versions/0.1.0-convene.20/build-b/linux-x64/delta-b.zst",
+                  size: patchBBuf.length,
+                  sha256: patchBSha,
+                },
+              ],
+            },
+          ],
+        };
+
+        const oldDeltaStarted = yield* Deferred.make<void>();
+        const releaseOldDelta = yield* Deferred.make<void>();
+        const oldDeltaInterrupted = yield* Ref.make(false);
+        let oldDeltaAborted = false;
+
+        const http = HttpClient.make((request, _url, signal) =>
+          Effect.gen(function* () {
+            if (request.url.endsWith("/a/downloads/release.json")) {
+              return HttpClientResponse.fromWeb(request, Response.json(manifestA));
+            }
+            if (request.url.endsWith("/b/downloads/release.json")) {
+              return HttpClientResponse.fromWeb(request, Response.json(manifestB));
+            }
+            if (request.url.includes("/a/downloads/file/")) {
+              signal.addEventListener("abort", () => {
+                oldDeltaAborted = true;
+              });
+              yield* Deferred.succeed(oldDeltaStarted, undefined);
+              yield* Deferred.await(releaseOldDelta);
+              return HttpClientResponse.fromWeb(request, new Response(null, { status: 503 }));
+            }
+            if (request.url.endsWith("/delta-b.zst")) {
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response(patchBBuf, {
+                  status: 200,
+                  headers: { "Content-Length": String(patchBBuf.length) },
+                }),
+              );
+            }
+            if (request.url.endsWith("/C3-Code.AppImage")) {
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response(targetBBuf, {
+                  status: 200,
+                  headers: { "Content-Length": String(targetBBuf.length) },
+                }),
+              );
+            }
+            return HttpClientResponse.fromWeb(request, new Response(null, { status: 404 }));
+          }).pipe(
+            Effect.onInterrupt(() =>
+              request.url.includes("/a/downloads/file/")
+                ? Ref.set(oldDeltaInterrupted, true)
+                : Effect.void,
+            ),
+          ),
+        );
+
+        const h = yield* harness({ http, t3Home, appImagePath });
+        yield* h.updates.configure;
+        const { changes } = yield* h.updates.subscribe;
+        const readyA = yield* changes.pipe(
+          Stream.filter(
+            (s) => s.status === "available" && s.convene?.baseUrl?.endsWith("/a") === true,
+          ),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+        yield* SubscriptionRef.set(h.source, "https://platform.example/a");
+        yield* Fiber.join(readyA);
+
+        // Start download on Platform A and pause it mid-flight.
+        const oldDownloadFiber = yield* h.updates.download.pipe(Effect.forkChild);
+        yield* Deferred.await(oldDeltaStarted);
+
+        // Switch to Platform B while Platform A's download is still in flight.
+        const readyB = yield* changes.pipe(
+          Stream.filter(
+            (s) => s.status === "available" && s.convene?.baseUrl?.endsWith("/b") === true,
+          ),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+        yield* SubscriptionRef.set(h.source, "https://platform.example/b");
+        yield* Fiber.join(readyB);
+
+        // Old download should be actively cancelled on switch, and Platform B download must succeed cleanly.
+        const downloadB = yield* h.updates.download;
+        assert.isTrue(downloadB.accepted);
+        assert.isTrue(downloadB.completed);
+        assert.equal(downloadB.state.status, "downloaded");
+        assert.equal(downloadB.state.downloadedVersion, "0.1.0-convene.20");
+
+        // Without ever releasing releaseOldDelta, oldDownloadFiber must finish via cancellation.
+        const oldResult = yield* Fiber.join(oldDownloadFiber);
+        assert.isFalse(oldResult.accepted);
+        assert.isFalse(oldResult.completed);
+        assert.isTrue(yield* Ref.get(oldDeltaInterrupted));
+        assert.isTrue(oldDeltaAborted);
+
+        const pilotRoot = NodePath.join(t3Home, "runtime", "appimage-delta-pilot");
+        const remainingDirs = yield* Effect.promise(() => NodeFSP.readdir(pilotRoot));
+        assert.deepEqual(remainingDirs, ["gen-2-2"]);
+
+        const stateAfter = yield* h.updates.getState;
+        assert.equal(stateAfter.status, "downloaded");
+        assert.equal(stateAfter.downloadedVersion, "0.1.0-convene.20");
+        assert.equal(stateAfter.convene?.baseUrl, "https://platform.example/b");
+
+        const installedB = yield* installUpdate
+          .handler("0.1.0-convene.20")
+          .pipe(
+            Effect.provideService(DesktopUpdates.DesktopUpdates, h.updates),
+            Effect.flatMap(Schema.decodeUnknownEffect(DesktopUpdateActionResultSchema)),
+          );
+        assert.isTrue(installedB.accepted);
+        assert.isTrue(installedB.completed);
+        assert.equal(installedB.state.status, "up-to-date");
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetBSha);
+        assert.deepEqual(yield* Effect.promise(() => NodeFSP.readdir(pilotRoot)), []);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.live(
+  "isolates staging directories so a late uninterruptible failure from a previous platform cannot delete the new platform's staged candidate",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* Effect.acquireRelease(
+          Effect.promise(() =>
+            NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "c3-convene-latefail-")),
+          ),
+          (path) => Effect.promise(() => NodeFSP.rm(path, { recursive: true, force: true })),
+        );
+        const baselineBuf = Buffer.alloc(64 * 1024, 0x33);
+        const targetBBuf = Buffer.alloc(64 * 1024, 0x44);
+        const appImagePath = NodePath.join(dir, "C3-Code.AppImage");
+        const targetBPath = NodePath.join(dir, "target-b.AppImage");
+        const t3Home = NodePath.join(dir, "t3home");
+        yield* Effect.promise(async () => {
+          await NodeFSP.writeFile(appImagePath, baselineBuf);
+          await NodeFSP.writeFile(targetBPath, targetBBuf);
+        });
+        const baselineSha = yield* Effect.promise(() => sha256File(appImagePath));
+        const targetBSha = yield* Effect.promise(() => sha256File(targetBPath));
+
+        const manifestA: typeof ConveneRelease.Type = {
+          version: "0.1.0-convene.10",
+          build_id: "build-a",
+          packages: [
+            {
+              platform: "linux-x64",
+              version_key: "versions/0.1.0-convene.10/build-a/linux-x64/C3-Code.AppImage",
+              size: targetBBuf.length,
+              sha256: "a".repeat(64),
+              deltas: [
+                {
+                  format: "zstd-patch",
+                  from_sha256: baselineSha,
+                  version_key: "versions/0.1.0-convene.10/build-a/linux-x64/delta-a.zst",
+                  size: 1024,
+                  sha256: "b".repeat(64),
+                },
+              ],
+            },
+          ],
+        };
+        const manifestB: typeof ConveneRelease.Type = {
+          version: "0.1.0-convene.20",
+          build_id: "build-b",
+          packages: [
+            {
+              platform: "linux-x64",
+              version_key: "versions/0.1.0-convene.20/build-b/linux-x64/C3-Code.AppImage",
+              size: targetBBuf.length,
+              sha256: targetBSha,
+              deltas: [
+                {
+                  format: "zstd-patch",
+                  from_sha256: "c".repeat(64),
+                  version_key: "versions/0.1.0-convene.20/build-b/linux-x64/delta-b.zst",
+                  size: 1024,
+                  sha256: "d".repeat(64),
+                },
+              ],
+            },
+          ],
+        };
+
+        const oldStarted = yield* Deferred.make<void>();
+        let releaseOld!: () => void;
+        const oldGate = new Promise<void>((resolve) => {
+          releaseOld = resolve;
+        });
+
+        const http = HttpClient.make((request) =>
+          Effect.gen(function* () {
+            if (request.url.endsWith("/a/downloads/release.json")) {
+              return HttpClientResponse.fromWeb(request, Response.json(manifestA));
+            }
+            if (request.url.endsWith("/b/downloads/release.json")) {
+              return HttpClientResponse.fromWeb(request, Response.json(manifestB));
+            }
+            if (request.url.includes("/a/downloads/file/")) {
+              yield* Deferred.succeed(oldStarted, undefined);
+              // Simulate a driver/socket call that ignores interruption and fails after switching.
+              yield* Effect.uninterruptible(Effect.promise(() => oldGate));
+              return HttpClientResponse.fromWeb(request, new Response(null, { status: 500 }));
+            }
+            if (request.url.includes("/b/downloads/file/")) {
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response(targetBBuf, {
+                  status: 200,
+                  headers: { "Content-Length": String(targetBBuf.length) },
+                }),
+              );
+            }
+            return HttpClientResponse.fromWeb(request, new Response(null, { status: 404 }));
+          }),
+        );
+
+        const h = yield* harness({ http, t3Home, appImagePath });
+        yield* h.updates.configure;
+        const { changes } = yield* h.updates.subscribe;
+        const readyA = yield* changes.pipe(
+          Stream.filter(
+            (s) => s.status === "available" && s.convene?.baseUrl?.endsWith("/a") === true,
+          ),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+        yield* SubscriptionRef.set(h.source, "https://platform.example/a");
+        yield* Fiber.join(readyA);
+
+        const oldFiber = yield* h.updates.download.pipe(Effect.forkChild);
+        yield* Deferred.await(oldStarted);
+
+        const readyB = yield* changes.pipe(
+          Stream.filter(
+            (s) => s.status === "available" && s.convene?.baseUrl?.endsWith("/b") === true,
+          ),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+        yield* SubscriptionRef.set(h.source, "https://platform.example/b");
+        yield* Fiber.join(readyB);
+
+        const downloadB = yield* h.updates.download;
+        assert.isTrue(downloadB.completed);
+        assert.equal(downloadB.state.status, "downloaded");
+        assert.equal(downloadB.state.downloadedVersion, "0.1.0-convene.20");
+
+        // Now let the uninterruptible Platform A failure finish and run its cleanup.
+        releaseOld();
+        const oldResult = yield* Fiber.join(oldFiber);
+        assert.isFalse(oldResult.accepted);
+        assert.isFalse(oldResult.completed);
+
+        // Platform B's state, staged candidate, and install must remain untouched.
+        const current = yield* h.updates.getState;
+        assert.equal(current.status, "downloaded");
+        assert.equal(current.downloadedVersion, "0.1.0-convene.20");
+        assert.isNull(current.errorContext);
+
+        const installedB = yield* installUpdate
+          .handler("0.1.0-convene.20")
+          .pipe(
+            Effect.provideService(DesktopUpdates.DesktopUpdates, h.updates),
+            Effect.flatMap(Schema.decodeUnknownEffect(DesktopUpdateActionResultSchema)),
+          );
+        assert.isTrue(installedB.accepted);
+        assert.isTrue(installedB.completed);
+        assert.equal(installedB.state.status, "up-to-date");
+        assert.equal(yield* Effect.promise(() => sha256File(appImagePath)), targetBSha);
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
 );

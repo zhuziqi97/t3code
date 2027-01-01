@@ -552,7 +552,17 @@ describe("DesktopApplicationMenu", () => {
               "https://platform.example/prefix/downloads/file/versions/0.1.18-3/new-build/linux-x64/C3-Code.AppImage",
             downloadsUrl: "https://platform.example/prefix/help/t3code",
             helpUrl: "https://platform.example/prefix/help/t3code",
+            appImageDeltaPilot: true,
           },
+        };
+        const installedState: DesktopUpdateState = {
+          ...downloadedState,
+          status: "up-to-date",
+          availableVersion: null,
+          downloadedVersion: null,
+          downloadPercent: null,
+          message:
+            "Update 0.1.18-3 has been applied to the AppImage. Quit and reopen C3 Code to finish updating.",
         };
         const availableState: DesktopUpdateState = {
           ...downloadedState,
@@ -594,7 +604,7 @@ describe("DesktopApplicationMenu", () => {
                     args.onInstallConfirmed?.(version) ?? {
                       accepted: true,
                       completed: true,
-                      state: downloadedState,
+                      state: installedState,
                     }
                   );
                 }),
@@ -669,17 +679,32 @@ describe("DesktopApplicationMenu", () => {
         });
         assert.equal(declined.dialogs.length, 2);
         assert.include(declined.dialogs[1]!.message, "0.1.18-3");
+        assert.deepEqual(declined.dialogs[1]!.buttons, ["Install", "Later"]);
+        assert.include(declined.dialogs[1]!.detail ?? "", "will not restart automatically");
         assert.deepEqual(declined.confirmedVersions, []);
 
-        // 2) User confirms "Restart" -> calls installConfirmed with the exact version (never installPrepared).
+        // 2) User confirms "Install" -> calls installConfirmed with exact version and shows completion notice (no restart claim).
         const accepted = yield* runLinuxMenuUpdate({
           initial: downloadedState,
-          responses: [0],
+          responses: [0, 0],
         });
-        assert.equal(accepted.dialogs.length, 1);
+        assert.equal(accepted.dialogs.length, 2);
+        assert.deepEqual(accepted.dialogs[0]!.buttons, ["Install", "Later"]);
+        assert.equal(accepted.dialogs[1]!.title, "Update installed");
+        assert.include(accepted.dialogs[1]!.message, "Quit and reopen");
         assert.deepEqual(accepted.confirmedVersions, ["0.1.18-3"]);
 
-        // 3) If version changed before confirmation, installConfirmed rejects and menu re-prompts for the new version.
+        // 3) Re-checking after install reports the applied state with OK only (no Restart or Download).
+        const afterInstall = yield* runLinuxMenuUpdate({
+          initial: installedState,
+          responses: [0],
+        });
+        assert.equal(afterInstall.dialogs.length, 1);
+        assert.include(afterInstall.dialogs[0]!.message, "Quit and reopen");
+        assert.deepEqual(afterInstall.dialogs[0]!.buttons, ["OK"]);
+        assert.deepEqual(afterInstall.confirmedVersions, []);
+
+        // 4) If version changed before confirmation, installConfirmed rejects and menu re-prompts for the new version.
         const newerState: DesktopUpdateState = {
           ...downloadedState,
           availableVersion: "0.1.18-4",

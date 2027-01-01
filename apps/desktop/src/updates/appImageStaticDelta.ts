@@ -166,6 +166,9 @@ const downloadVerifiedFile = Effect.fn("appImageStaticDelta.downloadVerifiedFile
         }),
       ),
       Effect.ensuring(Effect.promise(() => handle.close().catch(() => undefined))),
+      Effect.onInterrupt(() =>
+        Effect.promise(() => NodeFSP.rm(args.destination, { force: true }).catch(() => undefined)),
+      ),
       Effect.result,
     );
 
@@ -393,6 +396,7 @@ export const stageAppImageUpdate = Effect.fn("appImageStaticDelta.stageAppImageU
       expectedSha256: options.target.sha256,
       ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     }).pipe(
+      Effect.onInterrupt(() => cleanTransient),
       Effect.mapError(
         (failure) =>
           new AppImageUpdateStageError({
@@ -421,6 +425,9 @@ export const stageAppImageUpdate = Effect.fn("appImageStaticDelta.stageAppImageU
     } satisfies StagedAppImageUpdate;
   },
 );
+
+export const removeAppImageStagingDir = (dir: string) =>
+  Effect.promise(() => NodeFSP.rm(dir, { recursive: true, force: true }).catch(() => undefined));
 
 /**
  * Verifies the staged AppImage once more, stages a sibling temp file in the target's
