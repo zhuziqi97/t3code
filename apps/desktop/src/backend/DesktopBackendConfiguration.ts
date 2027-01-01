@@ -324,8 +324,7 @@ interface WslPreflightFailure {
 }
 
 const WSL_TRANSIENT_PREFLIGHT_RETRY_LIMIT = 12;
-const WSL_RUNTIME_ARCHIVE_NAME = "wsl-runtime.tar.gz";
-const WSL_RUNTIME_ARCHIVE_HASH_NAME = `${WSL_RUNTIME_ARCHIVE_NAME}.sha256`;
+const WSL_RUNTIME_ARCHIVE_HASH_NAME = `${DesktopWslServerTree.WSL_RUNTIME_ARCHIVE_NAME}.sha256`;
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
 const parseWslRuntimeArchiveHash = (value: string): string | null => {
@@ -647,7 +646,10 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
     ...buildObservabilityFragment(input.observabilitySettings),
   };
 
-  const archivePath = environment.path.join(environment.resourcesPath, WSL_RUNTIME_ARCHIVE_NAME);
+  const archivePath = environment.path.join(
+    environment.resourcesPath,
+    DesktopWslServerTree.WSL_RUNTIME_ARCHIVE_NAME,
+  );
   const archiveHashPath = environment.path.join(
     environment.resourcesPath,
     WSL_RUNTIME_ARCHIVE_HASH_NAME,

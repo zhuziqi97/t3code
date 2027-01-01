@@ -1,11 +1,16 @@
 import * as Context from "effect/Context";
 import { resolveEntryType } from "@t3tools/shared/directoryEntries";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { previewBrowserRelease } from "@t3tools/shared/previewBrowserArchive";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 
@@ -17,6 +22,7 @@ export type WslServerTreeResult =
 
 const MARKER_FILE_NAME = "t3code-wsl-server-tree.json";
 const COPY_CONCURRENCY = 8;
+export const WSL_RUNTIME_ARCHIVE_NAME = "wsl-runtime.tar.gz";
 
 const Marker = Schema.Struct({ version: Schema.String });
 const decodeMarker = Schema.decodeUnknownEffect(Schema.fromJsonString(Marker));
@@ -100,6 +106,8 @@ const copyTree = (
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const fs = yield* FileSystem.FileSystem;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const env = yield* HostProcess.Environment;
   const join = environment.path.join;
 
   const serverRoot = environment.serverRoot;
@@ -123,6 +131,54 @@ export const make = Effect.gen(function* () {
     return marker.version === version;
   }).pipe(Effect.orElseSucceed(() => false));
 
+  // A packaged WSL runtime owns the offline browser even when its executable cannot start.
+  const restoreBrowser = Effect.fn("DesktopWslServerTree.restoreBrowser")(function* (root: string) {
+    const arch = environment.processArch;
+    if (arch !== "x64" && arch !== "arm64") return;
+    const release = previewBrowserRelease("linux", arch);
+    if (release === null) return;
+    const member = `browser/${release.version}/${release.platform}.zip`;
+    const destination = join(root, "apps/server/dist", member);
+    const archive = join(environment.resourcesPath, WSL_RUNTIME_ARCHIVE_NAME);
+    if ((yield* fs.exists(destination)) || !(yield* fs.exists(archive))) return;
+
+    const partial = `${destination}.partial`;
+    const windowsRoot = env.SystemRoot ?? env.WINDIR;
+    const tarPath = windowsRoot ? join(windowsRoot, "System32", "tar.exe") : "tar";
+    yield* Effect.gen(function* () {
+      yield* fs.makeDirectory(environment.path.dirname(destination), { recursive: true });
+      const tar = yield* spawner.spawn(
+        ChildProcess.make(
+          tarPath,
+          ["-xOzf", WSL_RUNTIME_ARCHIVE_NAME, `t3-linux-${arch}/${member}`],
+          {
+            cwd: environment.resourcesPath,
+            stdin: "ignore",
+            stderr: "ignore",
+          },
+        ),
+      );
+      yield* tar.stdout.pipe(Stream.run(fs.sink(partial)));
+      const exitCode = yield* tar.exitCode;
+      if (exitCode !== 0) {
+        return yield* new DesktopWslServerTreeExtractError({
+          targetDir: root,
+          cause: new Error(`tar exited with code ${exitCode}`),
+        });
+      }
+      yield* fs.rename(partial, destination);
+    }).pipe(
+      Effect.scoped,
+      Effect.catch((cause) =>
+        Effect.logWarning(
+          "[wsl-server-tree] Could not restore the offline browser from the WSL archive.",
+          { cause },
+        ),
+      ),
+      Effect.ensuring(fs.remove(partial, { force: true }).pipe(Effect.ignore)),
+    );
+  });
+
   const extract = Effect.gen(function* () {
     yield* Effect.log(`[wsl-server-tree] Extracting ${serverRoot} to ${versionDir}...`);
     yield* fs.makeDirectory(treeRoot, { recursive: true });
@@ -133,6 +189,7 @@ export const make = Effect.gen(function* () {
     });
     yield* Effect.gen(function* () {
       yield* copyTree(fs, join, serverRoot, partialDir);
+      yield* restoreBrowser(partialDir);
       const markerJson = yield* encodeMarker({ version });
       yield* fs.writeFileString(join(partialDir, MARKER_FILE_NAME), `${markerJson}\n`);
       yield* fs.remove(versionDir, { recursive: true }).pipe(Effect.ignore);

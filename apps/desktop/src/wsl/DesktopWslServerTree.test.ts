@@ -4,6 +4,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { previewBrowserRelease } from "@t3tools/shared/previewBrowserArchive";
 
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -99,6 +102,46 @@ describe("DesktopWslServerTree", () => {
           path.join(root, "t3code-wsl-server-tree.json"),
         );
         assert.include(marker, '"version":"1.2.3"');
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("restores the Linux browser from the packaged runtime for the mounted fallback", () =>
+    withTempDir((tempDir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const resourcesPath = path.join(tempDir, "resources");
+        const serverDist = path.join(resourcesPath, "server.asar", "apps/server/dist");
+        const release = previewBrowserRelease("linux", "x64")!;
+        const browser = `browser/${release.version}/${release.platform}.zip`;
+        const member = `t3-linux-x64/${browser}`;
+        yield* fs.makeDirectory(serverDist, { recursive: true });
+        yield* fs.writeFileString(path.join(serverDist, "bin.mjs"), "server-entry");
+        yield* fs.makeDirectory(path.dirname(path.join(resourcesPath, member)), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(path.join(resourcesPath, member), "browser payload");
+        const tar = yield* spawner.spawn(
+          ChildProcess.make(
+            "tar",
+            ["-czf", DesktopWslServerTree.WSL_RUNTIME_ARCHIVE_NAME, member],
+            {
+              cwd: resourcesPath,
+              stdin: "ignore",
+            },
+          ),
+        );
+        assert.equal(yield* tar.exitCode, 0);
+
+        const result = yield* ensureWith({ baseDir: tempDir, resourcesPath });
+        assert.isTrue(result.ok);
+        if (!result.ok) return;
+        assert.equal(
+          yield* fs.readFileString(path.join(result.root, "apps/server/dist", browser)),
+          "browser payload",
+        );
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
   );

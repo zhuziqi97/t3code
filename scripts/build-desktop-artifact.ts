@@ -3399,6 +3399,7 @@ export const stageWindowsServerSidecar = Effect.fn("stageWindowsServerSidecar")(
   readonly patchedDependencies: Record<string, string>;
   readonly overrides: Record<string, string>;
   readonly asarPath: string;
+  readonly wslRuntimeBundled: boolean;
   readonly verbose: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -3414,11 +3415,13 @@ export const stageWindowsServerSidecar = Effect.fn("stageWindowsServerSidecar")(
     platform: "win",
     arch: input.arch,
   });
-  yield* stagePreviewBrowserArchives({
-    destination: browserDestination,
-    platform: "linux",
-    arch: input.arch,
-  });
+  if (!input.wslRuntimeBundled) {
+    yield* stagePreviewBrowserArchives({
+      destination: browserDestination,
+      platform: "linux",
+      arch: input.arch,
+    });
+  }
 
   const sidecarDependencies = {
     ...input.runtimeExternalDependencies,
@@ -4043,6 +4046,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const hostPlatform = yield* HostProcess.Platform;
+  const wslRuntimeBundled = bundlesWslRuntime({
+    platform: options.platform,
+    runtimeArchivePath: options.wslRuntime,
+  });
   if (hostPlatform === "linux" && options.platform === "linux") {
     yield* preflightLinuxDesktopBuild(options.arch);
   }
@@ -4052,10 +4059,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   if (hostPlatform === "win32" && options.platform === "win") {
     yield* preflightWindowsDesktopBuild({
       arch: options.arch,
-      bundlesWslRuntime: bundlesWslRuntime({
-        platform: options.platform,
-        runtimeArchivePath: options.wslRuntime,
-      }),
+      bundlesWslRuntime: wslRuntimeBundled,
     });
   }
   const workspaceConfig = yield* readWorkspaceConfig();
@@ -4379,7 +4383,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
             provisioningProfilePath: macPasskeySigning.provisioningProfilePath,
           }
         : undefined,
-      bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
+      wslRuntimeBundled,
       options.arch,
       options.platform === "mac" ? yield* macOfficeUnpackPatterns(repoRoot, stageAppDir) : [],
     ),
@@ -4437,6 +4441,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       patchedDependencies: workspacePatchedDependencies,
       overrides: resolvedOverrides,
       asarPath: windowsServerAsarPath,
+      wslRuntimeBundled,
       verbose: options.verbose,
     });
   }
@@ -4447,10 +4452,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     ),
     path.join(stageProdResourcesDir, "cursor-sdk"),
   );
-  if (
-    options.wslRuntime !== undefined &&
-    bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime })
-  ) {
+  if (wslRuntimeBundled && options.wslRuntime !== undefined) {
     // Only the file name carries the archive's version.
     const expectedName = `t3-${appVersion}-linux-${options.arch}.tar.gz`;
     if (path.basename(options.wslRuntime) !== expectedName) {
@@ -4559,10 +4561,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       stageDistDir,
       appExecutableName: `${resolveDesktopProductName(appVersion)}.exe`,
       targetArch: options.arch,
-      expectWslRuntime: bundlesWslRuntime({
-        platform: options.platform,
-        runtimeArchivePath: options.wslRuntime,
-      }),
+      expectWslRuntime: wslRuntimeBundled,
       verbose: options.verbose,
     });
   }
