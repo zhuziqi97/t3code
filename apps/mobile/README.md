@@ -63,11 +63,14 @@ selected. Set `T3CODE_TIMPUSH_FCM_GOOGLE_SERVICES_FILE` to the Firebase Android 
 ```bash
 export APP_VARIANT=convene
 pnpm exec expo prebuild --clean --platform android --no-install
-(cd android && ./gradlew :app:assembleRelease)
+(cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a)
 ```
 
-Check that `assets/app.config` in the APK reports `extra.appVariant` as `convene` before
-installing the build.
+Official Convene Android releases ship a single `arm64-v8a` APK using the standard filename
+`C3-Code-Android-<version>-<build>.apk` (prebuild defaults `reactNativeArchitectures=arm64-v8a`
+for `APP_VARIANT=convene`). Run `vp run convene:android-apk verify --apk <path>` to confirm the
+packaged native libraries contain only `arm64-v8a`, and check that `assets/app.config` reports
+`extra.appVariant` as `convene` before distributing the build.
 
 From the TIMPush console, use Push → Integration Testing to send a notification to the registered
 installation. To send a test with a receipt from the command line, run

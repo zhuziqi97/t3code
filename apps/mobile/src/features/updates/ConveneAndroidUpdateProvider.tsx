@@ -37,7 +37,7 @@ interface AndroidUpdatesModule {
     build: number,
     size: number,
     sha256: string,
-  ): Promise<"verified" | "cancelled" | "invalid" | "unavailable">;
+  ): Promise<"verified" | "cancelled" | "invalid" | "unavailable" | "unsupported">;
   cancelDownload(): void;
   install(): Promise<"installer" | "permission">;
   addListener(
@@ -105,7 +105,7 @@ function OfficialUpdates({
       if (!isActive() || (!manual && now - last < checkInterval)) return;
       lastCheck.current = now;
       void setItemAsync(lastCheckKey, String(now)).catch(() => undefined);
-      const supportedAbis = nativeModule.supportedAbis?.() ?? [];
+      const supportedAbis = nativeModule.supportedAbis?.();
       const result = await checkConveneAndroidUpdate(
         fetch,
         defaultConvenePlatform,
@@ -119,9 +119,11 @@ function OfficialUpdates({
         Dialog.alert(
           result.kind === "current"
             ? gt`Up to date`
-            : result.kind === "unavailable"
-              ? gt`No official Android release is available.`
-              : gt`The official Android release information is invalid.`,
+            : result.kind === "unsupported"
+              ? gt`This device is not supported. C3 Code Android updates require a 64-bit ARM (arm64-v8a) device.`
+              : result.kind === "unavailable"
+                ? gt`No official Android release is available.`
+                : gt`The official Android release information is invalid.`,
         );
       }
     })().catch(() => {
@@ -174,6 +176,7 @@ type DownloadState =
   | "cancelling"
   | "verified"
   | "unavailable"
+  | "unsupported"
   | "invalid"
   | "failed"
   | "installing"
@@ -240,13 +243,15 @@ function AndroidUpdateSheet({
           ? gt`Allow C3 Code to install apps in Android settings, then return here and tap Install update.`
           : state === "unavailable"
             ? gt`The Android download link is unavailable.`
-            : state === "invalid"
-              ? gt`The downloaded APK could not be verified.`
-              : state === "failed"
-                ? gt`Download failed. Check your connection and try again.`
-                : state === "install-failed"
-                  ? gt`Could not open the Android installer.`
-                  : undefined;
+            : state === "unsupported"
+              ? gt`This device is not supported. C3 Code Android updates require a 64-bit ARM (arm64-v8a) device.`
+              : state === "invalid"
+                ? gt`The downloaded APK could not be verified.`
+                : state === "failed"
+                  ? gt`Download failed. Check your connection and try again.`
+                  : state === "install-failed"
+                    ? gt`Could not open the Android installer.`
+                    : undefined;
 
   return (
     <Sheet

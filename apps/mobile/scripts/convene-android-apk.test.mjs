@@ -9,8 +9,8 @@ import {
   conveneAndroidApkFilename,
   conveneAndroidVersionKey,
   inspectApkAbis,
-  verifyAndroidApkPair,
-} from "./convene-android-apks.mjs";
+  verifyConveneAndroidApk,
+} from "./convene-android-apk.mjs";
 
 /** Create a minimal valid ZIP archive with stored entries in pure Node. */
 function makeStoredZip(entries) {
@@ -53,28 +53,33 @@ function makeStoredZip(entries) {
   return Buffer.concat([...locals, cd, eocd]);
 }
 
-NodeTest.test("derives canonical universal and split APK names and version keys", () => {
-  NodeAssert.equal(conveneAndroidApkFilename("1.0.3", 20), "C3-Code-Android-1.0.3-20.apk");
+NodeTest.test("derives the single standard APK filename and top-level version key", () => {
+  NodeAssert.equal(conveneAndroidApkFilename("1.0.4", 21), "C3-Code-Android-1.0.4-21.apk");
   NodeAssert.equal(
-    conveneAndroidApkFilename("1.0.3", 20, "arm64-v8a"),
-    "C3-Code-Android-1.0.3-20-arm64-v8a.apk",
-  );
-  NodeAssert.equal(
-    conveneAndroidVersionKey("1.0.3", 20, "arm64-v8a"),
-    "android/official/versions/1.0.3/20/C3-Code-Android-1.0.3-20-arm64-v8a.apk",
+    conveneAndroidVersionKey("1.0.4", 21),
+    "android/official/versions/1.0.4/21/C3-Code-Android-1.0.4-21.apk",
   );
 });
 
 NodeTest.test(
-  "verifies universal + arm64-v8a APK pair, ABIs, and matching signer/identity",
+  "accepts an arm64-v8a-only APK and rejects universal, non-arm64, or mismatched-signer APKs",
   async (t) => {
-    const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "c3-android-apks-"));
+    const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "c3-android-arm64-"));
     t.after(() => NodeFSP.rm(dir, { recursive: true, force: true }));
 
-    const universal = NodePath.join(dir, "C3-Code-Android-1.0.3-20.apk");
-    const arm64 = NodePath.join(dir, "C3-Code-Android-1.0.3-20-arm64-v8a.apk");
+    const arm64Apk = NodePath.join(dir, "C3-Code-Android-1.0.4-21.apk");
+    const previousUniversalApk = NodePath.join(dir, "C3-Code-Android-1.0.3-20.apk");
+    const x86Apk = NodePath.join(dir, "x86-only.apk");
+
     await NodeFSP.writeFile(
-      universal,
+      arm64Apk,
+      makeStoredZip([
+        ["AndroidManifest.xml", "manifest"],
+        ["lib/arm64-v8a/libapp.so", "a".repeat(256)],
+      ]),
+    );
+    await NodeFSP.writeFile(
+      previousUniversalApk,
       makeStoredZip([
         ["AndroidManifest.xml", "manifest"],
         ["lib/arm64-v8a/libapp.so", "a".repeat(256)],
@@ -83,15 +88,14 @@ NodeTest.test(
       ]),
     );
     await NodeFSP.writeFile(
-      arm64,
+      x86Apk,
       makeStoredZip([
         ["AndroidManifest.xml", "manifest"],
-        ["lib/arm64-v8a/libapp.so", "a".repeat(256)],
+        ["lib/x86_64/libapp.so", "c".repeat(256)],
       ]),
     );
 
-    NodeAssert.deepEqual(await inspectApkAbis(universal), ["arm64-v8a", "armeabi-v7a", "x86_64"]);
-    NodeAssert.deepEqual(await inspectApkAbis(arm64), ["arm64-v8a"]);
+    NodeAssert.deepEqual(await inspectApkAbis(arm64Apk), ["arm64-v8a"]);
 
     const fakeSigner = NodePath.join(dir, "apksigner");
     await NodeFSP.writeFile(
@@ -106,54 +110,60 @@ fi
     );
     await NodeFSP.chmod(fakeSigner, 0o755);
 
-    const manifest = await verifyAndroidApkPair({
-      universalApk: universal,
-      splitApks: { "arm64-v8a": arm64 },
-      version: "1.0.3",
-      build: 20,
+    // Accepts arm64-v8a-only release APK and verifies same signing key against previous universal release.
+    const manifest = await verifyConveneAndroidApk({
+      apkPath: arm64Apk,
+      previousApk: previousUniversalApk,
+      version: "1.0.4",
+      build: 21,
       apksignerPath: fakeSigner,
     });
+    NodeAssert.deepEqual(Object.keys(manifest).sort(), [
+      "application_id",
+      "build_number",
+      "channel",
+      "sha256",
+      "size",
+      "version_key",
+      "version_name",
+    ]);
     NodeAssert.equal(
       manifest.version_key,
-      "android/official/versions/1.0.3/20/C3-Code-Android-1.0.3-20.apk",
+      "android/official/versions/1.0.4/21/C3-Code-Android-1.0.4-21.apk",
     );
-    NodeAssert.equal(
-      manifest.abis["arm64-v8a"].version_key,
-      "android/official/versions/1.0.3/20/C3-Code-Android-1.0.3-20-arm64-v8a.apk",
-    );
-    NodeAssert.ok(manifest.abis["arm64-v8a"].size < manifest.size);
 
-    // Rejects a split APK signed with a different key.
-    const mismatchedSignerApk = NodePath.join(dir, "mismatch-arm64.apk");
-    await NodeFSP.copyFile(arm64, mismatchedSignerApk);
+    // Rejects accidental universal APK so it can never be published by mistake.
     await NodeAssert.rejects(
-      verifyAndroidApkPair({
-        universalApk: universal,
-        splitApks: { "arm64-v8a": mismatchedSignerApk },
-        version: "1.0.3",
-        build: 20,
+      verifyConveneAndroidApk({
+        apkPath: previousUniversalApk,
+        version: "1.0.4",
+        build: 21,
+      }),
+      /must package only arm64-v8a/,
+    );
+
+    // Rejects non-arm64 APK.
+    await NodeAssert.rejects(
+      verifyConveneAndroidApk({
+        apkPath: x86Apk,
+        version: "1.0.4",
+        build: 21,
+      }),
+      /must package only arm64-v8a/,
+    );
+
+    // Rejects arm64-v8a APK signed with a different certificate.
+    const mismatchedSignerApk = NodePath.join(dir, "mismatch-arm64.apk");
+    await NodeFSP.copyFile(arm64Apk, mismatchedSignerApk);
+    await NodeAssert.rejects(
+      verifyConveneAndroidApk({
+        apkPath: mismatchedSignerApk,
+        previousApk: previousUniversalApk,
+        version: "1.0.4",
+        build: 21,
         apksignerPath: fakeSigner,
       }),
       /signing certificate does not match/,
-    );
-
-    // Rejects a split APK that accidentally leaked another ABI.
-    const leakySplit = NodePath.join(dir, "leaky-arm64.apk");
-    await NodeFSP.writeFile(
-      leakySplit,
-      makeStoredZip([
-        ["lib/arm64-v8a/libapp.so", "a".repeat(64)],
-        ["lib/armeabi-v7a/libapp.so", "b".repeat(64)],
-      ]),
-    );
-    await NodeAssert.rejects(
-      verifyAndroidApkPair({
-        universalApk: universal,
-        splitApks: { "arm64-v8a": leakySplit },
-        version: "1.0.3",
-        build: 20,
-      }),
-      /must package only arm64-v8a/,
     );
 
     // Smoke-check CLI verify mode.
@@ -162,22 +172,22 @@ fi
       [
         NodePath.resolve(
           NodePath.dirname(new URL(import.meta.url).pathname),
-          "convene-android-apks.mjs",
+          "convene-android-apk.mjs",
         ),
         "verify",
-        "--universal",
-        universal,
-        "--split",
-        `arm64-v8a=${arm64}`,
+        "--apk",
+        arm64Apk,
+        "--previous-apk",
+        previousUniversalApk,
         "--version",
-        "1.0.3",
+        "1.0.4",
         "--build",
-        "20",
+        "21",
         "--apksigner",
         fakeSigner,
       ],
       { encoding: "utf8" },
     );
-    NodeAssert.equal(JSON.parse(out).abis["arm64-v8a"].size, manifest.abis["arm64-v8a"].size);
+    NodeAssert.equal(JSON.parse(out).version_key, manifest.version_key);
   },
 );

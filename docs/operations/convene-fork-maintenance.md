@@ -354,6 +354,8 @@ Antigravity 需修正初始化与摘要的关系；Grok、Pi 已有的发现降�
 
 在 `apps/mobile` 中维护 `convene-version.json` 的产品版本。每次对外分发前运行一次 `vp run convene:prepare-release`，将递增后的构建号与代码一同提交。脚本输出 Android 包名。同一批次的重打包和日常调试不再递增。Android 和 iOS 共用构建号，升级时保留应用标识和原签名。
 
+Android 正式渠道仅构建并发布单个 `arm64-v8a` APK，沿用标准文件名 `C3-Code-Android-<version>-<build>.apk` 与单一顶层清单字段，不提供通用包、多架构 `abis` 映射或旧 32 位/x86 回退；ARM64 设备保留同签名覆盖升级与包名/版本/签名校验，非 `arm64-v8a` 设备明确提示不支持。`APP_VARIANT=convene` 预构建默认写入 `reactNativeArchitectures=arm64-v8a`，发布前使用 `vp run convene:android-apk verify --apk <path>` 核验 `lib/` 仅有 `arm64-v8a`；调试与模拟器构建不受影响。
+
 构建前设置 `APP_VARIANT=convene` 并执行 `export C3_MOBILE_REVISION=$(git rev-parse --short=10 HEAD)`，在已配置厂商服务的构建环境重新运行目标平台的 Expo prebuild，再构建签名包。核对原生版本和「关于 → 诊断」的提交号。上游版本仍由原发版流程维护。
 
 公开包和小范围试用包默认隐藏「推送测试」。仅在内部排查设备注册和点击回执时，将 `C3_MOBILE_INTERNAL=1` 传给预构建及打包进程。切回公开构建时取消该变量，并确认安装包内的 `extra.conveneInternal` 为 `false`。业务推送不依赖这个入口。

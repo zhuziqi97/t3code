@@ -6978,6 +6978,7 @@
   "6f4b0e797341e214": "Background setup",
   "b0932fd0ee14a740": "Check for Android updates",
   "c11caad319ba44c0": "No official Android release is available.",
+  "203b591215a45cb2": "This device is not supported. C3 Code Android updates require a 64-bit ARM (arm64-v8a) device.",
   "c523fb5835a8a53e": "The official Android release information is invalid.",
   "056df6d2a400b657": "Could not check for Android updates. Check your connection and try again.",
   "25aa1120cc50b690": ["Downloading… ", ["percent"], "%"],

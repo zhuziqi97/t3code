@@ -118,6 +118,7 @@ class C3AndroidUpdatesModule : Module() {
   ): String {
     verifiedApk = null
     apk.delete()
+    if (!supportsArm64()) return "unsupported"
     check(apk.parentFile?.isDirectory == true || apk.parentFile?.mkdirs() == true)
     val downloaded = downloadApk(request, apk, cancelled)
     return if (downloaded == "downloaded") {
@@ -220,17 +221,18 @@ class C3AndroidUpdatesModule : Module() {
     val installed = manager.getPackageInfo(context.packageName, signingFlags)
     val candidate = manager.getPackageArchiveInfo(apk.path, signingFlags)
     return when {
+      !supportsArm64() -> "unsupported"
       candidate == null || !isExpectedCandidate(installed, candidate, request) -> "invalid"
-      !hasCompatibleAbi(apk) -> "invalid"
+      !hasArm64OnlyAbis(apk) -> "invalid"
       cancelled.get() -> "cancelled"
       else -> "verified"
     }
   }
 
-  private fun hasCompatibleAbi(apk: File): Boolean {
-    val supported = Build.SUPPORTED_ABIS.toSet()
-    if (supported.isEmpty()) return true
-    return runCatching {
+  private fun supportsArm64(): Boolean = Build.SUPPORTED_ABIS.contains(REQUIRED_ABI)
+
+  private fun hasArm64OnlyAbis(apk: File): Boolean =
+    runCatching {
       ZipFile(apk).use { zip ->
         val apkAbis = zip.entries().asSequence()
           .map { it.name }
@@ -238,10 +240,9 @@ class C3AndroidUpdatesModule : Module() {
           .map { it.substringAfter("lib/").substringBefore('/') }
           .filter { it.isNotEmpty() }
           .toSet()
-        apkAbis.isEmpty() || apkAbis.any { it in supported }
+        apkAbis.isEmpty() || apkAbis == setOf(REQUIRED_ABI)
       }
     }.getOrDefault(false)
-  }
 
   private fun isExpectedCandidate(
     installed: PackageInfo,
@@ -286,6 +287,7 @@ class C3AndroidUpdatesModule : Module() {
 
   private companion object {
     const val APK_MIME = "application/vnd.android.package-archive"
+    const val REQUIRED_ABI = "arm64-v8a"
   }
 }
 
