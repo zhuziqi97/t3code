@@ -8,6 +8,7 @@ import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { EnvironmentsMap } from "./EnvironmentsMap";
 import { FleetDetails } from "./EnvironmentsMapDetails";
 import {
   buildFleetGraph,
@@ -17,9 +18,20 @@ import {
 } from "@t3tools/client-runtime/environments-map";
 
 vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
+vi.mock(import("../../cloud/publicConfig"), async (original) => ({
+  ...(await original()),
+  hasCloudPublicConfig: () => false,
+}));
 // One linked machine on the map, so a search can reach a node that is not this browser.
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
+  useRelayEnvironmentDiscovery: () => ({
+    environments: new Map(),
+    listed: false,
+    refreshing: false,
+    offline: true,
+    error: Option.none(),
+  }),
   useEnvironments: () => ({
     isReady: true,
     environments: [
@@ -76,6 +88,21 @@ const hub: FleetEnvironmentInput = {
 };
 
 describe("EnvironmentsMap", () => {
+  it("shows saved machines without a Connect offline warning when Connect is unavailable", async () => {
+    await using _screen = await render(
+      <EnvironmentsMap
+        onAddEnvironment={() => {}}
+        renderSavedEnvironment={() => null}
+        renderConnectMachine={() => null}
+      />,
+    );
+
+    await expect.element(page.getByText("Desk", { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByText("Could not load T3 Connect environments"))
+      .not.toBeInTheDocument();
+  });
+
   it("adds a machine known only through a link as that machine, at its address", async () => {
     const vm = EnvironmentId.make("vm-1");
     const graph = buildFleetGraph({

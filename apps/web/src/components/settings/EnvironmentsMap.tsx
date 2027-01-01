@@ -157,6 +157,7 @@ const ARROW_ROVE: Record<string, FleetDirection> = {
 };
 const NO_STACKS: ReadonlySet<string> = new Set();
 const NO_SELECTION: ReadonlySet<string> = new Set();
+const NO_CONNECT_MACHINES: ReturnType<typeof useRetainedRelayEnvironments> = new Map();
 /** Search centres a machine at a scale it can be read at, however far out the map was. */
 const FOUND_MIN_SCALE = 0.85;
 
@@ -248,16 +249,18 @@ function routeStateLabel(state: FleetRouteState, gt: GT): string {
 function useConnectMachines() {
   const gt = useGT();
   const m = useMessages();
+  const connectConfigured = hasCloudPublicConfig();
   const discovery = useRelayEnvironmentDiscovery();
   const refresh = useAtomCommand(relayEnvironmentDiscovery.refresh, { reportFailure: false });
   const discoverIfUnasked = useEffectEvent(() => {
-    if (hasCloudPublicConfig() && !discovery.listed && !discovery.refreshing) void refresh();
+    if (connectConfigured && !discovery.listed && !discovery.refreshing) void refresh();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one T3 Connect listing when the map mounts, the request the list makes on mount
   useEffect(() => {
     discoverIfUnasked();
   }, []);
   const machines = useRetainedRelayEnvironments();
+  if (!connectConfigured) return { machines: NO_CONNECT_MACHINES, problem: null };
   // A failed listing is not an account with no machines: say so, with a way to ask again.
   const message = discovery.refreshing
     ? null
