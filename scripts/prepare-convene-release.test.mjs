@@ -1,5 +1,4 @@
 import * as NodeAssert from "node:assert/strict";
-import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
@@ -133,35 +132,3 @@ NodeTest.test("an empty or unknown publication selection never writes output", a
   }
   await NodeAssert.rejects(NodeFSP.stat(input.output), { code: "ENOENT" });
 });
-
-NodeTest.test(
-  "emits verified AppImage static deltas when previous AppImage baselines are provided",
-  async (t) => {
-    const input = await fixture(t);
-    const baseBuf = Buffer.alloc(128 * 1024);
-    for (let i = 0; i < baseBuf.length; i += 64) {
-      NodeCrypto.createHash("sha512").update(`app-${i}`).digest().copy(baseBuf, i, 0, 64);
-    }
-    const nextBuf = Buffer.from(baseBuf);
-    Buffer.from("updated-appimage-section").copy(nextBuf, 1024);
-
-    const previousPath = NodePath.join(NodePath.dirname(input.output), "prev.AppImage");
-    await NodeFSP.writeFile(previousPath, baseBuf);
-    await NodeFSP.writeFile(NodePath.join(input.artifacts, ...input.files[1]), nextBuf);
-
-    await prepareConveneRelease({
-      ...input,
-      platforms: ["linux-x64"],
-      previousAppImages: [previousPath],
-    });
-    const info = JSON.parse(
-      await NodeFSP.readFile(NodePath.join(input.output, "linux-x64", "build-info.json"), "utf8"),
-    );
-    const appImageEntry = info.packages.find((pkg) => pkg.format === "appimage");
-    NodeAssert.equal(appImageEntry.deltas.length, 1);
-    NodeAssert.equal(appImageEntry.deltas[0].format, "zstd-patch");
-    NodeAssert.ok(appImageEntry.deltas[0].size < nextBuf.length);
-    const emittedPatch = NodePath.join(input.output, "linux-x64", appImageEntry.deltas[0].name);
-    NodeAssert.equal((await NodeFSP.stat(emittedPatch)).size, appImageEntry.deltas[0].size);
-  },
-);

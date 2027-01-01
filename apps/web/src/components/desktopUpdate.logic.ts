@@ -60,23 +60,10 @@ export function getDesktopUpdateReleaseHistoryUrl(
   return desktopReleaseRepositoryUrl(repository);
 }
 
-/** Only a local Linux AppImage static-delta pilot with a staged download may install in-app. */
-export function isConveneAppImagePilotReadyToInstall(state: DesktopUpdateState | null): boolean {
-  return (
-    state?.convene?.appImageDeltaPilot === true &&
-    state.downloadedVersion !== null &&
-    (state.status === "downloaded" ||
-      (state.status === "error" && state.errorContext === "install"))
-  );
-}
-
 export function resolveDesktopUpdateButtonAction(
   state: DesktopUpdateState,
 ): DesktopUpdateButtonAction {
   if (state.convene) {
-    if (isConveneAppImagePilotReadyToInstall(state)) {
-      return "install";
-    }
     return state.availableVersion !== null &&
       (state.status === "available" || state.status === "error") &&
       (state.convene.downloadUrl !== null || state.convene.downloadsUrl !== null)
@@ -159,7 +146,7 @@ export function getDesktopUpdateButtonTooltip(
   managedDenial?: string,
 ): string {
   if (managedDenial !== undefined) return managedDenial;
-  if (state.convene && !isConveneAppImagePilotReadyToInstall(state)) {
+  if (state.convene) {
     if (state.status === "checking") return translate("update.checking");
     if (state.message) return formatDesktopUpdateMessage(state.message, translate);
     if (state.status === "up-to-date") return translate("update.platform.current");
@@ -196,11 +183,6 @@ export function getDesktopUpdateButtonTooltip(
       return m(msg`Install failed for ${{ version: state.downloadedVersion }}. Click to retry.`);
     }
     const version = state.downloadedVersion ?? state.availableVersion;
-    if (state.convene?.appImageDeltaPilot === true) {
-      return version === null
-        ? m(msg("Update downloaded. Click to replace the AppImage."))
-        : m(msg`Update ${{ version }} downloaded. Click to replace the AppImage.`);
-    }
     return version === null
       ? m(msg("Update ready downloaded. Click to restart and install."))
       : m(msg`Update ${{ version }} downloaded. Click to restart and install.`);
@@ -254,21 +236,10 @@ export function getDesktopUpdateCardTitle(
 }
 
 export function getDesktopUpdateInstallConfirmationMessage(
-  state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion" | "convene">,
+  state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion">,
   translate: TFunction = i18n.t,
 ): string {
   const version = state.downloadedVersion ?? state.availableVersion;
-  if (state.convene?.appImageDeltaPilot === true) {
-    return version
-      ? m(
-          msg`Replace the AppImage with update ${{ version }} now?\n\nC3 Code will not restart automatically. Quit and reopen C3 Code when you're ready to use the new version.`,
-        )
-      : m(
-          msg(
-            "Replace the AppImage with the downloaded update now?\n\nC3 Code will not restart automatically. Quit and reopen C3 Code when you're ready to use the new version.",
-          ),
-        );
-  }
   return version ? translate("update.confirmVersion", { version }) : translate("update.confirm");
 }
 

@@ -103,7 +103,7 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
   let updateState = result.state;
   const t = getTranslate();
 
-  if (updateState.convene && updateState.status !== "downloaded") {
+  if (updateState.convene) {
     const canDownload =
       updateState.status === "available" &&
       Boolean(updateState.convene.downloadUrl ?? updateState.convene.downloadsUrl);
@@ -118,64 +118,27 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
         : {}),
       buttons: canDownload ? [t("update.platform.download"), t("common.cancel")] : [t("common.ok")],
     });
-    if (!canDownload || response.response !== 0) return;
-    const download = yield* updates.download;
-    if (download.state.status !== "downloaded") return;
-    updateState = download.state;
+    if (canDownload && response.response === 0) yield* updates.download;
+    return;
   }
 
   while (updateState.status === "downloaded") {
     const version = updateState.downloadedVersion ?? updateState.availableVersion;
-    const isConveneAppImagePilot = updateState.convene?.appImageDeltaPilot === true;
-    const { response } = yield* electronDialog.showMessageBox(
-      isConveneAppImagePilot
-        ? {
-            type: "info",
-            title: m(msg("Update ready")),
-            message:
-              version === null
-                ? m(msg("A new version of C3 Code is ready to apply."))
-                : m(msg`C3 Code ${{ version }} is ready to apply.`),
-            detail: m(
-              msg(
-                "This replaces the AppImage file on disk. C3 Code will not restart automatically; quit and reopen it when you're ready.",
-              ),
-            ),
-            buttons: [m(msg("Install")), m(msg("Later"))],
-            defaultId: 0,
-            cancelId: 1,
-          }
-        : {
-            type: "info",
-            title: m(msg("Update ready")),
-            message:
-              version === null
-                ? m(msg("A new version of C3 Code is ready to install."))
-                : m(msg`C3 Code ${{ version }} is ready to install.`),
-            detail: m(
-              msg("C3 Code will restart to install it. Any running tasks will be interrupted."),
-            ),
-            buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
-            defaultId: 0,
-            cancelId: 1,
-          },
-    );
+    const { response } = yield* electronDialog.showMessageBox({
+      type: "info",
+      title: m(msg("Update ready")),
+      message:
+        version === null
+          ? m(msg("A new version of C3 Code is ready to install."))
+          : m(msg`C3 Code ${{ version }} is ready to install.`),
+      detail: m(msg("C3 Code will restart to install it. Any running tasks will be interrupted.")),
+      buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
+      defaultId: 0,
+      cancelId: 1,
+    });
     if (response !== 0) return;
     if (version === null) return yield* updates.install.pipe(Effect.asVoid);
-    const result = yield* updates.installConfirmed(version);
-    if (isConveneAppImagePilot && result.accepted) {
-      yield* electronDialog.showMessageBox({
-        type: result.completed ? "info" : "warning",
-        title: result.completed ? m(msg("Update installed")) : t("menu.checkForUpdates"),
-        message: result.state.message
-          ? formatDesktopUpdateMessage(result.state.message, t)
-          : result.completed
-            ? t("update.platform.appImage.applied", { version })
-            : m(msg("Could not apply the AppImage update.")),
-        buttons: [t("common.ok")],
-      });
-      return;
-    }
+    const result = yield* updates.installPrepared(version);
     if (result.accepted || result.state.downloadedVersion === version) return;
     updateState = result.state;
   }

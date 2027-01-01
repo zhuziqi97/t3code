@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { resolveConveneAppImageUpdateTarget, resolveConveneRelease } from "./conveneRelease.ts";
+import { resolveConveneRelease } from "./conveneRelease.ts";
 
 const runtimeInfo = {
   hostArch: "x64",
@@ -85,55 +85,5 @@ describe("Convene release selection", () => {
     expect(
       resolveConveneRelease(release, { ...current, packageType: null }).downloadUrl,
     ).toBeNull();
-  });
-
-  it("exposes an AppImage static delta target only for Linux AppImage releases carrying deltas", () => {
-    const withDeltas = {
-      ...release,
-      packages: [
-        {
-          platform: "linux-x64",
-          version_key: "versions/0.1.0-convene.10/release-build/linux-x64/other.AppImage",
-          size: 400_000,
-          sha256: "a".repeat(64),
-          deltas: [
-            {
-              format: "zstd-patch" as const,
-              from_sha256: "b".repeat(64),
-              version_key:
-                "versions/0.1.0-convene.10/release-build/linux-x64/other.AppImage.from-bbbbbbbbbbbb.zst",
-              size: 40_000,
-              sha256: "c".repeat(64),
-            },
-          ],
-        },
-        ...packages.slice(1),
-      ],
-    };
-
-    const appImageTarget = resolveConveneAppImageUpdateTarget(withDeltas, {
-      ...current,
-      appImage: true,
-    });
-    expect(appImageTarget).toEqual({
-      downloadUrl:
-        "https://platform.example/prefix/downloads/file/versions/0.1.0-convene.10/release-build/linux-x64/other.AppImage",
-      size: 400_000,
-      sha256: "a".repeat(64),
-      deltas: [
-        {
-          format: "zstd-patch",
-          fromSha256: "b".repeat(64),
-          downloadUrl:
-            "https://platform.example/prefix/downloads/file/versions/0.1.0-convene.10/release-build/linux-x64/other.AppImage.from-bbbbbbbbbbbb.zst",
-          size: 40_000,
-          sha256: "c".repeat(64),
-        },
-      ],
-    });
-    expect(
-      resolveConveneAppImageUpdateTarget(withDeltas, { ...current, appImage: false }),
-    ).toBeNull();
-    expect(resolveConveneAppImageUpdateTarget(release, { ...current, appImage: true })).toBeNull();
   });
 });

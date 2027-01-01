@@ -162,67 +162,6 @@ describe("desktop update button state", () => {
     ).toBeNull();
   });
 
-  it("allows install action for Convene only when the local AppImage static-delta pilot is downloaded", () => {
-    const pilotAvailable: DesktopUpdateState = {
-      ...baseState,
-      status: "available",
-      availableVersion: "0.1.18-3",
-      downloadedVersion: null,
-      convene: {
-        baseUrl: "https://platform.example/prefix",
-        currentBuildId: "local",
-        releaseVersion: "0.1.18-3",
-        releaseBuildId: "release",
-        relation: "newer",
-        downloadUrl: "https://platform.example/prefix/downloads/file/versions/build/C3.AppImage",
-        downloadsUrl: "https://platform.example/prefix/help/t3code",
-        helpUrl: "https://platform.example/prefix/help/t3code",
-        appImageDeltaPilot: true,
-      },
-    };
-    expect(resolveDesktopUpdateButtonAction(pilotAvailable)).toBe("open-download");
-    expect(resolveDesktopUpdateButtonAction({ ...pilotAvailable, status: "downloading" })).toBe(
-      "none",
-    );
-    expect(
-      resolveDesktopUpdateButtonAction({
-        ...pilotAvailable,
-        status: "downloaded",
-        downloadedVersion: null,
-      }),
-    ).toBe("none");
-    const pilotDownloaded: DesktopUpdateState = {
-      ...pilotAvailable,
-      status: "downloaded",
-      downloadedVersion: "0.1.18-3",
-    };
-    expect(resolveDesktopUpdateButtonAction(pilotDownloaded)).toBe("install");
-    expect(getDesktopUpdateButtonTooltip(pilotDownloaded)).toBe(
-      "Update 0.1.18-3 downloaded. Click to replace the AppImage.",
-    );
-    expect(getDesktopUpdateInstallConfirmationMessage(pilotDownloaded)).toBe(
-      "Replace the AppImage with update 0.1.18-3 now?\n\nC3 Code will not restart automatically. Quit and reopen C3 Code when you're ready to use the new version.",
-    );
-    const pilotApplied: DesktopUpdateState = {
-      ...pilotAvailable,
-      status: "up-to-date",
-      availableVersion: null,
-      downloadedVersion: null,
-      message:
-        "Update 0.1.18-3 has been applied to the AppImage. Quit and reopen C3 Code to finish updating.",
-    };
-    expect(resolveDesktopUpdateButtonAction(pilotApplied)).toBe("none");
-    expect(getDesktopUpdateButtonTooltip(pilotApplied)).toContain("Quit and reopen C3 Code");
-    expect(
-      resolveDesktopUpdateButtonAction({
-        ...pilotAvailable,
-        status: "error",
-        errorContext: "install",
-        downloadedVersion: "0.1.18-3",
-      }),
-    ).toBe("install");
-  });
-
   it("shows a download action when an update is available", () => {
     const state: DesktopUpdateState = {
       ...baseState,
@@ -526,10 +465,4 @@ it("formats the exact channel and action templates emitted by the desktop update
   expect(formatDesktopUpdateMessage("Desktop update install action failed unexpectedly.", t)).toBe(
     "桌面更新的安装操作意外失败。",
   );
-  expect(
-    formatDesktopUpdateMessage(
-      "Update 0.1.18-3 has been applied to the AppImage. Quit and reopen C3 Code to finish updating.",
-      t,
-    ),
-  ).toBe("AppImage 已更新至 0.1.18-3。退出并重新打开 C3 Code 后即可使用新版。");
 });
