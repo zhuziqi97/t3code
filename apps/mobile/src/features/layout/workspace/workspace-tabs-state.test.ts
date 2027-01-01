@@ -5,7 +5,13 @@ import { createRoot } from "react-dom/client";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { FabTopContext } from "../../home/FabScrollContext";
 import { AndroidHomeFabLayout } from "../../home/AndroidHomeFab.android";
+import {
+  findAppBarMenuItem,
+  menuActionsFromAppBarItems,
+} from "../../../components/ui/menuActionItems";
 import { WorkspaceRootScreen } from "./WorkspaceRootScreen.android";
+import { buildConveneSessionMenu } from "./convene-session-menu";
+import { createWorkspaceListHeaderItems } from "./workspace-list-header-items";
 import { WorkspaceTabsContext } from "./WorkspaceTabsContext";
 import {
   FLOATING_TABS,
@@ -408,3 +414,105 @@ it.each([false, true])(
     expect(await visible("threads")).toBe(true);
   },
 );
+
+describe("Convene session overflow menu", () => {
+  it("places Thread grouping below Filter threads and above PR/External issues on Android and iOS", () => {
+    const onGroupByMachineChange = vi.fn();
+    const onOpenPullRequests = vi.fn();
+    const onOpenExternalIssues = vi.fn();
+    const filter = {
+      title: "Filter threads",
+      icon: "line.3.horizontal.decrease.circle" as const,
+      items: [{ id: "all", title: "All environments", selected: true, onPress: vi.fn() }],
+    };
+
+    const androidMenu = buildConveneSessionMenu({
+      enabled: true,
+      filter,
+      grouping: { byProject: true, groupByMachine: false, onGroupByMachineChange },
+      onOpenPullRequests,
+      onOpenExternalIssues,
+    });
+    expect(androidMenu?.items.map((item) => item.id)).toEqual([
+      "thread-filters",
+      "thread-grouping",
+      "workspace-pull-requests",
+      "workspace-external-issues",
+    ]);
+
+    const androidActions = menuActionsFromAppBarItems(androidMenu!.items);
+    expect(androidActions[1]).toMatchObject({
+      id: "thread-grouping",
+      title: "Thread grouping",
+      subactions: [
+        { id: "thread-grouping-project", title: "By project", state: "on" },
+        { id: "thread-grouping-computer", title: "By computer", state: undefined },
+      ],
+    });
+    findAppBarMenuItem(androidMenu!.items, "thread-grouping-computer")?.onPress();
+    expect(onGroupByMachineChange).toHaveBeenCalledWith(true);
+
+    const iosMenu = buildConveneSessionMenu({
+      enabled: true,
+      grouping: { byProject: false, groupByMachine: true, onGroupByMachineChange },
+      onOpenPullRequests,
+      onOpenExternalIssues,
+    });
+    expect(iosMenu?.items.map((item) => item.id)).toEqual([
+      "thread-grouping",
+      "workspace-pull-requests",
+      "workspace-external-issues",
+    ]);
+    const iosItems = createWorkspaceListHeaderItems({
+      filter: {
+        accessibilityLabel: "Filter threads",
+        icon: filter.icon,
+        title: "Thread list options",
+        items: filter.items,
+      },
+      more: iosMenu,
+    });
+    const moreItem = iosItems[1];
+    expect(moreItem).toMatchObject({
+      type: "menu",
+      menu: {
+        items: [
+          {
+            type: "submenu",
+            label: "Thread grouping",
+            items: [
+              { type: "action", label: "No grouping", state: undefined },
+              { type: "action", label: "By computer", state: "on" },
+            ],
+          },
+          { type: "action", label: "Pull requests" },
+          { type: "action", label: "External issues" },
+        ],
+      },
+    });
+    findAppBarMenuItem(iosMenu!.items, "thread-grouping-project")?.onPress();
+    expect(onGroupByMachineChange).toHaveBeenCalledWith(false);
+
+    const singleMachine = buildConveneSessionMenu({
+      enabled: true,
+      filter,
+      grouping: null,
+      onOpenPullRequests,
+      onOpenExternalIssues,
+    });
+    expect(singleMachine?.items.map((item) => item.id)).toEqual([
+      "thread-filters",
+      "workspace-pull-requests",
+      "workspace-external-issues",
+    ]);
+    expect(
+      buildConveneSessionMenu({
+        enabled: false,
+        filter,
+        grouping: null,
+        onOpenPullRequests,
+        onOpenExternalIssues,
+      }),
+    ).toBeNull();
+  });
+});

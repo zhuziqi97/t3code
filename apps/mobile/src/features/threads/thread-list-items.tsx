@@ -566,46 +566,6 @@ const FOLDER_DOT_CLASS_NAME: Record<ProjectFolderDot, string> = {
   working: "bg-adaptive-sky-600-400",
 };
 
-export function ThreadListViewSwitch(props: {
-  readonly byMachine: boolean;
-  readonly byProject: boolean;
-  readonly onChange: (byMachine: boolean) => void;
-}) {
-  const gt = useGT();
-  return (
-    <View className="mx-3 my-1 flex-row rounded-xl bg-secondary p-1">
-      {[
-        { machine: false, label: props.byProject ? gt`Projects` : gt`Threads` },
-        { machine: true, label: gt`Computers` },
-      ].map(({ machine, label }) => {
-        const selected = machine === props.byMachine;
-        return (
-          <Pressable
-            key={String(machine)}
-            accessibilityRole="button"
-            accessibilityState={{ selected }}
-            accessibilityLabel={label}
-            onPress={() => props.onChange(machine)}
-            className={cn(
-              "min-h-[48px] flex-1 items-center justify-center rounded-lg px-1",
-              selected && "bg-primary",
-            )}
-          >
-            <Text
-              className={cn(
-                "text-sm font-t3-medium",
-                selected ? "text-primary-foreground" : "text-foreground",
-              )}
-            >
-              {label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 function MachineFolderHeader(props: {
   readonly environmentId: EnvironmentId;
   readonly item: ThreadListProjectFolderListItem;

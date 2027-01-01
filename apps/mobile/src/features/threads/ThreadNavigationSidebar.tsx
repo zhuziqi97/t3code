@@ -103,7 +103,6 @@ import { useThreadRowLayout, useThreadSwipes } from "./thread-row-layout";
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
-  ThreadListViewSwitch,
   ThreadListPendingRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
@@ -345,7 +344,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfExpanded,
     boringSidebarEnabled,
     groupByMachine,
-    setGroupByMachine,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
@@ -358,14 +356,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const listedThreadGroups = readListedThreadGroups(launchingThreads);
   const multiMachine = isConveneMobileBuild && environments.length > 1;
   const machineView = multiMachine && groupByMachine;
-  const viewSwitch =
-    multiMachine && shelfPreferencesLoaded && !searching ? (
-      <ThreadListViewSwitch
-        byMachine={machineView}
-        byProject={boringSidebarEnabled}
-        onChange={setGroupByMachine}
-      />
-    ) : null;
   const {
     machineHeaders,
     projectFolders,
@@ -972,7 +962,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 drawDistance={500}
                 estimatedItemSize={64}
                 maintainVisibleContentPosition={maintainVisibleContentPosition}
-                ListHeaderComponent={viewSwitch}
                 extraData={listExtraData}
                 getItemType={(item) =>
                   item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type
@@ -1029,10 +1018,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         }}
       >
         {listItems.length === 0 ? (
-          <View className="flex-1 justify-center">
-            {viewSwitch}
-            {listEmpty}
-          </View>
+          <View className="flex-1 justify-center">{listEmpty}</View>
         ) : (
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
             <GestureDetector gesture={sidebarScrollGesture}>
@@ -1046,7 +1032,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 drawDistance={500}
                 estimatedItemSize={64}
                 maintainVisibleContentPosition={maintainVisibleContentPosition}
-                ListHeaderComponent={viewSwitch}
                 extraData={listExtraData}
                 getItemType={(item) =>
                   item.type === "list-thread" ? `list-thread:${item.item.variant}` : item.type

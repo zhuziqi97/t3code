@@ -24,7 +24,11 @@ export function ScrollComposeButton(props: {
       className={props.className}
       style={[{ left: 20 }, props.style, { height: size }]}
     >
-      <Animated.View layout={resize} style={{ alignSelf: "flex-end", maxWidth: "100%" }}>
+      <Animated.View
+        pointerEvents="box-none"
+        layout={resize}
+        style={{ alignSelf: "flex-end", maxWidth: "100%" }}
+      >
         <Pressable
           onPress={props.onPress}
           accessibilityRole="button"

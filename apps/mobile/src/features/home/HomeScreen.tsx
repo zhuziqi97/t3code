@@ -103,7 +103,6 @@ import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layou
 import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
-  ThreadListViewSwitch,
   ThreadListPendingRow,
   ThreadListRow,
   ThreadListSettledShelfHeader,
@@ -490,7 +489,6 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfExpanded,
     boringSidebarEnabled,
     groupByMachine,
-    setGroupByMachine,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
@@ -503,14 +501,6 @@ export function HomeScreen(props: HomeScreenProps) {
   const listedThreadGroups = readListedThreadGroups(props.threads);
   const multiMachine = isConveneMobileBuild && props.environments.length > 1;
   const machineView = multiMachine && groupByMachine;
-  const viewSwitch =
-    multiMachine && shelfPreferencesLoaded && !hasSearchQuery ? (
-      <ThreadListViewSwitch
-        byMachine={machineView}
-        byProject={boringSidebarEnabled}
-        onChange={setGroupByMachine}
-      />
-    ) : null;
   const {
     machineHeaders,
     projectFolders,
@@ -665,15 +655,15 @@ export function HomeScreen(props: HomeScreenProps) {
         scopedProjectGroup !== null ||
         (threadListLayout.projectFolders?.length ?? 0) > 0));
   const listMounted = hasAnyThreads && (Platform.OS !== "android" || threadListItems.length > 0);
-  // Reserve the visible button outside the viewport. Only the remaining clearance scrolls.
-  const fabClearance = listMounted && fabTop !== undefined ? fabTop + 8 : 0;
+  // Keep the list full-height so rows scroll behind the floating compose button, while padding
+  // lets the last row clear the button and any bottom notice cleanly.
   const bottomClearance =
     Platform.OS === "ios"
       ? iosBottomClearance
       : floatingTabsEnabled && workspace
         ? workspace.bottomClearance
-        : Math.max(insets.bottom, 16);
-  const listPaddingBottom = Math.max(0, Math.max(noticeClearance, bottomClearance) - fabClearance);
+        : Math.max(insets.bottom, 16, fabTop !== undefined ? fabTop + 16 : 0);
+  const listPaddingBottom = Math.max(noticeClearance, bottomClearance);
   // Android unmounts the list for an empty search. A remount measures rows afresh, so a pixel
   // offset drifts; anchor on the row that was at the top when returning to the unfiltered list.
   const [lastListMounted, setLastListMounted] = useState(listMounted);
@@ -1063,7 +1053,6 @@ export function HomeScreen(props: HomeScreenProps) {
               }}
             >
               <View className="w-full max-w-[430px]">
-                {viewSwitch}
                 <EmptyState
                   title={emptyState.title}
                   detail={emptyState.detail}
@@ -1115,7 +1104,6 @@ export function HomeScreen(props: HomeScreenProps) {
   const listHeader = (
     <>
       {topSpacer}
-      {viewSwitch}
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
@@ -1194,7 +1182,6 @@ export function HomeScreen(props: HomeScreenProps) {
               className="flex-1 items-center justify-center px-4"
               style={{ paddingBottom: insets.bottom }}
             >
-              {viewSwitch}
               {listEmpty}
             </View>
             {recentSearchesOverlay}
@@ -1210,7 +1197,6 @@ export function HomeScreen(props: HomeScreenProps) {
       <ScreenContent surface="screen">
         <View
           ref={bindContainer}
-          style={fabClearance ? { marginBottom: fabClearance, overflow: "hidden" } : undefined}
           className={cn("flex-1", Platform.OS !== "android" && contentBackground)}
         >
           <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
