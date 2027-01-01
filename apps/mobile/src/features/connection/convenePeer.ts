@@ -41,7 +41,7 @@ export async function openMobileRoute(input: {
   const current = () => !signal.aborted && input.current();
   const cloud = () => {
     if (!current()) throw new Error("Connection cancelled");
-    return api.openStrictCloud(runner.runner_id, token, current);
+    return api.openStrictCloud(runner.runner_id, token, current, signal);
   };
   if (!peer || !environmentId || !runner.online || !runner.capabilities?.includes("P2P_V1"))
     return cloud();

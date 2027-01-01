@@ -69,9 +69,9 @@ export class ConveneDesktopHttpError extends Schema.TaggedError<ConveneDesktopHt
   },
 ) {
   get unavailableAt() {
-    return this.status === 503 && (this.stage === "open" || this.stage === "activation")
-      ? this.stage
-      : undefined;
+    if (this.status < 500 || this.stage === "refresh") return undefined;
+    if (this.stage === "open" && this.cloudOpenNotStarted) return "relay" as const;
+    return this.stage;
   }
 
   override get message() {
@@ -172,6 +172,7 @@ export function conveneDesktopApi(base: string) {
             token,
           }),
         () => !signal?.aborted,
+        signal,
       );
       const sessionId = decodeSessionId(payload);
       try {

@@ -156,7 +156,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: messages(msg("Could not reconnect environment")),
+            title: `${activeEnvironment.label} · ${messages(msg("Could not reconnect environment"))}`,
             description: desktopComputerFailureText(reason, gt),
           }),
         );

@@ -380,7 +380,12 @@ export function conveneApi(base: string) {
       fetchConvene(root + "/runners/close", { session_id }, token),
     logout: (device_id: string, refresh_token: string) =>
       fetchConvene(root + "/logout", { device_id, refresh_token }),
-    openStrictCloud: async (runnerId: string, token: string, current = () => true) => {
+    openStrictCloud: async (
+      runnerId: string,
+      token: string,
+      current = () => true,
+      signal?: AbortSignal,
+    ) => {
       const route = await openConveneCloud(
         () =>
           fetchConvene<OpenRoute>(
@@ -389,6 +394,7 @@ export function conveneApi(base: string) {
             token,
           ),
         current,
+        signal,
       );
       try {
         if (!current()) throw new Error("Connection cancelled");

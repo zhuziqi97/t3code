@@ -66,13 +66,36 @@ const make = Effect.gen(function* () {
         }),
       );
       if (result === null) return { type: "pending" as const };
-    } else if (input.operation === "disconnect") {
-      yield* platform.disconnect;
-    } else if (input.operation === "disconnect-local") {
-      yield* platform.disconnectLocal;
-    } else {
-      yield* platform.reconnect;
+      // Credential changes wake the connection worker asynchronously.
+      const status = yield* connection.status;
+      return {
+        type: "status" as const,
+        status:
+          status.runnerId === result.runnerId && status.baseUrl === result.baseUrl
+            ? status
+            : {
+                platformUrls: status.platformUrls,
+                phase: "connecting" as const,
+                baseUrl: result.baseUrl,
+                runnerId: result.runnerId,
+                error: null,
+              },
+      };
     }
+    if (input.operation === "disconnect" || input.operation === "disconnect-local") {
+      yield* input.operation === "disconnect" ? platform.disconnect : platform.disconnectLocal;
+      return {
+        type: "status" as const,
+        status: {
+          platformUrls: (yield* connection.status).platformUrls,
+          phase: "unpaired" as const,
+          baseUrl: null,
+          runnerId: null,
+          error: null,
+        },
+      };
+    }
+    yield* platform.reconnect;
     return { type: "status" as const, status: yield* connection.status };
   });
   return ConveneSettings.of({

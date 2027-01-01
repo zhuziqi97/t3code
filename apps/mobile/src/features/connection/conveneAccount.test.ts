@@ -343,6 +343,8 @@ it("retries one confirmed unstarted CLOUD open and never replays an ambiguous ac
       stopped,
     );
   const pending = refresh();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(opens).toBe(1);
   await vi.advanceTimersByTimeAsync(2000);
   await pending;
   expect(await refresh()).toEqual(new Map([[fallbackRunner, 503]]));

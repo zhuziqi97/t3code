@@ -33,13 +33,21 @@ const canRetryCloudOpen = Schema.is(
 );
 
 // Only the platform can confirm cleanup before issuing a handoff. Activation is single-use.
-export async function openConveneCloud<T>(open: () => Promise<T>, current: () => boolean) {
+export async function openConveneCloud<T>(
+  open: () => Promise<T>,
+  current: () => boolean,
+  signal?: AbortSignal,
+) {
+  if (signal?.aborted || !current()) throw new Error("Connection cancelled");
   try {
     return await open();
   } catch (error) {
     if (!canRetryCloudOpen(error) || !current()) throw error;
-    await Effect.runPromise(Effect.sleep("2 seconds"));
-    if (!current()) throw error;
+    // The Runner waits three seconds before its first handoff retry. Leave time for READY.
+    await Effect.runPromise(Effect.sleep("5 seconds"), { signal }).catch(() => {
+      throw error;
+    });
+    if (signal?.aborted || !current()) throw error;
     return open();
   }
 }

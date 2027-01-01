@@ -165,6 +165,13 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   const leaseCapable = negotiated(CONVENE_SESSION_LEASE_CAPABILITY);
   const noHeartbeat = negotiated(CONVENE_NO_HEARTBEAT_CAPABILITY);
   recordResume(ready.RESUME_TOKEN, leaseCapable);
+  yield* Effect.logInfo("Convene relay control ready", {
+    sourceConnectionId: sourceId,
+    relayConnectionId: ready.CONNECTION_ID,
+    resumed: "RESUME_TOKEN" in credential,
+    noHeartbeat,
+    leaseCapable,
+  });
 
   const heartbeat = noHeartbeat ? undefined : yield* ConveneControlHeartbeat.make();
   if (heartbeat) yield* heartbeat.start;
@@ -267,6 +274,7 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
       offer = { url: resume.url, credential: { RESUME_TOKEN: resume.token } };
     } else {
       if (connectionId === null) continue;
+      const startedAt = yield* Clock.currentTimeMillis;
       const ticket = yield* Effect.raceFirst(
         Effect.result(
           platform
@@ -281,6 +289,15 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
         sourceChanged(connectionId),
       );
       if (ticket === null) continue;
+      yield* Effect.logInfo("Convene relay handoff", {
+        sourceConnectionId: connectionId,
+        elapsedMs: (yield* Clock.currentTimeMillis) - startedAt,
+        outcome: ticket._tag === "Success" ? "granted" : ticket.failure._tag,
+        status:
+          ticket._tag === "Failure" && ticket.failure._tag === "ConvenePlatformError"
+            ? ticket.failure.status
+            : undefined,
+      });
       if (ticket._tag === "Failure") {
         if (
           ticket.failure._tag === "ConvenePlatformError" &&

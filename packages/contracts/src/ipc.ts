@@ -1213,10 +1213,17 @@ export const DesktopConveneConnectionSchema = Schema.Struct({
 });
 export type DesktopConveneConnection = typeof DesktopConveneConnectionSchema.Type;
 
+export const DesktopConveneFailureStage = Schema.Literals([
+  "list",
+  "close",
+  "open",
+  "relay",
+  "activation",
+]);
 export const DesktopConveneOpenResultSchema = Schema.NullOr(
   Schema.Union([
     DesktopConveneConnectionSchema,
-    Schema.Struct({ unavailableAt: Schema.Literals(["open", "activation"]) }),
+    Schema.Struct({ unavailableAt: DesktopConveneFailureStage }),
   ]),
 );
 export type DesktopConveneOpenResult = typeof DesktopConveneOpenResultSchema.Type;

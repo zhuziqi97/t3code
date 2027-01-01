@@ -1,4 +1,4 @@
-import { type ConvenePairing } from "@t3tools/contracts/convene";
+import { type ConvenePairing, type ConveneStatus } from "@t3tools/contracts/convene";
 import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg, useGT } from "gt-react";
 import { useTranslate } from "../../i18n";
@@ -6,7 +6,7 @@ import { useAtomValue } from "@effect/atom-react";
 
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CopyIcon, LoaderCircleIcon } from "lucide-react";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 
@@ -42,7 +42,14 @@ function ConveneConnectionPanelContent({ environmentId, computerName }: PanelPro
   const t = useTranslate();
   const urlId = useId();
   const result = useConveneStatus(environmentId);
-  const status = AsyncResult.isSuccess(result) ? result.value : null;
+  const subscribed = AsyncResult.isSuccess(result) ? result.value : null;
+  const [receipt, setReceipt] = useState<{
+    previous: ConveneStatus | null;
+    status: ConveneStatus;
+  } | null>(null);
+  // A fresh snapshot wins even if another client unpaired while this one was offline.
+  if (receipt && subscribed && subscribed !== receipt.previous) setReceipt(null);
+  const status = receipt?.status ?? subscribed;
   const permitted = useAtomValue(conveneEnvironment.manage.permissionAtom(environmentId));
   const manage = useAtomCommand(conveneEnvironment.manage, { reportFailure: false });
   const platformUrls = status?.platformUrls ?? [];
@@ -61,6 +68,7 @@ function ConveneConnectionPanelContent({ environmentId, computerName }: PanelPro
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const paired = status?.runnerId !== null && status?.runnerId !== undefined;
+  if (subscribed?.runnerId != null && pairing) setPairing(null);
   if (removal && (removal.runnerId !== status?.runnerId || removal.baseUrl !== status.baseUrl))
     setRemoval(null);
   if (status?.runnerId === null && addressDraft !== null) setAddressDraft(null);
@@ -103,6 +111,14 @@ function ConveneConnectionPanelContent({ environmentId, computerName }: PanelPro
     );
     return () => window.clearTimeout(timer);
   }, [pairing, paired]);
+  const exchange = useEffectEvent((baseUrl: string, deviceCode: string) =>
+    manage({ environmentId, input: { operation: "exchange", baseUrl, deviceCode } }),
+  );
+  const acceptExchange = useEffectEvent((status: ConveneStatus) => {
+    if (subscribed?.runnerId == null) setReceipt({ previous: subscribed, status });
+    setPairing(null);
+  });
+  const reportCheckFailure = useEffectEvent(() => setError(t("convene.connection.checkFailed")));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Server-directed pairing exchanges stop on cancellation, expiry, errors, or revoked permission.
   useEffect(() => {
     if (!pairing || paired || expired || error || !permitted) return;
@@ -113,14 +129,7 @@ function ConveneConnectionPanelContent({ environmentId, computerName }: PanelPro
         setExpired(true);
         return;
       }
-      const response = await manage({
-        environmentId,
-        input: {
-          operation: "exchange",
-          baseUrl: pairing.baseUrl,
-          deviceCode: pairing.value.device_code,
-        },
-      });
+      const response = await exchange(pairing.baseUrl, pairing.value.device_code);
       if (cancelled) return;
       if (response._tag === "Failure") {
         const cause = squashAtomCommandFailure(response);
@@ -132,11 +141,11 @@ function ConveneConnectionPanelContent({ environmentId, computerName }: PanelPro
           code === "RUNNER_PAIRING_CONSUMED"
         )
           setExpired(true);
-        else setError(t("convene.connection.checkFailed"));
+        else reportCheckFailure();
         return;
       }
       if (response.value.type === "status") {
-        setPairing(null);
+        acceptExchange(response.value.status);
         return;
       }
       timer = window.setTimeout(poll, pairing.value.interval * 1000);
@@ -146,7 +155,7 @@ function ConveneConnectionPanelContent({ environmentId, computerName }: PanelPro
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pairing, paired, expired, error, permitted, manage, environmentId, t]);
+  }, [pairing, paired, expired, error, permitted]);
   const copy = async (kind: "code" | "link") => {
     if (!pairing) return;
     setCopyError(null);
@@ -189,6 +198,8 @@ function ConveneConnectionPanelContent({ environmentId, computerName }: PanelPro
       setCopyError(null);
     } else if (response.value.type === "status") {
       setPairing(null);
+      if (input.operation === "disconnect" || input.operation === "disconnect-local")
+        setReceipt(null);
       if (input.operation === "change-address") setAddressDraft(null);
     }
   };

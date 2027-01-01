@@ -6,7 +6,9 @@ import {
   BearerConnectionProfile,
   BearerConnectionTarget,
 } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import * as Option from "effect/Option";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { expect, it, vi } from "vite-plus/test";
@@ -122,6 +124,10 @@ const replacement = {
 
 it("replaces a stale managed route once without retrying a saved alternate", async () => {
   using fixture = setup();
+  const target = scopeThreadRef(environmentId, ThreadId.make("offline"));
+  const drafts = useComposerDraftStore.getState();
+  using _draft = { [Symbol.dispose]: () => drafts.clearComposerContent(target) };
+  drafts.setPrompt(target, "unsent");
   using ordinary = vi.spyOn(environmentCatalog.retryNow, "run").mockReturnValue(Effect.void);
   using register = vi
     .spyOn(connectConveneComputer, "run")
@@ -133,8 +139,10 @@ it("replaces a stale managed route once without retrying a saved alternate", asy
   const retry = screen.getByRole("button", { name: "Reconnect", exact: true });
   await retry.click();
   await expect.element(retry).toBeDisabled();
+  drafts.setPrompt(target, "edited while reconnecting");
   pending.resolve(replacement);
   await expect.element(retry).toBeEnabled();
+  expect(drafts.getComposerDraft(target)?.prompt).toBe("edited while reconnecting");
   expect(bridge.open).toHaveBeenCalledExactlyOnceWith({
     runnerId: "runner",
     expectedDeviceId: "device",
@@ -172,6 +180,7 @@ it("refuses ambiguous, foreign and denied routes and cleans up only its own fail
   bridge.open
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ unavailableAt: "open" })
+    .mockResolvedValueOnce({ unavailableAt: "relay" })
     .mockResolvedValueOnce({ unavailableAt: "activation" })
     .mockResolvedValueOnce({ ...replacement, connectionId: foreign })
     .mockResolvedValueOnce(replacement);
@@ -179,17 +188,25 @@ it("refuses ambiguous, foreign and denied routes and cleans up only its own fail
   for (const description of [
     "访问此电脑的请求被拒绝。",
     "无法建立会话，请稍后再连接。",
+    "云中继暂时不可用，请稍后再连接。",
     "会话激活失败，请稍后再连接。",
   ]) {
     await retry.click();
     await expect.element(retry).toBeEnabled();
-    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description }));
+    expect(toast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: expect.stringContaining("Desk"), description }),
+    );
   }
   for (let i = 0; i < 2; i++) {
     await retry.click();
     await expect.element(retry).toBeEnabled();
   }
-  expect(bridge.open).toHaveBeenCalledTimes(5);
+  expect(bridge.open).toHaveBeenCalledTimes(6);
+  expect(toast).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      description: "无法验证或注册此电脑，请在 Convene 设置中核对目标电脑。",
+    }),
+  );
   expect(register).toHaveBeenCalledOnce();
   expect(bridge.close).toHaveBeenCalledExactlyOnceWith("runner", replacement.httpBaseUrl);
   expect(ordinary).not.toHaveBeenCalled();

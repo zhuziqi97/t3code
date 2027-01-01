@@ -311,6 +311,8 @@ export default function PdfViewer(props: {
   if (reconnects !== props.reconnects) {
     setReconnects(props.reconnects);
     if (pdf === null && downloadTooLarge === null && incorrectPassword === null) {
+      // The replacement session can arrive before its signed file URL.
+      setRetrying(true);
       setSrc(props.src);
       setError(null);
       setRevision(revision + 1);

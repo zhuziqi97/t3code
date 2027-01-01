@@ -433,8 +433,13 @@ it("copies the code and complete link, opens the same link and completes automat
     }),
   );
   await advance(5000);
-  await setStatus(pairedStatus);
   expect(container.textContent).toContain("Connecting to Convene");
+  expect(container.textContent).not.toContain("Connect Convene");
+  await advance(5000);
+  await setStatus({ ...pairedStatus, phase: "offline" });
+  expect(container.textContent).toContain("Convene is offline");
+  await setStatus({ ...pairedStatus, phase: "online" });
+  expect(container.textContent).toContain("Connected to Convene");
   expect(container.textContent).toContain("Unpair computer");
   await advance(30000);
   expect(exchanges()).toHaveLength(2);
@@ -442,6 +447,35 @@ it("copies the code and complete link, opens the same link and completes automat
   expect(container.textContent).toContain("Connect Convene");
   expect(container.textContent).not.toContain("Unpair computer");
   open.mockRestore();
+});
+
+it("does not exchange a consumed code again after the subscription pairs and unpairs first", async () => {
+  await using _lifecycle = await setupLifecycle();
+  await pair();
+  const exchange = Promise.withResolvers<ManageResult>();
+  model.manage.mockReturnValueOnce(exchange.promise);
+  await advance(5000);
+  await setStatus(connectedStatus);
+  await setStatus(initialStatus);
+  await act(() =>
+    exchange.resolve(AsyncResult.success({ type: "status", status: connectedStatus })),
+  );
+  await advance(5000);
+  expect(exchanges()).toHaveLength(1);
+  expect(container.textContent).toContain("Connect Convene");
+});
+
+it("accepts a fresh unpaired snapshot even when the paired subscription was missed", async () => {
+  await using _lifecycle = await setupLifecycle();
+  await pair();
+  model.manage.mockResolvedValueOnce(
+    AsyncResult.success({ type: "status", status: { ...connectedStatus, phase: "connecting" } }),
+  );
+  await advance(5000);
+  expect(container.textContent).toContain("Connecting to Convene");
+  await setStatus({ ...initialStatus, platformUrls: [] });
+  expect(container.textContent).toContain("Connect Convene");
+  expect(container.textContent).not.toContain("Unpair computer");
 });
 
 it("stops checking when cancelled, expires without further exchanges and can request a fresh code", async () => {
@@ -493,6 +527,7 @@ it("does not overlap slow exchanges and stops the timer when unmounted", async (
     }),
   );
   await advance(5000);
+  await act(() => changeLanguage("zh"));
   await advance(10000);
   expect(exchanges()).toHaveLength(1);
   await act(async () => root.rerender(null));

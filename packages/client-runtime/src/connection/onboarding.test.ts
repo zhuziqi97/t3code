@@ -633,6 +633,19 @@ describe("connection onboarding", () => {
           desktopTxy: "only",
           conveneNoHeartbeat: true,
         });
+        const replacement = {
+          ...input,
+          expectedEnvironmentId: id,
+          httpBaseUrl: "http://127.0.0.1:42001/session/",
+          accessToken: "convene-desktop-local-replacement",
+        };
+        yield* onboarding.registerTxy(replacement);
+        expect(connectionRoutes((yield* read)!)).toHaveLength(1);
+        expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({
+          httpBaseUrl: replacement.httpBaseUrl,
+          conveneNoHeartbeat: true,
+        });
+        expect(cleared).toEqual([]);
         yield* registry.closeTxy(id, input.connectionId);
         expect(yield* read).toBeUndefined();
         expect(cleared).toEqual([]);

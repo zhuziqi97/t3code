@@ -1,10 +1,11 @@
 import type { ConveneRunner } from "@t3tools/client-runtime/convene-computer-directory";
 import { CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY } from "@t3tools/contracts/convene";
-import type {
-  DesktopConveneAccount as Account,
-  DesktopConveneComputer,
-  DesktopConveneConnection,
-  DesktopConveneOpenComputer,
+import {
+  type DesktopConveneAccount as Account,
+  type DesktopConveneComputer,
+  type DesktopConveneConnection,
+  DesktopConveneFailureStage,
+  type DesktopConveneOpenComputer,
 } from "@t3tools/contracts/ipc";
 import { ConvenePeerUnavailable, openConvenePeer } from "@t3tools/shared/convenePeer";
 import * as Clock from "effect/Clock";
@@ -38,7 +39,7 @@ export class DesktopConveneAccountError extends Schema.TaggedError<DesktopConven
   {
     detail: Schema.String,
     denied: Schema.optionalKey(Schema.Boolean),
-    unavailableAt: Schema.optionalKey(Schema.Literals(["open", "activation"])),
+    unavailableAt: Schema.optionalKey(DesktopConveneFailureStage),
   },
 ) {
   override get message() {

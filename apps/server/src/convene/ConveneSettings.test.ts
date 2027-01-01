@@ -494,7 +494,16 @@ it.effect(
         status: 200,
         body: { success: true, data: { runner_id: "runner", refresh_credential: "credential" } },
       };
-      assert.equal((yield* settings.manage(input)).type, "status");
+      assert.deepEqual(yield* settings.manage(input), {
+        type: "status",
+        status: {
+          phase: "connecting",
+          runnerId: "runner",
+          baseUrl: input.baseUrl,
+          platformUrls: [],
+          error: null,
+        },
+      });
       assert.deepEqual(JSON.parse(new TextDecoder().decode(saved)), {
         baseUrl: "http://localhost",
         runnerId: "runner",

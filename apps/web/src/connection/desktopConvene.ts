@@ -1,10 +1,16 @@
 import type { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopBridge } from "@t3tools/contracts/ipc";
+import type { DesktopBridge, DesktopConveneFailureStage } from "@t3tools/contracts/ipc";
 import type { useGT } from "gt-react";
 
-export type DesktopComputerFailure = "denied" | "open" | "activation" | "connect" | "disconnect";
+export type DesktopComputerFailure =
+  | typeof DesktopConveneFailureStage.Type
+  | "denied"
+  | "register"
+  | "enable"
+  | "connect"
+  | "disconnect";
 
 export function desktopComputerFailureText(
   reason: DesktopComputerFailure,
@@ -13,10 +19,20 @@ export function desktopComputerFailureText(
   switch (reason) {
     case "denied":
       return gt`Access to this computer was denied.`;
+    case "list":
+      return gt`Could not check this computer’s availability. Try connecting again.`;
+    case "close":
+      return gt`Could not close the previous session. Try connecting again.`;
+    case "relay":
+      return gt`The cloud relay is unavailable. Try connecting again later.`;
     case "open":
       return gt`Could not start a session. Try connecting again later.`;
     case "activation":
       return gt`The session could not be activated. Try connecting again later.`;
+    case "register":
+      return gt`Could not verify or register this computer. Check the target in Convene settings.`;
+    case "enable":
+      return gt`Could not enable this computer. Check its connection in settings.`;
     case "disconnect":
       return gt`Could not disconnect. Refresh to check the session.`;
     case "connect":
@@ -62,6 +78,7 @@ export async function openDesktopComputer(input: {
       if (route === null) return "denied" as const;
       if ("unavailableAt" in route) return route.unavailableAt;
       if (route.connectionId !== connectionId) throw new Error("Desktop connection changed.");
+      let stage: DesktopComputerFailure = "register";
       try {
         const { signal } = controller;
         signal.throwIfAborted();
@@ -71,11 +88,13 @@ export async function openDesktopComputer(input: {
         );
         signal.throwIfAborted();
         if (result._tag !== "Success") throw new Error("Desktop connection failed.");
+        stage = "enable";
         await input.enable(result.value);
+        signal.throwIfAborted();
         return { environmentId: result.value };
-      } catch (error) {
+      } catch {
         await bridge.close(runnerId, route.httpBaseUrl).catch(() => {});
-        throw error;
+        return controller.signal.aborted ? ("denied" as const) : stage;
       }
     } finally {
       unsubscribe();

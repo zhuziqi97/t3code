@@ -192,6 +192,7 @@ it("uses Shift+Enter to go backward through matching PDF pages", async () => {
 
 it("offers to load a large remote PDF and reports an unavailable PDF separately", async () => {
   const url = "https://files.example.test/planning.pdf";
+  const renewed = url + "?session=new";
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(
     async () =>
       new Response(testPdf(), {
@@ -200,7 +201,7 @@ it("offers to load a large remote PDF and reports an unavailable PDF separately"
   );
   const originalFetch = globalThis.fetch;
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-    input === url ? fetch(input, init) : originalFetch(input, init),
+    input === url || input === renewed ? fetch(input, init) : originalFetch(input, init),
   );
   try {
     await using screen = await render(
@@ -237,9 +238,17 @@ it("offers to load a large remote PDF and reports an unavailable PDF separately"
     await expect
       .element(screen.getByRole("button", { name: "Load anyway" }))
       .not.toBeInTheDocument();
-    // The document had not loaded when the connection came back.
+    // The new session is ready before the replacement file URL.
+    fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
     await screen.rerender(<PdfViewer key="missing" src={url} title="Missing PDF" reconnects={1} />);
+    await expect
+      .element(screen.getByText("This file is unavailable.", { exact: true }))
+      .toBeVisible();
+    await screen.rerender(
+      <PdfViewer key="missing" src={renewed} title="Missing PDF" reconnects={1} />,
+    );
     await expect.element(screen.getByRole("button", { name: "Load anyway" })).toBeVisible();
+    expect(fetch).toHaveBeenLastCalledWith(renewed, expect.anything());
 
     fetch
       .mockResolvedValueOnce(new Response(null, { status: 413 }))

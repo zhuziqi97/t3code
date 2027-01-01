@@ -66,6 +66,7 @@ it("keeps other computers after denial or a temporary failure without replaying 
   const { bridge } = fixture();
   bridge.open
     .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ unavailableAt: "relay" })
     .mockResolvedValueOnce({ unavailableAt: "open" })
     .mockResolvedValueOnce({ unavailableAt: "activation" });
   await using screen = await render(<DesktopConveneComputers bridge={bridge} environments={[]} />);
@@ -73,6 +74,10 @@ it("keeps other computers after denial or a temporary failure without replaying 
   await connect.click();
   await expect
     .element(screen.getByText("Home · Access to this computer was denied."))
+    .toBeVisible();
+  await connect.click();
+  await expect
+    .element(screen.getByText("Home · The cloud relay is unavailable. Try connecting again later."))
     .toBeVisible();
   await connect.click();
   await expect
@@ -84,9 +89,9 @@ it("keeps other computers after denial or a temporary failure without replaying 
       screen.getByText("Home · The session could not be activated. Try connecting again later."),
     )
     .toBeVisible();
-  expect(bridge.open).toHaveBeenCalledTimes(3);
+  expect(bridge.open).toHaveBeenCalledTimes(4);
   await screen.getByRole("button", { name: "Refresh" }).click();
-  expect(bridge.open).toHaveBeenCalledTimes(3);
+  expect(bridge.open).toHaveBeenCalledTimes(4);
   await expect.element(screen.getByText("Office")).toBeVisible();
 });
 

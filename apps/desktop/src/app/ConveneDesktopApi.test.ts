@@ -54,11 +54,11 @@ it.each([true, false])(
         "token",
         controller.signal,
       );
-      const failed = expect(opening).rejects.toMatchObject({ unavailableAt: "open" });
+      const failed = expect(opening).rejects.toMatchObject({ unavailableAt: "relay" });
       await vi.advanceTimersByTimeAsync(1000);
       expect(requests).toHaveBeenCalledOnce();
       if (cancel) controller.abort();
-      await vi.advanceTimersByTimeAsync(2000);
+      else await vi.advanceTimersByTimeAsync(4000);
       await failed;
       expect(requests).toHaveBeenCalledTimes(cancel ? 1 : 2);
     } finally {
@@ -117,5 +117,5 @@ it("keeps a directory 503 distinct from session failures without exposing upstre
   await expect(listing).rejects.toMatchObject({
     message: "Convene list failed (HTTP 503).",
   });
-  await expect(listing).rejects.toHaveProperty("unavailableAt", undefined);
+  await expect(listing).rejects.toHaveProperty("unavailableAt", "list");
 });
