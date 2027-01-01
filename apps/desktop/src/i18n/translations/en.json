@@ -150,5 +150,11 @@
   "1bbd1b98cf56b82f": "macOS blocked C3 Code from using your microphone",
   "a4c6ef2bc6dcf9cf": "macOS blocked C3 Code from using your camera",
   "881609e0bafba559": "C3 Code could not save this approval, so the page stays blocked. Check that the disk is not full and its data folder is writable, then try again.",
-  "ea6da3f0064f9e66": "Allow C3 Code in System Settings › Privacy & Security, then restart C3 Code."
+  "ea6da3f0064f9e66": "Allow C3 Code in System Settings › Privacy & Security, then restart C3 Code.",
+  "c42645113878665f": "A new version of C3 Code is ready to apply.",
+  "eeb2b8bca7acbbe9": ["C3 Code ", ["version"], " is ready to apply."],
+  "4f69d8f9c9c408c4": "This replaces the AppImage file on disk. C3 Code will not restart automatically; quit and reopen it when you're ready.",
+  "00170ec99e166656": "Install",
+  "0e25b27a9eb56df8": "Update installed",
+  "b9ec85e23d34610b": "Could not apply the AppImage update."
 }

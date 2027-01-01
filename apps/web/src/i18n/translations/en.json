@@ -11515,5 +11515,11 @@
   "c9856214c580ff3a": "Waiting for browser approval…",
   "276e88c62073914f": "Reopen browser",
   "15f15a19a0241bc1": "Sign in with Convene",
-  "edc051572ea9a7a0": "No computers are linked to this Convene account."
+  "edc051572ea9a7a0": "No computers are linked to this Convene account.",
+  "17c8cfe791825fab": "Update downloaded. Click to replace the AppImage.",
+  "02aefb8123fe5c43": ["Update ", ["version"], " downloaded. Click to replace the AppImage."],
+  "6e4724ebd4c52a2b": ["Replace the AppImage with update ", ["version"], " now?\n\nC3 Code will not restart automatically. Quit and reopen C3 Code when you're ready to use the new version."],
+  "1e6dce6a8de6e927": "Replace the AppImage with the downloaded update now?\n\nC3 Code will not restart automatically. Quit and reopen C3 Code when you're ready to use the new version.",
+  "0e25b27a9eb56df8": "Update installed",
+  "0ccc6e127f819ee6": ["Update ", ["version"], " has been applied to the AppImage. Quit and reopen C3 Code to finish updating."]
 }

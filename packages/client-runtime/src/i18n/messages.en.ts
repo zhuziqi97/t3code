@@ -700,6 +700,13 @@ export const en = {
   "update.platform.current":
     "This installation matches the version and build offered by your platform.",
   "update.platform.openFailed": "Could not open the platform download. Please try again.",
+  "update.platform.appImage.downloadFailed":
+    "Could not download and verify the AppImage update. Please try again.",
+  "update.platform.appImage.deltaVerified":
+    "AppImage update reconstructed from static delta and verified.",
+  "update.platform.appImage.fullVerified": "AppImage update downloaded in full and verified.",
+  "update.platform.appImage.applied":
+    "Update {{version}} has been applied to the AppImage. Quit and reopen C3 Code to finish updating.",
   "update.platform.unknownBuild":
     "The local build identity is unavailable. Check your platform downloads.",
   "common.later": "Later",

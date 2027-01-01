@@ -13,6 +13,11 @@ export function formatDesktopUpdateMessage(message: string, translate: TFunction
     "Your platform offers a different build of the same version.": "update.platform.revision",
     "Your platform offers an older version than this installation.": "update.platform.older",
     "Could not open the platform download. Please try again.": "update.platform.openFailed",
+    "Could not download and verify the AppImage update. Please try again.":
+      "update.platform.appImage.downloadFailed",
+    "AppImage update reconstructed from static delta and verified.":
+      "update.platform.appImage.deltaVerified",
+    "AppImage update downloaded in full and verified.": "update.platform.appImage.fullVerified",
     "The local build identity is unavailable. Check your platform downloads.":
       "update.platform.unknownBuild",
     "Automatic updates are not available because no update feed is configured.":
@@ -24,6 +29,11 @@ export function formatDesktopUpdateMessage(message: string, translate: TFunction
     "Automatic updates on Linux require the AppImage or the .deb package.": "update.disabled.linux",
   };
   if (fixed[message]) return translate(fixed[message]);
+  const applied =
+    /^Update (.+) has been applied to the AppImage\. Quit and reopen C3 Code to finish updating\.$/.exec(
+      message,
+    );
+  if (applied) return translate("update.platform.appImage.applied", { version: applied[1] });
   const busy =
     /^Cannot change the desktop update channel to (latest|nightly) while an update (check|download|install|channel) action is in progress\.$/.exec(
       message,

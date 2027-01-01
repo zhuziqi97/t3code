@@ -526,4 +526,10 @@ it("formats the exact channel and action templates emitted by the desktop update
   expect(formatDesktopUpdateMessage("Desktop update install action failed unexpectedly.", t)).toBe(
     "桌面更新的安装操作意外失败。",
   );
+  expect(
+    formatDesktopUpdateMessage(
+      "Update 0.1.18-3 has been applied to the AppImage. Quit and reopen C3 Code to finish updating.",
+      t,
+    ),
+  ).toBe("AppImage 已更新至 0.1.18-3。退出并重新打开 C3 Code 后即可使用新版。");
 });

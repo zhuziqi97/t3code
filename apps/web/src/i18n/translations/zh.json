@@ -11028,5 +11028,11 @@
   "c9856214c580ff3a": "正在等待浏览器授权…",
   "276e88c62073914f": "重新打开浏览器",
   "15f15a19a0241bc1": "使用 Convene 登录",
-  "edc051572ea9a7a0": "此 Convene 账号尚未关联电脑。"
+  "edc051572ea9a7a0": "此 Convene 账号尚未关联电脑。",
+  "17c8cfe791825fab": "更新已下载。点击替换 AppImage。",
+  "02aefb8123fe5c43": ["更新 ", ["version"], " 已下载。点击替换 AppImage。"],
+  "6e4724ebd4c52a2b": ["现在用更新 ", ["version"], " 替换 AppImage 吗？\n\nC3 Code 不会自动重启。需要使用新版时，请退出并重新打开。"],
+  "1e6dce6a8de6e927": "现在用已下载的更新替换 AppImage 吗？\n\nC3 Code 不会自动重启。需要使用新版时，请退出并重新打开。",
+  "0e25b27a9eb56df8": "更新已安装",
+  "0ccc6e127f819ee6": ["AppImage 已更新至 ", ["version"], "。退出并重新打开 C3 Code 后即可使用新版。"]
 }

@@ -167,13 +167,11 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
       yield* electronDialog.showMessageBox({
         type: result.completed ? "info" : "warning",
         title: result.completed ? m(msg("Update installed")) : t("menu.checkForUpdates"),
-        message:
-          result.state.message ??
-          (result.completed
-            ? m(
-                msg`Update ${{ version }} has been applied to the AppImage. Quit and reopen C3 Code to finish updating.`,
-              )
-            : m(msg("Could not apply the AppImage update."))),
+        message: result.state.message
+          ? formatDesktopUpdateMessage(result.state.message, t)
+          : result.completed
+            ? t("update.platform.appImage.applied", { version })
+            : m(msg("Could not apply the AppImage update.")),
         buttons: [t("common.ok")],
       });
       return;

@@ -11,6 +11,7 @@ import type {
   DesktopUpdateCheckResult,
   DesktopUpdateState,
 } from "@t3tools/contracts/ipc";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
 
@@ -574,6 +575,7 @@ describe("DesktopApplicationMenu", () => {
         const runLinuxMenuUpdate = (args: {
           readonly initial: DesktopUpdateState;
           readonly responses: Array<number>;
+          readonly language?: "zh";
           readonly onInstallConfirmed?: (version: string) => DesktopUpdateActionResult;
         }) =>
           Effect.gen(function* () {
@@ -641,7 +643,16 @@ describe("DesktopApplicationMenu", () => {
                   Layer.provideMerge(updatesLayer),
                   Layer.provideMerge(dialogLayer),
                   Layer.provideMerge(layerElectronApp),
-                  Layer.provideMerge(DesktopClientSettings.layerTest()),
+                  Layer.provideMerge(
+                    DesktopClientSettings.layerTest(
+                      args.language
+                        ? Option.some({
+                            ...DEFAULT_CLIENT_SETTINGS,
+                            languagePreference: args.language,
+                          })
+                        : Option.none(),
+                    ),
+                  ),
                   Layer.provideMerge(
                     DesktopEnvironment.layer({ ...environmentInput, platform: "linux" }).pipe(
                       Layer.provide(
@@ -662,7 +673,8 @@ describe("DesktopApplicationMenu", () => {
               }
             };
             collect(template);
-            const checkItem = allItems.find((item) => item.label === "Check for Updates...");
+            const checkLabel = args.language === "zh" ? "检查更新…" : "Check for Updates...";
+            const checkItem = allItems.find((item) => item.label === checkLabel);
             assert.isFunction(checkItem?.click);
             checkItem!.click!(
               {} as Electron.MenuItem,
@@ -721,6 +733,18 @@ describe("DesktopApplicationMenu", () => {
         assert.deepEqual(changed.confirmedVersions, ["0.1.18-3"]);
         assert.equal(changed.dialogs.length, 2);
         assert.include(changed.dialogs[1]!.message, "0.1.18-4");
+
+        const localized = yield* runLinuxMenuUpdate({
+          initial: downloadedState,
+          responses: [0, 0],
+          language: "zh",
+        });
+        assert.include(localized.dialogs[0]!.detail ?? "", "C3 Code 不会自动重启");
+        assert.equal(localized.dialogs[1]!.title, "更新已安装");
+        assert.equal(
+          localized.dialogs[1]!.message,
+          "AppImage 已更新至 0.1.18-3。退出并重新打开 C3 Code 后即可使用新版。",
+        );
       }),
   );
 });

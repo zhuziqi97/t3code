@@ -671,6 +671,11 @@ export const zh: Partial<Messages> = {
   "update.platform.older": "平台提供的版本低于当前安装版本。",
   "update.platform.current": "当前安装版本和构建与平台提供的一致。",
   "update.platform.openFailed": "无法打开平台下载入口，请重试。",
+  "update.platform.appImage.downloadFailed": "无法下载并验证 AppImage 更新，请重试。",
+  "update.platform.appImage.deltaVerified": "已用差分重建并验证 AppImage 更新。",
+  "update.platform.appImage.fullVerified": "已下载并验证完整 AppImage 更新。",
+  "update.platform.appImage.applied":
+    "AppImage 已更新至 {{version}}。退出并重新打开 C3 Code 后即可使用新版。",
   "update.platform.unknownBuild": "无法确认本机构建信息，请查看平台下载页。",
   "common.later": "稍后",
   "chat.timeline.fromQueue": "来自队列",
