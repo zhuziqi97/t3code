@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 
-export const DEFAULT_APPIMAGE_DELTA_MEMORY_MB = 1024;
+const DEFAULT_APPIMAGE_DELTA_MEMORY_MB = 1024;
 
 export interface AppImageDeltaOffer {
   readonly format: "zstd-patch";
