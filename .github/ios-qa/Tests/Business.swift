@@ -70,16 +70,20 @@ final class Business: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 30))
     }
 
-    @MainActor private func read(_ name: String, _ proof: String) async throws {
+    @MainActor private func copyFile(_ name: String, _ filename: String) async throws {
         try await openRoute(name + "/files")
         XCTAssertTrue(element(name + "-only.txt").waitForExistence(timeout: 30))
-        let written = proof == "written-b"
-        tap(element(written ? "once.txt" : "target.txt"))
+        tap(element(filename))
         tap(element(label("File actions", "文件操作")))
         let copy = element(label("Copy contents", "复制内容"))
         tap(copy)
-        try await host(name + (written ? "/result" : "/read"))
         XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor private func read(_ name: String, _ proof: String) async throws {
+        let written = proof == "written-b"
+        try await copyFile(name, written ? "once.txt" : "target.txt")
+        try await host(name + (written ? "/result" : "/read"))
         let image = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation,
                                   uniformTypeIdentifier: "public.png")
         image.name = "business-safe-" + proof
@@ -99,6 +103,7 @@ final class Business: XCTestCase {
         try await read("A", "file-a")
         try await pair("B")
         try await read("B", "file-b")
+        try await copyFile("B", "input.txt")
         try await openRoute("B/terminal")
         let show = element(label("Show keyboard", "显示键盘"))
         let dismiss = element(label("Dismiss keyboard", "收起键盘"))

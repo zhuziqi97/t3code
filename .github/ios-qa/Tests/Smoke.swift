@@ -79,7 +79,10 @@ final class Smoke: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    func testShare() {
+    func testShareChinese() { checkShare(chinese: true) }
+    func testShareEnglish() { checkShare(chinese: false) }
+
+    private func checkShare(chinese: Bool) {
         resultImage = "share-result"
         let host = XCUIApplication()
         host.launch()
@@ -102,8 +105,8 @@ final class Smoke: XCTestCase {
         target.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         let header = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label CONTAINS %@ OR label CONTAINS %@ OR label == %@ OR label == %@",
-            "Choose a project", "选择项目", "Start a task", "开始任务"
+            format: "label CONTAINS %@ OR label == %@",
+            chinese ? "选择项目" : "Choose a project", chinese ? "开始任务" : "Start a task"
         )).firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 90), "Missing incoming share screen")
         XCTAssertTrue(header.wait(for: \.isHittable, toEqual: true, timeout: 15),

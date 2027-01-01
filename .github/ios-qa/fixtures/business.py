@@ -48,6 +48,9 @@ def classify(stream, status):
                     break
 
 
+TERMINAL_INPUT = b"echo C3QA19 >> once.txt\n"
+
+
 class Machine:
     def __init__(self, root, name, port, stack, status, node):
         self.status = status
@@ -57,6 +60,8 @@ class Machine:
         self.project.mkdir(parents=True)
         (self.project / "target.txt").write_bytes(self.marker)
         (self.project / f"{name}-only.txt").touch()
+        if name == "B":
+            (self.project / "input.txt").write_bytes(TERMINAL_INPUT)
         self.once = self.project / "once.txt"
         self.once.touch()
         home = self.project.parent
@@ -113,7 +118,7 @@ class Machine:
 
 STEPS = ["A/form", "A/paste", "A/clear", "A/thread", "A/files", "A/read",
          "B/form", "B/paste", "B/clear", "B/thread", "B/files", "B/read",
-         "B/terminal", "B/ready", "B/check", "B/files", "B/result", "A/files", "A/read"]
+         "B/files", "B/terminal", "B/ready", "B/check", "B/files", "B/result", "A/files", "A/read"]
 
 
 def verify(machines):
@@ -162,7 +167,10 @@ def run(language, device, *command):
                         machine.shell_cwd.read_text().strip() == str(machine.project.resolve()))
                     if not report["terminalInProject"]:
                         raise RuntimeError("terminal outside project")
-                    sim("pbcopy", data=b"echo C3QA19 >> once.txt\n")
+                    # Replacing even identical bytes via simctl changes the paste source.
+                    report["terminalInputMatches"] = sim("pbpaste") == TERMINAL_INPUT
+                    if not report["terminalInputMatches"]:
+                        raise RuntimeError("terminal clipboard mismatch")
                     return
                 time.sleep(0.2)
             raise TimeoutError("terminal shell not ready")
@@ -175,6 +183,7 @@ def run(language, device, *command):
                         sim("pbcopy")
                         return
                 elif verify(machines):
+                    report["terminalBytes"] = {k: m.once.stat().st_size for k, m in machines.items()}
                     sim("pbcopy")
                     return
                 time.sleep(0.2)

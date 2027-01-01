@@ -29,6 +29,15 @@ if [[ $language == English ]]; then
   locale=en
   region=US
 fi
+if [[ $suite == Share ]]; then
+  # The system share sheet opens C3 outside the XCTest host's launch arguments.
+  xcrun simctl spawn "$device" defaults write NSGlobalDomain AppleLanguages -array "$locale"
+  xcrun simctl spawn "$device" defaults write NSGlobalDomain AppleLocale "${locale%%-*}_$region"
+  xcrun simctl shutdown "$device"
+  xcrun simctl bootstatus "$device" -b
+  xcrun simctl spawn "$device" defaults read NSGlobalDomain AppleLanguages >> "$out/device.txt"
+  xcrun simctl spawn "$device" defaults read NSGlobalDomain AppleLocale >> "$out/device.txt"
+fi
 xcrun simctl ui "$device" appearance "$appearance"
 echo "requested: $appearance" >> "$out/device.txt"
 xcrun simctl install "$device" "$bundle"
@@ -38,7 +47,7 @@ cmd=(xcodebuild test -project C3Acceptance.xcodeproj -scheme Acceptance
      -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO
      -testLanguage "$locale" -testRegion "$region"
      -resultBundlePath "$results" -quiet)
-if [[ $suite == Share ]]; then testcase=Smoke/testShare; fi
+if [[ $suite == Share ]]; then testcase="Smoke/testShare$language"; fi
 if [[ $suite == Business ]]; then
   export QA_EVIDENCE="$RUNNER_TEMP/$name-private"
   mkdir -p "$QA_EVIDENCE"
