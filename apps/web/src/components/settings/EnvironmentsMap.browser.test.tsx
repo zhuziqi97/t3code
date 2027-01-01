@@ -1,6 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
+import type { ConvenePeerTarget, PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -8,6 +9,7 @@ import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import type { EnvironmentPresentation } from "../../state/environments";
 import { EnvironmentsMap } from "./EnvironmentsMap";
 import { FleetDetails } from "./EnvironmentsMapDetails";
 import {
@@ -15,14 +17,47 @@ import {
   type FleetEnvironmentInput,
   fleetEnvironmentNodeId,
   fleetStacks,
+  isLinkEdge,
 } from "@t3tools/client-runtime/environments-map";
+
+const mocks = vi.hoisted(() => ({
+  environments: [] as EnvironmentPresentation[],
+  writable: new Set<EnvironmentId>(),
+  lookup:
+    vi.fn<
+      (request: {
+        environmentId: EnvironmentId;
+        input: { environmentIds: ReadonlyArray<EnvironmentId> };
+      }) => ReadonlyArray<ConvenePeerTarget>
+    >(),
+}));
 
 vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 vi.mock(import("../../cloud/publicConfig"), async (original) => ({
   ...(await original()),
   hasCloudPublicConfig: () => false,
 }));
-// One linked machine on the map, so a search can reach a node that is not this browser.
+vi.mock(import("@t3tools/client-runtime/state/peerLinks"), async (original) => {
+  const actual = await original();
+  const [Atom, AsyncResult] = await Promise.all([
+    import("effect/reactivity/Atom"),
+    import("effect/reactivity/AsyncResult"),
+  ]);
+  const emptyLinks = Atom.make(AsyncResult.success({ links: [] }));
+  const createPeerLinkEnvironmentAtoms: typeof actual.createPeerLinkEnvironmentAtoms = (
+    runtime,
+  ) => ({
+    ...actual.createPeerLinkEnvironmentAtoms(runtime),
+    list: () => emptyLinks,
+    conveneTargets: (request) => Atom.make(AsyncResult.success({ targets: mocks.lookup(request) })),
+  });
+  return { ...actual, createPeerLinkEnvironmentAtoms };
+});
+vi.mock(import("../../state/session"), async (original) => ({
+  ...(await original()),
+  useEnvironmentsWithScope: () => mocks.writable,
+}));
+
 vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useRelayEnvironmentDiscovery: () => ({
@@ -34,31 +69,44 @@ vi.mock(import("../../state/environments"), async (original) => ({
   }),
   useEnvironments: () => ({
     isReady: true,
-    environments: [
-      {
-        environmentId: EnvironmentId.make("desk"),
-        label: "Desk",
-        displayUrl: "http://localhost:12345",
-        relayManaged: false,
-        pinned: false,
-        entry: {
-          target: new PrimaryConnectionTarget({
-            environmentId: EnvironmentId.make("desk"),
-            label: "Desk",
-            httpBaseUrl: "http://localhost:12345",
-            wsBaseUrl: "ws://localhost:12345/ws",
-          }),
-          profile: Option.none(),
-          enabled: true,
-        },
-        connection: { phase: "connected", error: null, traceId: null },
-        refusedRouteIds: [],
-        serverConfig: null,
-      },
-    ],
+    environments:
+      mocks.environments.length > 0 ? mocks.environments : [savedMachine("desk", "Desk")],
     presentationById: new Map(),
   }),
 }));
+
+function savedMachine(
+  id: string,
+  label: string,
+  httpBaseUrl = "http://localhost:12345",
+): EnvironmentPresentation {
+  const environmentId = EnvironmentId.make(id);
+  return {
+    environmentId,
+    label,
+    displayUrl: httpBaseUrl,
+    relayManaged: false,
+    pinned: false,
+    entry: {
+      target: new PrimaryConnectionTarget({
+        environmentId,
+        label,
+        httpBaseUrl,
+        wsBaseUrl: httpBaseUrl.replace(/^http/, "ws") + "/ws",
+      }),
+      profile: Option.none(),
+      enabled: true,
+    },
+    connection: { phase: "connected", error: null, traceId: null },
+    refusedRouteIds: [],
+    serverConfig: {
+      environment: {
+        platform: { machine: "laptop" },
+        capabilities: { peerLinks: true, convenePeerTargetLookup: true },
+      },
+    } as ServerConfig,
+  };
+}
 
 const linkedAt = DateTime.makeUnsafe("2026-11-19T12:00:00.000Z");
 const hubLinks: ReadonlyArray<PeerLinkSummary> = Array.from({ length: 10 }, (_, index) => ({
@@ -88,6 +136,89 @@ const hub: FleetEnvironmentInput = {
 };
 
 describe("EnvironmentsMap", () => {
+  it.each([
+    ["available", false, true, true],
+    ["unavailable", true, true, true],
+    ["denied", true, true, false],
+    ["identity-mismatch", true, true, false],
+    ["available", false, false, false],
+  ] as const)(
+    "offers Link back based on the reverse Runner lookup %s, direct address %s, and access %s",
+    async (status, hasDirectAddress, canWrite, offersLinkBack) => {
+      const local = savedMachine(
+        `hub-${status}-${canWrite}`,
+        "Hub",
+        hasDirectAddress ? "https://hub.example" : undefined,
+      );
+      const box = savedMachine(`box-${status}-${canWrite}`, "Box");
+      mocks.environments = [local, box];
+      mocks.writable = new Set(
+        canWrite ? [local.environmentId, box.environmentId] : [box.environmentId],
+      );
+      mocks.lookup.mockReset();
+      mocks.lookup.mockReturnValue([{ environmentId: local.environmentId, status }]);
+      const graph = buildFleetGraph({
+        clientLabel: "This browser",
+        environments: [
+          {
+            ...hub,
+            environmentId: local.environmentId,
+            hasLinkAddress: hasDirectAddress,
+            canWriteAccess: canWrite,
+            outgoing: {
+              state: "loaded",
+              links: [{ ...hubLinks[0]!, environmentId: box.environmentId, label: box.label }],
+            },
+          },
+          {
+            ...hub,
+            environmentId: box.environmentId,
+            label: box.label,
+            hasLinkAddress: false,
+            outgoing: { state: "loaded", links: [] },
+          },
+        ],
+        now: linkedAt,
+      });
+      const edge = graph.edges.find(isLinkEdge)!;
+      const onLinkBack = vi.fn();
+      try {
+        await using _screen = await render(
+          <FleetDetails
+            graph={graph}
+            stacks={fleetStacks(graph, new Set())}
+            environments={mocks.environments}
+            connectProblem={null}
+            selection={{ kind: "edge", id: edge.id }}
+            found={null}
+            onSelect={() => {}}
+            onLinkFrom={() => {}}
+            onLinkBack={onLinkBack}
+            onToggleStack={() => {}}
+            renderSavedEnvironment={() => null}
+            renderConnectMachine={() => null}
+            onAddEnvironment={() => {}}
+          />,
+        );
+        const shortcut = page.getByRole("button", { name: "Link back…" });
+        if (offersLinkBack) {
+          await shortcut.click();
+          expect(onLinkBack).toHaveBeenCalledExactlyOnceWith(edge);
+          expect(mocks.lookup).toHaveBeenCalledWith({
+            environmentId: box.environmentId,
+            input: { environmentIds: [local.environmentId] },
+          });
+        } else {
+          await expect.element(shortcut).not.toBeInTheDocument();
+          expect(onLinkBack).not.toHaveBeenCalled();
+        }
+      } finally {
+        mocks.environments = [];
+        mocks.writable.clear();
+      }
+    },
+  );
+
   it("shows saved machines without a Connect offline warning when Connect is unavailable", async () => {
     await using _screen = await render(
       <EnvironmentsMap

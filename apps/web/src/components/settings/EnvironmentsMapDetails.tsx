@@ -15,7 +15,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import type { EnvironmentPresentation } from "~/state/environments";
 import type { AddEnvironmentPrefill } from "~/state/linkedThreadView";
-import { peerLinkEnvironment } from "~/state/peerLinks";
+import { peerLinkEnvironment, useLinkBackOffers } from "~/state/peerLinks";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useClientSettings } from "../../hooks/useSettings";
 import { accessConfig } from "../auth/ConnectAgentSurface";
@@ -31,7 +31,6 @@ import {
   type FleetLinkEdge,
   type FleetNode,
   type FleetStack,
-  fleetLinkBackOffered,
   fleetNameMatches,
   fleetSummary,
   fleetTwoWayLinks,
@@ -194,14 +193,19 @@ export function FleetDetails(props: FleetDetailsProps) {
         <div className={SECTION}>
           <p className="mb-3 text-muted-foreground">{gt`Two links, one each way.`}</p>
           <div className="space-y-4">
-            {[pair.forward, pair.back].map((link) => (
+            {(
+              [
+                [pair.forward, pair.back],
+                [pair.back, pair.forward],
+              ] as const
+            ).map(([link, reverse]) => (
               <LinkDetails
                 key={link.id}
                 edge={link}
                 sourceLabel={labelOf(link.from)}
                 targetLabel={labelOf(link.to)}
                 onSelect={selectWithin}
-                {...(fleetLinkBackOffered(graph, link)
+                {...(reverse.link.status === "expired"
                   ? { onLinkBack: () => props.onLinkBack(link) }
                   : {})}
               />
@@ -216,9 +220,7 @@ export function FleetDetails(props: FleetDetailsProps) {
             sourceLabel={labelOf(edge.from)}
             targetLabel={labelOf(edge.to)}
             onSelect={selectWithin}
-            {...(fleetLinkBackOffered(graph, edge)
-              ? { onLinkBack: () => props.onLinkBack(edge) }
-              : {})}
+            onLinkBack={() => props.onLinkBack(edge)}
           />
         </div>
       ) : stack ? (
@@ -847,12 +849,17 @@ function LinkDetails({
   readonly sourceLabel: string;
   readonly targetLabel: string;
   readonly onSelect: (focus: FleetFocus) => void;
-  /** Set where this app can link the target back to the source with no pasted code. */
+  /** Set when the reverse link is missing or expired. */
   readonly onLinkBack?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { link, health } = edge;
+  const linkBack = useLinkBackOffers(
+    edge.sourceEnvironmentId,
+    [link.environmentId],
+    onLinkBack !== undefined,
+  );
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const canUnlink = useAtomValue(
     peerLinkEnvironment.unlink.permissionAtom(edge.sourceEnvironmentId),
@@ -889,7 +896,7 @@ function LinkDetails({
           </button>
         </h3>
         <div className="flex items-center gap-2">
-          {onLinkBack ? (
+          {onLinkBack && linkBack.offerFor(link.environmentId).kind === "offered" ? (
             <Button size="xs" variant="outline" onClick={onLinkBack}>
               {gt({ context: "button: also link the second machine to the first one" })`Link back…`}
             </Button>

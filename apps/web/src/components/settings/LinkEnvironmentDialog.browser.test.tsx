@@ -1,4 +1,5 @@
 import { ANOTHER_ADDRESS, type LinkableMachine } from "@t3tools/client-runtime/link-request";
+import type { LinkThroughRoute } from "@t3tools/client-runtime/state/peerLinks";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { convenePeerUrl } from "@t3tools/contracts/peerLink";
 import * as Cause from "effect/Cause";
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   link: vi.fn(async (_request: unknown): Promise<unknown> => undefined),
   pairThrough: vi.fn(async (_request: unknown): Promise<unknown> => undefined),
   through: { allowed: false },
+  routes: new Map<EnvironmentId, LinkThroughRoute>(),
   machines: [] as LinkableMachine[],
 }));
 
@@ -40,7 +42,7 @@ vi.mock(import("~/state/peerLinks"), async (original) => {
       },
     },
     useLinkableMachines: () => mocks.machines,
-    useLinkThroughRoutes: (() => new Map()) as never,
+    useLinkThroughRoutes: () => mocks.routes,
     useLinkBackOffers: (() => ({
       sourceFor: () => null,
       offerFor: () => ({ kind: "none" }),
@@ -188,6 +190,36 @@ describe("LinkEnvironmentDialog", () => {
     });
     expect(linkInput()).not.toHaveProperty("alternateUrls");
   });
+
+  it.each(["denied", "identity-mismatch"] as const)(
+    "blocks another machine's code when the source lookup returns %s",
+    async (conveneStatus) => {
+      mocks.machines = [
+        {
+          environmentId: vmId,
+          label: "vm",
+          machine: "server",
+          connected: true,
+          connectOnly: false,
+          conveneStatus,
+          linked: false,
+          saved: null,
+          urls: [],
+        },
+      ];
+      mocks.routes.set(vmId, { ...through, urls: ["https://vm.other.example"] });
+      try {
+        await using _screen = await renderDialog({ choice: vmId, address: "", through });
+        await expect
+          .element(page.getByRole("button", { name: "Link", exact: true }))
+          .toBeDisabled();
+        expect(mocks.pairThrough).not.toHaveBeenCalled();
+      } finally {
+        mocks.machines = [];
+        mocks.routes.clear();
+      }
+    },
+  );
 
   it("keeps the Convene target but drops its code when switching to a typed address", async () => {
     mocks.machines = [

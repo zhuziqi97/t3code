@@ -126,6 +126,9 @@ const isLoopbackUrl = (url: string) => {
   return hostname !== undefined && isLocalLoopbackHost(hostname);
 };
 
+export const blocksAutomaticLinkRoute = (status: LinkableMachine["conveneStatus"]): boolean =>
+  status === "checking" || status === "denied" || status === "identity-mismatch";
+
 /**
  * The catalog's machines other than the thread's own, in catalog order, then those only T3
  * Connect knows. `links` are the thread environment's; an expired one no longer counts as
@@ -181,9 +184,7 @@ export function linkableMachines(input: {
         ...(conveneStatus === undefined ? {} : { conveneStatus }),
         urls: convene
           ? [convenePeerUrl(environment.environmentId)]
-          : conveneStatus === "checking" ||
-              conveneStatus === "denied" ||
-              conveneStatus === "identity-mismatch"
+          : blocksAutomaticLinkRoute(conveneStatus)
             ? []
             : [
                 ...new Set([

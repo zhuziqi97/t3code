@@ -1,5 +1,4 @@
 import type { ConnectionRouteKind, EnvironmentConnectionPhase } from "./connection/index.ts";
-import { linkBackOffer } from "./linkBatch.ts";
 import { peerLinkHealth, type PeerLinkHealth } from "./state/peerLinks.ts";
 import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -92,7 +91,6 @@ export type FleetNode =
       /** The client can mint a pairing code there itself, so linking to it asks for none. */
       readonly mintable: boolean;
       readonly canWriteAccess: boolean;
-      readonly hasLinkAddress: boolean;
     }
   | {
       readonly id: string;
@@ -207,7 +205,6 @@ export function buildFleetGraph(input: {
         environment.canWriteAccess &&
         environment.hasLinkAddress,
       canWriteAccess: environment.canWriteAccess,
-      hasLinkAddress: environment.hasLinkAddress,
     });
     for (const route of environment.routes) {
       const edgeId = `route:${id}:${route.id}`;
@@ -322,37 +319,6 @@ export const linkTroubleRank = (health: PeerLinkHealth) =>
 /** The health a two-way link's one label wears: that of the direction in more trouble. */
 export const worseLinkHealth = (left: PeerLinkHealth, right: PeerLinkHealth) =>
   linkTroubleRank(right) < linkTroubleRank(left) ? right : left;
-
-/**
- * Whether the map offers to link a one-way link's target back to its source: the same rule
- * the link dialogs use, read from what the map knows of the two machines.
- */
-export function fleetLinkBackOffered(graph: FleetGraph, edge: FleetLinkEdge): boolean {
-  const source = graph.nodes.find((node) => node.id === edge.from);
-  const target = graph.nodes.find((node) => node.id === edge.to);
-  if (source?.kind !== "environment" || target?.kind !== "environment") return false;
-  const offer = linkBackOffer({
-    source: {
-      environmentId: source.environmentId,
-      connected: source.phase === "connected",
-      writable: source.canWriteAccess,
-      urls: source.hasLinkAddress ? [""] : [],
-    },
-    target: {
-      connected: target.phase === "connected",
-      offersLinks: target.linking !== "off",
-      writable: target.canWriteAccess,
-      links:
-        target.outgoing === "loaded"
-          ? graph.edges
-              .filter(isLinkEdge)
-              .filter((other) => other.from === target.id)
-              .map((other) => other.link)
-          : null,
-    },
-  });
-  return offer.kind === "offered";
-}
 
 /**
  * The setup in two numbers. `links` is null when the total is not known: a list still loading,

@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/link-batch";
 import {
   ANOTHER_ADDRESS,
+  blocksAutomaticLinkRoute,
   type LinkableMachine,
   type LinkPairingInput,
   linkPairing,
@@ -432,7 +433,7 @@ export function LinkEnvironmentDialog({
   // Minting with this client's own session there comes first: it needs no third machine. A pasted
   // code wins over a route, even one that shows up after the paste.
   const throughCandidate =
-    manualAddress || pairingInput.pasted
+    manualAddress || pairingInput.pasted || blocksAutomaticLinkRoute(machine?.conveneStatus)
       ? null
       : (prefilledThrough ??
         (targetId === null || canMint ? null : (routes.get(targetId) ?? null)));
