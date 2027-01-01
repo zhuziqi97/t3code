@@ -133,11 +133,17 @@ jobs:
             optionsForFile: () => ({ hardenedRuntime: true, entitlements: RIGHTS }) });
           JS
           )
+          verify_team() {
+            local info
+            info=$(codesign -dv --verbose=4 "$1" 2>&1)
+            grep -Fxq "TeamIdentifier=$TEAM" <<< "$info"
+          }
           codesign --verify --deep --strict "$APP"
-          codesign -dv --verbose=4 "$APP" 2>&1 | grep -Fxq "TeamIdentifier=$TEAM"
+          verify_team "$APP"
           hdiutil create -volname 'C3 Code' -srcfolder stage -format UDZO "$DMG"
           codesign --keychain "$KC" --timestamp --sign "$ID" "$DMG"
           codesign --verify --strict "$DMG"
+          verify_team "$DMG"
       - name: Notarize and staple the private disk image
         if: success() && inputs.action == 'notarize'
         env:
