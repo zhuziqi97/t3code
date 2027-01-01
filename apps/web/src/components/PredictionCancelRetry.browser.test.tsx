@@ -184,7 +184,7 @@ it("keeps auto unsupported silent, shows transient floating manual feedback with
         requestId: input.requestId,
         sourceRunId: input.sourceRunId,
         status: "unsupported" as const,
-        reason: "model_unsupported" as const,
+        unsupportedReason: "model_unsupported" as const,
         text: null,
       });
     },
@@ -326,4 +326,47 @@ it("shows floating off-mode notice with Settings action that opens chat settings
   await expect.element(page.getByText("Predictions are off.", { exact: true })).toBeVisible();
   await page.getByText("Settings", { exact: true }).click();
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/settings/chat"));
+});
+
+it("falls back to generic unsupported copy when an older server omits unsupportedReason", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 844);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  const fullThread = createCodexThread("prediction-legacy-unsupported");
+  using _environment = installFakeEnvironment([fullThread], {
+    acceptCommands: true,
+    providers: [CODEX_PROVIDER],
+  });
+  using _request = answerRpc(
+    WS_METHODS.composerRequestPrediction,
+    (input: ComposerPredictionInput) =>
+      Effect.succeed({
+        requestId: input.requestId,
+        sourceRunId: input.sourceRunId,
+        status: "unsupported" as const,
+        text: null,
+      }),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    languagePreference: "en",
+    codexNativePredictions: "manual",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${fullThread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  await page.getByTestId("composer-editor").click();
+  await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+  await expect
+    .element(page.getByText("Predictions are unavailable for this session.", { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Dismiss suggestion", exact: true }))
+    .not.toBeInTheDocument();
 });

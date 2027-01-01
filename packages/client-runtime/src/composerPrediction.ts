@@ -10,6 +10,7 @@ import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./state/mode
 
 type PredictionUnavailableReason =
   | NonNullable<ComposerPredictionResult["reason"]>
+  | NonNullable<ComposerPredictionResult["unsupportedReason"]>
   | "thread_required"
   | "pending_input"
   | "pending_approval"
@@ -419,13 +420,14 @@ export class ComposerPredictionController {
         return;
       }
       if (result?.requestId === ticket.requestId && result.sourceRunId === context.sourceRunId) {
+        const detailReason = result.reason ?? result.unsupportedReason;
         ticket.outcome =
           result.status === "suggestion" && result.text?.trim()
             ? { status: "suggestion", text: result.text }
             : {
                 status: result.status === "suggestion" ? "empty" : result.status,
                 text: null,
-                ...(result.reason ? { reason: result.reason } : {}),
+                ...(detailReason ? { reason: detailReason } : {}),
               };
       } else ticket.outcome = { status: "error", text: null };
       this.publish(this.visibleOutcome(ticket.intent, ticket.outcome));

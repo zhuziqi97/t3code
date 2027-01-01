@@ -366,12 +366,13 @@ it.effect.each([
   ],
   ["zero live rate", { ...config, live_sample_rate: 0 }, "not_selected", undefined],
   ["not selected", { ...config, live_sample_rate: 0.1 }, "not_selected", undefined],
-] as const)("does not sample for %s", ([_name, policy, expected, expectedReason]) =>
+] as const)("does not sample for %s", ([_name, policy, expected, expectedUnsupportedReason]) =>
   Effect.gen(function* () {
     const h = yield* setup(policy);
     const first = yield* h.service.request(input);
     assert.equal(first.status, expected);
-    assert.equal(first.reason, expectedReason);
+    assert.isUndefined(first.reason);
+    assert.equal(first.unsupportedReason, expectedUnsupportedReason);
     h.setContextAvailable(false);
     const noContext = yield* h.service.request({
       ...input,
@@ -379,7 +380,8 @@ it.effect.each([
       requestId: "no-context",
     });
     assert.equal(noContext.status, "unsupported");
-    assert.equal(noContext.reason, "provider_unsupported");
+    assert.isUndefined(noContext.reason);
+    assert.equal(noContext.unsupportedReason, "provider_unsupported");
     h.setContextAvailable(true);
     h.setRandom(0);
     const manual = yield* h.service.request({
@@ -389,7 +391,8 @@ it.effect.each([
       intent: "manual",
     });
     assert.equal(manual.status, expected);
-    assert.equal(manual.reason, expectedReason);
+    assert.isUndefined(manual.reason);
+    assert.equal(manual.unsupportedReason, expectedUnsupportedReason);
     yield* h.service.request({ ...input, requestId: "manual-again", intent: "manual" });
     assert.equal(h.draws(), 1);
     assert.equal(h.requests.length, 1);
@@ -403,7 +406,8 @@ it.effect("reports account_unsupported when the auth token has no ChatGPT accoun
     h.changeAccount(null);
     const result = yield* h.service.request({ ...input, intent: "manual" });
     assert.equal(result.status, "unsupported");
-    assert.equal(result.reason, "account_unsupported");
+    assert.isUndefined(result.reason);
+    assert.equal(result.unsupportedReason, "account_unsupported");
     assert.equal(h.requests.length, 0);
     assert.equal(h.samples.length, 0);
   }).pipe(Effect.scoped),
@@ -527,6 +531,7 @@ it.effect("does not let a stale client cancel another client's current source", 
     });
     assert.equal(planned.status, "not_idle");
     assert.equal(planned.reason, "plan_mode");
+    assert.isUndefined(planned.unsupportedReason);
     assert.equal(h.samples.length, 1);
     assert.equal(h.requests.length, 1);
   }).pipe(Effect.scoped),

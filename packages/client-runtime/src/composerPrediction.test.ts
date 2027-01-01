@@ -213,13 +213,34 @@ describe("composer predictions", () => {
     expect(s.controller.requestManual()).toBe(true);
     expect(s.controller.getSnapshot().status).toBe("pending");
     expect(s.request).toHaveBeenCalledTimes(1);
-    await s.finish({ status: "unsupported", reason: "model_unsupported" });
+    await s.finish({ status: "unsupported", unsupportedReason: "model_unsupported" });
     expect(s.controller.getSnapshot()).toMatchObject({
       status: "unsupported",
       reason: "model_unsupported",
       text: null,
     });
   });
+
+  it.each([
+    ["model_unsupported", "model_unsupported"],
+    ["account_unsupported", "account_unsupported"],
+    ["provider_unsupported", "provider_unsupported"],
+    [undefined, undefined],
+  ] as const)(
+    "maps wire unsupportedReason=%s and falls back when omitted",
+    async (unsupportedReason, expectedReason) => {
+      const s = setup();
+      s.change({ mode: "manual" });
+      s.controller.requestManual();
+      await s.finish({
+        status: "unsupported",
+        ...(unsupportedReason ? { unsupportedReason } : {}),
+      });
+      const snapshot = s.controller.getSnapshot();
+      expect(snapshot.status).toBe("unsupported");
+      expect("reason" in snapshot ? snapshot.reason : undefined).toBe(expectedReason);
+    },
+  );
 
   it.each([{ requestId: "other" }, { sourceRunId: RunId.make("other") }, { text: "   " }])(
     "rejects mismatched or empty result: %j",
@@ -479,7 +500,7 @@ it.each(["disabled", "unsupported", "not_selected", "not_idle", "stale"] as cons
       ...(status === "not_idle"
         ? { reason: "plan_mode" as const }
         : status === "unsupported"
-          ? { reason: "model_unsupported" as const }
+          ? { unsupportedReason: "model_unsupported" as const }
           : {}),
     });
     expect(s.controller.getSnapshot().status).toBe("idle");

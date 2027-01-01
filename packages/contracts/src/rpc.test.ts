@@ -3,6 +3,8 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
 import { AssetCreateUrlResult, AttachmentCreateUploadUrlResult } from "./assets.ts";
+import { RunId } from "./baseSchemas.ts";
+import { ComposerPredictionResult, ComposerPredictionStatus } from "./composerPrediction.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS, WsRpcGroup } from "./rpc.ts";
 
@@ -78,5 +80,53 @@ describe("WebSocket RPC contracts", () => {
 
     expect(Exit.isSuccess(decode({ ...request, path: null }))).toBe(true);
     expect(Exit.isFailure(decode({ ...request, path: "/repo/.git/hooks" }))).toBe(true);
+  });
+
+  it("keeps ComposerPredictionResult wire-compatible across old and new clients and servers", () => {
+    const legacySchema = Schema.Struct({
+      requestId: Schema.String,
+      sourceRunId: RunId,
+      status: ComposerPredictionStatus,
+      reason: Schema.optionalKey(Schema.Literal("plan_mode")),
+      text: Schema.NullOr(Schema.String),
+    });
+    const decodeLegacy = Schema.decodeUnknownExit(legacySchema);
+    const decodeCurrent = Schema.decodeUnknownExit(ComposerPredictionResult);
+    const base = { requestId: "req-1", sourceRunId: "run-1", text: null };
+
+    // New server -> old client: extra optional unsupportedReason passes legacy decoding cleanly.
+    for (const unsupportedReason of [
+      "model_unsupported",
+      "account_unsupported",
+      "provider_unsupported",
+    ] as const) {
+      const payload = { ...base, status: "unsupported", unsupportedReason };
+      const legacy = decodeLegacy(payload);
+      const current = decodeCurrent(payload);
+      expect(Exit.isSuccess(legacy)).toBe(true);
+      expect(Exit.isSuccess(current)).toBe(true);
+      if (Exit.isSuccess(legacy)) {
+        expect(legacy.value).toEqual({ ...base, status: "unsupported" });
+      }
+      if (Exit.isSuccess(current)) {
+        expect(current.value).toMatchObject({ status: "unsupported", unsupportedReason });
+        expect(current.value.reason).toBeUndefined();
+      }
+    }
+
+    // Legacy plan_mode and plain unsupported payloads decode cleanly in both directions.
+    const planPayload = { ...base, status: "not_idle", reason: "plan_mode" };
+    const plainUnsupported = { ...base, status: "unsupported" };
+    expect(Exit.isSuccess(decodeLegacy(planPayload))).toBe(true);
+    expect(Exit.isSuccess(decodeCurrent(planPayload))).toBe(true);
+    expect(Exit.isSuccess(decodeLegacy(plainUnsupported))).toBe(true);
+    expect(Exit.isSuccess(decodeCurrent(plainUnsupported))).toBe(true);
+
+    // Wire `reason` stays strictly "plan_mode" so new servers can never emit incompatible reason literals.
+    expect(
+      Exit.isFailure(
+        decodeCurrent({ ...base, status: "unsupported", reason: "model_unsupported" }),
+      ),
+    ).toBe(true);
   });
 });
