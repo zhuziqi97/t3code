@@ -60,10 +60,23 @@ export function getDesktopUpdateReleaseHistoryUrl(
   return desktopReleaseRepositoryUrl(repository);
 }
 
+/** Only a local Linux AppImage static-delta pilot with a staged download may install in-app. */
+export function isConveneAppImagePilotReadyToInstall(state: DesktopUpdateState | null): boolean {
+  return (
+    state?.convene?.appImageDeltaPilot === true &&
+    state.downloadedVersion !== null &&
+    (state.status === "downloaded" ||
+      (state.status === "error" && state.errorContext === "install"))
+  );
+}
+
 export function resolveDesktopUpdateButtonAction(
   state: DesktopUpdateState,
 ): DesktopUpdateButtonAction {
   if (state.convene) {
+    if (isConveneAppImagePilotReadyToInstall(state)) {
+      return "install";
+    }
     return state.availableVersion !== null &&
       (state.status === "available" || state.status === "error") &&
       (state.convene.downloadUrl !== null || state.convene.downloadsUrl !== null)
@@ -146,7 +159,7 @@ export function getDesktopUpdateButtonTooltip(
   managedDenial?: string,
 ): string {
   if (managedDenial !== undefined) return managedDenial;
-  if (state.convene) {
+  if (state.convene && !isConveneAppImagePilotReadyToInstall(state)) {
     if (state.status === "checking") return translate("update.checking");
     if (state.message) return formatDesktopUpdateMessage(state.message, translate);
     if (state.status === "up-to-date") return translate("update.platform.current");

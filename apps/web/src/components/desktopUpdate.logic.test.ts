@@ -162,6 +162,52 @@ describe("desktop update button state", () => {
     ).toBeNull();
   });
 
+  it("allows install action for Convene only when the local AppImage static-delta pilot is downloaded", () => {
+    const pilotAvailable: DesktopUpdateState = {
+      ...baseState,
+      status: "available",
+      availableVersion: "0.1.18-3",
+      downloadedVersion: null,
+      convene: {
+        baseUrl: "https://platform.example/prefix",
+        currentBuildId: "local",
+        releaseVersion: "0.1.18-3",
+        releaseBuildId: "release",
+        relation: "newer",
+        downloadUrl: "https://platform.example/prefix/downloads/file/versions/build/C3.AppImage",
+        downloadsUrl: "https://platform.example/prefix/help/t3code",
+        helpUrl: "https://platform.example/prefix/help/t3code",
+        appImageDeltaPilot: true,
+      },
+    };
+    expect(resolveDesktopUpdateButtonAction(pilotAvailable)).toBe("open-download");
+    expect(resolveDesktopUpdateButtonAction({ ...pilotAvailable, status: "downloading" })).toBe(
+      "none",
+    );
+    expect(
+      resolveDesktopUpdateButtonAction({
+        ...pilotAvailable,
+        status: "downloaded",
+        downloadedVersion: null,
+      }),
+    ).toBe("none");
+    expect(
+      resolveDesktopUpdateButtonAction({
+        ...pilotAvailable,
+        status: "downloaded",
+        downloadedVersion: "0.1.18-3",
+      }),
+    ).toBe("install");
+    expect(
+      resolveDesktopUpdateButtonAction({
+        ...pilotAvailable,
+        status: "error",
+        errorContext: "install",
+        downloadedVersion: "0.1.18-3",
+      }),
+    ).toBe("install");
+  });
+
   it("shows a download action when an update is available", () => {
     const state: DesktopUpdateState = {
       ...baseState,

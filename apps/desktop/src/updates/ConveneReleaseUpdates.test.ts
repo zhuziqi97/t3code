@@ -552,6 +552,7 @@ it.live(
         yield* SubscriptionRef.set(h.source, baseUrl);
         const automatic = Option.getOrThrow(yield* Fiber.join(ready));
         assert.equal(automatic.convene?.releaseBuildId, "http-build");
+        assert.isUndefined(automatic.convene?.appImageDeltaPilot);
         assert.deepEqual(automatic.releaseNotes, [
           { version: manifest.version, intro: notes, items: [], totalItems: 0 },
         ]);
@@ -716,6 +717,7 @@ it.live(
         yield* Fiber.join(ready);
 
         // 1) Download via static delta stages the verified candidate without replacing the AppImage yet.
+        assert.isTrue((yield* h.updates.getState).convene?.appImageDeltaPilot);
         const deltaDownload = yield* h.updates.download;
         assert.isTrue(deltaDownload.accepted);
         assert.isTrue(deltaDownload.completed);

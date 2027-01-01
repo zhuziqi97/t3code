@@ -29,6 +29,7 @@ import {
   getDesktopUpdateIdleTooltip,
   getDesktopUpdateInstallConfirmationMessage,
   installDesktopUpdate,
+  isConveneAppImagePilotReadyToInstall,
   isDesktopUpdateButtonDisabled,
   manualUpdateGuidance,
   resolveDesktopUpdateButtonAction,
@@ -315,12 +316,16 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
   const messages = useMessages();
   // The desktop updates this machine, whose policy the primary environment reports.
   const updatesDenial = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
+  const pilotInstallState =
+    !updatesDenial && isConveneAppImagePilotReadyToInstall(conveneState) ? conveneState : null;
+  const effectiveState = pilotInstallState ?? state;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [isActionPending, setIsActionPending] = useState(false);
   const [isManualDownloadPending, setIsManualDownloadPending] = useState(false);
   const manualRelease = conveneState?.convene;
   const manualUpdate =
     !updatesDenial &&
+    pilotInstallState === null &&
     conveneState?.availableVersion != null &&
     (manualRelease?.relation === "newer" || manualRelease?.relation === "different-build") &&
     (manualRelease.downloadUrl !== null || manualRelease.downloadsUrl !== null)
@@ -353,8 +358,11 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
     }
   }
 
-  const action = state ? resolveDesktopUpdateButtonAction(state) : "none";
-  const isDownloading = state?.status === "downloading";
+  const action = effectiveState ? resolveDesktopUpdateButtonAction(effectiveState) : "none";
+  const isDownloading =
+    state?.status === "downloading" ||
+    (conveneState?.convene?.appImageDeltaPilot === true && conveneState.status === "downloading");
+  // Convene AppImage pilot updates stay outside UpdateEverything batch auto-install.
   const localUpdateVersion =
     state && action !== "none" ? getDesktopUpdateDownloadedVersion(state) : null;
   // A ready installer stays on the version the user confirmed. Only a download refreshes the feed.
@@ -389,7 +397,7 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
   });
   const idleTooltip =
     !showUpdateDetails && !showCheckIcon
-      ? getDesktopUpdateIdleTooltip(state, t, updatesDenial, messages)
+      ? getDesktopUpdateIdleTooltip(effectiveState, t, updatesDenial, messages)
       : null;
   const tooltip = runsEverything
     ? everything.summary
@@ -401,8 +409,8 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
           { version: manualUpdate.version },
         )
       : showUpdateDetails
-        ? state
-          ? getDesktopUpdateButtonTooltip(state, t)
+        ? effectiveState
+          ? getDesktopUpdateButtonTooltip(effectiveState, t)
           : gt`Update available`
         : showCheckIcon
           ? gt`Checking for updates…`
@@ -412,11 +420,12 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
     : runsEverything || manualUpdate !== null
       ? false
       : showUpdateDetails
-        ? isDesktopUpdateButtonDisabled(state)
-        : !canCheckForUpdate(state);
+        ? isDesktopUpdateButtonDisabled(effectiveState ?? conveneState)
+        : !canCheckForUpdate(effectiveState);
   const isInteractionDisabled = disabled || isActionPending || isRunningEverything;
   const showReleaseNotesPopover =
-    !isRunningEverything && shouldUseSidebarUpdateReleaseNotesPopover(showUpdateDetails, state);
+    !isRunningEverything &&
+    shouldUseSidebarUpdateReleaseNotesPopover(showUpdateDetails, effectiveState);
 
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [releaseNotesTriggerFocusVisible, setReleaseNotesTriggerFocusVisible] = useState(false);
@@ -449,7 +458,7 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
       return;
     }
 
-    if (!bridge || !state) return;
+    if (!bridge || !effectiveState) return;
     setIsActionPending(true);
 
     if (action === "download") {
@@ -461,7 +470,9 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
 
     if (action === "install") {
       setReleaseNotesOpen(false);
-      void confirmAndInstallLocalUpdate(bridge, state).finally(() => setIsActionPending(false));
+      void confirmAndInstallLocalUpdate(bridge, effectiveState).finally(() =>
+        setIsActionPending(false),
+      );
       return;
     }
 
@@ -563,9 +574,13 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
                 const bridge = window.desktopBridge;
                 if (!bridge || isManualDownloadPending) return;
                 setIsManualDownloadPending(true);
-                void openDesktopUpdateDownload(bridge).finally(() =>
-                  setIsManualDownloadPending(false),
-                );
+                void openDesktopUpdateDownload(bridge)
+                  .then((result) => {
+                    if (result && isConveneAppImagePilotReadyToInstall(result.state)) {
+                      setIsConfirmingEverything(false);
+                    }
+                  })
+                  .finally(() => setIsManualDownloadPending(false));
               },
             }
           : undefined
@@ -586,7 +601,7 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
     const statusIcon = (
       <DesktopUpdateStatusIcon
         key={showCheckIcon ? checkAnimationKey : iconStatus}
-        downloadPercent={state?.downloadPercent ?? null}
+        downloadPercent={(effectiveState ?? conveneState)?.downloadPercent ?? null}
         isCheckAnimating={showCheckIcon && !prefersReducedMotion}
         onCheckAnimationIteration={handleCheckAnimationIteration}
         status={iconStatus}
@@ -738,7 +753,7 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
                 </TooltipPopup>
               ) : null}
             </Tooltip>
-            {showReleaseNotesPopover && state ? (
+            {showReleaseNotesPopover && effectiveState ? (
               <PopoverPopup
                 align="center"
                 aria-label={gt`Update release notes`}
@@ -755,7 +770,7 @@ function SidebarUpdateControl({ state: desktopState }: { state: DesktopUpdateSta
                 side="top"
                 tooltipStyle
               >
-                <SidebarUpdateReleaseNotes shell={window.desktopBridge} state={state} />
+                <SidebarUpdateReleaseNotes shell={window.desktopBridge} state={effectiveState} />
               </PopoverPopup>
             ) : null}
           </Popover>

@@ -196,6 +196,10 @@ export const make = Effect.gen(function* () {
       const { release, deltaTarget, releaseNotes } = result.value;
       const available = release.relation === "newer" || release.relation === "different-build";
       appImageTarget = available ? deltaTarget : null;
+      const conveneRelease: ConveneDesktopUpdate =
+        Option.isSome(config.appImagePath) && deltaTarget !== null
+          ? { ...release, appImageDeltaPilot: true }
+          : release;
       const keepsStaged =
         available &&
         stagedAppImage !== null &&
@@ -222,7 +226,7 @@ export const make = Effect.gen(function* () {
         message: keepsStaged ? previous.message : releaseMessage(release),
         errorContext: null,
         canRetry: false,
-        convene: release,
+        convene: conveneRelease,
       });
     }
     return { checked: true, state: yield* getState };

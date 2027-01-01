@@ -1,7 +1,11 @@
 import { mSource } from "gt-react";
 import { formatDesktopUpdateMessage } from "@t3tools/client-runtime/i18n";
-import { type DesktopUpdateCheckResult } from "@t3tools/contracts/ipc";
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type {
+  DesktopBridge,
+  DesktopUpdateActionResult,
+  DesktopUpdateCheckResult,
+  DesktopUpdateState,
+} from "@t3tools/contracts/ipc";
 import { type M } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 
@@ -30,17 +34,19 @@ export function showDesktopUpdateCheckError(
 
 export async function openDesktopUpdateDownload(
   bridge: Pick<DesktopBridge, "downloadUpdate">,
-): Promise<void> {
+): Promise<DesktopUpdateActionResult | null> {
   try {
     const result = await bridge.downloadUpdate();
     if (shouldToastDesktopUpdateActionResult(result)) {
       showDesktopUpdateErrorToast("about.updateDownload.error", result.state.message);
     }
+    return result;
   } catch (error) {
     showDesktopUpdateErrorToast(
       "about.updateDownload.error",
       error instanceof Error ? error.message : null,
     );
+    return null;
   }
 }
 

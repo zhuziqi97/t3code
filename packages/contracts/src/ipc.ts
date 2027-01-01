@@ -304,6 +304,8 @@ export const ConveneDesktopUpdateSchema = Schema.Struct({
   downloadUrl: Schema.NullOr(Schema.String),
   downloadsUrl: Schema.NullOr(Schema.String),
   helpUrl: Schema.NullOr(Schema.String),
+  /** True only for a local Linux AppImage whose matched release advertises static deltas. */
+  appImageDeltaPilot: Schema.optionalKey(Schema.Boolean),
 });
 export type ConveneDesktopUpdate = typeof ConveneDesktopUpdateSchema.Type;
 

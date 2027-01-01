@@ -312,6 +312,113 @@ describe("Convene manual client updates", () => {
     expect(downloadUpdate).not.toHaveBeenCalled();
     expect(installUpdate).not.toHaveBeenCalled();
   });
+
+  it("requires explicit confirmation and binds expectedVersion to IPC for a staged Convene AppImage pilot update", async () => {
+    const pilotAvailable: DesktopUpdateState = {
+      ...conveneUpdate(),
+      currentVersion: "0.1.18-2",
+      availableVersion: "0.1.18-3",
+      downloadedVersion: null,
+      convene: {
+        ...conveneUpdate().convene!,
+        releaseVersion: "0.1.18-3",
+        downloadUrl: "https://platform.example/downloads/file/versions/0.1.18-3/C3.AppImage",
+        appImageDeltaPilot: true,
+      },
+    };
+    const pilotDownloaded: DesktopUpdateState = {
+      ...pilotAvailable,
+      status: "downloaded",
+      downloadedVersion: "0.1.18-3",
+      downloadPercent: 100,
+    };
+    const downloadUpdate = vi.fn(async () => ({
+      accepted: true,
+      completed: true,
+      state: pilotDownloaded,
+    }));
+    const installUpdate = vi.fn(async (_expectedVersion?: string) => ({
+      accepted: true,
+      completed: true,
+      state: pilotDownloaded,
+    }));
+    using _bridge = stubGlobal("desktopBridge", {
+      downloadUpdate,
+      installUpdate,
+      onUpdateState: () => () => undefined,
+      getLocalEnvironmentBootstraps: () => [],
+    });
+
+    // 1) Before download: only triggers downloadUpdate, never installUpdate.
+    setup(pilotAvailable);
+    await using screen = await render(
+      <>
+        <SidebarUpdatePill />
+        <ConfirmDialogHost />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /0\.1\.18-3/ }));
+    const downloadDialog = page.getByRole("alertdialog");
+    await userEvent.click(downloadDialog.getByRole("button", { name: "Go to download" }));
+    expect(downloadUpdate).toHaveBeenCalledOnce();
+    expect(installUpdate).not.toHaveBeenCalled();
+
+    // 2) Staged download: cancelling confirmation does not invoke installUpdate.
+    await publish(pilotDownloaded);
+    const installTrigger = screen.getByRole("button", { name: /0\.1\.18-3/ });
+    await userEvent.click(installTrigger);
+    const confirmDialog = page.getByRole("alertdialog");
+    await expect.element(confirmDialog.getByText(/Install update 0\.1\.18-3/)).toBeVisible();
+    await userEvent.click(confirmDialog.getByRole("button", { name: "Cancel" }));
+    expect(installUpdate).not.toHaveBeenCalled();
+
+    // 3) Confirming passes exact expectedVersion to desktopBridge.installUpdate.
+    await userEvent.click(installTrigger);
+    const confirmAgain = page.getByRole("alertdialog");
+    await userEvent.click(confirmAgain.getByRole("button", { name: "Confirm" }));
+    expect(installUpdate).toHaveBeenCalledExactlyOnceWith("0.1.18-3");
+    expect(mocks.run).not.toHaveBeenCalled();
+
+    // 4) Version mismatch rejection from IPC does not retry or claim success.
+    installUpdate.mockResolvedValueOnce({
+      accepted: false,
+      completed: false,
+      state: {
+        ...pilotAvailable,
+        status: "available",
+        availableVersion: "0.1.18-4",
+        downloadedVersion: null,
+      },
+    });
+    await userEvent.click(installTrigger);
+    const mismatchConfirm = page.getByRole("alertdialog");
+    await userEvent.click(mismatchConfirm.getByRole("button", { name: "Confirm" }));
+    expect(installUpdate).toHaveBeenCalledTimes(2);
+    expect(installUpdate).toHaveBeenLastCalledWith("0.1.18-3");
+  });
+
+  it("never exposes in-app install for non-pilot Convene packages even if status is downloaded", async () => {
+    const installUpdate = vi.fn();
+    using _bridge = stubGlobal("desktopBridge", {
+      installUpdate,
+      onUpdateState: () => () => undefined,
+    });
+    setup({
+      ...conveneUpdate(),
+      status: "downloaded",
+      downloadedVersion: "1.1.0",
+    });
+    await using screen = await render(
+      <>
+        <SidebarUpdatePill />
+        <ConfirmDialogHost />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /1\.1\.0/ }));
+    const dialog = page.getByRole("alertdialog");
+    await expect.element(dialog.getByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    expect(installUpdate).not.toHaveBeenCalled();
+  });
 });
 
 describe("SidebarUpdatePill install", () => {
