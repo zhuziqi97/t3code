@@ -17,6 +17,7 @@
     "start:prod": "APP_VARIANT=production expo start",
     "showcase": "APP_VARIANT=production EXPO_PUBLIC_SHOWCASE=1 expo start --dev-client --scheme t3code",
     "convene:prepare-release": "node scripts/prepare-convene-release.mjs",
+    "convene:android-apks": "node scripts/convene-android-apks.mjs",
     "screenshots": "node ../../scripts/mobile-showcase.ts",
     "android": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android && expo run:android",
     "android:dev": "APP_VARIANT=development EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android && REACT_NATIVE_PACKAGER_HOSTNAME=localhost expo run:android",

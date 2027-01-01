@@ -20,6 +20,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipFile
 import javax.net.ssl.HttpsURLConnection
 
 class UpdateFileProvider : FileProvider()
@@ -32,6 +33,10 @@ class C3AndroidUpdatesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("C3AndroidUpdates")
     Events("onDownloadProgress")
+
+    Function("supportedAbis") {
+      Build.SUPPORTED_ABIS.toList()
+    }
 
     Function("cancelDownload") {
       activeDownload.get()?.set(true)
@@ -216,9 +221,26 @@ class C3AndroidUpdatesModule : Module() {
     val candidate = manager.getPackageArchiveInfo(apk.path, signingFlags)
     return when {
       candidate == null || !isExpectedCandidate(installed, candidate, request) -> "invalid"
+      !hasCompatibleAbi(apk) -> "invalid"
       cancelled.get() -> "cancelled"
       else -> "verified"
     }
+  }
+
+  private fun hasCompatibleAbi(apk: File): Boolean {
+    val supported = Build.SUPPORTED_ABIS.toSet()
+    if (supported.isEmpty()) return true
+    return runCatching {
+      ZipFile(apk).use { zip ->
+        val apkAbis = zip.entries().asSequence()
+          .map { it.name }
+          .filter { it.startsWith("lib/") && it.count { ch -> ch == '/' } >= 2 }
+          .map { it.substringAfter("lib/").substringBefore('/') }
+          .filter { it.isNotEmpty() }
+          .toSet()
+        apkAbis.isEmpty() || apkAbis.any { it in supported }
+      }
+    }.getOrDefault(false)
   }
 
   private fun isExpectedCandidate(

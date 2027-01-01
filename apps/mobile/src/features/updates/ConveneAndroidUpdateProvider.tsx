@@ -30,6 +30,7 @@ import {
 } from "./convene-android-updates";
 
 interface AndroidUpdatesModule {
+  supportedAbis?: () => ReadonlyArray<string>;
   download(
     url: string,
     version: string,
@@ -104,7 +105,13 @@ function OfficialUpdates({
       if (!isActive() || (!manual && now - last < checkInterval)) return;
       lastCheck.current = now;
       void setItemAsync(lastCheckKey, String(now)).catch(() => undefined);
-      const result = await checkConveneAndroidUpdate(fetch, defaultConvenePlatform, installedBuild);
+      const supportedAbis = nativeModule.supportedAbis?.() ?? [];
+      const result = await checkConveneAndroidUpdate(
+        fetch,
+        defaultConvenePlatform,
+        installedBuild,
+        supportedAbis,
+      );
       if (!isActive()) return;
       if (result.kind === "available") {
         setUpdate(result);
