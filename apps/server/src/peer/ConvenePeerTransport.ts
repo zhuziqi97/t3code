@@ -1,5 +1,6 @@
 import { CONVENE_P2P_CAPABILITY } from "@t3tools/contracts/convene";
-import { PeerLinkError } from "@t3tools/contracts/peerLink";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ConvenePeerTarget, PeerLinkError } from "@t3tools/contracts/peerLink";
 import { ConvenePeerUnavailable, openConvenePeer } from "@t3tools/shared/convenePeer";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -52,6 +53,10 @@ const checkConnection = () =>
   unavailable(
     "Cannot reach the selected computer through Convene. Check that both Runners are online, paired to the same account and up to date, or use a manual address.",
   );
+const sourceUnpaired = () =>
+  unavailable("Pair this source environment with Convene first, or use a manual address.");
+const sourceDenied = () =>
+  unavailable("Convene denied this source environment access to the selected computer.");
 type Peer = Awaited<ReturnType<typeof openConvenePeer>>;
 type Route = {
   readonly expiresAt: number;
@@ -164,18 +169,13 @@ export const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  const dial = Effect.fn("ConvenePeerTransport.dial")(function* (environmentId: string) {
-    const paired = yield* platform.readConnection;
-    if (Option.isNone(paired))
-      return yield* unavailable(
-        "Pair this source environment with Convene first, or use a manual address.",
-      );
-    const source = paired.value;
-    const base = source.baseUrl.replace(/\/$/u, "");
-    const token = yield* platform.accessToken;
-    const endpoint = base + "/api/v1/" + root;
-    const finish = finishSession(platform, source, fetch);
-    const target = yield* Effect.tryPromise({
+  const lookupTarget = Effect.fn("ConvenePeerTransport.lookupTarget")(function* (
+    source: ConvenePlatform.Connection,
+    token: string,
+    environmentId: string,
+  ) {
+    const endpoint = source.baseUrl.replace(/\/$/u, "") + "/api/v1/" + root;
+    return yield* Effect.tryPromise({
       try: async (signal) => {
         const response = await fetch(
           endpoint + "/targets?environment_id=" + encodeURIComponent(environmentId),
@@ -185,15 +185,84 @@ export const make = Effect.gen(function* () {
             signal,
           },
         );
-        if (!response.ok) throw new Error("Target unavailable");
-        return targetData(await response.json()).data;
+        if (response.status === 401 || response.status === 403)
+          return { status: "denied" } as const;
+        if (!response.ok) return { status: "unavailable" } as const;
+        const target = targetData(await response.json()).data;
+        if (
+          target.environment_id !== environmentId ||
+          target.runner_id === source.runnerId ||
+          (!target.capabilities.includes(CONVENE_P2P_CAPABILITY) && target.transport !== "CLOUD")
+        )
+          return { status: "unavailable" } as const;
+        return { status: "available", target } as const;
       },
       catch: checkConnection,
     });
-    if (target.environment_id !== environmentId || target.runner_id === source.runnerId)
-      return yield* unavailable(
-        "Convene returned a different computer. Check the pairing and select the computer again.",
+  });
+
+  const targets = Effect.fn("ConvenePeerTransport.targets")(
+    function* (environmentIds: ReadonlyArray<EnvironmentId>) {
+      const ids = [...new Set(environmentIds)];
+      const statuses = (status: ConvenePeerTarget["status"]) =>
+        ids.map((environmentId) => ({ environmentId, status }));
+      if (ids.length === 0) return [];
+      const paired = yield* platform.readConnection;
+      if (Option.isNone(paired)) return statuses("unpaired");
+      const source = paired.value;
+      const token = yield* platform.accessToken;
+      return yield* Effect.forEach(
+        ids,
+        (environmentId) =>
+          lookupTarget(source, token, environmentId).pipe(
+            Effect.map(({ status }) => ({ environmentId, status }) satisfies ConvenePeerTarget),
+            Effect.catchTags({
+              PeerLinkError: () =>
+                Effect.succeed({
+                  environmentId,
+                  status: "unavailable",
+                } satisfies ConvenePeerTarget),
+            }),
+          ),
+        { concurrency: 4 },
+      ).pipe(
+        Effect.timeoutOrElse({
+          duration: "5 seconds",
+          orElse: () => Effect.succeed(statuses("unavailable")),
+        }),
       );
+    },
+    (effect, environmentIds) =>
+      effect.pipe(
+        Effect.catchTags({
+          ConvenePlatformError: (error) => {
+            const status =
+              error.code === "NOT_PAIRED"
+                ? "unpaired"
+                : error.status === 401 || error.status === 403
+                  ? "denied"
+                  : "unavailable";
+            return Effect.succeed(
+              environmentIds.map(
+                (environmentId) => ({ environmentId, status }) satisfies ConvenePeerTarget,
+              ),
+            );
+          },
+        }),
+      ),
+  );
+
+  const dial = Effect.fn("ConvenePeerTransport.dial")(function* (environmentId: string) {
+    const paired = yield* platform.readConnection;
+    if (Option.isNone(paired)) return yield* sourceUnpaired();
+    const source = paired.value;
+    const base = source.baseUrl.replace(/\/$/u, "");
+    const token = yield* platform.accessToken;
+    const finish = finishSession(platform, source, fetch);
+    const found = yield* lookupTarget(source, token, environmentId);
+    if (found.status === "denied") return yield* sourceDenied();
+    if (found.status !== "available") return yield* checkConnection();
+    const { target } = found;
     if (target.capabilities.includes(CONVENE_P2P_CAPABILITY)) {
       const peer = yield* Effect.tryPromise({
         try: (signal) =>
@@ -322,5 +391,5 @@ export const make = Effect.gen(function* () {
       throw error;
     }
   };
-  return { prepare, send, close };
+  return { targets, prepare, send, close };
 });

@@ -38,6 +38,7 @@ import {
   connectionRoutes,
   directAddressKind,
   isConveneRoute,
+  isPreparedConveneRoute,
   isLearned,
   routeHttpBaseUrl,
   T3_CONNECT_NAME,
@@ -636,13 +637,7 @@ export function connectedPairingEndpoints(
   const { prepared } = input;
   const reported = input.directEndpoints ?? [];
   const routes = connectionRoutes(input.entry);
-  const temporary = routes.some(
-    (route) =>
-      isConveneRoute(route) &&
-      route.target._tag === "BearerConnectionTarget" &&
-      prepared?.target._tag === "BearerConnectionTarget" &&
-      route.target.connectionId === prepared.target.connectionId,
-  );
+  const temporary = isPreparedConveneRoute(input.entry, prepared?.target);
   const candidates = [
     ...(prepared === null || temporary
       ? []

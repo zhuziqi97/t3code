@@ -63,6 +63,11 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
     tag: WS_METHODS.peerLinksNames,
     staleTimeMs: 10_000,
   });
+  const conveneTargets = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:peer-links:convene-targets",
+    tag: WS_METHODS.peerLinksConveneTargets,
+    staleTimeMs: 0,
+  });
   const refreshLinks = (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) =>
     Effect.sync(() => {
       registry.refresh(list({ environmentId, input: {} }));
@@ -121,6 +126,7 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
   });
   return {
     list,
+    conveneTargets,
     names,
     /**
      * Rereads `environmentId`'s link names when they lack one of `wanted`, however fresh they

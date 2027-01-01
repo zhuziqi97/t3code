@@ -200,8 +200,11 @@ describe("runLinkBatch link back", () => {
       link: async (input) =>
         input.expectedLabel === "d" ? Result.fail(new Error("refused")) : Result.succeed(null),
       back: {
-        source,
-        targets: new Set([id("a"), id("b"), id("d")]),
+        sources: new Map([
+          [id("a"), source],
+          [id("b"), { ...source, urls: ["convene://peer/environment-source"] }],
+          [id("d"), source],
+        ]),
         link: async (environmentId, input) => {
           reverse.push([environmentId, input]);
           return environmentId === id("b")
@@ -230,6 +233,16 @@ describe("runLinkBatch link back", () => {
       {
         url: "https://source.example.ts.net",
         alternateUrls: ["http://100.64.0.1:3773"],
+        expectedEnvironmentId: id("source"),
+        expectedLabel: "source",
+        pairingCode: `code-for-${id("source")}`,
+        access: "full-access",
+      },
+    ]);
+    expect(reverse[1]).toEqual([
+      id("b"),
+      {
+        url: "convene://peer/environment-source",
         expectedEnvironmentId: id("source"),
         expectedLabel: "source",
         pairingCode: `code-for-${id("source")}`,

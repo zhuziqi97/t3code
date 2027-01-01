@@ -7,6 +7,7 @@ import {
   type LinkPairing,
   type LinkPairingInput,
   linkPairing,
+  linkMachineRouteNotice,
   staleLinkChoices,
   linkPairingNotice,
   linkRequestAnswerInput,
@@ -221,6 +222,7 @@ function LinkRequestSheet(props: {
   const listed = useLinkableMachines(props.environmentId, true);
   const machines = useMemo(() => rankMachinesByHint(listed, item.hint), [listed, item.hint]);
   const [choice, setChoice] = useState<string | null>(null);
+  const [manualAddress, setManualAddress] = useState(false);
   const [address, setAddress] = useState(item.url ?? "");
   const [access, setAccess] = useState<AuthMcpClientAccess>(() => linkRequestDefaultAccess(item));
   // Kept with the target it was pasted for, so it never goes to another machine or address.
@@ -251,8 +253,12 @@ function LinkRequestSheet(props: {
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
   const needsAddress =
-    target.kind === "address" || (target.kind === "machine" && target.urls.length === 0);
+    manualAddress ||
+    target.kind === "address" ||
+    (target.kind === "machine" && target.urls.length === 0);
   const machine = machines.find((candidate) => candidate.environmentId === targetId);
+  const routeNotice =
+    !manualAddress && item.url === undefined ? linkMachineRouteNotice(machine, m) : null;
   const targetKey = `${targetId ?? target.kind}\n${needsAddress ? address.trim() : ""}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
   const failedHere = targetId !== null && mintFailed.has(targetId);
@@ -279,7 +285,9 @@ function LinkRequestSheet(props: {
   const ready =
     target.kind !== "none" &&
     (useExisting ||
-      ((!needsAddress || address.trim().length > 0) && (canMint || pairingCode.trim().length > 0)));
+      (routeNotice === null &&
+        (!needsAddress || address.trim().length > 0) &&
+        (canMint || pairingCode.trim().length > 0)));
 
   const prepareAnswer = async () => {
     if (target.kind === "none") return null;
@@ -301,14 +309,19 @@ function LinkRequestSheet(props: {
     }
     return linkRequestAnswerInput(item, {
       type: "link",
-      target: target.kind === "machine" && target.urls.length > 0 ? target : { url: address },
+      target:
+        target.kind === "machine" && manualAddress
+          ? { ...target, urls: [address.trim()] }
+          : target.kind === "machine" && target.urls.length > 0
+            ? target
+            : { url: address },
       access,
       pairingCode: code,
     });
   };
 
   const submit = async () => {
-    if (inFlight.current || target.kind === "none") return;
+    if (inFlight.current || !ready) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -388,6 +401,7 @@ function LinkRequestSheet(props: {
                 separated={index > 0}
                 disabled={busy}
                 onPress={() => {
+                  setManualAddress(false);
                   setChoice(machine.environmentId);
                   setError(null);
                 }}
@@ -400,13 +414,32 @@ function LinkRequestSheet(props: {
               separated={machines.length > 0}
               disabled={busy}
               onPress={() => {
+                setManualAddress(false);
                 setChoice(ANOTHER_ADDRESS);
                 setError(null);
               }}
             />
           </SettingsSection>
         ) : null}
-        {needsAddress && item.url === undefined ? (
+        {(machine?.convene || machine?.urls.length === 0 || manualAddress) &&
+        !useExisting &&
+        item.url === undefined ? (
+          <Button
+            label={manualAddress ? gt`Use saved connection` : gt`Enter address manually`}
+            tone="secondary"
+            disabled={busy}
+            onPress={() => {
+              setManualAddress(!manualAddress);
+              setAddress("");
+              setPasted({ key: "", code: "" });
+              setError(null);
+            }}
+          />
+        ) : null}
+        {routeNotice !== null && !useExisting ? (
+          <Text className="font-sans text-xs text-foreground-muted">{routeNotice}</Text>
+        ) : null}
+        {needsAddress && item.url === undefined && routeNotice === null ? (
           <View className="gap-2">
             <TextInput
               accessibilityLabel={gt`Address`}
@@ -436,7 +469,7 @@ function LinkRequestSheet(props: {
               link as it is; change its access in Settings → Environments.
             </T>
           </Text>
-        ) : target.kind === "none" ? null : (
+        ) : target.kind === "none" || routeNotice !== null ? null : (
           <>
             {canMint ? null : waiting !== null && machine !== undefined ? (
               <LinkPairingWait

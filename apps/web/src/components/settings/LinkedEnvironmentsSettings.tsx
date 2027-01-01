@@ -6,14 +6,16 @@ import {
 } from "@t3tools/client-runtime/link-batch";
 import {
   ANOTHER_ADDRESS,
+  type LinkableMachine,
   type LinkPairingInput,
   linkPairing,
+  linkMachineRouteNotice,
   staleLinkChoices,
   linkRequestFailureMessage,
 } from "@t3tools/client-runtime/link-request";
 import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { isConvenePeerUrl, type PeerLinkSummary } from "@t3tools/contracts/peerLink";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,
@@ -346,7 +348,7 @@ export function LinkEnvironmentDialog({
   const routes = useLinkThroughRoutes(environmentId, open);
   // Machines this app has no entry for are still pickable when one of its environments links
   // to them at full access.
-  const machines = [
+  const machines: ReadonlyArray<LinkableMachine> = [
     ...saved,
     ...[...routes.values()]
       .filter((route) => saved.every((machine) => machine.environmentId !== route.environmentId))
@@ -406,6 +408,7 @@ export function LinkEnvironmentDialog({
   // A picked machine that left the list has no address here either.
   const needsAddress =
     selected !== null && (manualAddress || machine === null || machine.urls.length === 0);
+  const routeNotice = manualAddress ? null : linkMachineRouteNotice(machine, m);
   const targetKey = `${selected ?? ""}\n${needsAddress ? address.trim() : ""}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
   const failedHere = targetId !== null && mintFailed.has(targetId);
@@ -455,11 +458,13 @@ export function LinkEnvironmentDialog({
       ? pairing
       : null;
   const linkBack = useLinkBackOffers(environmentId, targetId === null ? [] : [targetId], open);
+  const backSource = linkBack.sourceFor(targetId);
   const backOffer = linkBack.offerFor(targetId);
   const ready =
     through !== null ||
     (selected !== null &&
       (!manualAddress || machine !== null) &&
+      routeNotice === null &&
       (!needsAddress || address.trim().length > 0) &&
       (canMint || pairingCode.trim().length > 0));
   const handleOpenChange = (next: boolean) => {
@@ -562,12 +567,12 @@ export function LinkEnvironmentDialog({
       result?._tag === "Success" &&
       alsoLinkBack &&
       backOffer.kind === "offered" &&
-      linkBack.source !== null &&
+      backSource !== null &&
       targetId !== null &&
       // A typed address can answer as another machine: the picked one links back only if it did.
       result.value.environmentId === targetId
         ? await linkWithMintedCode({
-            machine: linkBack.source,
+            machine: backSource,
             access,
             mint: mintPairingCodeOn,
             link: async (input) => {
@@ -654,7 +659,7 @@ export function LinkEnvironmentDialog({
                 }}
               />
             ) : null}
-            {machine?.urls.some(isConvenePeerUrl) ? (
+            {machine !== null && (machine.convene || machine.urls.length === 0 || manualAddress) ? (
               <Button
                 type="button"
                 size="xs"
@@ -666,8 +671,13 @@ export function LinkEnvironmentDialog({
                   setPasted({ key: "", code: "" });
                 }}
               >
-                {manualAddress ? gt`Use Convene` : gt`Enter address manually`}
+                {manualAddress ? gt`Use saved connection` : gt`Enter address manually`}
               </Button>
+            ) : null}
+            {routeNotice !== null && through === null ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {routeNotice}
+              </p>
             ) : null}
             {machine?.linked ? (
               <p className="text-xs text-muted-foreground">
@@ -679,7 +689,7 @@ export function LinkEnvironmentDialog({
                 {gt`${{ via: via?.label ?? "" }} links to ${{ target: through.label }} at full access, so it gets the pairing code. No code to paste.`}
               </p>
             ) : null}
-            {needsAddress && through === null ? (
+            {needsAddress && through === null && routeNotice === null ? (
               <label className="block space-y-1.5">
                 <span className="block text-xs font-medium text-foreground">
                   <T>Address</T>
@@ -710,8 +720,10 @@ export function LinkEnvironmentDialog({
             {needsAddress && through === null && address.trim() ? (
               <LinkAddressWarning address={address} />
             ) : null}
-            {selected === null || canMint || through !== null ? null : waiting !== null &&
-              machine !== null ? (
+            {selected === null ||
+            canMint ||
+            through !== null ||
+            routeNotice !== null ? null : waiting !== null && machine !== null ? (
               <LinkPairingWait
                 machine={machine}
                 pairing={waiting}

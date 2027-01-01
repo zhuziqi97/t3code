@@ -81,6 +81,7 @@ import {
 } from "@t3tools/client-runtime/scheduled-task-send-mode";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { usePreparedConnection } from "../../state/session";
+import { useEnvironmentPresentation } from "../../state/presentation";
 import { buildModelOptions } from "../../lib/modelOptions";
 import { withImplicitFastModeSelection } from "../../lib/providerOptions";
 import { useProjects, useEnvironmentServerConfig } from "../../state/entities";
@@ -1535,10 +1536,16 @@ function WebhookScheduleDetails({
     reportFailure: false,
   });
   const preparedConnection = usePreparedConnection(environmentId);
-  const httpBaseUrl =
-    preparedConnection._tag === "Some" ? preparedConnection.value.httpBaseUrl : null;
+  const { presentation } = useEnvironmentPresentation(environmentId);
   const webhook = task?.schedule.type === "webhook" ? task.webhook : undefined;
-  const resolved = webhook ? webhookAddress(webhook, httpBaseUrl, m) : null;
+  const resolved = webhook
+    ? webhookAddress(
+        webhook,
+        preparedConnection._tag === "Some" ? preparedConnection.value : null,
+        presentation?.entry,
+        m,
+      )
+    : null;
   return (
     <View className="gap-2 border-t border-border-subtle px-4 py-3">
       <Text className="text-sm text-foreground-muted">

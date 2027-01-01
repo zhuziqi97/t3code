@@ -41,7 +41,10 @@ vi.mock(import("~/state/peerLinks"), async (original) => {
     },
     useLinkableMachines: () => mocks.machines,
     useLinkThroughRoutes: (() => new Map()) as never,
-    useLinkBackOffers: (() => ({ source: null, offerFor: () => ({ kind: "none" }) })) as never,
+    useLinkBackOffers: (() => ({
+      sourceFor: () => null,
+      offerFor: () => ({ kind: "none" }),
+    })) as never,
   };
 });
 vi.mock(import("~/state/environments"), async (original) => ({

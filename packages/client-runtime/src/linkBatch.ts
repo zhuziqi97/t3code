@@ -259,12 +259,11 @@ export async function runLinkBatch(input: {
   readonly mint: MintPairingCode;
   readonly link: (input: PeerLinkCreateInput) => Promise<Result.Result<unknown, unknown>>;
   /**
-   * Also links each of `targets` back to `source` once its own link is made. `link` creates
+   * Also links each machine in `sources` back to its source once its own link is made. `link` creates
    * the link on that machine. A failure here is reported beside the link it follows.
    */
   readonly back?: {
-    readonly source: BatchMachine;
-    readonly targets: ReadonlySet<EnvironmentId>;
+    readonly sources: ReadonlyMap<EnvironmentId, BatchMachine>;
     readonly link: (
       environmentId: EnvironmentId,
       input: PeerLinkCreateInput,
@@ -278,11 +277,13 @@ export async function runLinkBatch(input: {
   const { access, mint, back } = input;
   const linkOne = async (machine: BatchMachine): Promise<LinkBatchOutcome> => {
     const outcome = await linkWithMintedCode({ machine, access, mint, link: input.link });
-    if (outcome.kind !== "linked" || !back?.targets.has(machine.environmentId)) return outcome;
+    if (outcome.kind !== "linked" || back === undefined) return outcome;
+    const source = back.sources.get(machine.environmentId);
+    if (source === undefined) return outcome;
     return {
       kind: "linked",
       back: await linkWithMintedCode({
-        machine: back.source,
+        machine: source,
         access,
         mint,
         link: (create) => back.link(machine.environmentId, create),

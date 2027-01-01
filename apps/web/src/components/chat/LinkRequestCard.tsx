@@ -11,6 +11,7 @@ import {
   type LinkRequestItem,
   type LinkPairingInput,
   linkPairing,
+  linkMachineRouteNotice,
   staleLinkChoices,
   linkRequestTarget,
   linkRequestTargetName,
@@ -245,6 +246,8 @@ function LinkRequestDialog(props: {
     target.kind === "address" ||
     (target.kind === "machine" && target.urls.length === 0);
   const machine = machines.find((candidate) => candidate.environmentId === targetId);
+  const routeNotice =
+    !manualAddress && item.url === undefined ? linkMachineRouteNotice(machine, messages) : null;
   const targetKey = `${targetId ?? target.kind}\n${needsAddress ? address.trim() : ""}`;
   const pairingCode = pasted.key === targetKey ? pasted.code : "";
   const failedHere = targetId !== null && mintFailed.has(targetId);
@@ -268,14 +271,15 @@ function LinkRequestDialog(props: {
   const canMint = pairing.kind === "mint";
   const waiting = pairing.kind === "checking" || pairing.kind === "unavailable" ? pairing : null;
   // An address the agent gave is already filled in; only one the user must type is asked for.
-  const asksAddress = needsAddress && item.url === undefined;
+  const asksAddress = needsAddress && item.url === undefined && routeNotice === null;
   const useExisting = target.kind === "machine" && target.linked;
   // A named machine with an address it answers at has nothing to choose before access.
   const steps: ReadonlyArray<LinkStep> =
-    pickMachine || asksAddress ? ["machine", "access"] : ["access"];
+    pickMachine || asksAddress || routeNotice !== null ? ["machine", "access"] : ["access"];
   const current: LinkStep = steps.includes(step) ? step : "access";
   const machineReady =
-    target.kind !== "none" && (useExisting || !needsAddress || address.trim().length > 0);
+    target.kind !== "none" &&
+    (useExisting || (routeNotice === null && (!needsAddress || address.trim().length > 0)));
   const ready = machineReady && (useExisting || canMint || pairingCode.trim().length > 0);
 
   const reset = () => {
@@ -329,7 +333,7 @@ function LinkRequestDialog(props: {
   };
 
   const submit = async () => {
-    if (inFlight.current || target.kind === "none") return;
+    if (inFlight.current || !ready) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -401,7 +405,7 @@ function LinkRequestDialog(props: {
               else if (machineReady) setStep("access");
             }}
           >
-            {machine?.convene &&
+            {(machine?.convene || machine?.urls.length === 0 || manualAddress) &&
             !useExisting &&
             item.url === undefined &&
             (current === "machine" || !pickMachine) ? (
@@ -418,8 +422,13 @@ function LinkRequestDialog(props: {
                   setError(null);
                 }}
               >
-                {manualAddress ? gt`Use Convene` : gt`Enter address manually`}
+                {manualAddress ? gt`Use saved connection` : gt`Enter address manually`}
               </Button>
+            ) : null}
+            {routeNotice !== null && !useExisting ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {routeNotice}
+              </p>
             ) : null}
             {current === "machine" ? (
               <>

@@ -1,10 +1,35 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 vi.mock("~/env", () => ({ isElectron: true, isSecretsFeatureEnabled: false }));
 import { changeLanguage } from "../../i18n";
-import { getSettingsSearchTargetScope, searchableSetting, searchSettings } from "./settingsSearch";
+import {
+  filterAvailableSettingsSearchItems,
+  getSettingsSearchTargetScope,
+  searchableSetting,
+  searchSettings,
+} from "./settingsSearch";
 
 afterEach(async () => {
   await changeLanguage("en");
+});
+
+it("only offers the desktop join-request setting when T3 Connect is configured", async () => {
+  for (const language of ["zh", "en"] as const) {
+    await changeLanguage(language);
+    for (const hasCloudPublicConfig of [false, true]) {
+      const items = filterAvailableSettingsSearchItems({
+        hasCloudPublicConfig,
+        hasEnvironment: true,
+        hasProviderSettingsEnvironment: false,
+        canManageLocalBackend: false,
+        isWslSettingsRowVisible: false,
+        hasThreadAutoSettlement: false,
+      });
+      expect(items.some((item) => item.id === "host-request-notifications")).toBe(
+        hasCloudPublicConfig,
+      );
+      expect(items.some((item) => item.id === "thread-notifications")).toBe(true);
+    }
+  }
 });
 it("finds desktop update controls from bilingual queries and keeps the device-local destination", async () => {
   for (const language of ["zh", "en"] as const) {

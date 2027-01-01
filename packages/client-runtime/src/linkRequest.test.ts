@@ -16,6 +16,7 @@ import {
   linkPairing,
   linkRequestAnswerInput,
   linkRequestFailureMessage,
+  linkRequestInitialMachine,
   linkRequestTarget,
   linkRequestTargetName,
   staleLinkChoices,
@@ -217,19 +218,61 @@ describe("linkableMachines", () => {
     ]);
   });
 
-  it("selects a Convene machine by identity without forwarding the client gateway or LAN addresses", () => {
-    const box = presentation("environment-box", "Box", {
+  it("uses the source Runner's target identity in either direction, including a loopback-only target", () => {
+    const remote = presentation("environment-box", "Same name", {
       convene: true,
       saved: ["https://platform.example/clients/box"],
       reported: ["https://box.local"],
     });
-    const [machine] = linkableMachines({
-      environments: [box],
+    const local = presentation("environment-mac", "Same name", {
+      saved: ["http://127.0.0.1:3773"],
+    });
+    for (const [source, target] of [
+      [remote, local],
+      [local, remote],
+    ] as const) {
+      const input = {
+        environments: [local, remote],
+        threadEnvironmentId: source.environmentId,
+        links: [],
+        connect: new Map(),
+      };
+      expect(linkableMachines({ ...input, conveneTargets: null })[0]).toMatchObject({
+        environmentId: target.environmentId,
+        conveneStatus: "checking",
+        urls: [],
+      });
+      expect(
+        linkableMachines({
+          ...input,
+          conveneTargets: [{ environmentId: target.environmentId, status: "available" }],
+        })[0],
+      ).toMatchObject({
+        environmentId: target.environmentId,
+        linked: false,
+        convene: true,
+        urls: [`convene://peer/${target.environmentId}`],
+      });
+      expect(
+        linkableMachines({
+          ...input,
+          conveneTargets: [{ environmentId: target.environmentId, status: "denied" }],
+        })[0],
+      ).toMatchObject({ conveneStatus: "denied", urls: [] });
+    }
+    const equalNames = linkableMachines({
+      environments: [local, remote],
       threadEnvironmentId: null,
       links: [],
       connect: new Map(),
     });
-    expect(machine).toMatchObject({ convene: true, urls: ["convene://peer/environment-box"] });
+    expect(linkRequestInitialMachine({ hint: "Same name" }, equalNames)).toBeNull();
+    expect(
+      linkRequestInitialMachine(
+        { hint: "Same name", environmentId: local.environmentId },
+        equalNames,
+      ),
+    ).toBe(local.environmentId);
   });
 
   it("reaches a machine saved only over T3 Connect at its Connect address", () => {

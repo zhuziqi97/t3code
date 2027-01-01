@@ -161,10 +161,24 @@ export function useLinkableMachines(environmentId: EnvironmentId, enabled: boole
   const links = useEnvironmentQuery(
     enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : null,
   );
+  const environmentIds = environments.flatMap((environment) =>
+    environment.environmentId === environmentId ? [] : [environment.environmentId],
+  );
+  const source = environments.find((environment) => environment.environmentId === environmentId);
+  const supportsLookup =
+    source?.serverConfig?.environment.capabilities.convenePeerTargetLookup === true;
+  const targets = useEnvironmentQuery(
+    enabled && supportsLookup && environmentIds.length > 0
+      ? peerLinkEnvironment.conveneTargets({ environmentId, input: { environmentIds } })
+      : null,
+  );
   return linkableMachines({
     environments,
     threadEnvironmentId: environmentId,
     links: links.data?.links ?? [],
     connect: discovery.environments,
+    ...(supportsLookup
+      ? { conveneTargets: targets.data?.targets ?? (targets.isPending ? null : []) }
+      : {}),
   });
 }

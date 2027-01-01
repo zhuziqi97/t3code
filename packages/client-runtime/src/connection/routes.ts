@@ -154,6 +154,19 @@ export function isConveneRoute(route: ConnectionRoute): boolean {
   return profile?._tag === "BearerConnectionProfile" && profile.authorization === "convene";
 }
 
+export function isPreparedConveneRoute(
+  entry: ConnectionCatalogEntry,
+  target: ConnectionTarget | undefined,
+): boolean {
+  if (target?._tag !== "BearerConnectionTarget") return false;
+  return connectionRoutes(entry).some(
+    (route) =>
+      route.target._tag === "BearerConnectionTarget" &&
+      route.target.connectionId === target.connectionId &&
+      isConveneRoute(route),
+  );
+}
+
 export function connectionRouteKind(route: ConnectionRoute): ConnectionRouteKind {
   switch (route.target._tag) {
     case "RelayConnectionTarget":

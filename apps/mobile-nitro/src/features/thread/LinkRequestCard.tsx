@@ -8,6 +8,7 @@ import {
   type LinkPairing,
   type LinkPairingInput,
   linkPairing,
+  linkMachineRouteNotice,
   staleLinkChoices,
   linkPairingNotice,
   linkRequestAnswerInput,
@@ -289,6 +290,7 @@ function LinkRequestSheet(props: {
   const pickMachine = picksMachine(item);
   const machines = rankMachinesByHint(useLinkableMachines(props.environmentId), item.hint);
   const [choice, setChoice] = useState<string | null>(null);
+  const [manualAddress, setManualAddress] = useState(false);
   const [address, setAddress] = useState(item.url ?? "");
   const [access, setAccess] = useState<AuthMcpClientAccess>(() => linkRequestDefaultAccess(item));
   // A credential: kept out of state, so only whether one is typed re-renders. It stays with
@@ -319,8 +321,12 @@ function LinkRequestSheet(props: {
   const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
   const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
   const needsAddress =
-    target.kind === "address" || (target.kind === "machine" && target.urls.length === 0);
+    manualAddress ||
+    target.kind === "address" ||
+    (target.kind === "machine" && target.urls.length === 0);
   const machine = machines.find((candidate) => candidate.environmentId === targetId);
+  const routeNotice =
+    !manualAddress && item.url === undefined ? linkMachineRouteNotice(machine, m) : null;
   const targetKey = `${targetId ?? target.kind}\n${needsAddress ? address.trim() : ""}`;
   // The code field remounts empty for another target, so a code typed for an earlier one is
   // dropped during render rather than counted again when the user comes back to it.
@@ -349,7 +355,10 @@ function LinkRequestSheet(props: {
   const useExisting = target.kind === "machine" && target.linked;
   const ready =
     target.kind !== "none" &&
-    (useExisting || ((!needsAddress || address.trim().length > 0) && (canMint || hasCode)));
+    (useExisting ||
+      (routeNotice === null &&
+        (!needsAddress || address.trim().length > 0) &&
+        (canMint || hasCode)));
 
   const prepareAnswer = async () => {
     if (target.kind === "none") return null;
@@ -371,14 +380,19 @@ function LinkRequestSheet(props: {
     }
     return linkRequestAnswerInput(item, {
       type: "link",
-      target: target.kind === "machine" && target.urls.length > 0 ? target : { url: address },
+      target:
+        target.kind === "machine" && manualAddress
+          ? { ...target, urls: [address.trim()] }
+          : target.kind === "machine" && target.urls.length > 0
+            ? target
+            : { url: address },
       access,
       pairingCode: code,
     });
   };
 
   const submit = async () => {
-    if (inFlight.current || target.kind === "none") return;
+    if (inFlight.current || !ready) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -475,6 +489,7 @@ function LinkRequestSheet(props: {
                 selected={selected === machine.environmentId}
                 disabled={busy}
                 onPress={() => {
+                  setManualAddress(false);
                   setChoice(machine.environmentId);
                   setError(null);
                 }}
@@ -490,6 +505,7 @@ function LinkRequestSheet(props: {
               selected={selected === ANOTHER_ADDRESS}
               disabled={busy}
               onPress={() => {
+                setManualAddress(false);
                 setChoice(ANOTHER_ADDRESS);
                 setError(null);
               }}
@@ -497,9 +513,27 @@ function LinkRequestSheet(props: {
           ]}
         </GroupedSection>
       ) : null}
-      {needsAddress && item.url === undefined ? (
+      {(machine?.convene || machine?.urls.length === 0 || manualAddress) &&
+      !useExisting &&
+      item.url === undefined ? (
+        <Button
+          label={manualAddress ? m(msg("Use saved connection")) : m(msg("Enter address manually"))}
+          tone="secondary"
+          disabled={busy}
+          onPress={() => {
+            setManualAddress(!manualAddress);
+            setAddress("");
+            pairingCode.current = { key: "", code: "" };
+            setCodedFor(null);
+            setError(null);
+          }}
+        />
+      ) : null}
+      {routeNotice !== null && !useExisting ? <RequestNote>{routeNotice}</RequestNote> : null}
+      {needsAddress && item.url === undefined && routeNotice === null ? (
         <View layout={{ gap: 8 }}>
           <RequestField
+            key={targetId ?? target.kind}
             placeholder="https://machine.tailnet.ts.net"
             defaultValue={address}
             editable={!busy}
@@ -520,7 +554,7 @@ function LinkRequestSheet(props: {
             msg`This environment is already linked to ${{ targetName }}. The agent can use that link as it is; change its access in Settings → Environments.`,
           )}
         </Text>
-      ) : target.kind === "none" ? null : (
+      ) : target.kind === "none" || routeNotice !== null ? null : (
         <>
           {canMint ? null : waiting !== null && machine !== undefined ? (
             <LinkPairingWait

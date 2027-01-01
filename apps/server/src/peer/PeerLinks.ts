@@ -11,6 +11,7 @@ import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import {
   convenePeerUrl,
   isConvenePeerUrl,
+  type ConvenePeerTarget,
   type PeerLink,
   type PeerLinkCreateInput,
   type PeerLinkName,
@@ -127,6 +128,9 @@ export class PeerLinks extends Context.Service<
       input: PeerLinkCreateInput,
     ) => Effect.Effect<{ readonly link: PeerLink; readonly alreadyLinked: boolean }, PeerLinkError>;
     readonly list: Effect.Effect<ReadonlyArray<PeerLinkSummary>, PeerLinkError>;
+    readonly conveneTargets: (
+      environmentIds: ReadonlyArray<EnvironmentId>,
+    ) => Effect.Effect<ReadonlyArray<ConvenePeerTarget>>;
     /** The unexpired links' names, from what is stored, without asking any peer. */
     readonly names: Effect.Effect<ReadonlyArray<PeerLinkName>, PeerLinkError>;
     /** The stored link, without asking the peer whether it answers. */
@@ -299,6 +303,13 @@ const make = Effect.gen(function* () {
     (made) => Effect.promise(() => made.close()),
   );
   const convene = yield* ConvenePeerTransport.make;
+  const conveneTargets = Effect.fn("PeerLinks.conveneTargets")(function* (
+    environmentIds: ReadonlyArray<EnvironmentId>,
+  ) {
+    if (disabled !== undefined) return [];
+    const self = yield* environment.getEnvironmentId;
+    return yield* convene.targets(environmentIds.filter((id) => id !== self));
+  });
   const peerHttpClient = HttpClient.transform(httpClient, (response, request) =>
     response.pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
@@ -925,6 +936,7 @@ const make = Effect.gen(function* () {
     link,
     linkUnlessLinked,
     list,
+    conveneTargets,
     names,
     get,
     unlink,

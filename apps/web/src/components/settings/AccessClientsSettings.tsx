@@ -180,7 +180,7 @@ export function AccessClientsSettings(props: {
       <SettingsSection
         id={ALL_CLIENTS_SECTION_ID}
         title={gt`Clients`}
-        description={gt`Revoke a client on the selected computers to end its access there. Other clients and Convene computer pairings are managed separately.`}
+        description={gt`Pairing links grant device access. Linked agents have their own permissions. Revoke a client here to end its access on the selected computers. Manage Convene computer pairings in Convene.`}
         headerAction={
           <div className="flex flex-wrap items-center justify-end gap-2">
             {single === null || !hasCloudPublicConfig() ? null : (

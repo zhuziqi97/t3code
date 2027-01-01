@@ -1148,7 +1148,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               defaultEndpointKey: defaultDesktopAdvertisedEndpointKey,
             },
           })}
-          {canReadAccess && connectDeviceRequests.length > 0 ? (
+          {hasCloudPublicConfig() && canReadAccess && connectDeviceRequests.length > 0 ? (
             <ConnectDeviceApprovalSettings
               environmentId={accessEnvironmentId}
               requests={connectDeviceRequests}

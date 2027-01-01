@@ -92,11 +92,7 @@ import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
-import {
-  useEnvironment,
-  useEnvironmentHttpBaseUrl,
-  type EnvironmentPresentation,
-} from "../../state/environments";
+import { useEnvironment, type EnvironmentPresentation } from "../../state/environments";
 import {
   useDestinationThreadShells,
   useProjects,
@@ -123,7 +119,7 @@ import { resolvePastedPath } from "@t3tools/shared/path";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
-import { readEnvironmentScope } from "~/state/session";
+import { readEnvironmentScope, usePreparedConnection } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
 import { SettingsGroup } from "./SettingsGroup";
@@ -1339,7 +1335,8 @@ function WebhookEndpointField({
   const canRotate = useAtomValue(
     serverEnvironment.rotateScheduledTaskWebhookToken.permissionAtom(environmentId),
   );
-  const httpBaseUrl = useEnvironmentHttpBaseUrl(environmentId);
+  const prepared = usePreparedConnection(environmentId);
+  const entry = useEnvironment(environmentId)?.entry;
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: {
       target: "webhook URL",
@@ -1357,7 +1354,11 @@ function WebhookEndpointField({
       <p className="text-sm text-muted-foreground">{t("scheduled.theUrlAppearsAfterYouSave")}</p>
     );
   }
-  const { address: url, copyable, note } = webhookAddress(endpoint, httpBaseUrl, messages);
+  const {
+    address: url,
+    copyable,
+    note,
+  } = webhookAddress(endpoint, prepared._tag === "Some" ? prepared.value : null, entry, messages);
   const rotateUrl = async () => {
     const confirmed =
       (await requestConfirmDialog(t("scheduled.rotateConfirm"), {

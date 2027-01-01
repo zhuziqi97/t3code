@@ -2,6 +2,9 @@ import type { ScheduledTaskWebhookEndpoint } from "@t3tools/contracts/scheduledT
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import type { ConnectionCatalogEntry } from "./connection/catalog.ts";
+import type { PreparedConnection } from "./connection/model.ts";
+import { isPreparedConveneRoute } from "./connection/routes.ts";
 
 export interface WebhookAddress {
   readonly address: string;
@@ -11,14 +14,17 @@ export interface WebhookAddress {
 
 export function webhookAddress(
   endpoint: ScheduledTaskWebhookEndpoint,
-  httpBaseUrl: string | null,
+  connection: Pick<PreparedConnection, "target" | "httpBaseUrl"> | null,
+  entry: ConnectionCatalogEntry | undefined,
   resolve: M = mSource,
 ): WebhookAddress {
   if (endpoint.url !== null) {
     return { address: endpoint.url, copyable: true, note: null };
   }
+  const httpBaseUrl = connection?.httpBaseUrl;
   if (
-    httpBaseUrl === null ||
+    httpBaseUrl === undefined ||
+    (entry !== undefined && isPreparedConveneRoute(entry, connection?.target)) ||
     httpBaseUrl.includes("/_sessions/") ||
     httpBaseUrl.includes("/client-web/")
   ) {

@@ -65,6 +65,7 @@ import type { SettingsRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { environmentProjects } from "../../state/threads.ts";
+import { environmentPresentations } from "../../state/environments.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -1398,9 +1399,14 @@ function WebhookScheduleDetails(props: {
   const theme = useTheme();
   const [rotating, setRotating] = useState(false);
   const connection = useAtomValue(environmentSession.preparedConnectionValueAtom(environmentId));
-  const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
+  const entry = useAtomValue(
+    environmentPresentations.presentationsAtom,
+    (presentations) => presentations.get(environmentId)?.entry,
+  );
   const webhook = task?.schedule.type === "webhook" ? task.webhook : undefined;
-  const resolved = webhook ? webhookAddress(webhook, httpBaseUrl, m) : null;
+  const resolved = webhook
+    ? webhookAddress(webhook, connection._tag === "Some" ? connection.value : null, entry, m)
+    : null;
   const rotate = async (id: ScheduledTask["id"]) => {
     const choice = await showAlert(
       m(msg("Rotate URL?")),

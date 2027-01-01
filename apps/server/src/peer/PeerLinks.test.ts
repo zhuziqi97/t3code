@@ -128,8 +128,10 @@ it.effect(
         const gateway = base + "/clients/" + runner + "/_sessions/" + session + "/";
         const nativeFetch = yield* FetchHttpClient.Fetch;
         let calls = 0;
+        let loseNextReply = false;
         let wrong = true;
         let opens = 0;
+        let denied = false;
         const relay: typeof globalThis.fetch = async (input, init) => {
           const url = String(input);
           const headers = new Headers(init?.headers);
@@ -139,7 +141,8 @@ it.effect(
           if (url.startsWith(base + "/api/v1/execution-runners/peer-links/")) {
             expect(headers.get("authorization")).toBe("Bearer source");
             expect(headers.has("x-c3-peer-authorization")).toBe(false);
-            if (url.endsWith("/targets?environment_id=environment-box"))
+            if (url.endsWith("/targets?environment_id=environment-box")) {
+              if (denied) return new Response(null, { status: 403 });
               return ok({
                 runner_id: runner,
                 environment_id: wrong ? "other" : box.environmentId,
@@ -147,6 +150,7 @@ it.effect(
                 ice_servers: [],
                 transport: "CLOUD",
               });
+            }
             if (url.endsWith("/close")) return ok({});
             expect(url.endsWith("/open")).toBe(true);
             opens++;
@@ -173,7 +177,10 @@ it.effect(
             (await new Response(init.body).text()).includes("tools/call")
           ) {
             calls++;
-            if (calls === 2) return new Response(null, { status: 404 });
+            if (loseNextReply) {
+              loseNextReply = false;
+              return new Response(null, { status: 404 });
+            }
           }
           return nativeFetch(b.url + "/" + url.slice(gateway.length), { ...init, headers });
         };
@@ -185,6 +192,10 @@ it.effect(
             sql: Context.get(context, SqlClient.SqlClient),
             settings: Context.get(context, ServerSettings.ServerSettingsService),
           };
+          const lookUpBox = a.links.conveneTargets([box.environmentId, laptop.environmentId]);
+          expect(yield* lookUpBox).toEqual([
+            { environmentId: box.environmentId, status: "unpaired" },
+          ]);
           yield* Context.get(context, ServerSecretStore.ServerSecretStore).set(
             "convene-connection.json",
             new TextEncoder().encode(
@@ -201,14 +212,38 @@ it.effect(
             access: "auto" as const,
             pairingCode: grant.credential,
           };
+          expect(yield* lookUpBox).toEqual([
+            { environmentId: box.environmentId, status: "unavailable" },
+          ]);
+          denied = true;
+          expect(yield* lookUpBox).toEqual([
+            { environmentId: box.environmentId, status: "denied" },
+          ]);
+          denied = false;
           yield* a.links.link(input).pipe(Effect.flip);
           expect(opens).toBe(0);
           wrong = false;
+          expect(yield* lookUpBox).toEqual([
+            { environmentId: box.environmentId, status: "available" },
+          ]);
+          expect(opens).toBe(0);
+          expect(yield* linkedSessions(b)).toEqual([]);
+          const readOnly = yield* b.auth.issuePairingCredential({
+            access: "read-only",
+            purpose: "peer-link",
+          });
+          yield* a.links.link({ ...input, access: "read-only", pairingCode: readOnly.credential });
+          expect((yield* probe(a)).caller).toBe("C3 Code · Laptop");
+          const [session] = yield* linkedSessions(b);
+          yield* b.auth.revokeSession(session!.sessionId);
+          const rejectedRead = yield* probe(a).pipe(Effect.flip);
+          expect(rejectedRead.code).toBe("capability_denied");
           yield* a.links.link(input);
           expect(yield* probe(a)).toEqual({ caller: "C3 Code · Laptop", modes: "auto/default" });
+          const calledBeforeLoss = calls;
+          loseNextReply = true;
           yield* probe(a).pipe(Effect.flip);
-          expect(calls).toBe(2);
-          expect(opens).toBe(1);
+          expect(calls).toBe(calledBeforeLoss + 1);
           expect(yield* a.links.unlink(box.environmentId)).toEqual({
             removed: true,
             endedThere: true,

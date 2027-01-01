@@ -634,7 +634,7 @@ const failureOf = (result: McpSchema.CallToolResult) => {
 it.effect("an agent here works on a linked environment's threads within its own modes", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { a, seen } = yield* setupLinked("auto");
+      const { a, b, seen } = yield* setupLinked("auto");
 
       const listed = yield* a.call("thread:laptop-full", "t3_environment_links", {});
       expect(listed.structuredContent).toMatchObject({
@@ -732,6 +732,19 @@ it.effect("an agent here works on a linked environment's threads within its own 
         `thread.stop ${boxThread}`,
         `delegated-tasks.stop ${boxThread}`,
       ]);
+      yield* linkTo(a.links, b, "read-only");
+      const read = yield* a.call("thread:laptop-full", "t3_thread_list", {
+        environmentId: box.environmentId,
+        projectId: boxProject,
+      });
+      expect(read.structuredContent).toMatchObject({ threads: [{ threadId: boxThread }] });
+      const refusedWrite = yield* a.call("thread:laptop-full", "t3_thread_send", {
+        environmentId: box.environmentId,
+        threadId: boxThread,
+        message: "Read-only link may not send.",
+      });
+      expect(failureOf(refusedWrite)).toMatchObject({ code: "capability_denied" });
+      expect((yield* Ref.get(seen)).sends).toHaveLength(1);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

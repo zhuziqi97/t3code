@@ -3,7 +3,7 @@ import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import { convenePeerUrl } from "@t3tools/contracts/peerLink";
+import { type ConvenePeerTarget, convenePeerUrl } from "@t3tools/contracts/peerLink";
 import type {
   PeerLinkRequestAnswerInput,
   PeerLinkName,
@@ -103,6 +103,7 @@ export interface LinkableMachine {
   /** Found on the user's T3 Connect account rather than saved in this client. */
   readonly connectOnly: boolean;
   readonly convene?: true;
+  readonly conveneStatus?: ConvenePeerTarget["status"] | "checking";
   /** Whether the thread's environment already has a link to it. */
   readonly linked: boolean;
   /** This client's saved connection to it; null when it has none (T3 Connect only, link-through). */
@@ -139,20 +140,32 @@ export function linkableMachines(input: {
   readonly threadEnvironmentId: EnvironmentId | null;
   readonly links: ReadonlyArray<Pick<PeerLinkSummary, "environmentId" | "status">>;
   readonly connect: ReadonlyMap<string, RelayDiscoveredEnvironment>;
+  /** The source environment's lookup. Null while its first response is pending. */
+  readonly conveneTargets?: ReadonlyArray<ConvenePeerTarget> | null;
 }): ReadonlyArray<LinkableMachine> {
+  const targets = new Map(
+    input.conveneTargets?.map(({ environmentId, status }) => [environmentId, status]),
+  );
   const linkedIds = new Set(
     input.links.flatMap((link) => (link.status === "expired" ? [] : [link.environmentId])),
   );
   const saved = input.environments
     .filter((environment) => environment.environmentId !== input.threadEnvironmentId)
-    .map((environment) => {
+    .map<LinkableMachine>((environment) => {
       const reported = (environment.serverConfig?.directEndpoints ?? []).map(
         (endpoint) => endpoint.httpBaseUrl,
       );
       const savedRoutes = connectionRoutes(environment.entry);
-      const convene = savedRoutes.some(isConveneRoute);
+      const conveneStatus =
+        input.conveneTargets === null ? "checking" : targets.get(environment.environmentId);
+      const viaConvene = savedRoutes.some(isConveneRoute);
+      const convene =
+        conveneStatus === "available" || (input.conveneTargets === undefined && viaConvene);
       const routes = savedRoutes.flatMap((route) => {
-        const url = route.target._tag === "RelayConnectionTarget" ? null : routeHttpBaseUrl(route);
+        const url =
+          route.target._tag === "RelayConnectionTarget" || isConveneRoute(route)
+            ? null
+            : routeHttpBaseUrl(route);
         return url === null ? [] : [url];
       });
       const connect = input.connect.get(environment.environmentId)?.environment.endpoint;
@@ -165,15 +178,18 @@ export function linkableMachines(input: {
         linked: linkedIds.has(environment.environmentId),
         saved: { enabled: environment.entry.enabled, connection: environment.connection },
         ...(convene ? { convene: true as const } : {}),
+        ...(conveneStatus === undefined ? {} : { conveneStatus }),
         urls: convene
           ? [convenePeerUrl(environment.environmentId)]
-          : [
-              ...new Set([
-                ...reported,
-                ...routes,
-                ...(connect === undefined ? [] : [connect.httpBaseUrl]),
-              ]),
-            ].filter((url) => !isLoopbackUrl(url)),
+          : conveneStatus === "checking" || (viaConvene && conveneStatus === "denied")
+            ? []
+            : [
+                ...new Set([
+                  ...reported,
+                  ...routes,
+                  ...(connect === undefined ? [] : [connect.httpBaseUrl]),
+                ]),
+              ].filter((url) => !isLoopbackUrl(url)),
       };
     });
   const savedIds = new Set<string>(saved.map((machine) => machine.environmentId));
@@ -199,6 +215,29 @@ export function linkableMachines(input: {
       };
     });
   return [...saved, ...connectOnly];
+}
+
+export function linkMachineRouteNotice(
+  machine: Pick<LinkableMachine, "conveneStatus" | "urls"> | null | undefined,
+  resolve: M = mSource,
+): string | null {
+  if (!machine || machine.urls.length > 0) return null;
+  switch (machine.conveneStatus) {
+    case "checking":
+      return resolve(msg("Checking Convene access from the source computer…"));
+    case "unpaired":
+      return resolve(msg("The source computer is not paired with Convene."));
+    case "denied":
+      return resolve(msg("Convene denied access from the source computer."));
+    case "unavailable":
+      return resolve(
+        msg(
+          "Convene cannot reach this computer from the source. It may be offline or unavailable to that account.",
+        ),
+      );
+    default:
+      return resolve(msg("The source computer has no address for this machine."));
+  }
 }
 
 const words = (text: string) =>
@@ -246,8 +285,10 @@ export function linkRequestInitialMachine(
 ): EnvironmentId | null {
   if (item.environmentId !== undefined) return item.environmentId;
   if (item.hint === undefined) return null;
-  const [best] = rankMachinesByHint(machines, item.hint);
-  return best !== undefined && hintRank(best.label, item.hint) < NO_MATCH
+  const [best, next] = rankMachinesByHint(machines, item.hint);
+  if (best === undefined) return null;
+  const rank = hintRank(best.label, item.hint);
+  return rank < NO_MATCH && (next === undefined || hintRank(next.label, item.hint) !== rank)
     ? best.environmentId
     : null;
 }

@@ -107,7 +107,7 @@ export function LinkSeveralEnvironmentsDialog({
   );
   const canLinkBack = (machine: { readonly environmentId: EnvironmentId }) =>
     linkBack.offerFor(machine.environmentId).kind === "offered";
-  const backOffered = linkBack.source !== null && selectable.some(canLinkBack);
+  const backOffered = selectable.some(canLinkBack);
   const oneWayOnly = chosen.filter((machine) => !canLinkBack(machine)).length;
   const busy = linking.size > 0;
   const summary = linkBatchSummary(outcomes);
@@ -149,11 +149,15 @@ export function LinkSeveralEnvironmentsDialog({
           ? Result.succeed(result.value)
           : Result.fail(squashAtomCommandFailure(result));
       },
-      ...(alsoLinkBack && linkBack.source !== null
+      ...(alsoLinkBack
         ? {
             back: {
-              source: linkBack.source,
-              targets: new Set(chosen.filter(canLinkBack).map((machine) => machine.environmentId)),
+              sources: new Map(
+                chosen.filter(canLinkBack).flatMap(({ environmentId }) => {
+                  const source = linkBack.sourceFor(environmentId);
+                  return source === null ? [] : [[environmentId, source] as const];
+                }),
+              ),
               link: async (targetId, input) => {
                 const result = await linkOn({ environmentId: targetId, input });
                 return result._tag === "Success"

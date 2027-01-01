@@ -38,6 +38,9 @@ export const threadHandoffEnvironment = createThreadHandoffEnvironmentAtoms(conn
 const mintPairingCode = createPeerPairingCodeCommand(connectionAtomRuntime);
 
 const NO_LINKS = Atom.make(AsyncResult.initial<{ readonly links: ReadonlyArray<never> }>());
+const NO_CONVENE_TARGETS = Atom.make(
+  AsyncResult.initial<{ readonly targets: ReadonlyArray<never> }>(),
+);
 const NO_PERMISSION = Atom.make(false);
 
 /** Whether `environmentId` offers links and this app may move its threads over one. */
@@ -65,6 +68,15 @@ export function useLinkableMachines(
   const links = useAtomValue(
     enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : NO_LINKS,
   );
+  const environmentIds = [...presentations.keys()].filter((id) => id !== environmentId);
+  const supportsLookup =
+    presentations.get(environmentId)?.serverConfig?.environment.capabilities
+      .convenePeerTargetLookup === true;
+  const targets = useAtomValue(
+    enabled && supportsLookup && environmentIds.length > 0
+      ? peerLinkEnvironment.conveneTargets({ environmentId, input: { environmentIds } })
+      : NO_CONVENE_TARGETS,
+  );
   if (!enabled) return [];
   return linkableMachines({
     environments: [...presentations.entries()].map(([id, presentation]) => ({
@@ -74,6 +86,12 @@ export function useLinkableMachines(
     threadEnvironmentId: environmentId,
     links: AsyncResult.getOrElse(links, () => null)?.links ?? [],
     connect: discovery.environments,
+    ...(supportsLookup
+      ? {
+          conveneTargets:
+            AsyncResult.getOrElse(targets, () => null)?.targets ?? (targets.waiting ? null : []),
+        }
+      : {}),
   });
 }
 

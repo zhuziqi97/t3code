@@ -34,6 +34,7 @@ import {
   McpAppUpdateModelContextInput,
 } from "./mcpApps.ts";
 import {
+  ConvenePeerTarget,
   PeerLink,
   PeerLinkClientPairingInput,
   PeerLinkLinkPairingInput,
@@ -693,6 +694,7 @@ export const WS_METHODS = {
   serverGetDatabaseStorage: "server.getDatabaseStorage",
   serverReclaimDatabaseSpace: "server.reclaimDatabaseSpace",
   peerLinksList: "peerLinks.list",
+  peerLinksConveneTargets: "peerLinks.conveneTargets",
   peerLinksNames: "peerLinks.names",
   threadHandoffOptions: "threadHandoff.options",
   threadHandoffStart: "threadHandoff.start",
@@ -1184,6 +1186,12 @@ const WsPeerLinksListRpc = Rpc.make(WS_METHODS.peerLinksList, {
   payload: Schema.Struct({}),
   success: Schema.Struct({ links: Schema.Array(PeerLinkSummary) }),
   error: Schema.Union([PeerLinkError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksConveneTargetsRpc = Rpc.make(WS_METHODS.peerLinksConveneTargets, {
+  payload: Schema.Struct({ environmentIds: Schema.Array(EnvironmentId) }),
+  success: Schema.Struct({ targets: Schema.Array(ConvenePeerTarget) }),
+  error: EnvironmentAuthorizationError,
 });
 
 /** The unexpired links' names, readable with thread read access. */
@@ -2967,6 +2975,7 @@ const WsCoreRpcGroup = RpcGroup.make(
   WsServerReclaimDatabaseSpaceRpc,
   WsServerUpdateSettingsRpc,
   WsPeerLinksListRpc,
+  WsPeerLinksConveneTargetsRpc,
   WsPeerLinksNamesRpc,
   WsThreadHandoffOptionsRpc,
   WsThreadHandoffStartRpc,

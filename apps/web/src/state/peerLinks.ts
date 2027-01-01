@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   linkableMachines,
+  type LinkableMachine,
   linkedEnvironmentName,
   linkedEnvironmentNames,
   offersLinkedEnvironments,
@@ -138,11 +139,25 @@ export function useLinkableMachines(environmentId: EnvironmentId, enabled: boole
   const links = useEnvironmentQuery(
     enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : null,
   );
+  const environmentIds = environments.flatMap((environment) =>
+    environment.environmentId === environmentId ? [] : [environment.environmentId],
+  );
+  const source = environments.find((environment) => environment.environmentId === environmentId);
+  const supportsLookup =
+    source?.serverConfig?.environment.capabilities.convenePeerTargetLookup === true;
+  const targets = useEnvironmentQuery(
+    enabled && supportsLookup && environmentIds.length > 0
+      ? peerLinkEnvironment.conveneTargets({ environmentId, input: { environmentIds } })
+      : null,
+  );
   return linkableMachines({
     environments,
     threadEnvironmentId: environmentId,
     links: links.data?.links ?? [],
     connect: discovery.environments,
+    ...(supportsLookup
+      ? { conveneTargets: targets.data?.targets ?? (targets.isPending ? null : []) }
+      : {}),
   });
 }
 
@@ -177,6 +192,11 @@ export function useLinkThroughRoutes(sourceId: EnvironmentId, enabled: boolean) 
 }
 
 const NOT_OFFERED: LinkBackOffer = { kind: "hidden" };
+const linkBackTargetsAtom = Atom.family((sourceId: EnvironmentId) =>
+  environmentAtomList("peer-links:reverse-convene-target", (environmentId) =>
+    peerLinkEnvironment.conveneTargets({ environmentId, input: { environmentIds: [sourceId] } }),
+  ),
+);
 
 /**
  * Whether linking `sourceId` to each of `targetIds` can also link that machine back, and the
@@ -191,12 +211,9 @@ export function useLinkBackOffers(
   const { environments } = useEnvironments();
   const discovery = useAtomValue(relayEnvironmentDiscovery.stateValueAtom);
   const writable = useEnvironmentsWithScope(environments, AuthAccessWriteScope);
-  const source = linkableMachines({
-    environments,
-    threadEnvironmentId: null,
-    links: [],
-    connect: discovery.environments,
-  }).find((machine) => machine.environmentId === sourceId);
+  const sourceEnvironment = environments.find(
+    (environment) => environment.environmentId === sourceId,
+  );
   const wanted = new Set(targetIds);
   const targets = environments.filter((environment) => wanted.has(environment.environmentId));
   const listed = targets
@@ -209,10 +226,36 @@ export function useLinkBackOffers(
     )
     .map((target) => target.environmentId);
   const lists = useAtomValue(peerLinkListsAtom(environmentIdsKey(listed)));
+  const conveneHosts = targets.flatMap((target) =>
+    listed.includes(target.environmentId) &&
+    target.serverConfig?.environment.capabilities.convenePeerTargetLookup
+      ? [target.environmentId]
+      : [],
+  );
+  const targetLookups = useAtomValue(
+    linkBackTargetsAtom(sourceId)(environmentIdsKey(conveneHosts)),
+  );
   const offers = new Map<EnvironmentId, LinkBackOffer>();
+  const sources = new Map<EnvironmentId, LinkableMachine>();
   for (const target of targets) {
-    if (source === undefined) break;
-    const list = lists[listed.indexOf(target.environmentId)];
+    if (sourceEnvironment === undefined) break;
+    const index = listed.indexOf(target.environmentId);
+    const list = lists[index];
+    const lookup = targetLookups[conveneHosts.indexOf(target.environmentId)];
+    const [source] = linkableMachines({
+      environments: [sourceEnvironment],
+      threadEnvironmentId: target.environmentId,
+      links: [],
+      connect: discovery.environments,
+      ...(lookup === undefined
+        ? {}
+        : {
+            conveneTargets:
+              lookup._tag === "Success" ? lookup.value.targets : lookup.waiting ? null : [],
+          }),
+    });
+    if (source === undefined) continue;
+    sources.set(target.environmentId, source);
     offers.set(
       target.environmentId,
       linkBackOffer({
@@ -232,7 +275,8 @@ export function useLinkBackOffers(
     );
   }
   return {
-    source: source ?? null,
+    sourceFor: (targetId: EnvironmentId | null) =>
+      (targetId === null ? undefined : sources.get(targetId)) ?? null,
     offerFor: (targetId: EnvironmentId | null): LinkBackOffer =>
       (targetId === null ? undefined : offers.get(targetId)) ?? NOT_OFFERED,
   };

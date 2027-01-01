@@ -7,6 +7,12 @@ import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./ba
 export const convenePeerUrl = (id: EnvironmentId) => `convene://peer/${encodeURIComponent(id)}`;
 export const isConvenePeerUrl = (url: string) => url.startsWith("convene://peer/");
 
+export const ConvenePeerTarget = Schema.Struct({
+  environmentId: EnvironmentId,
+  status: Schema.Literals(["available", "unpaired", "unavailable", "denied"]),
+});
+export type ConvenePeerTarget = typeof ConvenePeerTarget.Type;
+
 /**
  * A link from this environment to another one (the peer). This environment
  * signed in to the peer's `/mcp` as an outside agent, with a pairing code from

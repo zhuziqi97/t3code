@@ -45,6 +45,7 @@ import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut
 import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
@@ -179,6 +180,7 @@ function RootRouteBranch() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A native recovery can detect revocation while settings are closed.
   useEffect(() => window.desktopBridge?.conveneAccount?.onRevoked(onRevoked), []);
   const pathname = useLocation({ select: (location) => location.pathname });
+  const cloudConfigured = hasCloudPublicConfig();
   const { authGateState } = Route.useRouteContext();
   const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";
   // A sync IPC read; the setting only changes across a relaunch.
@@ -225,8 +227,8 @@ function RootRouteBranch() {
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />
       <ProjectCloneToastCoordinator />
-      <ConnectDeviceApprovalCoordinator />
-      {isElectron ? <DesktopHostRequestNotice /> : null}
+      {cloudConfigured ? <ConnectDeviceApprovalCoordinator /> : null}
+      {isElectron && cloudConfigured ? <DesktopHostRequestNotice /> : null}
       <AddProjectToMachineDialogHost />
       <UseInAnotherAppDialogHost />
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
