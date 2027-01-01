@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
-import { isConveneMobileBuild, mobileProductName } from "../../lib/mobileBranding";
+import { isConveneMobileBuild, useMobileProductName } from "../../lib/mobileBranding";
 import { use, useEffect } from "react";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useNavigation } from "@react-navigation/native";
@@ -60,6 +60,7 @@ import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
 
 export function HomeRouteScreen() {
+  const mobileProductName = useMobileProductName();
   const gt = useGT();
   const m = useMessages();
   const nativePrimaryColumn = use(NativePrimaryColumnContext);

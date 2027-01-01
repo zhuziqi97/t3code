@@ -16,7 +16,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useDeadlinePassed } from "../../lib/clock";
-import { isConveneMobileBuild, mobileProductName } from "../../lib/mobileBranding";
+import { isConveneMobileBuild, useMobileProductName } from "../../lib/mobileBranding";
 import { ConveneAndroidUpdateRow } from "../updates/ConveneAndroidUpdateProvider";
 import { openStorePage, storePlatform, storeUpdateAtom } from "../app-store/storeUpdate";
 import {
@@ -49,6 +49,7 @@ export function SettingsAboutRouteScreen() {
 }
 
 function AppSettingsSection() {
+  const mobileProductName = useMobileProductName();
   const gt = useGT();
   const [checkState, setCheckState] = useState<{
     readonly state: AppUpdateCheckState;

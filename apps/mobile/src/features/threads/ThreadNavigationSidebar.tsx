@@ -12,7 +12,7 @@ import {
   threadListRowsAreEqual,
 } from "@t3tools/client-runtime/state/thread-list";
 import { useGT, useMessages } from "gt-react-native";
-import { mobileProductName } from "../../lib/mobileBranding";
+import { useMobileProductName } from "../../lib/mobileBranding";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { ThreadUndoNotice } from "../home/ThreadUndoNotice";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
@@ -173,6 +173,7 @@ export function ThreadNavigationSidebar(props: ThreadNavigationSidebarProps) {
 }
 
 function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+  const mobileProductName = useMobileProductName();
   const gt = useGT();
   const rememberSearch = useRememberThreadSearch();
   const [searchActive, setSearchActive] = useState(false);

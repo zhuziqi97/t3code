@@ -16,7 +16,7 @@ import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CompactBrandTitle } from "../../../components/CompactBrandTitle";
-import { mobileProductName } from "../../../lib/mobileBranding";
+import { useMobileProductName } from "../../../lib/mobileBranding";
 import { HeaderItemsWidthContext } from "../../../native/header-items-width";
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import {
@@ -64,6 +64,7 @@ function WorkspaceRootTitle(props: {
   readonly columnWidth: number;
   readonly onOpenEnvironments: () => void;
 }) {
+  const mobileProductName = useMobileProductName();
   const gt = useGT();
   const m = useMessages();
   const { state, settingsOpen } = useWorkspaceTabs()!;

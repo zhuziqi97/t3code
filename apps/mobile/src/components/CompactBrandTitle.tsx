@@ -11,7 +11,7 @@ import { IPAD_HOME_TITLE_OFFSET } from "../lib/layoutMetrics";
 import {
   isConveneMobileBuild,
   mobileAppVariant,
-  mobileProductName,
+  useMobileProductName,
   resolveMobileStageLabel,
 } from "../lib/mobileBranding";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
@@ -32,6 +32,7 @@ export function CompactBrandTitle(
     readonly fit?: boolean;
   } = {},
 ) {
+  const mobileProductName = useMobileProductName();
   const gt = useGT();
   const stageLabel = resolveMobileStageLabel(mobileAppVariant);
   const titleOffset = brandTitleOffset();

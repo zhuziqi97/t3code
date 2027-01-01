@@ -48,7 +48,7 @@ import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActi
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
-import { mobileProductName } from "../../lib/mobileBranding";
+import { useMobileProductName } from "../../lib/mobileBranding";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import {
   deviceMicrophoneOrder,
@@ -241,6 +241,7 @@ function useGrantEnvironment() {
 }
 
 export function SettingsVoiceRouteScreen() {
+  const mobileProductName = useMobileProductName();
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();

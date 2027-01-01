@@ -1,0 +1,13 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "星枢工坊",
+    "NSLocalNetworkUsageDescription": "允许星枢工坊连接局域网内的开发电脑，以打开项目和会话。",
+    "NSCameraUsageDescription": "允许星枢工坊使用相机扫描配对二维码，或拍摄照片和视频作为附件。",
+    "NSPhotoLibraryAddUsageDescription": "允许星枢工坊将图片和视频保存到相册。",
+    "NSMicrophoneUsageDescription": "允许星枢工坊使用麦克风进行语音输入和视频录制。",
+    "NSFaceIDUsageDescription": "允许星枢工坊使用面容 ID 验证身份。"
+  },
+  "android": {
+    "app_name": "星枢工坊"
+  }
+}

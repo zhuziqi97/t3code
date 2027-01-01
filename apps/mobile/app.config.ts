@@ -572,6 +572,7 @@ const config: ExpoConfig = {
 };
 
 if (isConveneBuild) {
+  config.locales = { "zh-Hans": "./locales/zh-Hans.json" };
   config.extra = {
     ...config.extra,
     upstreamVersion: config.version,

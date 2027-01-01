@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { AppText as Text } from "./ui/AppText";
 import { MOBILE_BRAND_ICON_SOURCE } from "./brandAssets";
-import { mobileAppVariant, mobileProductName } from "../lib/mobileBranding";
+import { mobileAppVariant, useMobileProductName } from "../lib/mobileBranding";
 
 const DEFAULT_STAGE_LABEL =
   mobileAppVariant === "development"
@@ -14,6 +14,7 @@ const DEFAULT_STAGE_LABEL =
       : null;
 
 export function BrandMark(props: { readonly compact?: boolean; readonly stageLabel?: string }) {
+  const mobileProductName = useMobileProductName();
   const m = useMessages();
   const compact = props.compact ?? false;
   const iconSize = compact ? 32 : 44;

@@ -73,17 +73,24 @@ function withExtensionDisplayNameBuildSetting(config, displayName) {
         .map(({ value }) => objects.PBXResourcesBuildPhase[value])
         .find(Boolean);
       if (!resources) throw new Error(`Missing resources phase for ${TARGET_NAME}.`);
-      IOSConfig.XcodeUtils.addFileToGroupAndLink({
-        filepath,
-        groupName: TARGET_NAME,
-        project: cfg.modResults,
-        targetUuid: targetEntry[0],
-        addFileToProject({ project, file }) {
-          project.addToPbxFileReferenceSection(file);
-          project.addToPbxBuildFileSection(file);
-          resources.files.push({ value: file.uuid, comment: filepath });
-        },
-      });
+      const localizedName = require("../locales/zh-Hans.json").ios.CFBundleDisplayName;
+      const strings = "zh-Hans.lproj/InfoPlist.strings";
+      const stringsPath = path.join(cfg.modRequest.platformProjectRoot, TARGET_NAME, strings);
+      fs.mkdirSync(path.dirname(stringsPath), { recursive: true });
+      fs.writeFileSync(stringsPath, `"CFBundleDisplayName" = "${localizedName}";\n`);
+      for (const resource of [filepath, strings]) {
+        IOSConfig.XcodeUtils.addFileToGroupAndLink({
+          filepath: resource,
+          groupName: TARGET_NAME,
+          project: cfg.modResults,
+          targetUuid: targetEntry[0],
+          addFileToProject({ project, file }) {
+            project.addToPbxFileReferenceSection(file);
+            project.addToPbxBuildFileSection(file);
+            resources.files.push({ value: file.uuid, comment: resource });
+          },
+        });
+      }
     }
     const target = targetEntry[1];
     const configurationList = stripComments(objects.XCConfigurationList)[
