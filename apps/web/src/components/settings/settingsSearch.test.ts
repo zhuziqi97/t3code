@@ -570,6 +570,12 @@ describe("searchSettings", () => {
     const ids = SETTINGS_SEARCH_ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it("omits the removed upstream privacy-policy entry from Web settings search", async () => {
+    expect(searchSettings("privacy policy").map((item) => item.id)).not.toContain("privacy-policy");
+    await changeLanguage("zh");
+    expect(searchSettings("隐私政策").map((item) => item.id)).not.toContain("privacy-policy");
+  });
 });
 
 describe("settings search targets", () => {
