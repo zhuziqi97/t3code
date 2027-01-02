@@ -10,6 +10,7 @@ import {
   toCustomModelSetting,
 } from "@t3tools/shared/model";
 import { mSource, msg, type M, type Msg } from "gt-i18n";
+import { getProviderClient } from "./providerClients.ts";
 
 export interface EditorChoice {
   readonly key: string;
@@ -322,7 +323,8 @@ const CUSTOM_MODEL_PLACEHOLDER_BY_KIND: Partial<Record<ProviderDriverKind, strin
 export const customModelPlaceholder = (driver: ProviderDriverKind | null): string =>
   (driver && CUSTOM_MODEL_PLACEHOLDER_BY_KIND[driver]) ?? "model-slug";
 
-export const supportsCustomModels = (driver: string | null): boolean => driver !== null;
+export const supportsCustomModels = (driver: string | null): boolean =>
+  driver !== null && getProviderClient(driver)?.supportsCustomModels !== false;
 
 /** The options T3 Code knows how to pass to a driver, labelled in the UI language. */
 export const optionPresets = (

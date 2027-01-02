@@ -72,9 +72,9 @@ describe("custom model editor", () => {
     ]);
   });
 
-  it("saves an Antigravity name override alongside existing manual entries", () => {
+  it("saves a Codex name override alongside existing manual entries", () => {
     const instance = {
-      driver: ProviderDriverKind.make("antigravity"),
+      driver: ProviderDriverKind.make("codex"),
       config: { customModels: ["manual"] },
     };
     const native = { slug: "native", name: "Native", capabilities: null, isCustom: false };

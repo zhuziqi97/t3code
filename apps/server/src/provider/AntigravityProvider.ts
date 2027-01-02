@@ -317,7 +317,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       },
       enabled: settings.enabled,
       checkedAt,
-      models: mergeCustomModels([], settings.customModels),
+      models: [],
       slashCommands: options.rememberedMetadata?.slashCommands ?? [],
       probe: {
         installed: null,
@@ -564,7 +564,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
               : draft.usageLimits,
           ...(missingInstallation
             ? {
-                models: mergeCustomModels([], settings.customModels),
+                models: [],
                 slashCommands: [],
                 skills: [],
                 workspaceSnapshots: [],
@@ -696,7 +696,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
               supportsAudioInput,
             }),
             settings.customModels,
-          ),
+          ).filter((model) => !model.isCustom),
           supportedRuntimeModes,
           supportsTextGeneration,
           ...(isOtherAccount(draft, email) ? { usageLimits: undefined } : {}),
@@ -767,7 +767,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           supportsAudioInput: state.supportsAudioInput,
         }),
         settings.customModels,
-      );
+      ).filter((model) => !model.isCustom);
       if (Equal.equals(state.draft.models, models)) return Option.none();
       return Option.some({ ...state, draft: { ...state.draft, models } });
     });
@@ -828,7 +828,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           status: "warning",
           message: signInMessage,
           checkedAt: updatedAt,
-          models: mergeCustomModels([], settings.customModels),
+          models: [],
           slashCommands: [],
           skills: [],
           workspaceSnapshots: [],

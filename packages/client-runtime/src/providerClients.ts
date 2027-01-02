@@ -68,6 +68,7 @@ export const providerClients = makeProviderClientRegistry([
     modelFamilies: ["Gemini "],
     acpRegistryAgentIds: ["antigravity-acp"],
     settingsSchema: AntigravitySettings,
+    supportsCustomModels: false,
     nativeCommandsShadowSkills: true,
   },
   kiroClient,

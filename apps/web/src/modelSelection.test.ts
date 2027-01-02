@@ -783,7 +783,7 @@ describe("instance-scoped model selection", () => {
     }
   });
 
-  it("offers persisted Antigravity custom models only on their configured instance", () => {
+  it("keeps an unlisted Antigravity selection visible on its thread without offering it to new threads", () => {
     const driver = ProviderDriverKind.make("antigravity");
     const customId = ProviderInstanceId.make("antigravity_work");
     const nativeModel = "gemini-3.1-pro";
@@ -804,11 +804,17 @@ describe("instance-scoped model selection", () => {
 
     const reloaded = JSON.parse(JSON.stringify(settings)) as UnifiedSettings;
     expect(getAppModelOptionsForInstance(reloaded, entries[0]!).map((model) => model.slug)).toEqual(
-      [nativeModel, "api-only-model"],
+      [nativeModel],
     );
     expect(getAppModelOptionsForInstance(reloaded, entries[1]!).map((model) => model.slug)).toEqual(
-      [nativeModel, "unknown-model"],
+      [nativeModel],
     );
+    expect(
+      getAppModelOptionsForInstance(reloaded, entries[1]!, "unknown-model").at(-1),
+    ).toMatchObject({
+      slug: "unknown-model",
+      isUnavailable: true,
+    });
   });
 
   it("resolves the Antigravity default marker without creating an unavailable model", () => {

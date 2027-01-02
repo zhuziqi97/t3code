@@ -217,10 +217,13 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
 });
 
 describe("Antigravity model catalog", () => {
-  it.effect("merges an override into native session and configuration updates", () =>
+  it.effect("publishes only the native account catalog on start and configuration updates", () =>
     Effect.gen(function* () {
       const { provider } = yield* makeHarness({
-        customModels: [{ slug: "gemini-3.7-flash-high", name: "My thinking preset" }],
+        customModels: [
+          "unlisted-model",
+          { slug: "gemini-3.7-flash-high", name: "My thinking preset" },
+        ],
       });
       yield* provider.onSessionStarted(started);
       const snapshot = yield* provider.snapshot.getSnapshot;
@@ -236,19 +239,12 @@ describe("Antigravity model catalog", () => {
       ).toBe("My thinking preset");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
-  it.effect("keeps a hand-entered model while native discovery is unavailable", () =>
+  it.effect("leaves the catalog empty while native discovery is unavailable", () =>
     Effect.gen(function* () {
       const { provider } = yield* makeHarness({
         customModels: [{ slug: "native-thinking-high", name: "My native preset" }],
       });
-      expect((yield* provider.snapshot.getSnapshot).models).toEqual([
-        {
-          slug: "native-thinking-high",
-          name: "My native preset",
-          isCustom: true,
-          capabilities: null,
-        },
-      ]);
+      expect((yield* provider.snapshot.getSnapshot).models).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
   it("keeps the captured personal catalog's IDs, labels, order, and selected default", () => {

@@ -10,7 +10,6 @@ import {
 } from "@t3tools/contracts/settings";
 import {
   type CustomModelDefinition,
-  readCustomModelEntries,
   mergeCustomModels,
   normalizeCustomModelSlug,
   resolveSelectableModel,
@@ -28,6 +27,7 @@ import {
 } from "./providerInstances";
 import { sortModelsForProviderInstance } from "@t3tools/client-runtime/model-ordering";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import { readInstanceCustomModels as readProviderCustomModels } from "@t3tools/client-runtime/custom-model-editor";
 
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
 
@@ -37,14 +37,7 @@ export function readInstanceCustomModels(
   instanceId: ProviderInstanceId,
 ): ReadonlyArray<CustomModelDefinition> {
   const instance = settings.providerInstances?.[instanceId];
-  const config = instance?.config;
-  if (config !== null && typeof config === "object") {
-    const value = (config as Record<string, unknown>).customModels;
-    if (Array.isArray(value)) {
-      return readCustomModelEntries(value);
-    }
-  }
-  return [];
+  return instance ? readProviderCustomModels(instance) : [];
 }
 
 export interface AppModelOption {

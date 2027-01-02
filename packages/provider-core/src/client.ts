@@ -42,6 +42,7 @@ export interface ProviderClientDefinition {
   readonly icon?: ProviderIcon;
   /** Model-name family prefixes the provider's own icon already shows, e.g. "Claude ". */
   readonly modelFamilies?: ReadonlyArray<string>;
+  readonly supportsCustomModels?: boolean;
   readonly settingsSchema: ProviderSettingsSchema;
   readonly signInKey?: ProviderSignInKey;
   /** Installs the provider's program in any terminal, where one command does. */
