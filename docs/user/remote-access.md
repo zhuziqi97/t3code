@@ -13,7 +13,15 @@ To stop the desktop and its locally hosted environments, choose **Quit C3 Code
 completely** in **Settings → General** or the tray menu. Independently running
 remote servers continue running.
 
-## T3 Connect
+## Connect through Convene
+
+Pair the host in **Settings → Convene**. On a headless host, run `c3-code convene pair --url <platform-url>`, approve the displayed code in Convene, then run `c3-code convene exchange --url <platform-url> --device-code <device-code>` and restart the server.
+
+On another desktop, sign in under **Settings → Convene → Access other computers** and select the computer. **Disconnect** closes that computer's session on this device. Signing out closes this account's connections on this device. To remove a host's pairing with the platform, use **Disconnect Convene** on that host. Manage separate device and agent authorizations in **Sharing & access** on their target computer.
+
+## T3 Connect on configured builds
+
+The following setup applies to builds configured for T3 Connect. Use **Convene** in the standard C3 Code distribution.
 
 T3 Connect links your host to your other devices without router port-forwarding. When a device can reach the host over your LAN or Tailscale, the desktop and mobile apps connect directly instead, which is faster and allows attachments up to 2 GB. This needs no setup. On Windows, allow T3 Code when Windows Firewall asks.
 
@@ -55,7 +63,7 @@ Free T3 Connect accounts can link up to **3 host machines** (phones and browsers
 
 - **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts desktop) and create a one-time pairing link.
 - **CLI host**: Run `c3-code up --lan` (background service) or `c3-code serve --lan` (foreground), then run `c3-code pair` to generate a QR code / pairing URL (`t3code://pair` opens directly in the desktop app).
-- **Hosted web app**: Requires an HTTPS endpoint (T3 Connect or Tailscale HTTPS). For plain HTTP on a LAN, open the direct pairing URL in a local browser or pair from the desktop/mobile app. For custom CAs on Android, install the CA certificate in Android security settings.
+- Open the direct pairing URL in a browser on a device that can reach the host. To use an HTTPS-hosted client, provide a reachable HTTPS endpoint such as Tailscale HTTPS. For custom CAs on Android, install the CA certificate in Android security settings.
 - **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair.
 
 ### Reach one machine several ways
@@ -101,6 +109,7 @@ Browser tabs belong to the host environment so you and your agents share them fr
 - **Port forwarding (desktop)**: Forward any remote host port to your local `localhost` via the thread's **Servers** list or **Forwarded ports** in the command palette (`Cmd/Ctrl-click` forwards and opens in your browser).
 - **Open on this device (mobile)**: Tap **Open on this device** on a streamed `localhost` tab or long-press a `localhost` link in chat for native touch scrolling.
 - **Disable preview tunnel**: Turn off **Settings → Sharing & access → Preview tunnel** on the host (or via [managed policy](./managed-policy.md#other-capabilities)) to disable port forwarding and **Open on this device** (streamed tabs continue working).
+- In a Convene Web session, view the host's streamed tab. To use the preview tunnel, connect a client directly to the host.
 - **Take control**: Click **Take control** before typing into an agent's tab, and release control when done.
 - **Local servers**: T3 Code lists listening ports from your terminals and agents as `http://localhost:<port>` (set a script's **Preview URL** for HTTPS or subpaths). Disable discovery with `T3CODE_PORT_DISCOVERY=0`.
 
@@ -117,6 +126,8 @@ This installs an AppArmor profile for Chrome's sandbox plus missing libraries an
 ## Link another environment
 
 Link two T3 Code machines so agents on one can launch, message, delegate to, and manage threads on the other.
+
+When both computers are reachable through Convene, select the target computer and confirm what the source computer's agents may do there. This is a separate grant from signing in through Convene. The source computer checks the target's identity and available routes. Use **Enter address manually** if you choose to connect using a separate accessible address.
 
 1. On the source machine, open **Settings → Environments → Linked environments → Link** (or drag from one machine's `+` to another on the Environments map, or run `c3-code environment link <address> --pairing-code <code> --access <mode>`). Use **Link several…** or `--from <file>` for batch linking. Update both machines first: older versions refuse links unless **Settings → Labs → Linked environments** is on (or `"linkedEnvironmentsEnabled": true` in `userdata/settings.json`).
 2. Links are one-way (tick **Also link … back** for two-way) and do not chain. Links expire after 30 days of inactivity and can be revoked in **Settings → Sharing & access** or **Forget**.
@@ -176,4 +187,4 @@ Switch off **Settings → Environments → Local environment** in the desktop ap
 
 ## Troubleshooting
 
-See [T3 Connect troubleshooting](./t3-connect-troubleshooting.md) for step-by-step connection diagnostics, and [Outside agents](./outside-agents.md) for MCP connections.
+See [Convene connection settings](./convene.md) for pairing and recovery, and [Outside agents](./outside-agents.md) for MCP connections. For a build configured for T3 Connect, see [T3 Connect troubleshooting](./t3-connect-troubleshooting.md).
