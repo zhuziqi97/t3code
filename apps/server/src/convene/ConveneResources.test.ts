@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";
 import { OrchestrationV2AppThreadJson } from "@t3tools/contracts/orchestrationV2";
@@ -19,6 +20,8 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ConvenePlatform from "./ConvenePlatform.ts";
 import * as ConveneConfiguration from "./ConveneConfiguration.ts";
 import * as ConveneResources from "./ConveneResources.ts";
+
+const testServices = Layer.mergeAll(NodeHttpServer.layerTest, NodeCrypto.layer);
 
 it.effect(
   "searches draft projects over runner HTTP and distinguishes empty pages from denied access",
@@ -183,7 +186,7 @@ it.effect(
           assert.equal(requests.length, sent);
         }).pipe(Effect.provide(layer));
       }),
-    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+    ).pipe(Effect.provide(testServices)),
 );
 
 const thread = Schema.decodeSync(OrchestrationV2AppThreadJson)({
@@ -477,5 +480,5 @@ it.effect(
           assert.equal(requests.length, beforeDisconnect);
         }).pipe(Effect.provide(serviceLayer));
       }),
-    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+    ).pipe(Effect.provide(testServices)),
 );

@@ -49,7 +49,7 @@ export function findAuthorization(
   return authorization({ ...source, secret: directory.secret }, runner, now, expected);
 }
 
-export function authorization(
+function authorization(
   source: Source,
   runner: ConveneRunner,
   now: number,

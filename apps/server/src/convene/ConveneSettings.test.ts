@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -45,6 +46,7 @@ function pairedSettingsFixture() {
       },
     });
   const dependencies = Layer.mergeAll(
+    NodeCrypto.layer,
     Layer.succeed(ServerSecretStore.ServerSecretStore, {
       get: () =>
         Effect.sync(() =>
@@ -427,6 +429,7 @@ it.effect(
       body: { error: { code: "RUNNER_PAIRING_PENDING" } },
     };
     const deps = Layer.mergeAll(
+      NodeCrypto.layer,
       Layer.succeed(
         ServerSecretStore.ServerSecretStore,
         ServerSecretStore.ServerSecretStore.of({
