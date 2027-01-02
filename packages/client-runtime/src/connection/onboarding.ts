@@ -88,6 +88,7 @@ export interface ConveneConnectionInput {
 
 export interface TxyConnectionInput extends ConveneConnectionInput {
   readonly mobile?: {
+    readonly preauthorized?: true;
     readonly base: string;
     readonly runnerId: string;
     readonly sessionId: string;
@@ -465,7 +466,10 @@ const registerConveneConnection = Effect.fn("clientRuntime.connection.onboarding
     wsBaseUrl.protocol = wsBaseUrl.protocol === "https:" ? "wss:" : "ws:";
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
     const mode =
-      strict?.mobile && strict.transport === "CLOUD" && strict.expectedEnvironmentId !== undefined
+      strict?.mobile &&
+      !strict.mobile.preauthorized &&
+      strict.transport === "CLOUD" &&
+      strict.expectedEnvironmentId !== undefined
         ? ("paired-lan" as const)
         : ("only" as const);
     const registered = yield* registry.register(

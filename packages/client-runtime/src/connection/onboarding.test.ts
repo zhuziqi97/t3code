@@ -697,6 +697,12 @@ describe("connection onboarding", () => {
         yield* onboarding.registerTxy(local);
         expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({ mobileTxy: "only" });
         yield* registry.closeTxy(id, phone.connectionId);
+        yield* onboarding.registerTxy({ ...phone, mobile: { ...mobile, preauthorized: true } });
+        expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({
+          mobileTxy: "only",
+          conveneNoHeartbeat: true,
+        });
+        yield* registry.closeTxy(id, phone.connectionId);
         yield* onboarding.registerTxy(phone);
         expect(Option.getOrNull((yield* read)!.profile)).toMatchObject({
           mobileTxy: "paired-lan",

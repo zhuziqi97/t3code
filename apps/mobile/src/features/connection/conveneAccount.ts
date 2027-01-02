@@ -732,6 +732,7 @@ async function connectRunner(
         label: runner.name,
         transport: route.transport,
         mobile: {
+          ...(auth ? { preauthorized: true as const } : {}),
           base: auth?.permit.relay_url ?? account.base,
           runnerId: runner.runner_id,
           sessionId: route.session_id,

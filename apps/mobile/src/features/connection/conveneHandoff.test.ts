@@ -1,4 +1,10 @@
 import {
+  installationSigner,
+  verifySignature,
+  type Authorization,
+} from "@t3tools/shared/convenePreauth";
+import * as Base64Url from "effect/encoding/Base64Url";
+import {
   AVAILABLE_CONNECTION_STATE,
   BearerConnectionProfile,
   BearerConnectionTarget,
@@ -668,6 +674,86 @@ it("does not carry a foreground recovery timer across accounts or into the backg
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("binds a permitted Android offer and answer to this peer and caps the native deadline", async () => {
+  const signer = (n: number) => installationSigner(Base64Url.encode(new Uint8Array(32).fill(n)));
+  const src = signer(1),
+    target = signer(2);
+  const auth: Authorization = {
+    signer: src,
+    token: "listed",
+    permit: {
+      kind: "permit",
+      access: "MOBILE",
+      device_id: "phone",
+      owner_user_id: "owner",
+      runner_id: runner.runner_id,
+      environment_id: environmentId,
+      grant_id: "grant",
+      source_jwk: src.jwk,
+      target_jwk: target.jwk,
+      iss: account.base,
+      relay_url: "https://relay.example",
+      routes: ["CLOUD", "P2P"],
+      iat: 0,
+      exp: 30,
+    },
+  };
+  const session_id = "session";
+  const answer = { session_id, sdp: "answer", expires_at: "2026-01-01T00:00:00Z" };
+  const signed = target.sign({
+    kind: "answer",
+    grant_id: "grant",
+    session_id,
+    sdp: "answer",
+    iat: 0,
+  });
+  const api = {
+    offer: vi.fn(async () => ({ ...answer, target_proof: signed })),
+    candidates: vi.fn(),
+    cancel: vi.fn(async () => {}),
+    openStrictCloud: vi.fn(),
+  };
+  const peer = {
+    offer: vi.fn(async () => "offer"),
+    confirm: vi.fn(),
+    nextBatch: vi.fn(),
+    connect: vi.fn(async () => "http://127.0.0.1:1234/"),
+    close: vi.fn(async () => {}),
+    state: () => "active" as const,
+  };
+  const input = {
+    runner: { ...runner, capabilities: ["P2P_V1"] },
+    api,
+    token: "token",
+    peer,
+    authorization: auth,
+    uuid: () => session_id,
+    signal: new AbortController().signal,
+    current: () => true,
+    environmentId,
+  };
+  using _clock = vi.spyOn(Date, "now").mockReturnValue(0);
+  api.offer.mockResolvedValueOnce({ ...answer, target_proof: signed, sdp: "swapped" });
+  await expect(openMobileRoute(input)).rejects.toThrow("Peer negotiation failed");
+  expect(peer.connect).not.toHaveBeenCalled();
+  expect(api.openStrictCloud).not.toHaveBeenCalled();
+  expect(api.cancel).toHaveBeenCalledTimes(1);
+  const route = await openMobileRoute(input);
+  expect(route.transport).toBe("P2P");
+  expect(peer.connect).toHaveBeenCalledWith(session_id, "answer", 30000, expect.any(String));
+  const body = vi.mocked(api.offer).mock.calls.at(-1);
+  expect(body).toBeDefined();
+  const request = body?.at(0) as { preauth: { permit: string; proof: string } } | undefined;
+  expect(request?.preauth.permit).toBe("listed");
+  expect(verifySignature(request!.preauth.proof, src.jwk)).toMatchObject({
+    kind: "offer",
+    session_id,
+    sdp: "offer",
+    grant_id: "grant",
+  });
+  if (route.transport === "P2P") await route.closePeer();
 });
 
 it("only hands a verified Android peer attempt to strict CLOUD after explicit unavailability or ICE failure", async () => {
