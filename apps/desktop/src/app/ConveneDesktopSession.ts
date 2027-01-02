@@ -43,6 +43,7 @@ export async function openConveneDesktopSession(
   input: { readonly allowedOrigins: ReadonlyArray<string> } & (
     | {
         readonly httpBaseUrl: string;
+        readonly expiresAt: number;
         readonly accessToken: string;
         readonly onDescriptorDenied: () => Promise<void>;
       }
@@ -311,6 +312,15 @@ export async function openConveneDesktopSession(
     disconnectSockets();
     peer?.close();
   };
+  if ("expiresAt" in input) {
+    const remaining = input.expiresAt - Date.now();
+    if (remaining <= 0) {
+      close();
+      throw new Error("Desktop session expired.");
+    }
+    expiry = AbortSignal.timeout(remaining);
+    expiry.addEventListener("abort", close, { once: true });
+  }
   peer?.closed.addEventListener("abort", disconnected, { once: true });
   if (peer?.closed.aborted) {
     close();

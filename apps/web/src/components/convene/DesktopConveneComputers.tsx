@@ -472,10 +472,36 @@ export function DesktopConveneComputers({
                         </p>
                       )}
                     </div>
+                    {computer.authorized !== undefined && bridge.setGrant && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || confirmSignOut}
+                        onClick={() =>
+                          void run("list", async () => {
+                            const runtime = verifiedConnections.get(runner.runner_id);
+                            await bridge.setGrant?.({
+                              runnerId: runner.runner_id,
+                              expectedDeviceId: account.deviceId,
+                              allow: !computer.authorized,
+                            });
+                            if (computer.authorized && runtime)
+                              await removeLocalConnection(runtime);
+                            setRunners(await bridge.list());
+                          })
+                        }
+                      >
+                        {computer.authorized ? gt`Revoke access` : gt`Allow access`}
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy || confirmSignOut || (!computer.sessionOpen && !runner.online)}
+                      disabled={
+                        busy ||
+                        confirmSignOut ||
+                        (!computer.sessionOpen && !(computer.authorized ?? runner.online))
+                      }
                       onClick={() =>
                         void run(
                           {

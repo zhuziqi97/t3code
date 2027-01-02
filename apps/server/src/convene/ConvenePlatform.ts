@@ -1,3 +1,5 @@
+import * as Base64Url from "effect/encoding/Base64Url";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -84,6 +86,7 @@ export class ConvenePlatform extends Context.Service<
   ConvenePlatform,
   {
     readonly readConnection: Effect.Effect<Option.Option<Connection>, ConvenePlatformError>;
+    readonly installationKey: Effect.Effect<string, ConvenePlatformError>;
     readonly beginPairing: (
       baseUrl: string,
     ) => Effect.Effect<typeof Pairing.Type, ConvenePlatformError>;
@@ -117,6 +120,7 @@ export class ConvenePlatform extends Context.Service<
 
 const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
+  const random = yield* SecureRandom.SecureRandom;
   const http = yield* HttpClient.HttpClient;
   const changes = yield* PubSub.unbounded<ConnectionChange>();
   const pairingChanged = PubSub.publish(changes, undefined).pipe(Effect.asVoid);
@@ -238,6 +242,17 @@ const make = Effect.gen(function* () {
   });
   return ConvenePlatform.of({
     readConnection,
+    installationKey: Effect.gen(function* () {
+      const stored = yield* secrets.get("convene-installation-key");
+      if (Option.isSome(stored)) return Base64Url.encode(stored.value);
+      const key = yield* random.randomBytes(32);
+      yield* secrets.set("convene-installation-key", key);
+      return Base64Url.encode(key);
+    }).pipe(
+      Effect.mapError(
+        (cause) => new ConvenePlatformError({ operation: "installation-key", cause }),
+      ),
+    ),
     accessToken,
     changes,
     reconnect: PubSub.publish(changes, "manual").pipe(Effect.asVoid),

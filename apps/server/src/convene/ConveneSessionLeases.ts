@@ -1,3 +1,4 @@
+import type { Preauth } from "./ConvenePreauth.ts";
 import { ConveneLeaseControl, type ConveneDataResult } from "@t3tools/contracts/convene";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -19,6 +20,8 @@ type Lease = {
   readonly revision: number;
   readonly expiresAt: string;
   readonly deadline: bigint;
+  readonly grantId?: string;
+  readonly signal?: AbortSignal;
 };
 
 export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
@@ -31,6 +34,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
 
   const connect = Effect.fn("ConveneSessionLeases.connect")(function* <R>(options: {
     readonly connectionId: string;
+    readonly preauth?: Preauth;
     readonly dataUrl: string;
     readonly longLease: boolean;
     readonly peerEnvironmentId?: string | undefined;
@@ -52,7 +56,12 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
       if (scope) yield* Scope.close(scope, Exit.void);
     }, Effect.uninterruptible);
 
+    let synchronized = false;
     const handle = Effect.fn("ConveneSessionLeases.handle")(function* (value: unknown) {
+      if (options.preauth?.sync(value, options.connectionId)) {
+        synchronized = true;
+        return;
+      }
       const parsed = decode(value);
       if (Option.isNone(parsed) || parsed.value.CONNECTION_ID !== options.connectionId) return;
       const frame = parsed.value;
@@ -71,6 +80,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
           !prior ||
           prior === "revoked" ||
           prior.deadline <= now ||
+          prior.signal?.aborted ||
           prior.session !== frame.REMOTE_SESSION_ID ||
           (prior.source !== undefined && frame.KIND !== "HTTP") ||
           new URL(frame.DATA_URL).href !== options.dataUrl ||
@@ -109,6 +119,28 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
       }
 
       const expiresAt = Date.parse(frame.EXPIRES_AT);
+      const accepted =
+        frame.PREAUTH && synchronized && !frame.ACCESS
+          ? options.preauth?.accept(
+              frame.PREAUTH,
+              frame.REMOTE_SESSION_ID,
+              Math.floor(clock.currentTimeMillisUnsafe() / 1000),
+              { connection_id: options.connectionId },
+            )
+          : undefined;
+      if (
+        (frame.PREAUTH && (!accepted || expiresAt > accepted.expiry)) ||
+        (prior && prior.grantId !== accepted?.grantId)
+      ) {
+        yield* options.send({
+          TYPE: "LEASE_ACK",
+          CONNECTION_ID: options.connectionId,
+          LEASE_ID: id,
+          REVISION: frame.REVISION,
+          PREAUTH_DENIED: true,
+        });
+        return;
+      }
       if (
         (frame.ACCESS !== undefined) !== (frame.SOURCE_RUNNER_ID !== undefined) ||
         (frame.ACCESS !== undefined) !== (frame.ENVIRONMENT_ID !== undefined) ||
@@ -125,6 +157,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
       const lease = duplicate
         ? prior
         : {
+            ...(accepted ? { grantId: accepted.grantId, signal: accepted.signal } : {}),
             session: frame.REMOTE_SESSION_ID,
             source: frame.SOURCE_RUNNER_ID,
             revision: frame.REVISION,
@@ -138,11 +171,26 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         return;
       }
       if (!active.has(id)) active.set(id, yield* Scope.fork(owner, "parallel"));
+      const cutoff = Effect.sleep(
+        Duration.nanos(lease.deadline - clock.monotonicTimeNanosUnsafe()),
+      );
+      const signal = lease.signal;
+      const untilClosed = signal
+        ? Effect.raceFirst(
+            cutoff,
+            Effect.callback<void>((resume) => {
+              const revoke = () => resume(Effect.void);
+              if (signal.aborted) return revoke();
+              signal.addEventListener("abort", revoke, { once: true });
+              return Effect.sync(() => signal.removeEventListener("abort", revoke));
+            }),
+          )
+        : cutoff;
       yield* FiberMap.run(
         timers,
         id,
         Effect.suspend(() =>
-          Effect.sleep(Duration.nanos(lease.deadline - clock.monotonicTimeNanosUnsafe())).pipe(
+          untilClosed.pipe(
             Effect.andThen(
               Effect.suspend(() => (known.get(id) === lease ? retire(id) : Effect.void)),
             ),
@@ -154,6 +202,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         CONNECTION_ID: options.connectionId,
         LEASE_ID: id,
         REVISION: lease.revision,
+        ...(accepted ? { TARGET_PROOF: accepted.sign() } : {}),
       });
     });
     return handle;

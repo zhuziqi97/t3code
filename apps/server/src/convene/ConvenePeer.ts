@@ -1,3 +1,4 @@
+import type { Preauth, Accepted } from "./ConvenePreauth.ts";
 import { ConvenePeerControl, type ConvenePeerResult } from "@t3tools/contracts/convene";
 import {
   createPeer,
@@ -60,6 +61,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (
   offer: Offer,
   send: Send,
   sessionState: Session,
+  accepted?: Accepted,
 ) {
   const owner = yield* Effect.acquireRelease(
     Effect.sync(() => new AbortController()),
@@ -110,6 +112,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (
     TYPE: "P2P_ANSWER",
     SESSION_ID: offer.SESSION_ID,
     SDP: sdp,
+    ...(accepted ? { TARGET_PROOF: accepted.sign(sdp) } : {}),
     ...(offer.TRICKLE && offer.CONNECTION_ID
       ? { TRICKLE: true, CONNECTION_ID: offer.CONNECTION_ID }
       : {}),
@@ -157,7 +160,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (
   yield* Effect.raceFirst(receive, stopped(owner.signal));
 });
 
-export function make(runnerId: string, environmentId: string, send: Send) {
+export function make(runnerId: string, environmentId: string, send: Send, preauth?: Preauth) {
   const sessions = new Map<
     string,
     { fiber: Fiber.Fiber<void, unknown>; state: Session; expiresAt: number }
@@ -190,7 +193,12 @@ export function make(runnerId: string, environmentId: string, send: Send) {
       });
     }
     const reject = send({ TYPE: "P2P_REJECT", SESSION_ID: id });
-    const expiresAt = Date.parse(control.EXPIRES_AT);
+    const authorization =
+      control.PREAUTH && !control.ACCESS
+        ? preauth?.accept(control.PREAUTH, id, Math.floor(now / 1000), { sdp: control.SDP })
+        : undefined;
+    if (control.PREAUTH && !authorization) return yield* reject;
+    const expiresAt = Math.min(Date.parse(control.EXPIRES_AT), authorization?.expiry ?? Infinity);
     const ttl = expiresAt - now;
     if (
       active ||
@@ -215,7 +223,9 @@ export function make(runnerId: string, environmentId: string, send: Send) {
           ),
         ),
       state,
+      authorization,
     ).pipe(
+      Effect.raceFirst(authorization ? stopped(authorization.signal) : Effect.never),
       Effect.scoped,
       Effect.timeout(ttl),
       Effect.catch(() => (answered ? Effect.void : reject)),

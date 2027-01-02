@@ -309,6 +309,7 @@
     "./runEndState": "./src/runEndState.ts",
     "./contextWindow": "./src/contextWindow.ts",
     "./convene-resource-reader": "./src/conveneResourceReader.ts",
+    "./convene-preauth": "./src/convenePreauth.ts",
     "./convene-computer-directory": "./src/conveneComputerDirectory.ts",
     "./state/workspaceRecovery": "./src/state/workspaceRecovery.ts",
     "./state/convene": "./src/state/convene.ts",

@@ -79,6 +79,7 @@ export const GET_CONVENE_ACCOUNT_CHANNEL = "desktop:get-convene-account";
 export const CANCEL_CONVENE_SIGN_IN_CHANNEL = "desktop:cancel-convene-sign-in";
 export const SIGN_IN_CONVENE_CHANNEL = "desktop:sign-in-convene";
 export const SIGN_OUT_CONVENE_CHANNEL = "desktop:sign-out-convene";
+export const SET_CONVENE_GRANT_CHANNEL = "desktop:set-convene-grant";
 export const LIST_CONVENE_COMPUTERS_CHANNEL = "desktop:list-convene-computers";
 export const CONVENE_REVOKED_CHANNEL = "desktop:convene-revoked";
 export const OPEN_CONVENE_COMPUTER_CHANNEL = "desktop:open-convene-computer";

@@ -1,3 +1,5 @@
+import { CONVENE_PREAUTH_CAPABILITY, ConvenePreauthRegistration } from "@t3tools/contracts/convene";
+import { installationSigner } from "@t3tools/shared/convenePreauth";
 import * as NodeModule from "node:module";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import { CONVENE_SUPPORTED_PROTOCOLS } from "@t3tools/contracts/conveneProtocol";
@@ -75,6 +77,7 @@ const ControlMessage = Schema.Struct({
   PAYLOAD: Schema.Record(Schema.String, Schema.Unknown),
 });
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const decodePreauthMessage = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeMessageType = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -90,6 +93,7 @@ const decodeDataControl = Schema.decodeUnknownEffect(Schema.fromJsonString(Conve
 const decodeControlMessage = Schema.decodeUnknownEffect(Schema.fromJsonString(ControlMessage));
 const decodeHelloAck = Schema.decodeUnknownEffect(
   Schema.Struct({
+    CAPABILITIES: Schema.optionalKey(Schema.Array(Schema.String)),
     HEARTBEAT_INTERVAL_SECONDS: Schema.Number,
     CONNECTION_ID: Schema.String.check(Schema.isUUID()),
     SELECTED_PROTOCOL: Schema.Struct({
@@ -455,7 +459,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         }),
       );
       const peer = available
-        ? ConvenePeer.make(paired.runnerId, yield* identity.getEnvironmentId, send)
+        ? ConvenePeer.make(paired.runnerId, yield* identity.getEnvironmentId, send, direct.preauth)
         : undefined;
       yield* send({ TYPE: "AUTHENTICATE", TOKEN: token });
       yield* sendMessage("HELLO", {
@@ -463,6 +467,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         ENVIRONMENT_ID: yield* identity.getEnvironmentId,
         CAPABILITIES: [
           CONVENE_PEER_LINK_CAPABILITY,
+          CONVENE_PREAUTH_CAPABILITY,
           ...(peer ? [CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY] : []),
         ],
         CLIENT_VERSION: packageJson.version,
@@ -528,6 +533,11 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             if (typeof frame !== "string" && !(frame instanceof Uint8Array)) continue;
             const text = typeof frame === "string" ? frame : new TextDecoder().decode(frame);
             const raw = yield* decodeMessageType(text);
+            if (raw.TYPE === "PREAUTH_SYNC") {
+              if (ack?.CAPABILITIES?.includes(CONVENE_PREAUTH_CAPABILITY))
+                direct.preauth.sync(yield* decodePreauthMessage(text), ack.CONNECTION_ID);
+              continue;
+            }
             if (
               raw.TYPE === "P2P_OFFER" ||
               raw.TYPE === "P2P_CANCEL" ||
@@ -604,6 +614,39 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             if (message.TYPE === "HELLO_ACK" && ack === undefined) {
               ack = yield* decodeHelloAck(message.PAYLOAD);
               selectedMinor = ack.SELECTED_PROTOCOL.MINOR;
+              if (ack.CAPABILITIES?.includes(CONVENE_PREAUTH_CAPABILITY)) {
+                direct.preauth.begin();
+                const secret = yield* platform.installationKey;
+                const signer = installationSigner(secret);
+                const proof = signer.sign({
+                  kind: "register",
+                  runner_id: paired.runnerId,
+                  environment_id: direct.environmentId,
+                  jwk: signer.jwk,
+                  iat: Math.floor((yield* Clock.currentTimeMillis) / 1000),
+                });
+                const registration = yield* platform
+                  .request(
+                    "execution-runners/preauth/register",
+                    { proof },
+                    ConvenePreauthRegistration,
+                    paired,
+                  )
+                  .pipe(
+                    Effect.tapError((error) =>
+                      Effect.sync(() => {
+                        if (error.status === 401 || error.status === 403 || error.status === 409)
+                          direct.preauth.disable();
+                      }),
+                    ),
+                  );
+                if (registration.runner_id !== paired.runnerId)
+                  return yield* new ConveneIntegrationError({
+                    operation: "connect",
+                    code: "PREAUTH_MISMATCH",
+                  });
+                direct.preauth.register(secret, registration);
+              } else direct.preauth.disable();
               if (ack.SELECTED_PROTOCOL.MINOR >= 2) {
                 yield* Ref.set(notificationConnection, ack.CONNECTION_ID);
               }

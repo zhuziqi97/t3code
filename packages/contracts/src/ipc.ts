@@ -1202,10 +1202,12 @@ export const DesktopConveneComputerSchema = Schema.Struct({
   last_seen_at: Schema.NullOr(Schema.String),
   transport: Schema.NullOr(Schema.Literal("CLOUD")),
   sessionOpen: Schema.Boolean,
+  authorized: Schema.optionalKey(Schema.Boolean),
 });
 export type DesktopConveneComputer = typeof DesktopConveneComputerSchema.Type;
 
 export const DesktopConveneConnectionSchema = Schema.Struct({
+  expectedEnvironmentId: Schema.optionalKey(EnvironmentId),
   connectionId: Schema.String,
   httpBaseUrl: Schema.String,
   accessToken: Schema.String,
@@ -1243,6 +1245,11 @@ export interface DesktopBridge {
     readonly cancelSignIn: () => Promise<void>;
     readonly signOut: () => Promise<void>;
     readonly list: () => Promise<ReadonlyArray<DesktopConveneComputer>>;
+    readonly setGrant?: (input: {
+      runnerId: string;
+      expectedDeviceId: string;
+      allow: boolean;
+    }) => Promise<void>;
     readonly open: (input: DesktopConveneOpenComputer) => Promise<DesktopConveneOpenResult>;
     readonly close: (runnerId: string, expectedHttpBaseUrl?: string) => Promise<void>;
   };

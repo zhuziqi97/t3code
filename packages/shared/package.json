@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./convenePreauth": "./src/convenePreauth.ts",
     "./convenePeer": "./src/convenePeer.ts",
     "./directoryEntries": "./src/directoryEntries.ts",
     "./read-aloud": "./src/readAloud.ts",

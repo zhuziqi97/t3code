@@ -1,3 +1,4 @@
+import { peerProof, verifyAnswer, type Authorization } from "./convenePreauth.ts";
 // oxlint-disable effecttsgo/crypto-random-uuid, effecttsgo/global-date, effecttsgo/global-fetch, effecttsgo/global-timers -- Electron main and Runner use this Promise adapter outside an Effect runtime. Native timers and fetch share the session AbortSignal.
 import * as NodeModule from "node:module";
 import * as Schema from "effect/Schema";
@@ -158,6 +159,7 @@ function isPeerDenial(error: unknown): error is Error & { httpStatus: 401 | 403 
 }
 
 export async function openConvenePeer(input: {
+  authorization?: Authorization;
   runnerId: string;
   environmentId: string;
   baseUrl: string;
@@ -240,6 +242,16 @@ export async function openConvenePeer(input: {
       "offer",
       {
         runner_id: input.runnerId,
+        ...(input.authorization
+          ? {
+              preauth: peerProof(
+                input.authorization,
+                session_id,
+                sdp,
+                Math.floor(Date.now() / 1000),
+              ),
+            }
+          : {}),
         environment_id: input.environmentId,
         sdp,
         ...(trickle ? { trickle: true, connection_id } : {}),
@@ -269,6 +281,16 @@ export async function openConvenePeer(input: {
     if (trickle && (data.trickle !== true || data.connection_id !== connection_id))
       throw new Error("Peer negotiation mismatch");
     expiresAt = Date.parse(data.expires_at);
+    if (input.authorization) {
+      verifyAnswer(
+        input.authorization,
+        session_id,
+        data.sdp,
+        data.target_proof,
+        Math.floor(Date.now() / 1000),
+      );
+      expiresAt = Math.min(expiresAt, input.authorization.permit.exp * 1000);
+    }
     const ttl = expiresAt - Date.now();
     if (!(ttl > 0)) throw new Error("Peer authorization expired");
     signal.throwIfAborted();

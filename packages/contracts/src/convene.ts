@@ -188,6 +188,51 @@ export const CONVENE_NO_HEARTBEAT_CAPABILITY = "NO_HEARTBEAT_V1";
 export const CONVENE_LONG_SESSION_LEASE_CAPABILITY = "LONG_SESSION_LEASE_V1";
 
 const leaseUuid = Schema.String.check(Schema.isUUID());
+export const CONVENE_PREAUTH_CAPABILITY = "PREAUTH_V1";
+const publicKey = Schema.Struct({
+  kty: Schema.Literal("EC"),
+  crv: Schema.Literal("P-256"),
+  x: Schema.NonEmptyString,
+  y: Schema.NonEmptyString,
+  d: Schema.optionalKey(Schema.Never),
+});
+export const ConvenePermit = Schema.Struct({
+  kind: Schema.Literal("permit"),
+  iss: Schema.NonEmptyString,
+  grant_id: leaseUuid,
+  owner_user_id: leaseUuid,
+  device_id: leaseUuid,
+  runner_id: leaseUuid,
+  environment_id: Schema.NonEmptyString,
+  source_jwk: publicKey,
+  target_jwk: publicKey,
+  access: Schema.Literals(["DESKTOP", "MOBILE"]),
+  relay_url: Schema.NonEmptyString,
+  routes: Schema.Array(Schema.Literals(["CLOUD", "P2P"])),
+  iat: Schema.Int,
+  exp: Schema.Int,
+});
+export const ConvenePreauth = Schema.Struct({
+  permit: Schema.NonEmptyString,
+  issuer_jwk: publicKey,
+});
+export const ConvenePreauthProof = Schema.Struct({
+  permit: Schema.NonEmptyString,
+  proof: Schema.NonEmptyString,
+});
+export const ConvenePreauthRegistration = Schema.Struct({
+  issuer_jwk: publicKey,
+  issuer: Schema.NonEmptyString,
+  runner_id: leaseUuid,
+  grant_ids: Schema.Array(leaseUuid),
+  revision: Schema.Int,
+});
+export const ConvenePreauthSync = Schema.Struct({
+  TYPE: Schema.Literal("PREAUTH_SYNC"),
+  CONNECTION_ID: leaseUuid,
+  GRANT_IDS: Schema.Array(leaseUuid),
+  REVISION: Schema.Int,
+});
 const leaseFields = {
   LEASE_ID: leaseUuid,
   CONNECTION_ID: leaseUuid,
@@ -196,6 +241,7 @@ const leaseFields = {
 export const ConveneLeaseControl = Schema.Union([
   Schema.Struct({
     TYPE: Schema.Literal("LEASE_UPSERT"),
+    PREAUTH: Schema.optionalKey(ConvenePreauthProof),
     ACCESS: Schema.optionalKey(Schema.Literal("PEER_LINK")),
     SOURCE_RUNNER_ID: Schema.optionalKey(leaseUuid),
     ENVIRONMENT_ID: Schema.optionalKey(Schema.NonEmptyString),
@@ -407,6 +453,7 @@ const candidateBatch = {
 export const ConvenePeerControl = Schema.Union([
   Schema.Struct({
     TYPE: Schema.Literal("P2P_OFFER"),
+    PREAUTH: Schema.optionalKey(ConvenePreauthProof),
     ACCESS: Schema.optionalKey(Schema.Literal("PEER_LINK")),
     SOURCE_RUNNER_ID: Schema.optionalKey(leaseUuid),
     SESSION_ID: leaseUuid,
@@ -429,6 +476,7 @@ export const ConvenePeerControl = Schema.Union([
 export const ConvenePeerResult = Schema.Union([
   Schema.Struct({
     TYPE: Schema.Literal("P2P_ANSWER"),
+    TARGET_PROOF: Schema.optionalKey(Schema.NonEmptyString),
     SESSION_ID: leaseUuid,
     SDP: Schema.NonEmptyString,
     ...trickleOffer,

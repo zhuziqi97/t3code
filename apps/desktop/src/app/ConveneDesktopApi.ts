@@ -1,4 +1,10 @@
 // oxlint-disable effecttsgo/global-fetch, effecttsgo/global-date -- Native HTTPS uses the desktop process trust store and the platform lease deadline.
+import {
+  Directory,
+  grantRequest,
+  openAuthorizedCloud,
+  type Authorization,
+} from "@t3tools/client-runtime/convene-preauth";
 import * as Schema from "effect/Schema";
 import {
   CloudOpenRetrySeconds,
@@ -42,6 +48,7 @@ export const StoredConveneAccount = Schema.Struct({
   username: Schema.String,
   displayName: Schema.NullOr(Schema.String),
   refreshToken: Schema.String,
+  directory: Schema.optionalKey(Directory),
 });
 export type StoredConveneAccount = typeof StoredConveneAccount.Type;
 export type AccountAccess = typeof Access.Type;
@@ -161,8 +168,48 @@ export function conveneDesktopApi(base: string) {
       request(`${root}/logout`, {
         body: { device_id: account.deviceId, refresh_token: account.refreshToken },
       }),
+    changeGrant: (
+      account: StoredConveneAccount,
+      token: string,
+      runner_id: string,
+      allow: boolean,
+    ) => {
+      if (!account.directory?.runners.some((r) => r.runner_id === runner_id))
+        throw new Error("Unknown computer.");
+      return request(root + "/runners/preauth/" + (allow ? "grant" : "revoke"), {
+        token,
+        body: allow
+          ? grantRequest(
+              account.directory.secret,
+              account.deviceId,
+              runner_id,
+              Math.floor(Date.now() / 1000),
+            )
+          : { runner_id },
+      });
+    },
+    authorized: async (auth: Authorization, signal: AbortSignal) => {
+      const session = await openAuthorizedCloud(
+        auth,
+        (url, body, token) =>
+          request(url, {
+            body,
+            ...(token ? { token } : {}),
+            stage: url.endsWith("/_session/desktop") ? "activation" : token ? "close" : "open",
+          }),
+        () => !signal.aborted,
+        () => Math.floor(Date.now() / 1000),
+      );
+      return {
+        sessionId: session.session_id,
+        httpBaseUrl: session.http_base_url,
+        expiresAt: Date.parse(session.expires_at),
+        accessToken: session.access_token,
+        close: session.close,
+      };
+    },
     list: async (token: string) =>
-      decodeConveneRunners(await request(`${root}/runners`, { token, stage: "list" })),
+      decodeConveneRunners(await request(`${root}/runners?preauth=1`, { token, stage: "list" })),
     close,
     open: async (runnerId: string, token: string, signal?: AbortSignal) => {
       const payload = await openConveneCloud(

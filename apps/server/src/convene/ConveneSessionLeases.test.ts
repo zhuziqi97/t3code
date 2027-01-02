@@ -1,3 +1,6 @@
+import { makePreauth } from "./ConvenePreauth.ts";
+import { installationSigner, verifySignature } from "@t3tools/shared/convenePreauth";
+import * as Base64Url from "effect/encoding/Base64Url";
 import { assert, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -19,6 +22,7 @@ const secondSession = "00000000-0000-4000-8000-000000000007";
 const dataUrl = "wss://relay.example/prefix/_convene/data";
 
 const fixture = Effect.gen(function* () {
+  const preauth = makePreauth(firstLease, "target");
   const leases = yield* ConveneSessionLeases.make();
   const started = yield* Queue.unbounded<string>();
   const stopped = yield* Queue.unbounded<string>();
@@ -29,6 +33,7 @@ const fixture = Effect.gen(function* () {
     const scope = yield* Scope.fork(owner);
     const handle = yield* leases
       .connect({
+        preauth,
         connectionId,
         longLease,
         peerEnvironmentId: "target",
@@ -52,7 +57,7 @@ const fixture = Effect.gen(function* () {
     REVISION: revision,
     EXPIRES_AT: DateTime.formatIso(DateTime.makeUnsafe(wallTime + seconds * 1_000)),
   });
-  return { leases, connection, upsert, started, stopped, sent };
+  return { preauth, leases, connection, upsert, started, stopped, sent };
 });
 
 const open = (requestId: string, leaseId: string, sessionId: string) => ({
@@ -239,4 +244,94 @@ it.effect("isolates peer leases by target and never upgrades them to owner Web a
     yield* handle({ ...request, KIND: "HTTP" });
     assert.equal(yield* Queue.take(started), "peer:request");
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "requires a synchronized grant and ends CLOUD and P2P when only the platform sees revocation",
+  () =>
+    Effect.gen(function* () {
+      const { connection, preauth, started, stopped, sent, upsert } = yield* fixture;
+      const key = (n: number) => Base64Url.encode(new Uint8Array(32).fill(n));
+      const issuer = installationSigner(key(1)),
+        source = installationSigner(key(2)),
+        target = installationSigner(key(3));
+      const authority = {
+        issuer: "https://platform.example",
+        issuer_jwk: issuer.jwk,
+        runner_id: firstLease,
+        revision: 2,
+        grant_ids: [secondLease],
+      };
+      preauth.register(key(3), authority);
+      const { handle } = yield* connection(firstConnection, true);
+      const iat = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+      const permit = issuer.sign({
+        kind: "permit",
+        iss: authority.issuer,
+        grant_id: secondLease,
+        device_id: revokedLease,
+        owner_user_id: secondSession,
+        runner_id: firstLease,
+        environment_id: "target",
+        source_jwk: source.jwk,
+        target_jwk: target.jwk,
+        access: "MOBILE",
+        relay_url: "https://relay.example",
+        routes: ["CLOUD", "P2P"],
+        iat,
+        exp: iat + 120,
+      });
+      const bound = {
+        grant_id: secondLease,
+        session_id: firstSession,
+        iat,
+        connection_id: firstConnection,
+        nonce: "nonce",
+      };
+      const lease = {
+        ...upsert(firstLease, firstSession, 60),
+        PREAUTH: { permit, proof: source.sign({ kind: "open", ...bound }) },
+      };
+      yield* handle(lease);
+      assert.deepInclude(yield* Queue.take(sent), { PREAUTH_DENIED: true });
+      const sync = {
+        TYPE: "PREAUTH_SYNC",
+        CONNECTION_ID: firstConnection,
+        REVISION: 2,
+        GRANT_IDS: [secondLease],
+      };
+      yield* handle(sync);
+      yield* handle(lease);
+      const ack = yield* Queue.take(sent);
+      assert.isTrue("TARGET_PROOF" in ack);
+      if ("TARGET_PROOF" in ack && typeof ack.TARGET_PROOF === "string")
+        assert.deepEqual(verifySignature(ack.TARGET_PROOF, target.jwk), {
+          kind: "accept",
+          ...bound,
+        });
+      yield* handle(open("active", firstLease, firstSession));
+      assert.equal(yield* Queue.take(started), "active");
+      const offer = {
+        permit,
+        proof: source.sign({
+          kind: "offer",
+          grant_id: secondLease,
+          session_id: secondSession,
+          sdp: "offer",
+          iat,
+        }),
+      };
+      assert.isUndefined(preauth.accept(offer, secondSession, iat, { sdp: "different" }));
+      const peer = preauth.accept(offer, secondSession, iat, { sdp: "offer" });
+      assert.isFalse(peer?.signal.aborted);
+      preauth.sync(
+        { ...sync, CONNECTION_ID: nextConnection, REVISION: 3, GRANT_IDS: [] },
+        nextConnection,
+      );
+      assert.isTrue(peer?.signal.aborted);
+      assert.equal(yield* Queue.take(stopped), "active");
+      yield* handle(sync);
+      yield* handle(lease);
+      assert.deepInclude(yield* Queue.take(sent), { PREAUTH_DENIED: true });
+    }),
 );

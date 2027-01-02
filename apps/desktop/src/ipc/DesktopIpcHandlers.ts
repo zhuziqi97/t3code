@@ -147,6 +147,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(ConveneAccountIpc.cancelSignIn);
   yield* ipc.handle(ConveneAccountIpc.signOut);
   yield* ipc.handle(ConveneAccountIpc.list);
+  yield* ipc.handle(ConveneAccountIpc.setGrant);
   yield* ipc.handle(ConveneAccountIpc.open);
   yield* ipc.handle(ConveneAccountIpc.close);
   yield* ipc.handle(getSnapShotState);

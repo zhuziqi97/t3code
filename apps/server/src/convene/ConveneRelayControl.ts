@@ -1,8 +1,10 @@
+import { makePreauth, type Preauth } from "./ConvenePreauth.ts";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import {
   CONVENE_LONG_SESSION_LEASE_CAPABILITY,
   CONVENE_PEER_LINK_CAPABILITY,
   CONVENE_NO_HEARTBEAT_CAPABILITY,
+  CONVENE_PREAUTH_CAPABILITY,
   CONVENE_SESSION_LEASE_CAPABILITY,
   ConveneIntegrationError,
 } from "@t3tools/contracts/convene";
@@ -87,6 +89,7 @@ export function closeCode(error: unknown) {
 type Stop = "revoked" | "replaced";
 type Credential = { readonly HANDOFF_TOKEN: string } | { readonly RESUME_TOKEN: string };
 type Pairing = {
+  readonly preauth: Preauth;
   readonly environmentId: string;
   readonly connection: ConvenePlatform.Connection;
   readonly instanceId: string;
@@ -132,6 +135,7 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   }
   const capabilities = [
     CONVENE_NO_HEARTBEAT_CAPABILITY,
+    CONVENE_PREAUTH_CAPABILITY,
     ...(dataUrl
       ? [
           CONVENE_PEER_LINK_CAPABILITY,
@@ -164,6 +168,8 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
     capabilities.includes(capability) && (ready.CAPABILITIES?.includes(capability) ?? false);
   const leaseCapable = negotiated(CONVENE_SESSION_LEASE_CAPABILITY);
   const noHeartbeat = negotiated(CONVENE_NO_HEARTBEAT_CAPABILITY);
+  const preauth =
+    noHeartbeat && negotiated(CONVENE_PREAUTH_CAPABILITY) ? pairing.preauth : undefined;
   recordResume(ready.RESUME_TOKEN, leaseCapable);
   yield* Effect.logInfo("Convene relay control ready", {
     sourceConnectionId: sourceId,
@@ -181,6 +187,7 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
           Effect.flatMap((web) =>
             leases.connect({
               connectionId: ready.CONNECTION_ID,
+              ...(preauth ? { preauth } : {}),
               dataUrl,
               peerEnvironmentId: negotiated(CONVENE_PEER_LINK_CAPABILITY)
                 ? pairing.environmentId
@@ -379,9 +386,12 @@ export const make = Effect.fn("ConveneRelayControl.make")(function* () {
       return existing;
 
     yield* FiberHandle.clear(worker);
+    const environmentId = yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
+      .getEnvironmentId;
     current = {
       connection: paired,
-      environmentId: yield* (yield* ServerEnvironment.ServerEnvironmentIdentity).getEnvironmentId,
+      environmentId,
+      preauth: makePreauth(paired.runnerId, environmentId),
       instanceId: samePairing && !manuallyReplacing ? existing.instanceId : yield* crypto.uuidV4(),
       source: yield* SubscriptionRef.make<string | null>(null),
       terminated: yield* Deferred.make<void>(),

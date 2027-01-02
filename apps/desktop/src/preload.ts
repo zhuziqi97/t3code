@@ -219,6 +219,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     signIn: (base) => ipcRenderer.invoke(IpcChannels.SIGN_IN_CONVENE_CHANNEL, base),
     signOut: () => ipcRenderer.invoke(IpcChannels.SIGN_OUT_CONVENE_CHANNEL),
     list: () => ipcRenderer.invoke(IpcChannels.LIST_CONVENE_COMPUTERS_CHANNEL),
+    setGrant: (input) => ipcRenderer.invoke(IpcChannels.SET_CONVENE_GRANT_CHANNEL, input),
     open: (input) => ipcRenderer.invoke(IpcChannels.OPEN_CONVENE_COMPUTER_CHANNEL, input),
     close: (runnerId, expectedHttpBaseUrl) =>
       ipcRenderer.invoke(IpcChannels.CLOSE_CONVENE_COMPUTER_CHANNEL, {

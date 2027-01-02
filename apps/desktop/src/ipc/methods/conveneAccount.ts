@@ -72,3 +72,15 @@ export const close = DesktopIpc.makeIpcMethod({
       Effect.flatMap((account) => account.close(runnerId, expectedHttpBaseUrl)),
     ),
 });
+
+export const setGrant = DesktopIpc.makeIpcMethod({
+  channel: Channels.SET_CONVENE_GRANT_CHANNEL,
+  payload: Schema.Struct({
+    runnerId: Schema.String.check(Schema.isUUID()),
+    expectedDeviceId: Schema.String,
+    allow: Schema.Boolean,
+  }),
+  result: Schema.Void,
+  handler: (input) =>
+    DesktopConveneAccount.pipe(Effect.flatMap((account) => account.setGrant(input))),
+});

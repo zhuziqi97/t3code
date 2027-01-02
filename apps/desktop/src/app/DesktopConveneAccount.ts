@@ -1,3 +1,10 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Base64Url from "effect/encoding/Base64Url";
+import {
+  findAuthorization,
+  updateDirectory,
+  type Authorization,
+} from "@t3tools/client-runtime/convene-preauth";
 import type { ConveneRunner } from "@t3tools/client-runtime/convene-computer-directory";
 import { CONVENE_P2P_CAPABILITY, CONVENE_TRICKLE_CAPABILITY } from "@t3tools/contracts/convene";
 import {
@@ -56,6 +63,11 @@ export class DesktopConveneAccount extends Context.Service<
     readonly signIn: (base: string) => Effect.Effect<Account | null, DesktopConveneAccountError>;
     readonly signOut: Effect.Effect<void, DesktopConveneAccountError>;
     readonly list: Effect.Effect<ReadonlyArray<DesktopConveneComputer>, DesktopConveneAccountError>;
+    readonly setGrant: (input: {
+      runnerId: string;
+      expectedDeviceId: string;
+      allow: boolean;
+    }) => Effect.Effect<void, DesktopConveneAccountError>;
     readonly open: (
       input: DesktopConveneOpenComputer,
     ) => Effect.Effect<DesktopConveneConnection, DesktopConveneAccountError>;
@@ -133,7 +145,11 @@ function retryRecovery(cause: unknown): undefined {
 const StoredAccountJson = Schema.fromJsonString(StoredConveneAccount);
 const decodeAccount = Schema.decodeUnknownEffect(StoredAccountJson);
 const encodeAccount = Schema.encodeEffect(StoredAccountJson);
-type Lease = { readonly sessionId: string; readonly expiresAt: number };
+type Lease = {
+  readonly sessionId: string;
+  readonly expiresAt: number;
+  readonly close?: () => Promise<void>;
+};
 type LocalSession = Awaited<ReturnType<typeof openConveneDesktopSession>>;
 
 const make = Effect.gen(function* () {
@@ -153,6 +169,7 @@ const make = Effect.gen(function* () {
   const sessions = new Map<
     string,
     {
+      readonly grantId?: string;
       readonly lease: Lease | undefined;
       readonly connectionId: string;
       readonly local: LocalSession;
@@ -248,6 +265,73 @@ const make = Effect.gen(function* () {
     }
   }
 
+  const seconds = async () => Math.floor((await runPromise(Clock.currentTimeMillis)) / 1000);
+  const source = (account: StoredConveneAccount) => ({
+    base: account.base,
+    deviceId: account.deviceId,
+    access: "DESKTOP" as const,
+  });
+  function retire(runnerId: string) {
+    const session = sessions.get(runnerId);
+    sessions.delete(runnerId);
+    session?.local.close();
+    void session?.lease?.close?.().catch(() => {});
+  }
+  async function directory(account: StoredConveneAccount, token: string) {
+    const runners = await conveneDesktopApi(account.base).list(token);
+    const next = updateDirectory(account.directory, runners, () =>
+      Base64Url.encode(crypto.getRandomValues(new Uint8Array(32))),
+    );
+    if (!next) return runners;
+    const now = await seconds();
+    for (const [runnerId, session] of sessions) {
+      try {
+        if (
+          findAuthorization(source(account), next, runnerId, now).permit.grant_id ===
+          session.grantId
+        )
+          continue;
+      } catch {
+        /* A missing or expired grant also retires the old session. */
+      }
+      retire(runnerId);
+    }
+    await runPromise(saveAccount({ ...account, directory: next }));
+    return next.runners;
+  }
+  let offline = false;
+  async function listComputers() {
+    try {
+      const runners = await withAccount(directory);
+      offline = false;
+      return runners;
+    } catch (error) {
+      const cached = (await requireAccount()).directory;
+      if (!cached || isHttpError(error)) throw error;
+      retryRecovery(error);
+      offline = true;
+      return cached.runners;
+    }
+  }
+  async function withComputer<A>(
+    runnerId: string,
+    expected: string | undefined,
+    action: (account: StoredConveneAccount, token: string, auth?: Authorization) => Promise<A>,
+  ) {
+    let account = await requireAccount();
+    if (!account.directory) {
+      await listComputers();
+      account = await requireAccount();
+      if (!account.directory) return withAccount(action);
+    }
+    const now = await seconds();
+    const auth = findAuthorization(source(account), account.directory, runnerId, now, expected);
+    const token =
+      !offline && access && Date.parse(access.expires_at) > (now + 5) * 1000
+        ? access.access_token
+        : "";
+    return action(account, token, auth);
+  }
   // Serialize credential refresh with sign-out, without holding the account lock during ICE.
   const recoveryToken = (account: StoredConveneAccount, signal: AbortSignal) =>
     runPromise(
@@ -337,34 +421,66 @@ const make = Effect.gen(function* () {
       }
       await runPromise(fs.remove(accountPath, { force: true }));
     }),
-    list: run(() =>
-      withAccount(async (account, token) => {
-        const runners = await conveneDesktopApi(account.base).list(token);
-        const now = await runPromise(Clock.currentTimeMillis);
-        return runners.map(({ ice_servers: _iceServers, ...runner }) => {
-          const session = sessions.get(runner.runner_id);
-          return {
-            ...runner,
-            transport: runner.transport === "CLOUD" ? "CLOUD" : null,
-            sessionOpen:
-              !!session &&
-              session.local.isOpen() &&
-              (!session.lease || session.lease.expiresAt > now),
-          };
-        });
-      }),
+    setGrant: Effect.fn("DesktopConveneAccount.setGrant")(
+      ({
+        runnerId,
+        expectedDeviceId,
+        allow,
+      }: {
+        runnerId: string;
+        expectedDeviceId: string;
+        allow: boolean;
+      }) =>
+        run(() =>
+          withAccount(async (account, token) => {
+            if (account.deviceId !== expectedDeviceId || !account.directory)
+              throw new Error("Account changed.");
+            if (!allow) {
+              retire(runnerId);
+              await runPromise(
+                saveAccount({
+                  ...account,
+                  directory: {
+                    ...account.directory,
+                    runners: account.directory.runners.map((r) =>
+                      r.runner_id === runnerId ? { ...r, preauth: null } : r,
+                    ),
+                  },
+                }),
+              );
+            }
+            await conveneDesktopApi(account.base).changeGrant(account, token, runnerId, allow);
+          }),
+        ),
     ),
+    list: run(async () => {
+      const runners = await listComputers();
+      const now = await runPromise(Clock.currentTimeMillis);
+      return runners.map(({ ice_servers: _iceServers, preauth, ...runner }) => {
+        const session = sessions.get(runner.runner_id);
+        return {
+          ...runner,
+          ...(preauth !== undefined ? { authorized: !!preauth } : {}),
+          transport: runner.transport === "CLOUD" ? "CLOUD" : null,
+          sessionOpen:
+            !!session &&
+            session.local.isOpen() &&
+            (!session.lease || session.lease.expiresAt > now),
+        };
+      });
+    }),
     open: Effect.fn("DesktopConveneAccount.open")(
       ({ runnerId, expectedEnvironmentId, expectedDeviceId }: DesktopConveneOpenComputer) =>
         run((signal) =>
-          withAccount(async (account, token) => {
+          withComputer(runnerId, expectedEnvironmentId, async (account, token, auth) => {
             const api = conveneDesktopApi(account.base);
             if (account.deviceId !== expectedDeviceId) throw new Error("Desktop account changed.");
             const prior = sessions.get(runnerId);
             if (prior) {
               prior.local.close();
               sessions.delete(runnerId);
-              if (prior.lease) await api.close(prior.lease.sessionId, token);
+              if (prior.lease?.close) await prior.lease.close();
+              else if (prior.lease) await api.close(prior.lease.sessionId, token);
             }
             const connectionId = `convene-desktop:${account.deviceId}:${runnerId}`;
             const register = (
@@ -372,17 +488,26 @@ const make = Effect.gen(function* () {
               transport: DesktopConveneConnection["transport"],
               lease?: Lease,
             ) => {
-              sessions.set(runnerId, { lease, connectionId, local });
+              sessions.set(runnerId, {
+                lease,
+                connectionId,
+                local,
+                ...(auth ? { grantId: auth.permit.grant_id } : {}),
+              });
               return {
                 connectionId,
+                ...(auth
+                  ? { expectedEnvironmentId: EnvironmentId.make(auth.permit.environment_id) }
+                  : {}),
                 httpBaseUrl: local.httpBaseUrl,
                 accessToken: local.accessToken,
                 transport,
               };
             };
 
-            if (expectedEnvironmentId !== undefined) {
-              const runners = await api.list(token);
+            const environmentId = auth?.permit.environment_id ?? expectedEnvironmentId;
+            if (environmentId && token && (!auth || auth.permit.routes.includes("P2P"))) {
+              const runners = account.directory?.runners ?? (await api.list(token));
               const capable = runners.find(
                 (runner) =>
                   runner.runner_id === runnerId &&
@@ -393,7 +518,8 @@ const make = Effect.gen(function* () {
                 const connect = (accessToken: string, target: ConveneRunner, signal: AbortSignal) =>
                   openConvenePeer({
                     runnerId,
-                    environmentId: expectedEnvironmentId,
+                    environmentId,
+                    ...(auth ? { authorization: auth } : {}),
                     iceServers: target.ice_servers ?? [],
                     ...(target.connection_id &&
                     target.capabilities?.includes(CONVENE_TRICKLE_CAPABILITY)
@@ -411,6 +537,7 @@ const make = Effect.gen(function* () {
                   try {
                     let generation = capable.connection_id;
                     const recover = async (abort: AbortSignal) => {
+                      if (auth) throw new Error("Reopen the authorized connection.");
                       const accessToken = await recoveryToken(account, abort);
                       abort.throwIfAborted();
                       if (accessToken === undefined) return undefined;
@@ -463,30 +590,35 @@ const make = Effect.gen(function* () {
               }
             }
             signal.throwIfAborted();
-            const route = await api.open(runnerId, token, signal);
+            const route = auth
+              ? await api.authorized(auth, signal)
+              : await api.open(runnerId, token, signal);
+            const lease: Lease = route;
             try {
               signal.throwIfAborted();
               const local = await openConveneDesktopSession({
                 ...route,
                 allowedOrigins,
                 onDescriptorDenied: () =>
-                  runPromise(
-                    run(async () => {
-                      const session = sessions.get(runnerId);
-                      if (session?.lease !== route || !session.local.isOpen()) return;
-                      const current = await requireAccount();
-                      if (
-                        current.deviceId === account.deviceId &&
-                        current.base === account.base &&
-                        route.expiresAt > (await runPromise(Clock.currentTimeMillis))
-                      )
-                        await refreshAccount(current);
-                    }),
-                  ),
+                  auth
+                    ? Promise.resolve()
+                    : runPromise(
+                        run(async () => {
+                          const session = sessions.get(runnerId);
+                          if (session?.lease !== route || !session.local.isOpen()) return;
+                          const current = await requireAccount();
+                          if (
+                            current.deviceId === account.deviceId &&
+                            current.base === account.base &&
+                            route.expiresAt > (await runPromise(Clock.currentTimeMillis))
+                          )
+                            await refreshAccount(current);
+                        }),
+                      ),
               });
               return register(local, "CLOUD", route);
             } catch (error) {
-              await api.close(route.sessionId, token).catch(() => {});
+              await (lease.close?.() ?? api.close(route.sessionId, token)).catch(() => {});
               throw error;
             }
           }),
@@ -505,7 +637,8 @@ const make = Effect.gen(function* () {
           await existing.local.drain();
           sessions.delete(runnerId);
           const lease = existing.lease;
-          if (lease) {
+          if (lease?.close) await lease.close();
+          else if (lease) {
             await withAccount(async (account, token) => {
               await conveneDesktopApi(account.base).close(lease.sessionId, token);
             });
