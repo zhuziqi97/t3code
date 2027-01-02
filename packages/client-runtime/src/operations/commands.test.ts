@@ -178,7 +178,10 @@ describe("V2 environment commands", () => {
         const first = v2Projection.thread.modelSelection.instanceId;
         const second = ProviderInstanceId.make("work");
         let allowed = false;
-        installMobileAiSharing({
+        let stored: string | null = null;
+        let identity = "account-a/device-a";
+        let endpoint = "https://first.example";
+        const mobile = {
           thread: () => v2Projection.thread,
           config: () => ({
             environment: TARGET,
@@ -190,21 +193,30 @@ describe("V2 environment commands", () => {
               installed: true,
               version: "1",
               status: "ready",
-              auth: { status: "authenticated" },
+              auth: { status: "authenticated", endpoint },
               checkedAt: "2026-08-23T00:00:00.000Z",
               models: [],
               slashCommands: [],
               skills: [],
             })),
           }),
+          store: {
+            identity: () => identity,
+            read: async () => stored,
+            write: async (value: string) => {
+              stored = value;
+            },
+          },
           confirm: async (copy) => {
             prompts.push(copy(mSource).message);
             return allowed;
           },
-        });
-        const send = (instanceId: ProviderInstanceId, model: string) =>
+        } satisfies NonNullable<Parameters<typeof installMobileAiSharing>[0]>;
+        installMobileAiSharing(mobile);
+        const send = (instanceId: ProviderInstanceId, model: string, aiSharingMayAsk = true) =>
           startThreadTurn({
             threadId: v2ThreadId,
+            aiSharingMayAsk,
             modelSelection: { instanceId, model },
             message: {
               messageId: MessageId.make("mobile-message"),
@@ -216,6 +228,8 @@ describe("V2 environment commands", () => {
             interactionMode: "default",
           }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
         try {
+          yield* Effect.flip(send(first, "a", false));
+          expect(prompts).toHaveLength(0);
           yield* Effect.flip(send(first, "a"));
           expect(commands).toHaveLength(0);
           allowed = true;
@@ -223,13 +237,28 @@ describe("V2 environment commands", () => {
           yield* send(first, "b");
           expect(prompts).toHaveLength(2);
           allowed = false;
+          installMobileAiSharing(mobile);
+          yield* send(first, "b", false);
+          expect(prompts).toHaveLength(2);
+          identity = "account-b/device-a";
+          yield* Effect.flip(send(first, "b", false));
+          expect(prompts).toHaveLength(2);
+          identity = "account-a/device-a";
+          endpoint = "https://changed.example";
+          yield* Effect.flip(send(first, "b", false));
+          expect(prompts).toHaveLength(2);
+          yield* Effect.flip(send(first, "b"));
+          expect(prompts.at(-1)).toContain("https://changed.example");
+          endpoint = "https://first.example";
+          yield* Effect.flip(send(first, "b", false));
           yield* Effect.flip(send(second, "b"));
           expect(prompts.at(-1)).toContain("work");
           expect(prompts.at(-1)).not.toContain("private prompt");
-          revokeMobileAiSharing();
-          yield* Effect.flip(send(first, "b"));
+          yield* Effect.promise(revokeMobileAiSharing);
+          installMobileAiSharing(mobile);
+          yield* Effect.flip(send(first, "b", false));
           expect(prompts).toHaveLength(4);
-          expect(commands).toHaveLength(2);
+          expect(commands).toHaveLength(3);
         } finally {
           installMobileAiSharing(undefined);
         }

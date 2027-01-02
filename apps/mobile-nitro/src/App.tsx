@@ -1,5 +1,6 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -64,7 +65,9 @@ import {
   installMobileAiSharing,
   SHARING_DENIED_MESSAGE,
 } from "@t3tools/client-runtime/mobile-ai-sharing";
-import { serverEnvironment } from "./state/server.ts";
+import { environmentSession, serverEnvironment } from "./state/server.ts";
+import { cloudAccountAtom } from "./state/cloud.ts";
+import { t3Platform } from "./platform/native.ts";
 import { appAtomRegistry } from "./state/registry.ts";
 import { workspaceConnections } from "./state/threadList.ts";
 import { installMovedThreadDrafts } from "./state/threadRun.ts";
@@ -80,10 +83,25 @@ import {
   setAndroidNavigationStyle,
 } from "./ui/uikit.ts";
 
+const aiSharingKey = "c3code.mobile-ai-sharing.v1";
 installMobileAiSharing({
   thread: (environmentId, threadId) =>
     appAtomRegistry.get(environmentThreadShells.quietThreadShellAtom({ environmentId, threadId })),
   config: (id) => appAtomRegistry.get(serverEnvironment.configValueAtom(id)),
+  store: {
+    identity: (id) => {
+      const account = appAtomRegistry.get(cloudAccountAtom)?.userId ?? null;
+      const session = AsyncResult.getOrElse(
+        appAtomRegistry.get(environmentSession.sessionStateAtom(id)),
+        () => null,
+      );
+      return session?.authenticated && session.sessionId
+        ? JSON.stringify([account, session.sessionId])
+        : null;
+    },
+    read: async () => t3Platform().getSecureItem(aiSharingKey) ?? null,
+    write: async (value) => t3Platform().setSecureItem(aiSharingKey, value),
+  },
   unavailable: () => void showAlert(resolveMessage(SHARING_DENIED_MESSAGE), ""),
   confirm: (copy) => confirmAlert(copy(resolveMessage)),
 });

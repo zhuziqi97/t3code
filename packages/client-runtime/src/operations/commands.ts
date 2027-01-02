@@ -233,6 +233,8 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
   };
   readonly modelSelection?: ModelSelection;
   readonly titleSeed?: string;
+  /** A recovered outbox may only use an existing mobile AI sharing grant. */
+  readonly aiSharingMayAsk?: boolean;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly bootstrap?: StartThreadBootstrap;
@@ -474,6 +476,7 @@ const authorizeThreadSharing = Effect.fn("EnvironmentCommands.authorizeThreadSha
     bootstrap?: StartThreadBootstrap;
     titleSeed?: string;
     regenerateTitle?: boolean;
+    aiSharingMayAsk?: boolean;
   }) {
     if (!usesMobileAiSharing()) return;
     const { environmentId } = (yield* EnvironmentSupervisor.EnvironmentSupervisor).target;
@@ -493,6 +496,7 @@ const authorizeThreadSharing = Effect.fn("EnvironmentCommands.authorizeThreadSha
             title: input.titleSeed !== undefined,
             branch: input.bootstrap?.prepareWorktree !== undefined,
           },
+      input.aiSharingMayAsk,
     );
   },
 );

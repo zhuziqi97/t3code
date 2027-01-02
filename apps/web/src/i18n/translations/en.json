@@ -170,7 +170,7 @@
   "c7ce5bab08828fdf": "Messages, replies, attachments, conversation history and project files may be shared to run the agent and generate titles or branch names.",
   "10c076ba53aa1c7f": "Allow sharing with AI services?",
   "6b87ac56aadf413b": ["Via ", ["host"], " to: ", ["services"], "."],
-  "66e1d63446d9994b": "Custom providers and proxies may forward data to other services. You can decline and keep reading. Revoke this session’s permission in Settings → About.",
+  "e2fb2ad16894709e": "Custom providers and proxies may forward data to other services. You can decline and keep reading. If you allow sharing, the app saves permission for this account, device, computer, purpose and receiving service. You can revoke permission in Settings → About.",
   "8e60c6a12c6c8a23": "Allow sharing",
   "37dd28dad9823729": "AI sharing was not authorized. Check the receiving service and try again.",
   "b6bcd5a674924f68": "Pull requests",

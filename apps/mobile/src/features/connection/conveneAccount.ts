@@ -74,6 +74,7 @@ import {
   type PendingConveneAuth,
   conveneDeviceRoutePrefix,
   readConveneAccountStorage,
+  platformAccountKey,
   type ConveneAccountStorage,
   type SavedConveneAccount,
 } from "./conveneAccountStorage";
@@ -186,6 +187,11 @@ export function useConveneAccount() {
   return useSyncExternalStore(subscribe, snapshot);
 }
 
+export function readConveneSharingIdentity(): string | null | undefined {
+  if (!view.ready) return undefined;
+  return view.account ? platformAccountKey(view.account) : null;
+}
+
 export function useRevokedConveneEnvironment(environmentId: EnvironmentId | null) {
   return useSyncExternalStore(
     subscribe,
@@ -281,12 +287,10 @@ function setAccount(
   homeLanding: AccountView["homeLanding"] = null,
 ) {
   if (
-    !account ||
-    view.account?.base !== account.base ||
-    view.account.identity.user_id !== account.identity.user_id ||
-    view.account.identity.device_id !== account.identity.device_id
+    view.ready &&
+    readConveneSharingIdentity() !== (account ? platformAccountKey(account) : null)
   ) {
-    revokeMobileAiSharing();
+    void revokeMobileAiSharing().catch(() => {});
   }
   if (issue !== "revoked") revokedEnvironments.clear();
   access.credential = null;

@@ -108,6 +108,7 @@ export const threadOutboxAtom = Atom.make<ReadonlyArray<QueuedNewChat>>([]).pipe
 type MessageIdSet = Readonly<Partial<Record<MessageId, true>>>;
 const retryingAtom = Atom.make<MessageIdSet>({}).pipe(Atom.keepAlive);
 const heldAtom = Atom.make<MessageIdSet>({}).pipe(Atom.keepAlive);
+const submittedHere = new Set<MessageId>();
 
 function toggle(atom: typeof retryingAtom, messageId: MessageId, on: boolean) {
   const { [messageId]: _current, ...rest } = appAtomRegistry.get(atom);
@@ -228,6 +229,10 @@ const chatThreadKey = (chat: Pick<QueuedNewChat, "environmentId" | "threadId">) 
   scopedThreadKey({ environmentId: chat.environmentId, threadId: chat.threadId });
 
 function publishOutbox(chats: ReadonlyArray<QueuedNewChat>) {
+  const ids = new Set(chats.map(({ messageId }) => messageId));
+  for (const id of submittedHere) {
+    if (!ids.has(id)) submittedHere.delete(id);
+  }
   // Keys first: setting the outbox can drain and deliver synchronously, publishing a newer list.
   appAtomRegistry.set(undeliveredThreadKeysAtom, new Set(chats.map(chatThreadKey)));
   appAtomRegistry.set(threadOutboxAtom, chats);
@@ -376,6 +381,7 @@ async function deliver(chat: QueuedNewChat) {
         input: {
           commandId: chat.commandId,
           creationSource: "mobile",
+          aiSharingMayAsk: submittedHere.has(chat.messageId),
           threadId: chat.threadId,
           message: {
             messageId: chat.messageId,
@@ -587,6 +593,7 @@ export async function enqueueNewChat(
       return "removed";
     }
     const queued = !readEnvironmentReady(chat.environmentId);
+    submittedHere.add(chat.messageId);
     publishOutbox(next);
     return { queued };
   });
@@ -609,6 +616,7 @@ export function retryQueuedChat(messageId: MessageId): Promise<boolean> {
       );
       return false;
     }
+    submittedHere.add(messageId);
     publishOutbox(chats);
     return true;
   });

@@ -1,6 +1,7 @@
 import { isConveneMobileBuild } from "./lib/mobileBranding";
 import {
   resumeConveneAuthLink,
+  readConveneSharingIdentity,
   startConveneAccount,
   takeConveneHomeLanding,
   useConveneAccount,
@@ -11,6 +12,7 @@ import { installComposerAttachmentUploads } from "./state/composer-attachment-up
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
+import * as SecureStore from "expo-secure-store";
 import { requireNativeModule } from "expo";
 import { getMessages, msg, useLocale, useGT } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -28,6 +30,8 @@ import {
   type NavigationState,
 } from "@react-navigation/native";
 import * as Function from "effect/Function";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
@@ -66,10 +70,12 @@ import { RootStack, rootPathnameFromState, workspaceLocationFromState } from "./
 import { I18nProvider } from "./i18n/I18nProvider";
 import {
   installMobileAiSharing,
+  revokeMobileAiSharing,
   SHARING_DENIED_MESSAGE,
 } from "@t3tools/client-runtime/mobile-ai-sharing";
 import { serverEnvironment } from "./state/server";
 import { appAtomRegistry } from "./state/atom-registry";
+import { environmentSession } from "./state/session";
 import {
   moveComposerDraftContent,
   subscribeComposerDraftModelReconciliation,
@@ -289,10 +295,30 @@ function installForegroundReturns(): () => void {
   return () => subscription.remove();
 }
 
+const aiSharingKey = "c3code.mobile-ai-sharing.v1";
+const aiSharingDeviceOnly = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+let relaySharingAccount: string | null = null;
 installMobileAiSharing({
   thread: (environmentId, threadId) =>
     appAtomRegistry.get(environmentThreadShells.quietThreadShellAtom({ environmentId, threadId })),
   config: (id) => appAtomRegistry.get(serverEnvironment.configValueAtom(id)),
+  store: {
+    identity: (id) => {
+      const convene = isConveneMobileBuild ? readConveneSharingIdentity() : null;
+      if (convene === undefined) return null;
+      const prepared = appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(id));
+      if (prepared._tag === "Some" && prepared.value.authenticatedDiscovery) return convene;
+      const session = AsyncResult.getOrElse(
+        appAtomRegistry.get(environmentSession.sessionStateAtom(id)),
+        () => null,
+      );
+      return session?.authenticated && session.sessionId
+        ? JSON.stringify([convene, relaySharingAccount, session.sessionId])
+        : null;
+    },
+    read: () => SecureStore.getItemAsync(aiSharingKey, aiSharingDeviceOnly),
+    write: (value) => SecureStore.setItemAsync(aiSharingKey, value, aiSharingDeviceOnly),
+  },
   unavailable: () => void getMessages().then((m) => Alert.alert(m(SHARING_DENIED_MESSAGE))),
   confirm: async (copy) => {
     const m = await getMessages();
@@ -312,6 +338,17 @@ installMobileAiSharing({
 });
 
 const appServiceDisposers = [
+  appAtomRegistry.subscribe(
+    managedRelaySessionAtom,
+    (session) => {
+      const next = session?.accountId ?? null;
+      if (relaySharingAccount !== null && relaySharingAccount !== next) {
+        void revokeMobileAiSharing().catch(() => {});
+      }
+      relaySharingAccount = next;
+    },
+    { immediate: true },
+  ),
   installUiRuntimeMemoryWarningGc(),
   installForegroundReturns(),
   subscribeComposerDraftModelReconciliation({

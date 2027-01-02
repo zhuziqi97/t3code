@@ -109,14 +109,21 @@ export function AboutScreen() {
           icon="hand.raised"
           title={m(msg("Revoke AI sharing permission"))}
           onPress={() => {
-            revokeMobileAiSharing();
-            void showAlert(
-              m(msg("AI sharing permission revoked")),
-              m(
-                msg(
-                  "New requests will ask again. To stop scheduled tasks, disable them in Settings.",
+            void revokeMobileAiSharing().then(
+              () =>
+                showAlert(
+                  m(msg("AI sharing permission revoked")),
+                  m(
+                    msg(
+                      "New requests will ask again. To stop scheduled tasks, disable them in Settings.",
+                    ),
+                  ),
                 ),
-              ),
+              () =>
+                showAlert(
+                  m(msg("Could not revoke saved AI sharing permission")),
+                  m(msg("Try again.")),
+                ),
             );
           }}
         />

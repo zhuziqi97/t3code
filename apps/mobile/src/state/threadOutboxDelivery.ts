@@ -1030,6 +1030,7 @@ export function createThreadOutboxDelivery(): {
         input: {
           commandId: settingsCommandId(queuedMessage, "compact"),
           creationSource: "mobile",
+          aiSharingMayAsk: threadOutboxManager.submittedHere(queuedMessage.messageId),
           threadId: queuedMessage.threadId,
           message: {
             messageId: MessageId.make(`${queuedMessage.messageId}:compact`),
@@ -1069,6 +1070,7 @@ export function createThreadOutboxDelivery(): {
       input: {
         commandId: queuedMessage.commandId,
         creationSource: "mobile",
+        aiSharingMayAsk: threadOutboxManager.submittedHere(queuedMessage.messageId),
         threadId: queuedMessage.threadId,
         message: {
           messageId: queuedMessage.messageId,
@@ -1262,48 +1264,51 @@ export function createThreadOutboxDelivery(): {
     launchedCreations.set(persistedMessage.messageId, { revision: deliveryRevision, workspace });
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
-      input: buildProjectThreadStartTurnInput(
-        {
-          projectId: creation.projectId,
-          projectCwd,
-          threadId: queuedMessage.threadId,
-          commandId: queuedMessage.commandId,
-          messageId: queuedMessage.messageId,
-          createdAt: queuedMessage.createdAt,
-          titleText: queuedMessage.text,
-          ...serializeComposerMessageForServer(
-            trimMessageText(queuedMessage.text),
-            uploadedComposerContext(
-              queuedMessage.context,
-              queuedMessage.attachments,
-              prepared.attachments,
+      input: {
+        aiSharingMayAsk: threadOutboxManager.submittedHere(queuedMessage.messageId),
+        ...buildProjectThreadStartTurnInput(
+          {
+            projectId: creation.projectId,
+            projectCwd,
+            threadId: queuedMessage.threadId,
+            commandId: queuedMessage.commandId,
+            messageId: queuedMessage.messageId,
+            createdAt: queuedMessage.createdAt,
+            titleText: queuedMessage.text,
+            ...serializeComposerMessageForServer(
+              trimMessageText(queuedMessage.text),
+              uploadedComposerContext(
+                queuedMessage.context,
+                queuedMessage.attachments,
+                prepared.attachments,
+              ),
             ),
-          ),
-          uploadedAttachments: prepared.attachments,
-          modelSelection: sendSettings.modelSelection,
-          runtimeMode: sendSettings.runtimeMode,
-          interactionMode: sendSettings.interactionMode,
-          workspaceMode: workspace.workspaceMode,
-          branch: workspace.branch,
-          worktreePath: workspace.worktreePath,
-          startFromOrigin: workspace.startFromOrigin ?? false,
-          ...(workspace.repositories === undefined
-            ? {}
-            : { worktreeRepositories: workspace.repositories }),
-          ...(creation.group &&
-          appAtomRegistry.get(
-            serverEnvironment.threadGroupsEnabledAtom(queuedMessage.environmentId),
-          )
-            ? {
-                group: currentThreadGroup(
-                  creation.group,
-                  appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-                ),
-              }
-            : {}),
-        },
-        m,
-      ),
+            uploadedAttachments: prepared.attachments,
+            modelSelection: sendSettings.modelSelection,
+            runtimeMode: sendSettings.runtimeMode,
+            interactionMode: sendSettings.interactionMode,
+            workspaceMode: workspace.workspaceMode,
+            branch: workspace.branch,
+            worktreePath: workspace.worktreePath,
+            startFromOrigin: workspace.startFromOrigin ?? false,
+            ...(workspace.repositories === undefined
+              ? {}
+              : { worktreeRepositories: workspace.repositories }),
+            ...(creation.group &&
+            appAtomRegistry.get(
+              serverEnvironment.threadGroupsEnabledAtom(queuedMessage.environmentId),
+            )
+              ? {
+                  group: currentThreadGroup(
+                    creation.group,
+                    appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+                  ),
+                }
+              : {}),
+          },
+          m,
+        ),
+      },
     });
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn", m);

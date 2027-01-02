@@ -1,3 +1,4 @@
+import { revokeMobileAiSharing } from "@t3tools/client-runtime/mobile-ai-sharing";
 import {
   hasRelayRoute,
   RelayConnectionRegistration,
@@ -144,6 +145,8 @@ function activate(): void {
     deactivate();
     return;
   }
+  const prior = appAtomRegistry.get(cloudAccountAtom);
+  if (prior !== null && prior.userId !== user.id) void revokeMobileAiSharing().catch(() => {});
   // The same account keeps the session restored at launch, so its connects stay authorized.
   setManagedRelaySession(appAtomRegistry, {
     accountId: user.id,
@@ -161,6 +164,9 @@ function activate(): void {
 }
 
 function deactivate(): void {
+  if (appAtomRegistry.get(cloudAccountAtom) !== null) {
+    void revokeMobileAiSharing().catch(() => {});
+  }
   forgetRelayAccount();
   setPushRegistrationSession(null);
   setManagedRelaySession(appAtomRegistry, null);

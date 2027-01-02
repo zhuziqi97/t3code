@@ -181,10 +181,13 @@ function AppSettingsSection() {
         icon="lock"
         label={gt`Revoke AI sharing permission`}
         onPress={() => {
-          revokeMobileAiSharing();
-          Dialog.alert(
-            gt`AI sharing permission revoked`,
-            gt`New requests will ask again. To stop scheduled tasks, disable them in Settings.`,
+          void revokeMobileAiSharing().then(
+            () =>
+              Dialog.alert(
+                gt`AI sharing permission revoked`,
+                gt`New requests will ask again. To stop scheduled tasks, disable them in Settings.`,
+              ),
+            () => Dialog.alert(gt`Could not revoke saved AI sharing permission`, gt`Try again.`),
           );
         }}
       />

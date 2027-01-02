@@ -43,6 +43,11 @@ type Mobile = {
     threadId: ThreadId,
   ) => { projectId: ProjectId; modelSelection: ModelSelection } | null;
   config: (id: EnvironmentId) => SharingConfig | null;
+  store?: {
+    identity: (id: EnvironmentId) => string | null;
+    read: () => Promise<string | null>;
+    write: (value: string) => Promise<void>;
+  };
   unavailable?: () => void;
   confirm: (
     copy: (m: M) => { title: string; message: string; confirmTitle: string },
@@ -50,16 +55,32 @@ type Mobile = {
 };
 
 let mobile: Mobile | undefined;
-let grants = new Map<string, string>();
+let grants: Promise<Map<string, string>> | undefined;
+let generation = 0;
 let pending = Promise.resolve();
+let writes = Promise.resolve();
+const readGrants = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
+);
 
 export function installMobileAiSharing(client: Mobile | undefined) {
   mobile = client;
-  revokeMobileAiSharing();
+  generation++;
+  grants = undefined;
+}
+
+function persist(store: NonNullable<Mobile["store"]>, entries: Map<string, string>) {
+  const value = JSON.stringify([...entries]);
+  const result = writes.then(() => store.write(value));
+  writes = result.catch(() => {});
+  return result;
 }
 
 export function revokeMobileAiSharing() {
-  grants = new Map();
+  generation++;
+  grants = Promise.resolve(new Map());
+  const store = mobile?.store;
+  return store ? persist(store, new Map()) : Promise.resolve();
 }
 
 export function mobileSharingThread(environmentId: EnvironmentId, threadId: ThreadId) {
@@ -116,10 +137,19 @@ function recipients(request: Sharing, config: SharingConfig) {
       continue;
     }
     const provider = config.providers.find((p) => p.instanceId === selection.instanceId);
-    if (!provider) return [];
+    if (!provider || provider.auth.endpointUnknown) return [];
     names.add(
       [
-        ...new Set([provider.displayName, provider.driver, provider.instanceId].filter(Boolean)),
+        ...new Set(
+          [
+            provider.displayName,
+            provider.driver,
+            provider.instanceId,
+            provider.auth.endpoint,
+            provider.auth.workspaceId,
+            provider.auth.profileId,
+          ].filter(Boolean),
+        ),
       ].join(" / "),
     );
   }
@@ -167,23 +197,42 @@ function disclosure(m: M, kind: Sharing["kind"]) {
   }
 }
 
-function allowMobileAiSharing(request: Sharing): Promise<boolean> {
+function allowMobileAiSharing(request: Sharing, mayAsk = true): Promise<boolean> {
   const client = mobile;
   if (!client) return Promise.resolve(true);
-  const session = grants;
+  const session = generation;
   const check = async () => {
-    if (session !== grants) return false;
+    if (session !== generation) return false;
+    const { store } = client;
+    const identity = store ? store.identity(request.environmentId) : "session";
+    if (identity === null) return false;
+    const current = () =>
+      session === generation && (!store || store.identity(request.environmentId) === identity);
+    const ledger = await (grants ??= store
+      ? writes
+          .then(() => store.read())
+          .then(
+            (value) => {
+              const decoded = readGrants(value);
+              return new Map(decoded._tag === "Some" ? decoded.value : []);
+            },
+            () => new Map(),
+          )
+      : Promise.resolve(new Map()));
+    if (!current()) return false;
     const config = client.config(request.environmentId);
     const names = config ? recipients(request, config) : [];
     if (!config || names.length === 0) {
-      if (request.kind === "task" || request.kind === "review") client.unavailable?.();
+      if (mayAsk && (request.kind === "task" || request.kind === "review")) client.unavailable?.();
       return false;
     }
+    const key = JSON.stringify([identity, request.environmentId, request.kind]);
+    const route = JSON.stringify([...names].sort());
+    if (ledger.get(key) === route) return true;
+    if (ledger.delete(key) && store) await persist(store, ledger);
+    if (!current() || !mayAsk) return false;
     const host = config.environment.label;
     const services = names.join(", ");
-    const key = request.environmentId + ":" + request.kind;
-    const route = JSON.stringify([host, ...names]);
-    if (session.get(key) === route) return true;
     const accepted = await client.confirm((m) => ({
       title: m(msg("Allow sharing with AI services?")),
       message: [
@@ -191,15 +240,30 @@ function allowMobileAiSharing(request: Sharing): Promise<boolean> {
         disclosure(m, request.kind),
         m(
           msg(
-            "Custom providers and proxies may forward data to other services. You can decline and keep reading. Revoke this session’s permission in Settings → About.",
+            "Custom providers and proxies may forward data to other services. You can decline and keep reading. If you allow sharing, the app saves permission for this account, device, computer, purpose and receiving service. You can revoke permission in Settings → About.",
           ),
         ),
       ].join("\n\n"),
       confirmTitle: m(msg("Allow sharing")),
     }));
-    if (!accepted || session !== grants) return false;
-    session.set(key, route);
-    return true;
+    const latest = client.config(request.environmentId);
+    if (
+      !accepted ||
+      !current() ||
+      !latest ||
+      JSON.stringify(recipients(request, latest).sort()) !== route
+    )
+      return false;
+    ledger.set(key, route);
+    if (store) {
+      try {
+        await persist(store, ledger);
+      } catch {
+        ledger.delete(key);
+        return false;
+      }
+    }
+    return current();
   };
   const result = pending.then(check).catch(() => false);
   pending = result.then(() => undefined);
@@ -217,9 +281,10 @@ class MobileSharingDenied extends Schema.TaggedError<MobileSharingDenied>()("Mob
 
 export const requireMobileAiSharing = Effect.fn("MobileAiSharing.require")(function* (
   request: Sharing,
+  mayAsk = true,
 ) {
   if (!mobile) return;
-  if (!(yield* Effect.promise(() => allowMobileAiSharing(request)))) {
+  if (!(yield* Effect.promise(() => allowMobileAiSharing(request, mayAsk)))) {
     return yield* new MobileSharingDenied(translatableMessage(SHARING_DENIED_MESSAGE));
   }
 });

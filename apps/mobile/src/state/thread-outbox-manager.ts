@@ -50,6 +50,7 @@ export function createThreadOutboxManager(options: ThreadOutboxManagerOptions) {
   let loadPromise: Promise<boolean> | null = null;
   let mutationQueue: Promise<void> = Promise.resolve();
   const revisions = new Map<MessageId, number>();
+  const submittedHere = new Set<MessageId>();
   const bumpRevision = (messageId: MessageId): void => {
     revisions.set(messageId, (revisions.get(messageId) ?? 0) + 1);
   };
@@ -67,6 +68,10 @@ export function createThreadOutboxManager(options: ThreadOutboxManagerOptions) {
     flattenQueuedThreadMessages(options.registry.get(queuedMessagesByThreadKeyAtom));
 
   const setMessages = (messages: ReadonlyArray<QueuedThreadMessage>): void => {
+    const ids = new Set(messages.map(({ messageId }) => messageId));
+    for (const id of submittedHere) {
+      if (!ids.has(id)) submittedHere.delete(id);
+    }
     options.registry.set(queuedMessagesByThreadKeyAtom, groupQueuedThreadMessages(messages));
   };
 
@@ -106,6 +111,7 @@ export function createThreadOutboxManager(options: ThreadOutboxManagerOptions) {
 
   const enqueue = (message: QueuedThreadMessage): Promise<void> => {
     bumpRevision(message.messageId);
+    submittedHere.add(message.messageId);
     setMessages([
       ...currentMessages().filter((candidate) => candidate.messageId !== message.messageId),
       message,
@@ -386,6 +392,7 @@ export function createThreadOutboxManager(options: ThreadOutboxManagerOptions) {
     load,
     enqueue,
     confirmQueued,
+    submittedHere: (messageId: MessageId) => submittedHere.has(messageId),
     revisionOf: (messageId: MessageId): number => revisions.get(messageId) ?? 0,
     update,
     modify,
