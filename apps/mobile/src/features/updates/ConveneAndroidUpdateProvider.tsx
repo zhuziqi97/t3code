@@ -278,18 +278,20 @@ function AndroidUpdateSheet({
             />
           ) : (
             <>
-              <Button
-                tone="primary"
-                label={
-                  ready || state === "installing"
-                    ? gt`Install update`
-                    : state === "idle"
-                      ? gt`Download APK`
-                      : gt`Retry download`
-                }
-                loading={state === "installing"}
-                onPress={() => void (ready ? install() : download())}
-              />
+              {state === "unsupported" ? null : (
+                <Button
+                  tone="primary"
+                  label={
+                    ready || state === "installing"
+                      ? gt`Install update`
+                      : state === "idle"
+                        ? gt`Download APK`
+                        : gt`Retry download`
+                  }
+                  loading={state === "installing"}
+                  onPress={() => void (ready ? install() : download())}
+                />
+              )}
               <Button
                 label={gt`Remind me later`}
                 disabled={state === "installing"}
