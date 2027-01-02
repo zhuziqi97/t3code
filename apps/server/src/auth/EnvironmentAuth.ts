@@ -65,7 +65,7 @@ import {
 import { requestUrl } from "../requestUrl.ts";
 
 const DEFAULT_SESSION_SUBJECT = "cli-issued-session";
-export const CONVENE_WEB_SESSION_SUBJECT = "convene-web";
+export const CONVENE_WEB_SESSION_SUBJECT = SessionStore.CONVENE_WEB_SESSION_SUBJECT;
 export const INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT = "administrative-bootstrap";
 /** Sessions and pairing links T3 Connect minted for a device signed in to the linked account. */
 export const CLOUD_CONNECT_SUBJECT = "cloud-connect";
@@ -81,6 +81,7 @@ export interface IssuedPairingLink {
 }
 
 export interface IssuedBearerSession {
+  readonly extendConvene?: (until: DateTime.Utc) => Effect.Effect<boolean>;
   readonly sessionId: AuthSessionId;
   readonly token: string;
   readonly method: "bearer-access-token";
@@ -1463,6 +1464,19 @@ export const make = Effect.gen(function* () {
           (issued) =>
             ({
               sessionId: issued.sessionId,
+              ...(input?.subject === CONVENE_WEB_SESSION_SUBJECT
+                ? {
+                    extendConvene: (until: DateTime.Utc) =>
+                      sessions.extend(issued.sessionId, until, Duration.millis(1)).pipe(
+                        Effect.map(
+                          (result) =>
+                            Option.isSome(result) &&
+                            DateTime.toEpochMillis(result.value) >= DateTime.toEpochMillis(until),
+                        ),
+                        Effect.orElseSucceed(() => false),
+                      ),
+                  }
+                : {}),
               token: issued.token,
               method: "bearer-access-token",
               scopes: issued.scopes,

@@ -55,6 +55,7 @@ export class ConveneWebError extends Schema.TaggedError<ConveneWebError>()("Conv
 export class ConveneWeb extends Context.Service<
   ConveneWeb,
   {
+    readonly extendUntil: (until: number) => Effect.Effect<boolean>;
     readonly http: (input: {
       readonly peerLink?: boolean;
       readonly method: HttpMethod.HttpMethod;
@@ -70,7 +71,7 @@ export class ConveneWeb extends Context.Service<
   }
 >()("t3/convene/ConveneWeb") {}
 
-const make = Effect.gen(function* () {
+export const make = Effect.gen(function* () {
   const server = yield* HttpServer.HttpServer;
   if (server.address._tag === "UnixPathAddress")
     return yield* new ConveneWebError({
@@ -80,6 +81,7 @@ const make = Effect.gen(function* () {
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const http = yield* HttpClient.HttpClient;
   const lock = yield* Semaphore.make(1);
+  let deadline: number | undefined;
   let session: EnvironmentAuth.IssuedBearerSession | undefined;
   const credential = lock
     .withPermit(
@@ -87,12 +89,17 @@ const make = Effect.gen(function* () {
         const now = yield* DateTime.now;
         if (session && DateTime.toEpochMillis(now) < DateTime.toEpochMillis(session.expiresAt))
           return session.token;
+        if (deadline !== undefined && (session || deadline <= DateTime.toEpochMillis(now)))
+          return yield* new ConveneWebError({ cause: new Error("Permit expired") });
         if (session) yield* auth.revokeSession(session.sessionId);
         session = yield* auth.issueSession({
           subject: EnvironmentAuth.CONVENE_WEB_SESSION_SUBJECT,
           label: "Convene Web",
           scopes: AuthStandardClientScopes,
-          ttl: Duration.hours(12),
+          ttl:
+            deadline === undefined
+              ? Duration.hours(12)
+              : Duration.millis(deadline - DateTime.toEpochMillis(now)),
         });
         return session.token;
       }),
@@ -112,6 +119,22 @@ const make = Effect.gen(function* () {
     return url;
   };
   return ConveneWeb.of({
+    extendUntil: Effect.fn("ConveneWeb.extendUntil")((until: number) =>
+      lock.withPermit(
+        Effect.gen(function* () {
+          const now = DateTime.toEpochMillis(yield* DateTime.now);
+          if (until <= now || (deadline !== undefined && (deadline <= now || until < deadline)))
+            return false;
+          if (session && until > DateTime.toEpochMillis(session.expiresAt)) {
+            const expiresAt = DateTime.makeUnsafe(until);
+            if (!session.extendConvene || !(yield* session.extendConvene(expiresAt))) return false;
+            session = { ...session, expiresAt };
+          }
+          deadline = until;
+          return true;
+        }),
+      ),
+    ),
     http: Effect.fn("ConveneWeb.http")(function* (input) {
       const url = localUrl(input.path);
       if (input.peerLink && !peerRoutes.has(`${input.method} ${url.pathname}`))

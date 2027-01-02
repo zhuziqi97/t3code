@@ -493,6 +493,7 @@ export class SessionStore extends Context.Service<
 >()("t3/auth/SessionStore") {}
 
 const SIGNING_SECRET_NAME = "server-signing-key";
+export const CONVENE_WEB_SESSION_SUBJECT = "convene-web";
 const DEFAULT_SESSION_TTL = Duration.days(30);
 const DEFAULT_WEBSOCKET_TOKEN_TTL = Duration.minutes(5);
 
@@ -890,9 +891,9 @@ const make = Effect.gen(function* () {
           expirationClaim: claims.exp,
         });
       }
-      // A peer link's session renews while it is used and its token is never
-      // reissued, so the session row holds its deadline, not the token.
-      const rowHoldsDeadline = claims.plk === 1;
+      // Peer links and the Runner's internal Convene bearer keep one token while their
+      // backing session is extended. Revocation and expiry remain authoritative in the row.
+      const rowHoldsDeadline = claims.plk === 1 || claims.sub === CONVENE_WEB_SESSION_SUBJECT;
 
       const row = yield* authSessions
         .getById({ sessionId: claims.sid })

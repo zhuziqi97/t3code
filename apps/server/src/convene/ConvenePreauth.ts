@@ -6,6 +6,8 @@ import {
 import {
   installationSigner,
   sameKey,
+  sameBinding,
+  type Permit,
   verifyPermit,
   verifySessionProof,
   type Signer,
@@ -17,6 +19,7 @@ const decodeSync = Schema.decodeUnknownOption(ConvenePreauthSync);
 
 type Authority = typeof ConvenePreauthRegistration.Type;
 export type Accepted = {
+  permit: Permit;
   grantId: string;
   expiry: number;
   signal: AbortSignal;
@@ -69,6 +72,46 @@ export function makePreauth(runnerId: string, environmentId: string) {
       apply(parsed.value.REVISION, parsed.value.GRANT_IDS);
       return true;
     },
+    renew(
+      auth: typeof ConvenePreauthProof.Type,
+      session_id: string,
+      now: number,
+      route: "CLOUD" | "P2P",
+      prior: Permit,
+    ): Accepted | undefined {
+      if (!identity || syncing || prior.exp <= now) return;
+      const { authority, signer } = identity;
+      try {
+        const permit = verifyPermit(
+          auth.permit,
+          authority.issuer_jwk,
+          authority.issuer,
+          runnerId,
+          now,
+        );
+        const active = grants.get(permit.grant_id);
+        if (
+          !active ||
+          !sameBinding(permit, prior) ||
+          !sameKey(permit.target_jwk, signer.jwk) ||
+          !permit.routes.includes(route) ||
+          permit.exp < prior.exp
+        )
+          return;
+        const binding = { session_id, exp: permit.exp };
+        verifySessionProof(auth.proof, permit, { kind: "renew", ...binding }, now);
+        return {
+          permit,
+          grantId: permit.grant_id,
+          expiry: permit.exp * 1000,
+          signal: active.signal,
+          sign: () =>
+            signer.sign({ kind: "renewed", grant_id: permit.grant_id, ...binding, iat: now }),
+        };
+      } catch {
+        return;
+      }
+    },
     accept(
       auth: typeof ConvenePreauthProof.Type,
       session_id: string,
@@ -101,6 +144,7 @@ export function makePreauth(runnerId: string, environmentId: string) {
           now,
         );
         return {
+          permit,
           grantId: permit.grant_id,
           expiry: permit.exp * 1000,
           signal: active.signal,

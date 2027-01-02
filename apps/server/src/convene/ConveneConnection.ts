@@ -300,6 +300,8 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         )
       : Effect.void,
   );
+  const authorizedPeers = ConvenePeer.sessions();
+  const pairingScope = yield* Effect.scope;
   let selectedMinor: number | undefined;
   let retrySeconds = INITIAL_PLATFORM_RETRY_SECONDS;
   const connect = Effect.scoped(
@@ -459,7 +461,14 @@ const start = Effect.fn("ConveneConnection.start")(function* (
         }),
       );
       const peer = available
-        ? ConvenePeer.make(paired.runnerId, yield* identity.getEnvironmentId, send, direct.preauth)
+        ? ConvenePeer.make(
+            paired.runnerId,
+            yield* identity.getEnvironmentId,
+            send,
+            direct.preauth,
+            authorizedPeers,
+            pairingScope,
+          )
         : undefined;
       yield* send({ TYPE: "AUTHENTICATE", TOKEN: token });
       yield* sendMessage("HELLO", {
@@ -541,6 +550,7 @@ const start = Effect.fn("ConveneConnection.start")(function* (
             if (
               raw.TYPE === "P2P_OFFER" ||
               raw.TYPE === "P2P_CANCEL" ||
+              raw.TYPE === "P2P_RENEW" ||
               raw.TYPE === "P2P_CANDIDATES"
             ) {
               if (ack && peer)
@@ -821,8 +831,10 @@ const make = Effect.gen(function* () {
     let manual = false;
     while (true) {
       manual =
-        (yield* Effect.raceFirst(start(state, requests, relay, manual), PubSub.take(changes))) ===
-        "manual";
+        (yield* Effect.raceFirst(
+          Effect.scoped(start(state, requests, relay, manual)),
+          PubSub.take(changes),
+        )) === "manual";
       for (const waiter of yield* Queue.clear(requests)) {
         yield* Deferred.fail(
           waiter,

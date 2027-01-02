@@ -169,6 +169,7 @@ it.live.each(["platform", "cloud"] as const)("relays WebSocket frames through %s
         handle: () => Effect.die("Web cannot reach module RPC"),
       }),
       Layer.succeed(ConveneWeb.ConveneWeb, {
+        extendUntil: () => Effect.die("Unexpected renewal"),
         http: () => Effect.die("unused"),
         websocket: (path) =>
           Socket.makeWebSocket(base.replace("http:", "ws:") + path).pipe(
@@ -283,6 +284,7 @@ it.live.each(["platform", "cloud"] as const)("finishes HTTP resources through %s
         handle: () => Effect.die("Web cannot reach module RPC"),
       }),
       Layer.succeed(ConveneWeb.ConveneWeb, {
+        extendUntil: () => Effect.die("Unexpected renewal"),
         http: (input) =>
           Effect.sync(() => {
             const scenario = scenarios[Number(input.path.split("/").at(-1))]!;
@@ -429,6 +431,7 @@ it.live.each(["HTTP", "WS", 4001, 4002] as const)(
               handle: () => Effect.die("Cloud cannot invoke NATIVE"),
             }),
             Layer.succeed(ConveneWeb.ConveneWeb, {
+              extendUntil: () => Effect.die("Unexpected renewal"),
               http: () => Effect.die("Invalid cloud input cannot invoke Web"),
               websocket: () => Effect.die("Invalid cloud input cannot invoke Web"),
             }),
@@ -516,6 +519,7 @@ it.live(
         const dependencies = Layer.mergeAll(
           NodeServices.layer,
           Layer.succeed(ConveneWeb.ConveneWeb, {
+            extendUntil: () => Effect.die("Unexpected renewal"),
             http: () => Effect.die("Module RPC must not reach native Web."),
             websocket: () => Effect.die("Module RPC must not reach native Web."),
           }),

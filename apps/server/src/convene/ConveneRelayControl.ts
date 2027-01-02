@@ -99,6 +99,7 @@ type Pairing = {
 };
 
 const stop = Effect.fn("ConveneRelayControl.stop")(function* (pairing: Pairing, reason: Stop) {
+  pairing.preauth.disable();
   if (pairing.stopped !== "revoked") pairing.stopped = reason;
   yield* Deferred.succeed(pairing.terminated, undefined);
 });
@@ -198,20 +199,22 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
           Effect.flatMap((web) =>
             leases.connect({
               connectionId: ready.CONNECTION_ID,
-              ...(preauth ? { preauth } : {}),
+              ...(preauth ? { preauth, createWeb: ConveneWeb.make.pipe(Effect.orDie) } : {}),
               dataUrl,
               peerEnvironmentId: negotiated(CONVENE_PEER_LINK_CAPABILITY)
                 ? pairing.environmentId
                 : undefined,
               longLease: negotiated(CONVENE_LONG_SESSION_LEASE_CAPABILITY),
               send,
-              open: (frame, receivedAt, peerLink) =>
+              open: (frame, receivedAt, peerLink, authorized) =>
                 ConveneDataChannel.open(pairing.connection.baseUrl, frame, send, {
                   receivedAt,
                   peerLink,
                   noHeartbeat,
                 }).pipe(
-                  Effect.provide(web),
+                  authorized
+                    ? Effect.provideService(ConveneWeb.ConveneWeb, authorized)
+                    : Effect.provide(web),
                   Effect.catch(() => Effect.logWarning("Convene relay data connection failed.")),
                 ),
             }),

@@ -76,7 +76,7 @@ export function verifyPermit(
     permit.iat > now + 60 ||
     permit.exp <= now ||
     permit.exp <= permit.iat ||
-    permit.exp - permit.iat > 43200 ||
+    permit.exp - permit.iat > 259200 ||
     url.username ||
     url.password ||
     url.search ||
@@ -90,10 +90,11 @@ export function verifyPermit(
 
 const decodeProof = Schema.decodeUnknownSync(
   Schema.Struct({
-    kind: Schema.Literals(["open", "accept", "offer", "answer"]),
+    kind: Schema.Literals(["open", "accept", "offer", "answer", "renew", "renewed"]),
     grant_id: Schema.String,
     session_id: Schema.String,
     iat: Schema.Int,
+    exp: Schema.optionalKey(Schema.Int),
     nonce: Schema.optionalKey(Schema.NonEmptyString),
     connection_id: Schema.optionalKey(Schema.NonEmptyString),
     sdp: Schema.optionalKey(Schema.NonEmptyString),
@@ -103,7 +104,8 @@ export function verifySessionProof(
   token: string,
   permit: Permit,
   expected: {
-    kind: "open" | "accept" | "answer" | "offer";
+    kind: "open" | "accept" | "answer" | "offer" | "renew" | "renewed";
+    exp?: number;
     session_id: string;
     connection_id?: string;
     nonce?: string;
@@ -111,10 +113,11 @@ export function verifySessionProof(
   },
   now: number,
 ) {
-  const source = expected.kind === "open" || expected.kind === "offer";
+  const source = expected.kind === "open" || expected.kind === "offer" || expected.kind === "renew";
   const data = decodeProof(verifySignature(token, source ? permit.source_jwk : permit.target_jwk));
   if (
     data.kind !== expected.kind ||
+    data.exp !== expected.exp ||
     data.grant_id !== permit.grant_id ||
     data.session_id !== expected.session_id ||
     data.connection_id !== expected.connection_id ||
@@ -152,4 +155,19 @@ export function verifyAnswer(
 ) {
   if (typeof proof !== "string") throw new Error("Missing target proof");
   verifySessionProof(proof, auth.permit, { kind: "answer", session_id, sdp }, now);
+}
+
+export function sameBinding(a: Permit, b: Permit) {
+  return (
+    a.iss === b.iss &&
+    a.access === b.access &&
+    a.owner_user_id === b.owner_user_id &&
+    a.device_id === b.device_id &&
+    a.grant_id === b.grant_id &&
+    a.runner_id === b.runner_id &&
+    a.environment_id === b.environment_id &&
+    a.relay_url === b.relay_url &&
+    sameKey(a.source_jwk, b.source_jwk) &&
+    sameKey(a.target_jwk, b.target_jwk)
+  );
 }

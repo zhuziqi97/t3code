@@ -1,3 +1,5 @@
+import type { Permit } from "@t3tools/shared/convenePreauth";
+import type { ConveneWeb } from "./ConveneWeb.ts";
 import type { Preauth } from "./ConvenePreauth.ts";
 import { ConveneLeaseControl, type ConveneDataResult } from "@t3tools/contracts/convene";
 import * as Clock from "effect/Clock";
@@ -20,7 +22,7 @@ type Lease = {
   readonly revision: number;
   readonly expiresAt: string;
   readonly deadline: bigint;
-  readonly grantId?: string;
+  readonly permit?: Permit;
   readonly signal?: AbortSignal;
 };
 
@@ -42,9 +44,10 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
     return false;
   });
 
-  const connect = Effect.fn("ConveneSessionLeases.connect")(function* <R>(options: {
+  const connect = Effect.fn("ConveneSessionLeases.connect")(function* <R, RWeb = never>(options: {
     readonly connectionId: string;
     readonly preauth?: Preauth;
+    readonly createWeb?: Effect.Effect<ConveneWeb["Service"], never, Scope.Scope | RWeb>;
     readonly dataUrl: string;
     readonly longLease: boolean;
     readonly peerEnvironmentId?: string | undefined;
@@ -53,16 +56,19 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
       control: Open,
       receivedAt: bigint,
       peerLink: boolean,
+      web?: ConveneWeb["Service"],
     ) => Effect.Effect<void, never, R>;
   }) {
     const owner = yield* Effect.scope;
     const timers = yield* FiberMap.make<string, void>();
     const active = new Map<string, Scope.Closeable>();
+    const webSessions = new Map<string, ConveneWeb["Service"]>();
     const streams = new Map<string, Fiber.Fiber<void>>();
 
     const retire = Effect.fnUntraced(function* (id: string) {
       const scope = active.get(id);
       active.delete(id);
+      webSessions.delete(id);
       if (scope) yield* Scope.close(scope, Exit.void);
     }, Effect.uninterruptible);
 
@@ -110,7 +116,12 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
           return;
         }
         const fiber = yield* options
-          .open(frame, clock.currentTimeNanosUnsafe(), prior.source !== undefined)
+          .open(
+            frame,
+            clock.currentTimeNanosUnsafe(),
+            prior.source !== undefined,
+            webSessions.get(id),
+          )
           .pipe(
             Effect.ensuring(Effect.sync(() => streams.delete(frame.REQUEST_ID))),
             Effect.withTracerEnabled(false),
@@ -140,16 +151,32 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
       const expiresAt = Date.parse(frame.EXPIRES_AT);
       const accepted =
         frame.PREAUTH && synchronized && !frame.ACCESS
-          ? options.preauth?.accept(
-              frame.PREAUTH,
-              frame.REMOTE_SESSION_ID,
-              Math.floor(clock.currentTimeMillisUnsafe() / 1000),
-              { connection_id: options.connectionId },
-            )
+          ? prior?.permit
+            ? options.preauth?.renew(
+                frame.PREAUTH,
+                frame.REMOTE_SESSION_ID,
+                Math.floor(clock.currentTimeMillisUnsafe() / 1000),
+                "CLOUD",
+                prior.permit,
+              )
+            : options.preauth?.accept(
+                frame.PREAUTH,
+                frame.REMOTE_SESSION_ID,
+                Math.floor(clock.currentTimeMillisUnsafe() / 1000),
+                { connection_id: options.connectionId },
+              )
           : undefined;
       if (
-        (frame.PREAUTH && (!accepted || expiresAt > accepted.expiry)) ||
-        (prior && prior.grantId !== accepted?.grantId)
+        (frame.PREAUTH &&
+          (!accepted ||
+            expiresAt > accepted.expiry ||
+            (prior &&
+              (prior.deadline <= now ||
+                prior.signal?.aborted ||
+                expiresAt < Date.parse(prior.expiresAt) ||
+                expiresAt !== accepted.expiry ||
+                prior.session !== frame.REMOTE_SESSION_ID)))) ||
+        (prior && prior.permit?.grant_id !== accepted?.grantId)
       ) {
         yield* options.send({
           TYPE: "LEASE_ACK",
@@ -171,26 +198,43 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         return;
       const duplicate = prior?.revision === frame.REVISION;
       if (duplicate && frame.EXPIRES_AT !== prior.expiresAt) return;
-      const limit = options.longLease ? 43_200_000 : 900_000;
+      const limit = options.longLease ? (accepted ? 259_200_000 : 43_200_000) : 900_000;
       const remaining = Math.min(limit, expiresAt - clock.currentTimeMillisUnsafe());
       const lease = duplicate
         ? prior
         : {
-            ...(accepted ? { grantId: accepted.grantId, signal: accepted.signal } : {}),
+            ...(accepted ? { permit: accepted.permit, signal: accepted.signal } : {}),
             session: frame.REMOTE_SESSION_ID,
             source: frame.SOURCE_RUNNER_ID,
             revision: frame.REVISION,
             expiresAt: frame.EXPIRES_AT,
             deadline: now + Duration.toNanosUnsafe(Duration.millis(Math.max(0, remaining))),
           };
-      if (duplicate && active.has(id)) return;
-      known.set(id, lease);
+      if (duplicate && active.has(id) && !accepted) return;
       if (lease.deadline <= now) {
         forget(id);
         yield* retire(id).pipe(Effect.forkIn(owner, { startImmediately: true }));
         return;
       }
       if (!active.has(id)) active.set(id, yield* Scope.fork(owner, "parallel"));
+      if (accepted && options.createWeb) {
+        const web =
+          webSessions.get(id) ??
+          (yield* options.createWeb.pipe(Effect.provideService(Scope.Scope, active.get(id)!)));
+        if (!(yield* web.extendUntil(expiresAt)) || accepted.signal.aborted || terminal.has(id)) {
+          forget(id);
+          yield* retire(id);
+          return yield* options.send({
+            TYPE: "LEASE_ACK",
+            CONNECTION_ID: options.connectionId,
+            LEASE_ID: id,
+            REVISION: frame.REVISION,
+            PREAUTH_DENIED: true,
+          });
+        }
+        webSessions.set(id, web);
+      }
+      known.set(id, lease);
       const cutoff = Effect.sleep(
         Duration.nanos(lease.deadline - clock.monotonicTimeNanosUnsafe()),
       );

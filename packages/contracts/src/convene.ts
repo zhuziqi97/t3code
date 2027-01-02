@@ -452,6 +452,12 @@ const candidateBatch = {
 };
 export const ConvenePeerControl = Schema.Union([
   Schema.Struct({
+    TYPE: Schema.Literal("P2P_RENEW"),
+    SESSION_ID: leaseUuid,
+    PREAUTH: ConvenePreauthProof,
+    EXPIRES_AT: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
     TYPE: Schema.Literal("P2P_OFFER"),
     PREAUTH: Schema.optionalKey(ConvenePreauthProof),
     ACCESS: Schema.optionalKey(Schema.Literal("PEER_LINK")),
@@ -474,6 +480,11 @@ export const ConvenePeerControl = Schema.Union([
   Schema.Struct({ TYPE: Schema.Literal("P2P_CANCEL"), SESSION_ID: leaseUuid }),
 ]);
 export const ConvenePeerResult = Schema.Union([
+  Schema.Struct({
+    TYPE: Schema.Literal("P2P_RENEWED"),
+    SESSION_ID: leaseUuid,
+    TARGET_PROOF: Schema.NonEmptyString,
+  }),
   Schema.Struct({
     TYPE: Schema.Literal("P2P_ANSWER"),
     TARGET_PROOF: Schema.optionalKey(Schema.NonEmptyString),

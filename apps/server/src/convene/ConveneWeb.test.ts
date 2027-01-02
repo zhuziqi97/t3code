@@ -1,3 +1,4 @@
+import * as TestClock from "effect/testing/TestClock";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
@@ -122,8 +123,14 @@ it.live(
           assert.equal((yield* web.http({ ...peer, path: "/mcp" })).status, 204);
           assert.isTrue(yield* Effect.isFailure(web.http({ ...peer, path: "/api/upload" })));
           assert.lengthOf(yield* auth.listSessions(), 0);
+          assert.isTrue(yield* web.extendUntil(72 * 3600000));
           const bytes = new Uint8Array([0, 1, 127, 128, 255]);
           for (let repeat = 0; repeat < 2; repeat++) {
+            if (repeat === 1) {
+              yield* TestClock.adjust("48 hours");
+              assert.isTrue(yield* web.extendUntil(120 * 3600000));
+              yield* TestClock.adjust("25 hours");
+            }
             const response = yield* web.http({
               method: "POST",
               path: "/api/upload?name=native+file",
@@ -154,8 +161,13 @@ it.live(
             if (closed.reason._tag === "SocketCloseError") assert.equal(closed.reason.code, 4004);
           }
           assert.deepEqual(upgrades, [undefined, "1"]);
+          assert.isFalse(yield* web.extendUntil(90 * 3600000));
         }),
       );
       assert.deepEqual(yield* auth.listSessions(), []);
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)), Effect.scoped),
+    }).pipe(
+      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      Effect.scoped,
+      Effect.provide(TestClock.layer()),
+    ),
 );

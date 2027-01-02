@@ -265,7 +265,7 @@ it.effect(
       preauth.register(key(3), authority);
       const { handle } = yield* connection(firstConnection, true);
       const iat = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-      const permit = issuer.sign({
+      const claims = {
         kind: "permit",
         iss: authority.issuer,
         grant_id: secondLease,
@@ -280,7 +280,8 @@ it.effect(
         routes: ["CLOUD", "P2P"],
         iat,
         exp: iat + 120,
-      });
+      };
+      const permit = issuer.sign(claims);
       const bound = {
         grant_id: secondLease,
         session_id: firstSession,
@@ -324,6 +325,37 @@ it.effect(
       assert.isUndefined(preauth.accept(offer, secondSession, iat, { sdp: "different" }));
       const peer = preauth.accept(offer, secondSession, iat, { sdp: "offer" });
       assert.isFalse(peer?.signal.aborted);
+      const exp = iat + 259200;
+      const renew = { grant_id: secondLease, session_id: firstSession, iat, exp };
+      const updated = {
+        ...upsert(firstLease, firstSession, 259200, 2),
+        PREAUTH: {
+          permit: issuer.sign({ ...claims, exp }),
+          proof: source.sign({ kind: "renew", ...renew }),
+        },
+      };
+      yield* handle({
+        ...updated,
+        PREAUTH: {
+          ...updated.PREAUTH,
+          permit: issuer.sign({ ...claims, device_id: firstSession, exp }),
+        },
+      });
+      assert.deepInclude(yield* Queue.take(sent), { PREAUTH_DENIED: true });
+      for (const revision of [2, 3]) {
+        yield* handle({ ...updated, REVISION: revision });
+        const renewal = yield* Queue.take(sent);
+        assert.isTrue("TARGET_PROOF" in renewal);
+        if ("TARGET_PROOF" in renewal && typeof renewal.TARGET_PROOF === "string")
+          assert.deepEqual(verifySignature(renewal.TARGET_PROOF, target.jwk), {
+            kind: "renewed",
+            ...renew,
+          });
+      }
+      yield* TestClock.adjust("49 hours");
+      assert.isTrue(yield* leases.hasLiveLease);
+      assert.isTrue(Option.isNone(yield* Queue.poll(stopped)));
+      assert.isTrue(Option.isNone(yield* Queue.poll(started)));
       preauth.sync(
         { ...sync, CONNECTION_ID: nextConnection, REVISION: 3, GRANT_IDS: [] },
         nextConnection,

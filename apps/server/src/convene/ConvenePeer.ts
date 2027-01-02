@@ -1,3 +1,6 @@
+import * as ConveneWeb from "./ConveneWeb.ts";
+import type * as Scope from "effect/Scope";
+import type { Permit } from "@t3tools/shared/convenePreauth";
 import type { Preauth, Accepted } from "./ConvenePreauth.ts";
 import { ConvenePeerControl, type ConvenePeerResult } from "@t3tools/contracts/convene";
 import {
@@ -18,7 +21,13 @@ import * as ConveneDataChannel from "./ConveneDataChannel.ts";
 
 type Offer = Extract<typeof ConvenePeerControl.Type, { TYPE: "P2P_OFFER" }>;
 type Batch = Extract<typeof ConvenePeerControl.Type, { TYPE: "P2P_CANDIDATES" }>;
-type Session = { accept?: (batch: Batch) => boolean };
+type Session = {
+  expiresAt: number;
+  permit?: Permit;
+  web?: ConveneWeb.ConveneWeb["Service"];
+  verified?: boolean;
+  accept?: (batch: Batch) => boolean;
+};
 type Send = (result: typeof ConvenePeerResult.Type) => Effect.Effect<void, Socket.SocketError>;
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(ConvenePeerControl));
 
@@ -128,6 +137,7 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (
         await session.channel.write(offer.SESSION_ID);
       },
     });
+    sessionState.verified = true;
     yield* Effect.logInfo("Convene peer connected", selectedPeerTypes(pc));
     while (true) {
       const { label, channel } = yield* Queue.take(incoming);
@@ -160,17 +170,23 @@ const serve = Effect.fn("ConvenePeer.serve")(function* (
   yield* Effect.raceFirst(receive, stopped(owner.signal));
 });
 
-export function make(runnerId: string, environmentId: string, send: Send, preauth?: Preauth) {
-  const sessions = new Map<
-    string,
-    { fiber: Fiber.Fiber<void, unknown>; state: Session; expiresAt: number }
-  >();
+export const sessions = () =>
+  new Map<string, { fiber: Fiber.Fiber<void, unknown>; state: Session }>();
+export function make(
+  runnerId: string,
+  environmentId: string,
+  send: Send,
+  preauth: Preauth,
+  authorized: ReturnType<typeof sessions>,
+  pairingScope: Scope.Scope,
+) {
+  const legacy = sessions();
   return Effect.fn("ConvenePeer.control")(function* (text: string, connectionId: string) {
     const decoded = decode(text);
     if (Option.isNone(decoded)) return;
     const control = decoded.value;
     const id = control.SESSION_ID;
-    const active = sessions.get(id);
+    const active = authorized.get(id) ?? legacy.get(id);
     if (control.TYPE === "P2P_CANCEL") {
       if (active) yield* Fiber.interrupt(active.fiber);
       return;
@@ -180,7 +196,7 @@ export function make(runnerId: string, environmentId: string, send: Send, preaut
       const accepted =
         control.CONNECTION_ID === connectionId &&
         active !== undefined &&
-        active.expiresAt > now &&
+        active.state.expiresAt > now &&
         active.state.accept?.(control) === true;
       if (!accepted && active) yield* Fiber.interrupt(active.fiber);
       return yield* send({
@@ -193,6 +209,25 @@ export function make(runnerId: string, environmentId: string, send: Send, preaut
       });
     }
     const reject = send({ TYPE: "P2P_REJECT", SESSION_ID: id });
+    if (control.TYPE === "P2P_RENEW") {
+      const state = authorized.get(id)?.state;
+      if (!state?.permit || !state.verified || !state.web || state.expiresAt <= now)
+        return yield* reject;
+      const next = preauth.renew(control.PREAUTH, id, Math.floor(now / 1000), "P2P", state.permit);
+      if (
+        !next ||
+        next.expiry !== Date.parse(control.EXPIRES_AT) ||
+        next.expiry < state.expiresAt ||
+        !(yield* state.web.extendUntil(next.expiry)) ||
+        next.signal.aborted ||
+        authorized.get(id)?.state !== state ||
+        state.expiresAt <= (yield* Clock.currentTimeMillis)
+      )
+        return yield* reject;
+      state.permit = next.permit;
+      state.expiresAt = next.expiry;
+      return yield* send({ TYPE: "P2P_RENEWED", SESSION_ID: id, TARGET_PROOF: next.sign() });
+    }
     const authorization =
       control.PREAUTH && !control.ACCESS
         ? preauth?.accept(control.PREAUTH, id, Math.floor(now / 1000), { sdp: control.SDP })
@@ -210,9 +245,20 @@ export function make(runnerId: string, environmentId: string, send: Send, preaut
       !(ttl > 0)
     )
       return yield* reject;
-    const state: Session = {};
+    const state: Session = {
+      expiresAt,
+      ...(authorization ? { permit: authorization.permit } : {}),
+    };
+    const store = authorization ? authorized : legacy;
+    const expiry = Effect.gen(function* () {
+      while (true) {
+        const left = state.expiresAt - (yield* Clock.currentTimeMillis);
+        if (left <= 0) return;
+        yield* Effect.sleep(left);
+      }
+    });
     let answered = false;
-    const fiber = yield* serve(
+    const run = serve(
       control,
       (result) =>
         send(result).pipe(
@@ -224,14 +270,22 @@ export function make(runnerId: string, environmentId: string, send: Send, preaut
         ),
       state,
       authorization,
-    ).pipe(
+    );
+    const owner = authorization ? pairingScope : yield* Effect.scope;
+    const fiber = yield* Effect.gen(function* () {
+      if (!authorization) return yield* run;
+      const web = yield* ConveneWeb.make;
+      if (!(yield* web.extendUntil(state.expiresAt))) return yield* reject;
+      state.web = web;
+      yield* run.pipe(Effect.provideService(ConveneWeb.ConveneWeb, web));
+    }).pipe(
       Effect.raceFirst(authorization ? stopped(authorization.signal) : Effect.never),
       Effect.scoped,
-      Effect.timeout(ttl),
+      Effect.raceFirst(expiry),
       Effect.catch(() => (answered ? Effect.void : reject)),
-      Effect.ensuring(Effect.sync(() => sessions.delete(id))),
-      Effect.forkScoped,
+      Effect.ensuring(Effect.sync(() => store.delete(id))),
+      Effect.forkIn(owner),
     );
-    sessions.set(id, { fiber, state, expiresAt });
+    store.set(id, { fiber, state });
   });
 }
