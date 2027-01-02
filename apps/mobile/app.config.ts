@@ -229,7 +229,7 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 ];
 
 const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
-  "expo-sharing",
+  "./plugins/withAndroidSharingManifest.cjs",
   {
     ios: {
       // Personal Teams cannot sign App Groups or extension targets; keep local builds usable.
@@ -520,6 +520,7 @@ const config: ExpoConfig = {
       : []),
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
     "./plugins/withAndroidOptionalHardwareFeatures.cjs",
+    "./plugins/withAndroidGeneratedResources.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidAbiFilters.cjs",
     "./plugins/withAndroidInputBackground.cjs",

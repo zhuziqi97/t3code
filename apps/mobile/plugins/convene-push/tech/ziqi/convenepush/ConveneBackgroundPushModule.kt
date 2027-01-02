@@ -99,21 +99,17 @@ internal class ConveneBackgroundPushModule(private val context: ReactApplication
   @ReactMethod
   fun status(promise: Promise) {
     val manager = context.getSystemService(NotificationManager::class.java)
-    val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      manager.getNotificationChannel("convene")
+    val channelEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      manager.getNotificationChannel("convene")?.importance != NotificationManager.IMPORTANCE_NONE
     } else {
-      null
+      true
     }
     promise.resolve(
       Arguments.createMap().apply {
         putString("state", ConvenePushService.state)
         putBoolean("gap", ConvenePushService.gap)
         putBoolean("gapRefreshPending", ConvenePushService.gapRefreshPending)
-        putBoolean(
-          "notificationsAllowed",
-          manager.areNotificationsEnabled() &&
-            channel?.importance != NotificationManager.IMPORTANCE_NONE
-        )
+        putBoolean("notificationsAllowed", manager.areNotificationsEnabled() && channelEnabled)
         putBoolean(
           "batteryUnrestricted",
           context.getSystemService(PowerManager::class.java)

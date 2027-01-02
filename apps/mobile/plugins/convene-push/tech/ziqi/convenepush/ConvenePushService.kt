@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -100,7 +101,7 @@ class ConvenePushService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val session = pending.get()
-    if (session == null) {
+    if (session == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
       stopSelf()
       return START_NOT_STICKY
     }
@@ -270,9 +271,9 @@ class ConvenePushService : Service() {
       .takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
 
   private fun show(payload: JSONObject) {
-    val event = payload.getString("event_id")
     val tap = packageManager.getLaunchIntentForPackage(packageName)
-    if (tap == null) return
+    if (tap == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    val event = payload.getString("event_id")
     tap.action = Intent.ACTION_VIEW
     tap.data = Uri.parse("t3code-convene://")
     tap.addCategory("convene-event:$event")
