@@ -187,6 +187,16 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     return writeCacheData(path) { it.writeBytes(bytes) }
   }
 
+  override fun appendCacheFileBytes(path: String, contents: ArrayBuffer): Promise<String> {
+    val bytes = contents.toByteArray()
+    return Promise.async {
+      val file = cacheFile(path)
+      file.parentFile?.mkdirs()
+      file.appendBytes(bytes)
+      Uri.fromFile(file).toString()
+    }
+  }
+
   private fun writeCacheData(path: String, write: (File) -> Unit): Promise<Unit> =
     Promise.async {
       val file = cacheFile(path)

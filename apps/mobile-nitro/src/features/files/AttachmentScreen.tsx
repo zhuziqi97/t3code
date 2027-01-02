@@ -48,6 +48,7 @@ import {
   urlMenuItems,
 } from "./FilePreviews.tsx";
 import { HtmlFilePreview } from "./HtmlFilePreview.tsx";
+import { originalAsset, useOriginalFileDownload } from "./originalFileDownload.ts";
 import { PdfFilePreview } from "./PdfFilePreview.tsx";
 import { SourceView } from "./SourceView.tsx";
 import { SvgFilePreview } from "./SvgFilePreview.tsx";
@@ -139,16 +140,17 @@ function PendingRecording(
     attachment.recordingIndex
   ];
   const [path] = useState(() => (file && "path" in file ? file.path : null));
-  const [localUrl, setLocalUrl] = useState<string | null>();
+  const [localCopy, setLocalCopy] = useState<{ url: string; path: string } | null>();
   useEffect(() => {
     if (!path) return;
     let disposed = false;
     const copy = `composer-attachments/${randomUUID()}.${path.endsWith(".m4a") ? "m4a" : "wav"}`;
     const preview = t3Platform()
       .copyCacheFile(path, copy)
+      .then((url) => ({ url, path: copy }))
       .catch(() => null);
-    void preview.then((url) => {
-      if (!disposed) setLocalUrl(url);
+    void preview.then((file) => {
+      if (!disposed) setLocalCopy(file);
     });
     return () => {
       disposed = true;
@@ -157,18 +159,18 @@ function PendingRecording(
   }, [path]);
   const [opened, setOpened] = useState<Extract<AttachmentParams["attachment"], { id: string }>>();
   if (!opened && file && "type" in file) setOpened(file);
-  if (localUrl || (opened && (!path || localUrl === null))) {
+  if (localCopy || (opened && (!path || localCopy === null))) {
     return (
       <AttachmentContent
         environmentId={environmentId}
         attachment={opened ?? attachment}
-        localAudioUrl={localUrl}
+        localAudio={localCopy}
       />
     );
   }
   const unavailable =
     (delivered !== undefined && !opened) ||
-    (localUrl === null && pending && "commandId" in pending);
+    (localCopy === null && pending && "commandId" in pending);
   const failure = deleted
     ? m(msg("This thread was deleted."))
     : (pending?.failure ??
@@ -188,51 +190,64 @@ function PendingRecording(
 function AttachmentContent(props: {
   readonly environmentId: AttachmentParams["environmentId"];
   readonly attachment: AttachmentParams["attachment"];
-  readonly localAudioUrl?: string | null | undefined;
+  readonly localAudio?: { readonly url: string; readonly path: string } | null;
 }) {
   const theme = useTheme();
   const m = useMessages();
   const locale = useFormattingLocale();
   const { attachment } = props;
-  const { state: asset } = useShownAssetUrl(
-    props.environmentId,
+  const resource =
     "id" in attachment
       ? {
-          _tag: "attachment",
+          _tag: "attachment" as const,
           attachmentId: attachment.id,
           fileName: attachment.name,
           mimeType: attachment.mimeType,
-          disposition: "inline",
+          disposition: "inline" as const,
         }
-      : null,
-  );
+      : null;
+  const { state: asset } = useShownAssetUrl(props.environmentId, resource);
   const url = asset._tag === "Success" ? asset.url : null;
   // The file cannot be had (refused, or never loaded and the environment is away): say so instead
   // of loading forever. A URL that already resolved stays a Success through a dropped connection,
   // so a viewer that is already open does not close.
-  const unavailable = asset._tag === "Failure" && !props.localAudioUrl;
+  const unavailable = asset._tag === "Failure" && !props.localAudio;
   const viewer = attachmentViewer(attachment);
   const textual = viewer === "text" || viewer === "markdown" || viewer === "svg";
   const subtitle =
     attachment.sizeBytes > 0
       ? m(msg`Attachment · ${{ size: formatAttachmentSize(attachment.sizeBytes, m, locale) }}`)
       : m(msg("Attachment"));
+  const download = useOriginalFileDownload(
+    props.localAudio
+      ? { name: attachment.name, localPath: props.localAudio.path }
+      : resource && originalAsset(props.environmentId, attachment.name, resource),
+    subtitle,
+  );
 
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       {unavailable ? (
         <>
-          <NavigationBar title={{ text: attachment.name, subtitle }} />
+          <NavigationBar
+            title={{ text: attachment.name, subtitle: download.subtitle }}
+            actions={download.actions}
+          />
           <ListMessage
             icon="exclamationmark.triangle"
             title={m(msg("File unavailable"))}
             detail={m(msg("Reconnect to this environment and try again."))}
+            actionLabel={download.button?.label}
+            onAction={download.button?.onPress}
           />
         </>
       ) : textual ? (
         url === null ? (
           <>
-            <NavigationBar title={{ text: attachment.name, subtitle }} />
+            <NavigationBar
+              title={{ text: attachment.name, subtitle: download.subtitle }}
+              actions={download.actions}
+            />
             <ListMessage icon="ellipsis" title={m(msg("Loading file..."))} />
           </>
         ) : (
@@ -240,7 +255,7 @@ function AttachmentContent(props: {
             url={url}
             name={attachment.name}
             mimeType={attachment.mimeType}
-            subtitle={subtitle}
+            download={download}
             kind={viewer}
             ranged={attachment.sizeBytes > 0}
           />
@@ -250,8 +265,9 @@ function AttachmentContent(props: {
           <NavigationBar
             title={{
               text: voiceMessageDuration(attachment) === null ? attachment.name : m(msg("Audio")),
-              subtitle,
+              subtitle: download.subtitle,
             }}
+            actions={download.actions}
             menu={{
               title: m(msg("File actions")),
               items: urlMenuItems(url, m, {
@@ -272,13 +288,13 @@ function AttachmentContent(props: {
               media={{ name: attachment.name, mimeType: attachment.mimeType }}
             />
           ) : viewer === "audio" ? (
-            <AudioFilePreview url={props.localAudioUrl ?? url} />
+            <AudioFilePreview url={props.localAudio?.url ?? url} />
           ) : viewer === "epub" ? (
             <EpubFilePreview url={url} name={attachment.name} />
           ) : viewer === "html" ? (
             <HtmlFilePreview url={url} />
           ) : (
-            <SystemFilePreview url={url} name={attachment.name} />
+            <SystemFilePreview url={url} name={attachment.name} download={download.button} />
           )}
         </>
       )}
@@ -290,7 +306,7 @@ function AttachmentText(props: {
   readonly url: string;
   readonly name: string;
   readonly mimeType: string;
-  readonly subtitle: string;
+  readonly download: ReturnType<typeof useOriginalFileDownload>;
   readonly kind: "text" | "markdown" | "svg";
   readonly ranged: boolean;
 }) {
@@ -366,19 +382,21 @@ function AttachmentText(props: {
       style={{ background: showsSource && content !== null ? theme.codeBackground : theme.screen }}
     >
       <NavigationBar
-        title={{ text: props.name, subtitle: props.subtitle }}
+        title={{ text: props.name, subtitle: props.download.subtitle }}
+        actions={props.download.actions}
         menu={{ title: m(msg("File actions")), items: menu }}
       />
       {content === null ? (
         result._tag === "Failure" ? (
           isFilePreviewDecodeError(readError) ? (
-            <SystemFilePreview url={url} name={props.name} />
+            <SystemFilePreview url={url} name={props.name} download={props.download.button} />
           ) : (
             <ExternalFilePreview
               url={props.url}
               icon="exclamationmark.triangle"
               title={m(msg("Couldn't show this file"))}
               detail={formatQueryError(result.cause, m)}
+              download={props.download.button}
             />
           )
         ) : (

@@ -7,6 +7,15 @@ internal import UIKit
 internal import UniformTypeIdentifiers
 
 extension HybridT3UIKit {
+  func saveFile(fileUrl: String) throws -> any Promise<Bool> {
+    return .async {
+      guard let url = URL(string: fileUrl), url.isFileURL,
+        FileManager.default.isReadableFile(atPath: url.path)
+      else { throw RuntimeError("The file is no longer available.") }
+      return try await AttachmentPicker.exportFile(url)
+    }
+  }
+
   func pickMedia(options: AttachmentPickerOptions) throws -> any Promise<AttachmentPickResult> {
     return .async {
       let picked = await AttachmentPicker.presentPhotos(options)
@@ -76,6 +85,23 @@ private enum AttachmentPicker {
 
   static let thumbnailEdge: Double = 216
   static let jpegQuality: CGFloat = 0.85
+
+  @MainActor
+  static func exportFile(_ url: URL) async throws -> Bool {
+    guard delegate == nil, let presenter = presenterViewController(),
+      presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed
+    else { throw RuntimeError("Could not open the document picker.") }
+    return await withCheckedContinuation { continuation in
+      let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+      let handler = DocumentPickerDelegate { urls in
+        delegate = nil
+        continuation.resume(returning: !urls.isEmpty)
+      }
+      delegate = handler
+      picker.delegate = handler
+      presenter.present(picker, animated: true)
+    }
+  }
 
   @MainActor
   static func presentPhotos(_ options: AttachmentPickerOptions) async -> [PendingPick] {

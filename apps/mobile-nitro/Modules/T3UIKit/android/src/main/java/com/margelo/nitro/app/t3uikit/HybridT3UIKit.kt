@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.text.Editable
 import android.text.InputType
@@ -1301,6 +1302,43 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       }
     }
 
+  override fun saveFile(fileUrl: String): Promise<Boolean> =
+    Promise.async {
+      val uri = Uri.parse(fileUrl)
+      require(uri.scheme == "file") { "The original is not a local file." }
+      val source = File(checkNotNull(uri.path))
+      check(source.isFile) { "The file is no longer available." }
+      // The picker can append an extension when the requested type disagrees with the name.
+      val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.lowercase())
+        ?: "application/octet-stream"
+      val destination = withContext(Dispatchers.Main) {
+        var launcher: ActivityResultLauncher<String>? = null
+        try {
+          suspendCancellableCoroutine<Uri?> { continuation ->
+            launcher = AndroidHost.activity.activityResultRegistry.register(
+              "t3_uikit_export_${requestSeq.incrementAndGet()}",
+              ActivityResultContracts.CreateDocument(mimeType),
+            ) { selected -> continuation.resume(selected) }
+            launcher?.launch(source.name)
+          }
+        } finally {
+          launcher?.unregister()
+        }
+      } ?: return@async false
+      withContext(Dispatchers.IO) {
+        val resolver = AndroidHost.context.contentResolver
+        try {
+          checkNotNull(resolver.openOutputStream(destination, "wt")).use { output ->
+            source.inputStream().use { it.copyTo(output) }
+          }
+        } catch (error: Exception) {
+          runCatching { DocumentsContract.deleteDocument(resolver, destination) }
+          throw error
+        }
+      }
+      true
+    }
+
   override fun importAttachmentFiles(
     fileURLs: Array<String>,
     options: AttachmentPickerOptions,
@@ -1329,11 +1367,14 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     selectedIndex: Double,
     labels: ImageViewerLabels,
     onDismiss: Callback<() -> Unit>,
+    onDownload: Callback<(Double) -> Unit>,
   ) {
     onDismiss.callAndForget()
   }
 
   override fun updateImageViewer(index: Double, url: String) {}
+
+  override fun updateImageViewerDownload(label: String, canCancel: Boolean) {}
 
   override fun impactHaptic() {
     mainHandler.post {

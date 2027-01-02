@@ -63,6 +63,7 @@ import { DelimitedFilePreview } from "./DelimitedFilePreview.tsx";
 import { EpubFilePreview } from "./EpubFilePreview.tsx";
 import { FittedImage, urlMenuItems } from "./FilePreviews.tsx";
 import { HtmlFilePreview } from "./HtmlFilePreview.tsx";
+import { originalAsset, useOriginalFileDownload } from "./originalFileDownload.ts";
 import { ThreadFilesInspectorPane } from "./FilesScreen.tsx";
 import { PdfFilePreview } from "./PdfFilePreview.tsx";
 import {
@@ -239,10 +240,29 @@ interface FileProps {
   readonly onToggleFilesInspector: (() => void) | undefined;
 }
 
+function useWorkspaceDownload(props: FileProps) {
+  const m = useMessages();
+  return useOriginalFileDownload(
+    originalAsset(
+      props.threadRef.environmentId,
+      props.title,
+      workspaceAssetResource(props.threadRef, props.cwd, props.path),
+    ),
+    props.subtitle,
+    props.onToggleFilesInspector
+      ? {
+          items: [{ id: "files", title: m(msg("Files")), systemImage: "sidebar.right" }],
+          onSelect: props.onToggleFilesInspector,
+        }
+      : undefined,
+  );
+}
+
 /** A binary, media, archive, or document file shown through its signed URL. */
 function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
   const theme = useTheme();
   const m = useMessages();
+  const download = useWorkspaceDownload(props);
   const url = useAssetUrl(
     props.threadRef.environmentId,
     workspaceAssetResource(props.threadRef, props.cwd, props.path),
@@ -250,15 +270,8 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
-        title={{ text: props.title, subtitle: props.subtitle }}
-        {...(props.onToggleFilesInspector === undefined
-          ? {}
-          : {
-              actions: {
-                items: [{ id: "files", title: m(msg("Files")), systemImage: "sidebar.right" }],
-                onSelect: props.onToggleFilesInspector,
-              },
-            })}
+        title={{ text: props.title, subtitle: download.subtitle }}
+        actions={download.actions}
         menu={{
           title: m(msg("File actions")),
           items: [
@@ -295,6 +308,7 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
 
 /** A text file as highlighted source, Markdown, CSV/TSV table, or SVG vector preview. */
 function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: number }) {
+  const download = useWorkspaceDownload(props);
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
@@ -489,6 +503,8 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
           icon="exclamationmark.triangle"
           title={m(msg("File unavailable"))}
           detail={fileError}
+          actionLabel={download.button?.label}
+          onAction={download.button?.onPress}
         />
       );
     }
@@ -542,15 +558,8 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
       style={{ background: showsSource && file !== null ? theme.codeBackground : theme.screen }}
     >
       <NavigationBar
-        title={{ text: props.title, subtitle: props.subtitle }}
-        {...(props.onToggleFilesInspector === undefined
-          ? {}
-          : {
-              actions: {
-                items: [{ id: "files", title: m(msg("Files")), systemImage: "sidebar.right" }],
-                onSelect: props.onToggleFilesInspector,
-              },
-            })}
+        title={{ text: props.title, subtitle: download.subtitle }}
+        actions={download.actions}
         menu={{ title: m(msg("File actions")), items: menu }}
       />
       {body}

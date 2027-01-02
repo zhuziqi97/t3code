@@ -66,6 +66,7 @@ export function presentImageViewer(
   items: ImageViewerItem[],
   selectedIndex: number,
   onDismiss: () => void,
+  onDownload: (index: number) => void,
 ): void {
   native ??= new T3UIKit();
   const position = "{position}";
@@ -83,9 +84,22 @@ export function presentImageViewer(
       photosDenied: m(msg("Allow T3 Code to add photos in Settings.")),
       ok: m(msg("OK")),
       counter: m(msg`${{ position }} of ${{ total }}`),
+      download: m(msg("Download file")),
+      cancelDownload: m(msg("Cancel download")),
     },
     onDismiss,
+    onDownload,
   );
+}
+
+export function updateImageViewerDownload(label: string, canCancel: boolean): void {
+  native ??= new T3UIKit();
+  native.updateImageViewerDownload(label, canCancel);
+}
+
+export function saveFile(fileUrl: string): Promise<boolean> {
+  native ??= new T3UIKit();
+  return native.saveFile(fileUrl);
 }
 
 /** Delivers the open gallery a URL that was still resolving; an empty one marks the page failed. */

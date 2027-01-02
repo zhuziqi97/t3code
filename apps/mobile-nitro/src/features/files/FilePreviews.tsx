@@ -32,6 +32,11 @@ import {
   showToast,
 } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
+import {
+  type DownloadButton,
+  originalAsset,
+  useOriginalFileDownload,
+} from "./originalFileDownload.ts";
 
 export type ImageGalleryItem = {
   readonly title: string;
@@ -64,6 +69,7 @@ export function ExternalFilePreview(props: {
   readonly detail: string;
   /** Replaces Open in Safari with the caller's own way to open the file. */
   readonly onOpen?: () => void;
+  readonly download?: DownloadButton;
 }) {
   const { url, onOpen } = props;
   const m = useMessages();
@@ -80,6 +86,9 @@ export function ExternalFilePreview(props: {
       }}
     >
       <ListMessage icon={props.icon} title={props.title} detail={props.detail} />
+      {props.download ? (
+        <Button label={props.download.label} onPress={props.download.onPress} />
+      ) : null}
       {url === null ? null : (
         <View layout={{ flexDirection: "row", gap: 12 }}>
           {onOpen ? (
@@ -123,7 +132,11 @@ const SYSTEM_VIEWER_MAX_BYTES = 50 * 1024 * 1024;
  * apps/mobile's native document viewer: a file this app cannot draw is downloaded and handed to
  * Quick Look or another app. The native call reports no dismissal, so the screen stays behind it.
  */
-export function SystemFilePreview(props: { readonly url: string | null; readonly name: string }) {
+export function SystemFilePreview(props: {
+  readonly url: string | null;
+  readonly name: string;
+  readonly download?: DownloadButton;
+}) {
   const { url, name } = props;
   const m = useMessages();
   const [directory] = useState(() => `attachment-previews/${randomUUID()}`);
@@ -188,6 +201,7 @@ export function SystemFilePreview(props: { readonly url: string | null; readonly
         url={url}
         icon="exclamationmark.triangle"
         title={m(msg("Could not open document"))}
+        download={props.download}
         detail={
           state.error ??
           m(
@@ -204,6 +218,7 @@ export function SystemFilePreview(props: { readonly url: string | null; readonly
       url={url}
       icon="doc"
       title={name}
+      download={props.download}
       detail={m(msg("This file opens in the file viewer."))}
       onOpen={() => setState("opening")}
     />
@@ -486,8 +501,15 @@ function AssetImagePreview(props: {
   readonly title: string;
   readonly resource: AssetResource;
 }) {
+  const download = useOriginalFileDownload(
+    originalAsset(props.environmentId, props.title, props.resource),
+  );
   return (
-    <ImagePreview title={props.title} url={useAssetUrl(props.environmentId, props.resource)} />
+    <ImagePreview
+      title={props.title}
+      url={useAssetUrl(props.environmentId, props.resource)}
+      download={download}
+    />
   );
 }
 
@@ -528,14 +550,19 @@ export function MediaMenu(props: {
   );
 }
 
-function ImagePreview(params: { readonly title: string; readonly url: string | null }) {
+function ImagePreview(params: {
+  readonly title: string;
+  readonly url: string | null;
+  readonly download?: ReturnType<typeof useOriginalFileDownload>;
+}) {
   const theme = useTheme();
   const m = useMessages();
   const { url } = params;
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
-        title={{ text: params.title }}
+        title={{ text: params.title, subtitle: params.download?.subtitle }}
+        actions={params.download?.actions}
         menu={{
           title: m(msg("Image")),
           items: urlMenuItems(url, m, {
@@ -589,6 +616,12 @@ function GalleryPreview(props: {
   const currentItem = props.items[page] ?? props.items[0];
   const currentUrl = resolvedUrls[page] ?? null;
   const subtitle = props.items.length > 1 ? `${page + 1} / ${props.items.length}` : undefined;
+  const download = useOriginalFileDownload(
+    currentItem && "resource" in currentItem
+      ? originalAsset(props.environmentId, currentItem.title, currentItem.resource)
+      : null,
+    subtitle,
+  );
 
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
@@ -606,8 +639,9 @@ function GalleryPreview(props: {
       <NavigationBar
         title={{
           text: currentItem?.title ?? m(msg("Image")),
-          ...(subtitle === undefined ? {} : { subtitle }),
+          subtitle: download.subtitle,
         }}
+        actions={download.actions}
         menu={{
           title: m(msg("Image")),
           items: urlMenuItems(

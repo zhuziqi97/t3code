@@ -163,6 +163,22 @@ final class HybridT3Platform: HybridT3PlatformSpec {
     return .async { try Self.writeCacheData(path, data) }
   }
 
+  func appendCacheFileBytes(path: String, contents: ArrayBuffer) throws -> any Promise<String> {
+    let data = contents.toData(copyIfNeeded: true)
+    return .async {
+      let url = try Self.cacheURL(path)
+      if FileManager.default.fileExists(atPath: url.path) {
+        let file = try FileHandle(forWritingTo: url)
+        defer { try? file.close() }
+        try file.seekToEnd()
+        try file.write(contentsOf: data)
+      } else {
+        try Self.writeCacheData(path, data)
+      }
+      return url.absoluteString
+    }
+  }
+
   private static func writeCacheData(_ path: String, _ data: Data) throws {
     let url = try Self.cacheURL(path)
     try FileManager.default.createDirectory(
@@ -179,6 +195,8 @@ final class HybridT3Platform: HybridT3PlatformSpec {
   func copyCacheFile(path: String, destination: String) throws -> any Promise<String> {
     return .async {
       let copy = try Self.cacheURL(destination)
+      try FileManager.default.createDirectory(
+        at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
       try FileManager.default.copyItem(at: Self.cacheURL(path), to: copy)
       return copy.absoluteString
     }

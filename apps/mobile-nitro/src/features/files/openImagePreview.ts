@@ -2,9 +2,19 @@ import { Platform } from "nitro-ui-core";
 import type { StackNavigationProp } from "nitro-ui-navigation";
 import type { View } from "nitro-ui-renderer/hybrids";
 
+import { m } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { watchAssetUrlState } from "../../state/assets.ts";
-import { presentImageViewer, updateImageViewer } from "../../ui/uikit.ts";
+import {
+  presentImageViewer,
+  updateImageViewer,
+  updateImageViewerDownload,
+} from "../../ui/uikit.ts";
+import {
+  downloadOriginalFile,
+  originalAsset,
+  originalDownloadLabel,
+} from "./originalFileDownload.ts";
 
 type ImagePreviewParams = DetailRoutes["ImagePreview"];
 
@@ -33,20 +43,54 @@ export function openImagePreview(
   const selectedIndex = "items" in params ? (params.initialIndex ?? 0) : 0;
   const token = ++presentation;
   const stops: Array<() => void> = [];
+  const originals = items.map((item) =>
+    "resource" in item ? originalAsset(params.environmentId, item.title, item.resource) : null,
+  );
+  let transfer: AbortController | undefined;
+  let saving = false;
+  const startDownload = (index: number) => {
+    if (presentation !== token || saving) return;
+    if (transfer) {
+      transfer.abort();
+      return;
+    }
+    const file = originals[index];
+    if (!file) return;
+    const controller = new AbortController();
+    transfer = controller;
+    let shown = originalDownloadLabel("downloading", m);
+    updateImageViewerDownload(shown, true);
+    void downloadOriginalFile(file, controller.signal, (progress) => {
+      if (controller.signal.aborted || presentation !== token) return;
+      saving = progress === "saving";
+      const label = originalDownloadLabel(progress, m);
+      if (label !== shown) {
+        shown = label;
+        updateImageViewerDownload(label, !saving);
+      }
+    }).finally(() => {
+      transfer = undefined;
+      saving = false;
+      if (presentation === token) updateImageViewerDownload("", false);
+    });
+  };
   presentImageViewer(
     items.map((item, index) => {
       const source = sources[index] ?? undefined;
       return {
         url: "url" in item ? item.url : "",
         title: item.title,
+        canDownload: originals[index] !== null,
         ...(source === undefined ? {} : { source }),
       };
     }),
     Math.max(0, Math.min(items.length - 1, selectedIndex)),
     () => {
+      transfer?.abort();
       for (const stop of stops) stop();
       if (presentation === token) presentation++;
     },
+    startDownload,
   );
   // Subscribed after presenting, so no update reaches the viewer this one replaces. Watching the
   // shared URL, not refreshing it, keeps the tapped thumbnails drawn; the native page takes the

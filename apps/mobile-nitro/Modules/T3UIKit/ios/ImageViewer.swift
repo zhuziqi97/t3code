@@ -10,14 +10,15 @@ internal import UniformTypeIdentifiers
 @MainActor private var viewerText = ImageViewerLabels(
   loadFailed: "This image could not be loaded.", tryAgain: "Try Again", save: "Save image",
   saved: "Saved to Photos", saveFailed: "Could not save image", saveFailedDetail: "Try again.",
-  photosDenied: "Allow T3 Code to add photos in Settings.", ok: "OK", counter: "{position} of {total}")
+  photosDenied: "Allow T3 Code to add photos in Settings.", ok: "OK", counter: "{position} of {total}",
+  download: "Download file", cancelDownload: "Cancel download")
 
 extension HybridT3UIKit {
   @MainActor private static var imageViewer: T3NativeImageViewer?
 
   func presentImageViewer(
     items: [ImageViewerItem], selectedIndex: Double, labels: ImageViewerLabels,
-    onDismiss: any Callback<(), Void>
+    onDismiss: any Callback<(), Void>, onDownload: any Callback<(Double), Void>
   ) throws {
     // The source views are UIKit views, so they are only read on the main thread.
     DispatchQueue.main.async { MainActor.assumeIsolated {
@@ -39,13 +40,20 @@ extension HybridT3UIKit {
       Self.imageViewer = viewer
       viewer.present(
         urls: items.map { $0.url.isEmpty ? nil : URL(string: $0.url) },
-        titles: items.map(\.title), selectedIndex: index, from: presenter)
+        titles: items.map(\.title), downloadable: items.map(\.canDownload), selectedIndex: index,
+        from: presenter, onDownload: { onDownload.callAndForget(Double($0)) })
     } }
   }
 
   func updateImageViewer(index: Double, url: String) throws {
     DispatchQueue.main.async { MainActor.assumeIsolated {
       Self.imageViewer?.update(index: Int(index), url: url.isEmpty ? nil : URL(string: url))
+    } }
+  }
+
+  func updateImageViewerDownload(label: String, canCancel: Bool) throws {
+    DispatchQueue.main.async { MainActor.assumeIsolated {
+      Self.imageViewer?.updateDownload(label: label, canCancel: canCancel)
     } }
   }
 }
@@ -87,12 +95,16 @@ final class T3NativeImageViewer: NSObject {
     super.init()
   }
 
-  func present(urls: [URL?], titles: [String], selectedIndex: Int, from presenter: UIViewController) {
+  func present(
+    urls: [URL?], titles: [String], downloadable: [Bool], selectedIndex: Int,
+    from presenter: UIViewController, onDownload: @escaping (Int) -> Void
+  ) {
     self.urls = urls
     self.titles = titles
     files = Array(repeating: nil, count: urls.count)
     currentIndex = selectedIndex
-    let viewer = T3ImageViewerController(titles: titles, selectedIndex: selectedIndex)
+    let viewer = T3ImageViewerController(
+      titles: titles, downloadable: downloadable, selectedIndex: selectedIndex, onDownload: onDownload)
     viewer.sourceView = { [weak self] index in self?.sourceView(index) }
     viewer.fileForPage = { [weak self] index in self?.file(at: index) }
     viewer.onRetry = { [weak self] index in self?.load(index, retry: true) }
@@ -106,6 +118,10 @@ final class T3NativeImageViewer: NSObject {
     }
     presenter.present(T3ImageViewerNavigation(viewer: viewer), animated: false) { viewer.animateIn() }
     for index in urls.indices { load(index, retry: false) }
+  }
+
+  func updateDownload(label: String, canCancel: Bool) {
+    controller?.updateDownload(label: label, canCancel: canCancel)
   }
 
   /// Delivers a URL that was still resolving when the gallery opened, or nil when it never will,
@@ -609,6 +625,10 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
   var onDismissed: () -> Void = {}
 
   private let titles: [String]
+  private let downloadable: [Bool]
+  private let onDownload: (Int) -> Void
+  private var downloadLabel = ""
+  private var canCancelDownload = false
   private var currentIndex: Int
   private let backdrop = UIView()
   private let pager = UIScrollView()
@@ -631,12 +651,30 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
     primaryAction: UIAction { [weak self] _ in self?.save() })
   private lazy var shareItem = UIBarButtonItem(
     systemItem: .action, primaryAction: UIAction { [weak self] _ in self?.share() })
+  private lazy var downloadItem = UIBarButtonItem(
+    title: viewerText.download, image: UIImage(systemName: "tray.and.arrow.down"),
+    primaryAction: UIAction { [weak self] _ in self?.handleDownload() })
+  private lazy var cancelDownloadItem = UIBarButtonItem(
+    title: viewerText.cancelDownload, image: UIImage(systemName: "xmark.circle"),
+    primaryAction: UIAction { [weak self] _ in self?.handleDownload() })
   private static let pageGap: CGFloat = 20
 
-  init(titles: [String], selectedIndex: Int) {
+  init(titles: [String], downloadable: [Bool], selectedIndex: Int, onDownload: @escaping (Int) -> Void) {
     self.titles = titles
+    self.downloadable = downloadable
+    self.onDownload = onDownload
     currentIndex = selectedIndex
     super.init(nibName: nil, bundle: nil)
+  }
+
+  func updateDownload(label: String, canCancel: Bool) {
+    downloadLabel = label
+    canCancelDownload = canCancel
+    updateTitle()
+  }
+
+  private func handleDownload() {
+    onDownload(currentIndex)
   }
 
   @available(*, unavailable)
@@ -715,12 +753,18 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
 
   private func updateTitle() {
     updateActions()
+    if downloadLabel.isEmpty {
+      navigationItem.rightBarButtonItem = downloadable[currentIndex] ? downloadItem : nil
+    } else {
+      navigationItem.rightBarButtonItem = canCancelDownload ? cancelDownloadItem : nil
+    }
     let title = titles[safe: currentIndex]
-    let counter = titles.count > 1
-      ? viewerText.counter
+    let counter = !downloadLabel.isEmpty
+      ? downloadLabel
+      : (titles.count > 1 ? viewerText.counter
         .replacingOccurrences(of: "{position}", with: "\(currentIndex + 1)")
         .replacingOccurrences(of: "{total}", with: "\(titles.count)")
-      : nil
+      : nil)
     navigationItem.title = title
     if #available(iOS 26.0, *) { navigationItem.subtitle = counter }
     titleLabel.text = title

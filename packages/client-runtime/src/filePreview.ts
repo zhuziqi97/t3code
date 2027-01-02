@@ -36,6 +36,46 @@ export async function readFilePreviewSize(
   }
 }
 
+/** Stream a complete file into a sink with backpressure, including an empty original. */
+export async function writeOriginalFileResponse<T>(
+  response: Pick<Response, "ok" | "status" | "headers" | "body">,
+  signal: AbortSignal,
+  write: (chunk: Uint8Array) => Promise<T>,
+  onProgress: (written: number, total: number | undefined) => void,
+): Promise<T> {
+  const failure = () =>
+    downloadError(
+      response,
+      translatableError(msg("The file could not be loaded. Reconnect and try again.")),
+    );
+  const reader = response.body?.getReader();
+  if (!reader) throw failure();
+  const cancel = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    if (response.status !== 200) throw failure();
+    const total = filePreviewResponseSize(response);
+    let written = 0;
+    let result: { value: T } | undefined;
+    while (!signal.aborted) {
+      const chunk = await reader.read();
+      if (chunk.done || signal.aborted) break;
+      result = { value: await write(chunk.value) };
+      written += chunk.value.byteLength;
+      onProgress(written, total);
+    }
+    if (signal.aborted) throw signal.reason;
+    if (total !== undefined && written !== total) throw failure();
+    return result === undefined ? await write(new Uint8Array(0)) : result.value;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
 function declaresHtmlEncoding(html: string): boolean {
   // Each match consumes its whole tag: one pattern for tag and attribute rescans the page from
   // every unclosed `<meta`.

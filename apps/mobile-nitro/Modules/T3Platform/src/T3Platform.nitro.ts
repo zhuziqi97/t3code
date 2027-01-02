@@ -110,6 +110,8 @@ export declare class T3Platform extends HybridObject {
    */
   writeCompressedCacheFile(path: string, contents: string): Promise<void>;
   writeCacheFileBytes(path: string, contents: ArrayBuffer): Promise<void>;
+  /** Appends a download chunk off the main thread and returns the cache file's URL. */
+  appendCacheFileBytes(path: string, contents: ArrayBuffer): Promise<string>;
 
   /** The bytes of the cache file at `path`. Off the main thread. */
   readCacheFileBytes(path: string): Promise<ArrayBuffer>;

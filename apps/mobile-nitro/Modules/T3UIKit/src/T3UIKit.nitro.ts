@@ -79,6 +79,7 @@ export interface ImageViewerItem {
   readonly title: string;
   /** The thumbnail the viewer opens from and closes into; its pixels show until the original loads. */
   readonly source?: View;
+  readonly canDownload: boolean;
 }
 
 /** The viewer's copy, translated in JS. `counter` holds `{position}` and `{total}`. */
@@ -92,6 +93,8 @@ export interface ImageViewerLabels {
   readonly photosDenied: string;
   readonly ok: string;
   readonly counter: string;
+  readonly download: string;
+  readonly cancelDownload: string;
 }
 
 /** UIKit behavior Nitro UI does not expose directly: sheets, keyboard dismissal, scroll edge effects. */
@@ -176,6 +179,9 @@ export declare class T3UIKit extends HybridObject {
    * shared. Base64, since an ArrayBuffer parameter here clashes with the renderer's Swift header.
    */
   shareFile(base64: string, fileName: string): Promise<boolean>;
+
+  /** Exports a local file through the system document picker; false if the user cancels. */
+  saveFile(fileUrl: string): Promise<boolean>;
 
   /**
    * Saves an image or video URL (remote HTTP(S) or local file) to Photos on iOS, or to
@@ -282,10 +288,14 @@ export declare class T3UIKit extends HybridObject {
     selectedIndex: number,
     labels: ImageViewerLabels,
     onDismiss: () => void,
+    onDownload: (index: number) => void,
   ): void;
 
   /** Delivers the open viewer a URL that was still resolving; an empty one marks the page failed. */
   updateImageViewer(index: number, url: string): void;
+
+  /** Shows an original download's progress; an empty label restores the page counter. */
+  updateImageViewerDownload(label: string, canCancel: boolean): void;
 
   /** A light impact haptic, like apps/mobile's on list actions. */
   impactHaptic(): void;
