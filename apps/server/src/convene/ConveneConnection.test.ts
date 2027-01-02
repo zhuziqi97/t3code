@@ -176,6 +176,33 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
               : ["NO_HEARTBEAT_V1"],
           }),
         );
+        if (options?.preauth) {
+          const CONNECTION_ID = "20000000-0000-4000-8000-000000000002";
+          const LEASE_ID = "40000000-0000-4000-8000-000000000004";
+          yield* writer.writeAll([
+            JSON.stringify({
+              TYPE: "PREAUTH_SYNC",
+              CONNECTION_ID,
+              REVISION: 1,
+              GRANT_IDS: ["30000000-0000-4000-8000-000000000003"],
+            }),
+            JSON.stringify({
+              TYPE: "LEASE_UPSERT",
+              CONNECTION_ID,
+              LEASE_ID,
+              REMOTE_SESSION_ID: "50000000-0000-4000-8000-000000000005",
+              REVISION: 1,
+              EXPIRES_AT: "1970-01-01T00:01:00Z",
+              PREAUTH: { permit: "invalid", proof: "invalid" },
+            }),
+          ]);
+          const [received] = yield* reader.pull;
+          assert.deepInclude(yield* decode(received), {
+            TYPE: "LEASE_ACK",
+            LEASE_ID,
+            PREAUTH_DENIED: true,
+          });
+        }
         yield* Queue.offer(relayReady, undefined);
         const code = yield* Queue.take(relayClose);
         yield* writer.write(new Socket.CloseEvent(code));

@@ -262,6 +262,7 @@ it.effect(
         revision: 2,
         grant_ids: [secondLease],
       };
+      preauth.register(key(3), { ...authority, issuer_jwk: installationSigner(key(4)).jwk });
       preauth.register(key(3), authority);
       const { handle } = yield* connection(firstConnection, true);
       const iat = Math.floor((yield* Clock.currentTimeMillis) / 1000);
@@ -363,6 +364,8 @@ it.effect(
       assert.isTrue(peer?.signal.aborted);
       assert.isFalse(yield* leases.hasLiveLease);
       assert.equal(yield* Queue.take(stopped), "active");
+      preauth.register(key(3), authority);
+      assert.isFalse(preauth.hasGrants());
       yield* handle(sync);
       yield* handle(lease);
       assert.deepInclude(yield* Queue.take(sent), { PREAUTH_DENIED: true });

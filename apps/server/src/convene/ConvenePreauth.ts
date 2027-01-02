@@ -32,7 +32,7 @@ export function makePreauth(runnerId: string, environmentId: string) {
   let revision = -1;
   let syncing = false;
   const grants = new Map<string, AbortController>();
-  function apply(next: number, ids: readonly string[]) {
+  function apply(next: number, ids: readonly string[], registration = false) {
     if (next < revision) return;
     const valid = new Set(ids);
     for (const [id, controller] of grants)
@@ -40,7 +40,8 @@ export function makePreauth(runnerId: string, environmentId: string) {
         controller.abort();
         grants.delete(id);
       }
-    if (next > revision)
+    // A new registration may rotate the issuer without changing the grant revision.
+    if (next > revision || registration)
       for (const id of valid) if (!grants.has(id)) grants.set(id, new AbortController());
     revision = next;
   }
@@ -51,6 +52,7 @@ export function makePreauth(runnerId: string, environmentId: string) {
     },
     disable() {
       syncing = true;
+      identity = undefined;
       for (const controller of grants.values()) controller.abort();
       grants.clear();
     },
@@ -62,8 +64,8 @@ export function makePreauth(runnerId: string, environmentId: string) {
           !sameKey(identity.authority.issuer_jwk, authority.issuer_jwk))
       )
         this.disable();
+      apply(authority.revision, authority.grant_ids, !identity);
       identity = { authority, signer: installationSigner(secret) };
-      apply(authority.revision, authority.grant_ids);
       syncing = false;
     },
     sync(frame: unknown, connectionId: string) {

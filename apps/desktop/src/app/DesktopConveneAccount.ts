@@ -198,10 +198,14 @@ const make = Effect.gen(function* () {
       nowMs(),
     );
   }
-  function recheck() {
+  function recheck(restored = false) {
     return run(async () => {
       if (!online) return;
-      if ([...sessions.values()].some((s) => s.local.isOpen() && s.renewal?.due(nowMs())))
+      if (
+        [...sessions.values()].some(
+          (s) => s.local.isOpen() && s.renewal && (restored || s.renewal.due(nowMs())),
+        )
+      )
         await listComputers();
       else schedule();
     }).pipe(Effect.ignore);
@@ -410,8 +414,12 @@ const make = Effect.gen(function* () {
   return DesktopConveneAccount.of({
     network: Effect.fn("DesktopConveneAccount.network")((connected: boolean) =>
       Effect.suspend(() => {
+        const restored = !online && connected;
         online = connected;
-        if (connected) return recheck();
+        // Host suspension may pause a relative timer past the signed wall-clock deadline.
+        for (const [id, session] of sessions)
+          if (session.renewal && session.renewal.expiresAt <= nowMs()) retire(id);
+        if (connected) return recheck(restored);
         timer.clear();
         return Effect.void;
       }),

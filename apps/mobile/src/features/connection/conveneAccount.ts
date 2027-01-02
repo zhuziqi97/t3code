@@ -686,7 +686,7 @@ function scheduleRelayExpiry() {
         scheduleRelayExpiry();
         return;
       }
-      requestAccountRefresh();
+      if (active && online) requestAccountRefresh();
     },
     Math.min(2_147_483_647, deadline - Date.now()),
   );

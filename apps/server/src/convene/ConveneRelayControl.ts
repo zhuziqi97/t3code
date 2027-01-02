@@ -349,6 +349,7 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
     if (connectionId !== (yield* SubscriptionRef.get(pairing.source))) continue;
 
     let ready = false;
+    const startedAt = yield* Clock.currentTimeMillis;
     const result = yield* Effect.result(
       connect(
         pairing,
@@ -368,6 +369,22 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
     // Only a previously established control channel gets the relay's 35s resume window.
     if (ready) resumeUntil = clock.monotonicTimeNanosUnsafe() + 35_000_000_000n;
     const code = closeCode(result.failure);
+    if (!ready) {
+      const error = result.failure;
+      const outcome = Socket.isSocketError(error)
+        ? error.reason._tag
+        : error._tag === "ConveneIntegrationError"
+          ? error.code
+          : "READY_TIMEOUT";
+      if (outcome !== "SOURCE_CHANGED")
+        yield* Effect.logInfo("Convene relay control failed before ready", {
+          sourceConnectionId: connectionId,
+          resumed: "RESUME_TOKEN" in offer.credential,
+          elapsedMs: (yield* Clock.currentTimeMillis) - startedAt,
+          outcome,
+          code,
+        });
+    }
     if (code === 4003 || code === 4009) {
       yield* stop(pairing, code === 4003 ? "revoked" : "replaced");
       return;
