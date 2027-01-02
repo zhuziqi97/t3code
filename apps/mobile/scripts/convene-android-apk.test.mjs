@@ -3,7 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as NodeTest from "node:test";
+import * as Vitest from "vite-plus/test";
 
 import {
   conveneAndroidApkFilename,
@@ -53,7 +53,7 @@ function makeStoredZip(entries) {
   return Buffer.concat([...locals, cd, eocd]);
 }
 
-NodeTest.test("derives the single standard APK filename and top-level version key", () => {
+Vitest.test("derives the single standard APK filename and top-level version key", () => {
   NodeAssert.equal(conveneAndroidApkFilename("1.0.4", 21), "C3-Code-Android-1.0.4-21.apk");
   NodeAssert.equal(
     conveneAndroidVersionKey("1.0.4", 21),
@@ -61,11 +61,11 @@ NodeTest.test("derives the single standard APK filename and top-level version ke
   );
 });
 
-NodeTest.test(
+Vitest.test(
   "accepts an arm64-v8a-only APK and rejects universal, non-arm64, or mismatched-signer APKs",
   async (t) => {
     const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "c3-android-arm64-"));
-    t.after(() => NodeFSP.rm(dir, { recursive: true, force: true }));
+    t.onTestFinished(() => NodeFSP.rm(dir, { recursive: true, force: true }));
 
     const arm64Apk = NodePath.join(dir, "C3-Code-Android-1.0.4-21.apk");
     const previousUniversalApk = NodePath.join(dir, "C3-Code-Android-1.0.3-20.apk");

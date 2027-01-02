@@ -4,6 +4,11 @@ on:
   push:
     branches: [ci/c3-0183-build19-rc4]
   workflow_dispatch:
+    inputs:
+      without_macos:
+        description: Build Linux, Windows, and shared Web/WSL candidates independently of macOS
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APP_VERSION: 0.1.18-3
+  APP_VERSION: 0.1.18-4
 
 jobs:
   quality:
@@ -24,6 +29,8 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/ci.yml
+    with:
+      linux_mobile_native: ${{ inputs.without_macos || false }}
 
   bundle:
     needs: quality
@@ -51,16 +58,21 @@ jobs:
           test "$actual" = "$GITHUB_SHA"
           test "$actual" = "$QUALITY_SHA"
           echo "source_sha=$actual" >> "$GITHUB_OUTPUT"
-      - name: Select all publication platforms
+      - name: Select candidate platforms
         id: platforms
+        env:
+          WITHOUT_MACOS: ${{ inputs.without_macos || false }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
+          import os
           targets = [
             {"label":"Linux x64","runner":"ubuntu-24.04","platform":"linux","target":"AppImage","arch":"x64","rust_target":"x86_64-unknown-linux-gnu","resource_key":"linux-x64"},
             {"label":"Windows x64","runner":"ubuntu-24.04","verify_runner":"windows-2025","platform":"win","target":"nsis","arch":"x64","rust_target":"x86_64-pc-windows-msvc","resource_key":"win32-x64"},
             {"label":"macOS arm64","runner":"macos-15","platform":"mac","target":"dmg","arch":"arm64","rust_target":"aarch64-apple-darwin","resource_key":"darwin-arm64"},
           ]
+          if os.environ["WITHOUT_MACOS"] == "true":
+              targets = [target for target in targets if target["platform"] != "mac"]
           print("desktop_matrix=" + json.dumps(targets))
           PY
       - name: Setup Vite+
@@ -156,6 +168,7 @@ jobs:
 
   publication-input:
     name: Prepare the selected client packages
+    if: ${{ !inputs.without_macos }}
     needs: [quality, bundle, desktop]
     runs-on: ubuntu-24.04
     steps:

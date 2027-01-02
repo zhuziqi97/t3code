@@ -50,9 +50,20 @@ const sizeChanged = (height: number) => ({
 
 describe("HtmlRenderDocument", () => {
   it("offers the same selection toolbar for preview text as for replies", async () => {
-    const html = injectHtmlRenderBootstrap(
-      '<!doctype html><html><body style="margin:0;height:1500px"><span style="position:absolute;top:276px">Revenue</span></body></html>',
-    );
+    const html =
+      injectHtmlRenderBootstrap(`<!doctype html><html><body style="margin:0;height:1500px">
+      <span style="position:absolute;top:276px">Revenue</span>
+      <script>
+        addEventListener("message", (event) => {
+          const shortcuts = event.data?.params?.shortcuts;
+          if (event.source !== parent || !Array.isArray(shortcuts)) return;
+          const citeShortcut = shortcuts.some(({ key, ctrlKey, shiftKey }) =>
+            key === "u" && ctrlKey && shiftKey
+          );
+          parent.postMessage({ citeShortcut }, "*");
+        });
+      </script>
+    </body></html>`);
     const src = URL.createObjectURL(
       new Blob([html, HTML_RENDER_SELECTION_SCRIPT], { type: "text/html" }),
     );
@@ -72,7 +83,23 @@ describe("HtmlRenderDocument", () => {
         </div>
       </div>,
     );
-    const revenue = page.frameLocator(screen.getByTitle("Chart")).getByText("Revenue");
+    const chart = screen.getByTitle("Chart");
+    const chartWindow = (chart.element() as HTMLIFrameElement).contentWindow;
+    const citeShortcut = vi.fn<(enabled: boolean) => void>();
+    const listener = new AbortController();
+    using _listener = { [Symbol.dispose]: () => listener.abort() };
+    window.addEventListener(
+      "message",
+      (event) => {
+        if (event.source === chartWindow && typeof event.data?.citeShortcut === "boolean") {
+          citeShortcut(event.data.citeShortcut);
+        }
+      },
+      { signal: listener.signal },
+    );
+    const awaitCiteShortcut = (enabled: boolean) =>
+      vi.waitFor(() => expect(citeShortcut).toHaveBeenLastCalledWith(enabled));
+    const revenue = page.frameLocator(chart).getByText("Revenue");
     await revenue.dblClick();
     const cite = screen.getByRole("button", { name: "Cite selection in composer" });
     await expect.element(cite).toBeVisible();
@@ -87,14 +114,17 @@ describe("HtmlRenderDocument", () => {
     await revenue.click();
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
+    await awaitCiteShortcut(true);
     await userEvent.keyboard("{Tab}");
     await expect.element(cite).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(onCite).toHaveBeenCalledWith("Revenue");
     await expect.element(cite).not.toBeInTheDocument();
+    await awaitCiteShortcut(false);
 
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
+    await awaitCiteShortcut(true);
     const chord = { modifiers: 10, key: "U", code: "KeyU", windowsVirtualKeyCode: 85 };
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
     await expect.element(menu).toHaveFocus();
@@ -103,16 +133,21 @@ describe("HtmlRenderDocument", () => {
     expect(onCite).toHaveBeenCalledTimes(1);
 
     await revenue.click();
+    await expect.element(cite).not.toBeInTheDocument();
+    await awaitCiteShortcut(false);
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
+    await awaitCiteShortcut(true);
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
     await expect.element(menu).toHaveFocus();
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "keyUp" });
     await vi.waitFor(() => expect(onCite).toHaveBeenCalledTimes(2));
     await expect.element(cite).not.toBeInTheDocument();
+    await awaitCiteShortcut(false);
 
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
+    await awaitCiteShortcut(true);
     await userEvent.keyboard("{Control>}{Shift>}{u>}");
     await expect.element(menu).toHaveFocus();
     await userEvent.keyboard("{/Shift}{/Control}");

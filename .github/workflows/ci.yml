@@ -3,6 +3,11 @@ name: CI
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      linux_mobile_native:
+        description: Run Kotlin native analysis on Linux for a candidate without macOS
+        type: boolean
+        default: false
     outputs:
       source_sha:
         description: Actual checkout SHA verified by the quality gate
@@ -962,7 +967,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
     # Retrying the same lint job can use the other macOS pool without rebuilding the client.
-    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: ${{ inputs.linux_mobile_native && 'ubuntu-24.04' || (github.run_attempt == '1' && 'macos-15' || 'macos-15-intel') }}
     timeout-minutes: 30
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
@@ -1020,11 +1025,24 @@ jobs:
           install-args: --filter=@t3tools/scripts...
           save-pnpm-store: false
 
+      - name: Setup Java for Linux native analysis
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+
       - name: Install mobile native static analysis tools
         # Keep the Kotlin checks on the versions used by this source tree.
         run: |
           set -euo pipefail
-          swiftlint version
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            swiftlint version
+            jdk=$(/usr/libexec/java_home -F -v 21)
+            printf '%s\n' "$jdk/bin" >> "$GITHUB_PATH"
+          else
+            echo "::notice::SwiftLint is deferred for this Linux/Windows candidate"
+          fi
           bin="$RUNNER_TEMP/mobile-static-tools"
           mkdir -p "$bin"
           fetch=(curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 --max-time 120)
@@ -1032,8 +1050,7 @@ jobs:
           "${fetch[@]}" https://repo.maven.apache.org/maven2/io/gitlab/arturbosch/detekt/detekt-cli/1.23.8/detekt-cli-1.23.8-all.jar -o "$bin/detekt.jar"
           printf '#!/bin/sh\nexec java -jar "%s/detekt.jar" "$@"\n' "$bin" > "$bin/detekt"
           chmod +x "$bin/ktlint" "$bin/detekt"
-          jdk=$(/usr/libexec/java_home -F -v 21)
-          printf '%s\n' "$jdk/bin" "$bin" >> "$GITHUB_PATH"
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
 
       - name: Lint mobile native sources
         run: node scripts/mobile-native-static-check.ts
