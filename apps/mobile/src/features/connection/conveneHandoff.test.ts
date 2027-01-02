@@ -38,7 +38,9 @@ import { expect, it, vi } from "vite-plus/test";
 import {
   ConveneHttpError,
   CONVENE_CALLBACK,
+  PUBLIC_CONVENE_URL,
   convenePlatformUrl,
+  convenePrivacyUrl,
   parseConveneCallback,
   type ConveneRunner,
 } from "./conveneAccountApi";
@@ -51,6 +53,16 @@ it("retains a platform prefix and limits HTTP to the development loopback adapte
   expect(convenePlatformUrl("http://localhost:19190")).toBeNull();
   expect(convenePlatformUrl("http://10.0.2.2:19190", true)).toBe("http://10.0.2.2:19190");
   expect(convenePlatformUrl("http://192.168.1.5:19190", true)).toBeNull();
+});
+
+it("preserves the deployment prefix and falls back safely when building the Convene privacy URL", () => {
+  expect(convenePrivacyUrl("https://convene.example:8443/office/")).toBe(
+    "https://convene.example:8443/office/announcements/c3/privacy/",
+  );
+  expect(convenePrivacyUrl("http://127.0.0.1:19190", "https://convene.example/custom/")).toBe(
+    "https://convene.example/custom/announcements/c3/privacy/",
+  );
+  expect(convenePrivacyUrl(null, null)).toBe(`${PUBLIC_CONVENE_URL}/announcements/c3/privacy/`);
 });
 
 it("exchanges only a code issued for this app's outstanding authorization", () => {

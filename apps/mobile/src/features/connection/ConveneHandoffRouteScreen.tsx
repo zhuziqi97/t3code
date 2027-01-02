@@ -690,7 +690,7 @@ function ConveneSignIn({
         label={gt`Privacy Policy`}
         fullWidth
         tone="text"
-        onPress={() => void openConvenePrivacy()}
+        onPress={() => void openConvenePrivacy(platform)}
       />
       {!fixedAddress && !editingAddress && !editing ? (
         <Button

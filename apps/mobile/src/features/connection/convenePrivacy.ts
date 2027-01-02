@@ -1,9 +1,9 @@
 import Constants from "expo-constants";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
-import { convenePlatformUrl, PUBLIC_CONVENE_URL } from "./conveneAccountApi";
+import { convenePrivacyUrl } from "./conveneAccountApi";
 
-export function openConvenePrivacy() {
-  const base =
-    convenePlatformUrl(Constants.expoConfig?.extra?.convenePlatformUrl) ?? PUBLIC_CONVENE_URL;
-  return tryOpenExternalUrl(new URL("/announcements/c3/privacy/", base).href);
+export function openConvenePrivacy(baseUrl?: string | null) {
+  return tryOpenExternalUrl(
+    convenePrivacyUrl(baseUrl, Constants.expoConfig?.extra?.convenePlatformUrl),
+  );
 }

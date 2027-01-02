@@ -1,4 +1,5 @@
 import { revokeMobileAiSharing } from "@t3tools/client-runtime/mobile-ai-sharing";
+import { useConveneAccount } from "../connection/conveneAccount";
 import { openConvenePrivacy } from "../connection/convenePrivacy";
 import { useAtomValue } from "@effect/atom-react";
 import { storeReviewUrl } from "@t3tools/client-runtime/app-store";
@@ -50,6 +51,7 @@ export function SettingsAboutRouteScreen() {
 
 function AppSettingsSection() {
   const mobileProductName = useMobileProductName();
+  const { account: conveneAccount } = useConveneAccount();
   const gt = useGT();
   const [checkState, setCheckState] = useState<{
     readonly state: AppUpdateCheckState;
@@ -195,7 +197,7 @@ function AppSettingsSection() {
         <SettingsRow
           icon="doc.text"
           label={gt`Privacy Policy`}
-          onPress={() => void openConvenePrivacy()}
+          onPress={() => void openConvenePrivacy(conveneAccount?.base)}
         />
       ) : (
         <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />

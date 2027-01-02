@@ -35,6 +35,12 @@ export function convenePlatformUrl(raw: unknown, allowLoopback = false): string 
   }
 }
 
+export function convenePrivacyUrl(baseUrl?: string | null, configuredBaseUrl?: unknown): string {
+  const base =
+    convenePlatformUrl(baseUrl) ?? convenePlatformUrl(configuredBaseUrl) ?? PUBLIC_CONVENE_URL;
+  return `${base}/announcements/c3/privacy/`;
+}
+
 export function isConveneAuthCallback(url: string) {
   return url.split(/[?#]/)[0] === CONVENE_CALLBACK;
 }
