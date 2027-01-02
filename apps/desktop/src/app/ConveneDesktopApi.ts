@@ -26,6 +26,7 @@ export function normalizeConvenePlatform(value: string): string {
 const Uuid = Schema.String.check(Schema.isUUID());
 const Access = Schema.Struct({
   device_id: Uuid,
+  user_id: Schema.optionalKey(Uuid),
   username: Schema.String,
   display_name: Schema.NullOr(Schema.String),
   access_token: Schema.String,
@@ -45,6 +46,7 @@ const Activation = Schema.Struct({ access_token: Schema.String });
 export const StoredConveneAccount = Schema.Struct({
   base: Schema.String,
   deviceId: Uuid,
+  userId: Schema.optionalKey(Uuid),
   username: Schema.String,
   displayName: Schema.NullOr(Schema.String),
   refreshToken: Schema.String,
@@ -134,9 +136,14 @@ async function request(
   return payload.data;
 }
 
-function verifyAccess<A extends AccountAccess>(access: A, deviceId = access.device_id): A {
+function verifyAccess<A extends AccountAccess>(
+  access: A,
+  deviceId = access.device_id,
+  userId?: string,
+): A {
   if (
     access.device_id !== deviceId ||
+    (userId !== undefined && access.user_id !== userId) ||
     !access.access_token.startsWith("convene-desktop-") ||
     access.access_token.startsWith("convene-desktop-session-") ||
     !Number.isFinite(Date.parse(access.expires_at))
@@ -163,6 +170,7 @@ export function conveneDesktopApi(base: string) {
           }),
         ),
         account.deviceId,
+        account.userId,
       ),
     logout: (account: StoredConveneAccount) =>
       request(`${root}/logout`, {

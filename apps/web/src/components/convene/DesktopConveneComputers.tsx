@@ -185,7 +185,7 @@ export function DesktopConveneComputers({
       | "list"
       | "signOut"
       | "signIn"
-      | { runnerId: string; action: "connect" | "disconnect" },
+      | { runnerId: string; action: "connect" | "disconnect" | "authorization" },
     action: () => Promise<void>,
   ) {
     if (inFlight.current) return;
@@ -478,17 +478,20 @@ export function DesktopConveneComputers({
                         size="sm"
                         disabled={busy || confirmSignOut}
                         onClick={() =>
-                          void run("list", async () => {
-                            const runtime = verifiedConnections.get(runner.runner_id);
-                            await bridge.setGrant?.({
-                              runnerId: runner.runner_id,
-                              expectedDeviceId: account.deviceId,
-                              allow: !computer.authorized,
-                            });
-                            if (computer.authorized && runtime)
-                              await removeLocalConnection(runtime);
-                            setRunners(await bridge.list());
-                          })
+                          void run(
+                            { runnerId: runner.runner_id, action: "authorization" },
+                            async () => {
+                              const runtime = verifiedConnections.get(runner.runner_id);
+                              await bridge.setGrant?.({
+                                runnerId: runner.runner_id,
+                                expectedDeviceId: account.deviceId,
+                                allow: !computer.authorized,
+                              });
+                              if (computer.authorized && runtime)
+                                await removeLocalConnection(runtime);
+                              setRunners(await bridge.list());
+                            },
+                          )
                         }
                       >
                         {computer.authorized ? gt`Revoke access` : gt`Allow access`}

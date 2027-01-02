@@ -10,6 +10,7 @@ export type DesktopComputerFailure =
   | "register"
   | "enable"
   | "connect"
+  | "authorization"
   | "disconnect";
 
 export function desktopComputerFailureText(
@@ -33,6 +34,8 @@ export function desktopComputerFailureText(
       return gt`Could not verify or register this computer. Check the target in Convene settings.`;
     case "enable":
       return gt`Could not enable this computer. Check its connection in settings.`;
+    case "authorization":
+      return gt`Could not update access. Refresh to check permissions.`;
     case "disconnect":
       return gt`Could not disconnect. Refresh to check the session.`;
     case "connect":

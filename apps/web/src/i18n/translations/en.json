@@ -11507,6 +11507,7 @@
   "8b0ece481c8d20cc": "The session could not be activated. Try connecting again later.",
   "17dbc5ff0d66115c": "Could not verify or register this computer. Check the target in Convene settings.",
   "776a094f389eb490": "Could not enable this computer. Check its connection in settings.",
+  "0f5bcb0fd9907e38": "Could not update access. Refresh to check permissions.",
   "6dc445b5e79a4e86": "Could not disconnect. Refresh to check the session.",
   "6952e869e2b2bffe": "Could not connect. Check the computer and try again.",
   "bce98935004eea1d": "Loading computers…",
@@ -11517,5 +11518,7 @@
   "c9856214c580ff3a": "Waiting for browser approval…",
   "276e88c62073914f": "Reopen browser",
   "15f15a19a0241bc1": "Sign in with Convene",
-  "edc051572ea9a7a0": "No computers are linked to this Convene account."
+  "edc051572ea9a7a0": "No computers are linked to this Convene account.",
+  "4a13faf9059c88a7": "Revoke access",
+  "3330584eefd3391c": "Allow access"
 }

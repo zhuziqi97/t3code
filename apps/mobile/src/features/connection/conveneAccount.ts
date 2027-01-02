@@ -572,12 +572,17 @@ export async function signInConvene(
   }
 }
 
-function removeRunnerRelay(account: SavedConveneAccount, runnerId: string, token: string | null) {
+function removeRunnerRelay(
+  account: SavedConveneAccount,
+  runnerId: string,
+  token: string | null,
+  revoked = false,
+) {
   const routeId = conveneDeviceRoutePrefix(account.identity.device_id) + runnerId;
   const pending = runnerRemovals.get(routeId);
   if (pending) return pending;
   const relay = view.relays.get(runnerId);
-  const work = removeRoutes((id) => id === routeId)
+  const work = removeRoutes((id) => id === routeId, revoked)
     .then(() => {
       if (!relay || view.relays.get(runnerId)?.sessionId !== relay.sessionId) return;
       const relays = new Map(view.relays);
@@ -900,7 +905,7 @@ async function loadDirectory(
     } catch {
       /* Missing, expired or changed grant. */
     }
-    await removeRunnerRelay(account, id, result.token);
+    await removeRunnerRelay(account, id, result.token, true);
   }
   checkAccount(account, version);
   await store({ ...saved, directory });
@@ -916,7 +921,7 @@ export async function setConveneRunnerGrant(runnerId: string, allow: boolean) {
       throw new Error("Unknown computer");
     checkAccount(account, version);
     if (!allow) {
-      await removeRunnerRelay(account, runnerId, access.credential?.access_token ?? null);
+      await removeRunnerRelay(account, runnerId, access.credential?.access_token ?? null, true);
       const runners = directory.runners.map((r) =>
         r.runner_id === runnerId ? { ...r, preauth: null } : r,
       );

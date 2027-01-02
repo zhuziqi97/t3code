@@ -269,6 +269,7 @@ const make = Effect.gen(function* () {
   const source = (account: StoredConveneAccount) => ({
     base: account.base,
     deviceId: account.deviceId,
+    ...(account.userId ? { userId: account.userId } : {}),
     access: "DESKTOP" as const,
   });
   function retire(runnerId: string) {
@@ -283,12 +284,14 @@ const make = Effect.gen(function* () {
       Base64Url.encode(crypto.getRandomValues(new Uint8Array(32))),
     );
     if (!next) return runners;
+    const owner = account.userId ?? access?.user_id;
+    if (!owner) throw new Error("Convene device owner missing.");
+    const bound = { ...account, userId: owner };
     const now = await seconds();
     for (const [runnerId, session] of sessions) {
       try {
         if (
-          findAuthorization(source(account), next, runnerId, now).permit.grant_id ===
-          session.grantId
+          findAuthorization(source(bound), next, runnerId, now).permit.grant_id === session.grantId
         )
           continue;
       } catch {
@@ -296,7 +299,7 @@ const make = Effect.gen(function* () {
       }
       retire(runnerId);
     }
-    await runPromise(saveAccount({ ...account, directory: next }));
+    await runPromise(saveAccount({ ...bound, directory: next }));
     return next.runners;
   }
   let offline = false;
@@ -389,6 +392,7 @@ const make = Effect.gen(function* () {
           const account = {
             base,
             deviceId: grant.device_id,
+            ...(grant.user_id ? { userId: grant.user_id } : {}),
             username: grant.username,
             displayName: grant.display_name,
             refreshToken: grant.refresh_token,
@@ -412,7 +416,12 @@ const make = Effect.gen(function* () {
     ),
     signOut: run(async () => {
       const account = await requireAccount();
-      await Promise.all([...sessions.values()].map(({ local }) => local.drain()));
+      await Promise.all(
+        [...sessions.values()].map(async ({ local, lease }) => {
+          await local.drain();
+          await lease?.close?.().catch(() => {});
+        }),
+      );
       clearLocalSessions();
       try {
         await conveneDesktopApi(account.base).logout(account);

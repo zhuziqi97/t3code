@@ -1,3 +1,6 @@
+import { findAuthorization, updateDirectory } from "@t3tools/client-runtime/convene-preauth";
+import { installationSigner, verifySignature } from "@t3tools/shared/convenePreauth";
+import * as Base64Url from "effect/encoding/Base64Url";
 import { expect, it, vi } from "vite-plus/test";
 import { conveneDesktopApi } from "./ConveneDesktopApi.ts";
 
@@ -158,4 +161,122 @@ it("keeps a directory 503 distinct from session failures without exposing upstre
     message: "Convene list failed (HTTP 503).",
   });
   await expect(listing).rejects.toHaveProperty("unavailableAt", "list");
+});
+
+it("uses a listed desktop permit only at the signed relay and checks both ends before activation", async () => {
+  const secret = (n: number) => Base64Url.encode(new Uint8Array(32).fill(n));
+  const platform = installationSigner(secret(1)),
+    desktop = installationSigner(secret(2)),
+    target = installationSigner(secret(3));
+  const base = "https://platform.invalid",
+    relay_url = "https://relay.invalid:4443";
+  const runner_id = "00000000-0000-4000-8000-000000000000",
+    grant_id = "00000000-0000-4000-8000-000000000001",
+    deviceId = "00000000-0000-4000-8000-000000000002",
+    userId = "00000000-0000-4000-8000-000000000003";
+  const now = 1_767_225_600;
+  using _clock = vi.spyOn(Date, "now").mockReturnValue(now * 1000);
+  const binding = {
+    session_id: "00000000-0000-4000-8000-000000000004",
+    connection_id: "00000000-0000-4000-8000-000000000005",
+    nonce: "one-use",
+  };
+  const claims = {
+    kind: "permit",
+    iss: base,
+    device_id: deviceId,
+    owner_user_id: userId,
+    runner_id,
+    environment_id: "office",
+    access: "DESKTOP",
+    routes: ["CLOUD"],
+    relay_url,
+    grant_id,
+    source_jwk: desktop.jwk,
+    target_jwk: target.jwk,
+    iat: now,
+    exp: now + 300,
+  };
+  const permit = platform.sign(claims);
+  const old = {
+    runner_id,
+    online: true,
+    transport: "CLOUD" as const,
+    name: "Office",
+    last_seen_at: null,
+    client_version: null,
+    connection_id: null,
+  };
+  const source = { deviceId, userId, base, access: "DESKTOP" as const };
+  const path = relay_url + "/clients/" + runner_id + "/_sessions/" + binding.session_id + "/";
+  const api = conveneDesktopApi(base);
+  const ok = (data: object) => Response.json({ success: true, data });
+  const access_token = "convene-desktop-session-test";
+  let reply = target;
+  const controller = new AbortController();
+  let cancel = false;
+  using requests = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    const bearer = new Headers(init?.headers).get("Authorization");
+    if (url === base + "/api/v1/desktop/runners?preauth=1")
+      return ok([{ ...old, preauth: { permit, issuer_jwk: platform.jwk } }]);
+    if (url === relay_url + "/_convene/preauth/close") {
+      expect(bearer).toBe("Bearer " + access_token);
+      expect(body).toEqual({ session_id: binding.session_id });
+      return ok({});
+    }
+    expect(bearer).toBeNull();
+    if (url === relay_url + "/_convene/preauth/challenge") {
+      expect(body).toEqual({ permit });
+      return ok(binding);
+    }
+    if (url === relay_url + "/_convene/preauth/open") {
+      expect(verifySignature(body.proof, desktop.jwk)).toMatchObject({
+        ...binding,
+        grant_id,
+        kind: "open",
+      });
+      return ok({
+        session_id: binding.session_id,
+        runner_id,
+        transport: "CLOUD",
+        strict_cloud: true,
+        no_heartbeat: true,
+        expires_at: "2026-01-01T00:05:00Z",
+        http_base_url: path,
+        activation_url: path + "_session/desktop",
+        activation_token: "handoff",
+        target_proof: reply.sign({ ...binding, kind: "accept", grant_id, iat: now }),
+      });
+    }
+    expect(url).toBe(path + "_session/desktop");
+    expect(body).toEqual({ handoff: "handoff" });
+    if (cancel) controller.abort();
+    return Response.json({ access_token });
+  });
+  const key = () => secret(2);
+  expect(updateDirectory(undefined, [old], key)).toBeUndefined();
+  const directory = updateDirectory(undefined, await api.list("device"), key)!;
+  expect(updateDirectory(directory, [old], key)?.runners[0]?.preauth).toBeNull();
+  expect(() =>
+    findAuthorization(
+      { ...source, userId: "00000000-0000-4000-8000-000000000006" },
+      directory,
+      runner_id,
+      now,
+    ),
+  ).toThrow();
+  expect(() => findAuthorization(source, directory, runner_id, now, "wrong")).toThrow();
+  expect(() => findAuthorization(source, directory, runner_id, claims.exp)).toThrow();
+  const auth = findAuthorization(source, directory, runner_id, now);
+  reply = platform;
+  await expect(api.authorized(auth, controller.signal)).rejects.toThrow();
+  expect(requests).toHaveBeenCalledTimes(3);
+  reply = target;
+  const session = await api.authorized(auth, controller.signal);
+  expect(session.accessToken).toBe(access_token);
+  await session.close();
+  cancel = true;
+  await expect(api.authorized(auth, controller.signal)).rejects.toThrow("activation rejected");
+  expect(requests).toHaveBeenCalledTimes(11);
 });
