@@ -196,6 +196,7 @@ export function conveneDesktopApi(base: string) {
           : { runner_id },
       });
     },
+    renew: (url: string, body: object, token: string) => request(url, { body, token }),
     authorized: async (auth: Authorization, signal: AbortSignal) => {
       const session = await openAuthorizedCloud(
         auth,

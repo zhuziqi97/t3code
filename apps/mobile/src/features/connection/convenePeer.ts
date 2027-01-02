@@ -14,6 +14,7 @@ export interface MobilePeer {
   }>;
   confirm(id: string): void;
   connect(id: string, answer: string, deadline: number, token: string): Promise<string>;
+  renew?(id: string, deadline: number): boolean;
   close(id: string): Promise<void>;
   state(id: string): PeerState;
 }

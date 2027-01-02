@@ -312,6 +312,7 @@ export async function openConveneDesktopSession(
     disconnectSockets();
     peer?.close();
   };
+  let deadline = "expiresAt" in input ? input.expiresAt : input.peer.expiresAt;
   if ("expiresAt" in input) {
     const remaining = input.expiresAt - Date.now();
     if (remaining <= 0) {
@@ -329,7 +330,23 @@ export async function openConveneDesktopSession(
   return {
     httpBaseUrl: `http://${localHost}${upstream.pathname}`,
     accessToken: localToken,
-    isOpen: () => server.listening,
+    sessionId: peer?.sessionId,
+    get expiresAt() {
+      return peer?.expiresAt ?? deadline;
+    },
+    isOpen: () => server.listening && (peer?.expiresAt ?? deadline) > Date.now(),
+    extend(until: number) {
+      if (!server.listening || Date.now() >= deadline || until <= deadline) return false;
+      if (peer) {
+        if (!peer.extend(until)) return false;
+      } else {
+        expiry?.removeEventListener("abort", close);
+        expiry = AbortSignal.timeout(until - Date.now());
+        expiry.addEventListener("abort", close, { once: true });
+      }
+      deadline = until;
+      return true;
+    },
     close,
     drain: () =>
       new Promise<void>((resolve) => {

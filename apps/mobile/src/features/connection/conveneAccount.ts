@@ -1,5 +1,9 @@
 import {
   findAuthorization,
+  permitTimer,
+  permitRenewal,
+  type PermitRenewal,
+  type Authorization,
   grantRequest,
   updateDirectory,
   type Directory,
@@ -90,6 +94,7 @@ type Relay = {
   transport: "CLOUD" | "PLATFORM" | "P2P";
   closeSession?: () => Promise<void>;
   grantId?: string;
+  renewal?: PermitRenewal;
   peerState?: () => PeerState;
   expiresAt: number;
   cloudStatus?: ConveneCloudStatus;
@@ -142,6 +147,20 @@ const opening = new Map<string, AbortController>();
 const runnerRemovals = new Map<string, Promise<void>>();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 const recovery = createConveneRecovery(requestAccountRefresh);
+let online = true;
+let active = false;
+const renewals = permitTimer(requestAccountRefresh);
+function scheduleRenewals() {
+  if (active && online)
+    renewals.arm(
+      [...view.relays.values()].filter((r) => !r.sessionEnded),
+      Date.now(),
+    );
+  else renewals.clear();
+}
+function deferRenewals() {
+  for (const relay of view.relays.values()) relay.renewal?.defer(Date.now(), Math.random());
+}
 const failedRoutes = recovery.failed;
 const retiredRoutes = new Set<string>();
 const listeners = new Set<() => void>();
@@ -295,7 +314,11 @@ function setAccount(
   if (issue !== "revoked") revokedEnvironments.clear();
   access.credential = null;
   inboxSummary.setAccount(account);
-  for (const relay of view.relays.values()) void relay.closeSession?.();
+  renewals.clear();
+  for (const relay of view.relays.values()) {
+    relay.renewal?.stop();
+    void relay.closeSession?.();
+  }
   for (const stop of routeSubscriptions.values()) stop();
   routeSubscriptions.clear();
   cloudChecks.clear();
@@ -582,6 +605,7 @@ function removeRunnerRelay(
   const pending = runnerRemovals.get(routeId);
   if (pending) return pending;
   const relay = view.relays.get(runnerId);
+  relay?.renewal?.stop();
   const work = removeRoutes((id) => id === routeId, revoked)
     .then(() => {
       if (!relay || view.relays.get(runnerId)?.sessionId !== relay.sessionId) return;
@@ -593,6 +617,7 @@ function removeRunnerRelay(
       cloudChecks.delete(runnerId);
       publish({ relays });
       scheduleRelayExpiry();
+      scheduleRenewals();
       if (relay.closeSession) void relay.closeSession();
       else if (token)
         void conveneApi(account.base)
@@ -619,6 +644,11 @@ function markExpiredCloudRelays(): boolean {
   for (const id of expired) {
     const relay = relays.get(id);
     if (!relay || relay.transport === "PLATFORM" || relay.expiresAt > now) continue;
+    if (relay.renewal && view.account) {
+      manualRetryRunners.set(id, 403);
+      void removeRunnerRelay(view.account, id, null, true).catch(() => {});
+      continue;
+    }
     if (relay.sessionEnded !== true || relay.cloudStatus !== "reconnecting") {
       const next = conveneCloudRelayRecovery(relay, "ended");
       if (next.action !== "replace") continue;
@@ -761,7 +791,18 @@ async function connectRunner(
         connectionId: runner.connection_id,
         transport: route.transport,
         expiresAt: Date.parse(route.expires_at),
-        ...(auth ? { grantId: auth.permit.grant_id } : {}),
+        ...(auth
+          ? {
+              grantId: auth.permit.grant_id,
+              renewal: permitRenewal({
+                permit: auth.permit,
+                sessionId: route.session_id,
+                transport: route.transport,
+                expiresAt: Date.parse(route.expires_at),
+                ...(route.transport === "CLOUD" ? { relayToken: route.access_token } : {}),
+              }),
+            }
+          : {}),
         ...(route.transport === "P2P"
           ? { closeSession: route.closePeer, peerState: route.peerState }
           : route.close
@@ -823,8 +864,10 @@ async function connectRunner(
       ),
     );
   } finally {
-    if (installed && prior)
+    if (installed && prior) {
+      prior.renewal?.stop();
       await (prior.closeSession?.() ?? api.close(prior.sessionId, token)).catch(() => {});
+    }
     if (!installed || version !== epoch)
       await (
         route.transport === "P2P"
@@ -888,6 +931,7 @@ async function loadDirectory(
   try {
     result = await access.listRunners(account, version);
   } catch (error) {
+    deferRenewals();
     if (!cached || connectionFailure(error) !== "network") throw error;
     return { runners: cached.runners, token: "" };
   }
@@ -896,26 +940,64 @@ async function loadDirectory(
     Base64Url.encode(Crypto.getRandomBytes(32)),
   );
   if (!directory) return result;
+  const allowed = new Map<string, Authorization>();
+  const revoked: Promise<void>[] = [];
   for (const [id, relay] of view.relays) {
     try {
-      if (
-        runnerAuthorization(account, directory, id, relay.environmentId).permit.grant_id ===
-        relay.grantId
-      )
+      const auth = runnerAuthorization(account, directory, id, relay.environmentId);
+      if (auth.permit.grant_id === relay.grantId && relay.expiresAt > Date.now()) {
+        allowed.set(id, auth);
         continue;
+      }
     } catch {
       /* Missing, expired or changed grant. */
     }
-    await removeRunnerRelay(account, id, result.token, true);
+    if (relay.renewal) manualRetryRunners.set(id, 403);
+    revoked.push(removeRunnerRelay(account, id, result.token, true));
   }
+  await Promise.all(revoked);
   checkAccount(account, version);
   await store({ ...saved, directory });
+  if (online && active)
+    await Promise.all(
+      [...allowed].map(async ([id, auth]) => {
+        const relay = view.relays.get(id);
+        const renewal = relay?.renewal;
+        if (!relay || !renewal || relay.sessionEnded) return;
+        const current = () => version === epoch && view.relays.get(id)?.renewal === renewal;
+        const valid = await renewal.check(
+          auth,
+          result.token,
+          fetchConvene,
+          current,
+          (until) => relay.transport !== "P2P" || peer?.renew?.(relay.sessionId, until) === true,
+          Date.now,
+          Math.random,
+        );
+        if (!current()) return;
+        if (!valid) {
+          manualRetryRunners.set(id, 403);
+          await removeRunnerRelay(account, id, result.token, true);
+        } else if (renewal.expiresAt !== relay.expiresAt) {
+          publish({
+            relays: new Map(view.relays).set(id, {
+              ...view.relays.get(id)!,
+              expiresAt: renewal.expiresAt,
+            }),
+          });
+          scheduleRelayExpiry();
+        }
+      }),
+    );
   return { runners: directory.runners, token: result.token };
 }
 
 export async function setConveneRunnerGrant(runnerId: string, allow: boolean) {
   const version = epoch;
-  if (!allow) opening.get(runnerId)?.abort();
+  if (!allow) {
+    view.relays.get(runnerId)?.renewal?.stop();
+    opening.get(runnerId)?.abort();
+  }
   await serialize(async () => {
     const { account, directory } = saved;
     if (!account || !directory?.runners.some((r) => r.runner_id === runnerId))
@@ -1036,6 +1118,7 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
       }
     } catch (error) {
       if (version !== epoch) return;
+      deferRenewals();
       const issue = connectionFailure(error);
       if (account && issue === "revoked") {
         revokedEnvironments = new Set(
@@ -1056,6 +1139,7 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
     }
   }).finally(() => {
     refreshInFlight = undefined;
+    scheduleRenewals();
     if (version !== epoch) requestAccountRefresh();
     else recovery.schedule();
   });
@@ -1151,7 +1235,10 @@ export function retryConveneComputer(environmentId: EnvironmentId) {
 
 export function startConveneAccount() {
   const refresh = () => {
-    if (AppState.currentState === "active") {
+    active = AppState.currentState === "active";
+    markExpiredCloudRelays();
+    scheduleRenewals();
+    if (active && online) {
       void withAuthStorage(readPendingAuthorization).catch(() => {});
       recovery.start();
       void refreshConveneInboxSummary();
@@ -1162,7 +1249,10 @@ export function startConveneAccount() {
     if (!disposed) refresh();
   });
   const app = AppState.addEventListener("change", refresh);
-  const network = Network.addNetworkStateListener(refresh);
+  const network = Network.addNetworkStateListener((state) => {
+    online = state.isConnected !== false;
+    refresh();
+  });
   const authLinks = Linking.addEventListener("url", ({ url }) => {
     void consumeConveneAuthCallback(url).catch(() => publish({ issue: "authorization" }));
   });
@@ -1171,6 +1261,8 @@ export function startConveneAccount() {
   }, 30_000);
   return () => {
     disposed = true;
+    active = false;
+    renewals.clear();
     recovery.stop();
     clearInterval(timer);
     app.remove();

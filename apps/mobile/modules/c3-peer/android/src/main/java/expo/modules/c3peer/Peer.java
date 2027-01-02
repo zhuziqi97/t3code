@@ -183,15 +183,28 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
         throw new IOException("Peer grant ended");
       bridge = new PeerBridge(this::channel, token);
       bridge.start(0, true);
-      expiry.cancel(false);
-      expiry =
-          timer.schedule(
-              () -> finish("expired"),
-              deadline - System.currentTimeMillis(),
-              TimeUnit.MILLISECONDS);
+      armExpiry(deadline);
       Log.i("C3Peer", "Session verified");
       return bridge.base();
     }
+  }
+
+  private long expiresAt;
+
+  private void armExpiry(long deadline) {
+    expiry.cancel(false);
+    expiresAt = deadline;
+    expiry = timer.schedule(
+        () -> finish("expired", deadline),
+        deadline - System.currentTimeMillis(),
+        TimeUnit.MILLISECONDS);
+  }
+
+  synchronized boolean renew(long deadline) {
+    if (!state.equals("active") || bridge == null || expiresAt <= System.currentTimeMillis()
+        || deadline <= expiresAt) return false;
+    armExpiry(deadline);
+    return true;
   }
 
   String state() {
@@ -199,12 +212,12 @@ final class Peer implements PeerConnection.Observer, AutoCloseable {
   }
 
   public void close() {
-    finish(iceFailed ? "ice-failed" : "closed");
+    finish(iceFailed ? "ice-failed" : "closed", 0);
   }
 
-  private void finish(String reason) {
+  private void finish(String reason, long deadline) {
     synchronized (this) {
-      if (!state.equals("active")) return;
+      if (!state.equals("active") || (deadline != 0 && deadline != expiresAt)) return;
       state = reason;
       if (expiry != null) expiry.cancel(false);
     }

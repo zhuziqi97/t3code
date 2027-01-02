@@ -1,9 +1,12 @@
 import {
   findAuthorization,
+  permitRenewal,
+  permitTimer,
   grantRequest,
   updateDirectory,
 } from "@t3tools/client-runtime/convene-preauth";
 import { installationSigner, verifySignature } from "@t3tools/shared/convenePreauth";
+import * as DateTime from "effect/DateTime";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { expect, it, vi } from "vite-plus/test";
 import { conveneDesktopApi } from "./ConveneDesktopApi.ts";
@@ -307,3 +310,128 @@ it("uses a listed desktop permit only at the signed relay and checks both ends b
   await expect(api.authorized(auth, controller.signal)).rejects.toThrow("activation rejected");
   expect(requests).toHaveBeenCalledTimes(11);
 });
+
+it.each(["CLOUD", "P2P"] as const)(
+  "renews %s only on a bound acknowledgement and never revives expired sessions",
+  async (transport) => {
+    const key = (n: number) => installationSigner(Base64Url.encode(new Uint8Array(32).fill(n)));
+    const signer = key(1),
+      target = key(2),
+      platform = key(3);
+    const issued = 1_767_225_600;
+    const hour = 3600;
+    const session_id = "00000000-0000-4000-8000-000000000001";
+    const grant_id = "00000000-0000-4000-8000-000000000002";
+    const permit = {
+      kind: "permit",
+      grant_id,
+      iss: "https://p.invalid",
+      relay_url: "https://r.invalid",
+      owner_user_id: "owner",
+      device_id: "device",
+      runner_id: "runner",
+      environment_id: "office",
+      access: transport === "P2P" ? "MOBILE" : "DESKTOP",
+      routes: [transport],
+      source_jwk: signer.jwk,
+      target_jwk: target.jwk,
+      iat: issued,
+      exp: issued + 72 * hour,
+    } as const;
+    const start = () =>
+      permitRenewal({
+        permit,
+        sessionId: session_id,
+        expiresAt: permit.exp * 1000,
+        transport,
+        relayToken: "activated",
+      });
+    const renewal = start();
+    const next = { ...permit, iat: issued + 48 * hour, exp: issued + 120 * hour };
+    const auth = { permit: next, signer, token: platform.sign(next) };
+    let now = next.iat * 1000;
+    const current = () => true;
+    const applied = vi.fn(() => true);
+    const post = vi.fn(async () => {
+      const iat = Math.floor(now / 1000);
+      return {
+        session_id,
+        expires_at: DateTime.formatIso(DateTime.makeUnsafe(next.exp * 1000)),
+        target_proof: target.sign({
+          kind: "renewed",
+          iat,
+          grant_id,
+          session_id,
+          exp: next.exp,
+        }),
+      };
+    });
+    const check = (session = renewal) =>
+      session.check(
+        auth,
+        "device-token",
+        post,
+        current,
+        applied,
+        () => now,
+        () => 0,
+      );
+    expect(renewal.wakeAt(issued * 1000)).toBe(now);
+    const wake = vi.fn();
+    const timer = permitTimer(wake);
+    vi.useFakeTimers();
+    try {
+      timer.arm([{ renewal }, { renewal: start() }], now - 100);
+      vi.advanceTimersByTime(99);
+      expect(wake).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(wake).toHaveBeenCalledTimes(1);
+    } finally {
+      timer.clear();
+      vi.useRealTimers();
+    }
+    post.mockRejectedValueOnce({ status: 503 });
+    await Promise.all([check(), check()]);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(renewal.expiresAt).toBe(permit.exp * 1000);
+    now += 59_999;
+    await check();
+    expect(post).toHaveBeenCalledTimes(1);
+    now += 1;
+    await Promise.all([check(), check()]);
+    expect(post).toHaveBeenCalledWith(
+      transport === "CLOUD"
+        ? "https://r.invalid/_convene/preauth/renew"
+        : "https://p.invalid/api/v1/mobile/p2p/renew",
+      { session_id, permit: auth.token, proof: expect.any(String) },
+      transport === "CLOUD" ? "activated" : "device-token",
+    );
+    await check();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(applied).toHaveBeenCalledExactlyOnceWith(next.exp * 1000);
+    expect(renewal.wakeAt(now)).toBe((issued + 96 * hour) * 1000);
+    const capped = start();
+    await capped.check(
+      { signer, permit, token: platform.sign(permit) },
+      "device-token",
+      post,
+      current,
+      applied,
+      () => now,
+      () => 0,
+    );
+    expect(capped.wakeAt(now)).toBe(Infinity);
+    post.mockRejectedValueOnce({ status: 403 });
+    const denied = start();
+    expect(await check(denied)).toBe(false);
+    expect(denied.wakeAt(now)).toBe(Infinity);
+    const revoked = start();
+    const pending = check(revoked);
+    revoked.stop();
+    expect(await pending).toBe(false);
+    const late = check(start());
+    now = permit.exp * 1000;
+    expect(await late).toBe(false);
+    expect(applied).toHaveBeenCalledTimes(1);
+  },
+);

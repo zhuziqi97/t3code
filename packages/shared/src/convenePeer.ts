@@ -364,7 +364,18 @@ export async function openConvenePeer(input: {
     return {
       close,
       closed: signal,
-      expiresAt,
+      sessionId: session_id,
+      get expiresAt() {
+        return expiresAt;
+      },
+      extend(until: number) {
+        if (!input.authorization || signal.aborted || Date.now() >= expiresAt || until <= expiresAt)
+          return false;
+        clearTimeout(timer);
+        expiresAt = until;
+        timer = setTimeout(close, until - Date.now());
+        return true;
+      },
       selectedPair: selectedPeerTypes(pc),
       async open(kind: Kind, abort: AbortSignal) {
         signal.throwIfAborted();

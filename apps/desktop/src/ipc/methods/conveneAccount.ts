@@ -84,3 +84,11 @@ export const setGrant = DesktopIpc.makeIpcMethod({
   handler: (input) =>
     DesktopConveneAccount.pipe(Effect.flatMap((account) => account.setGrant(input))),
 });
+
+export const network = DesktopIpc.makeIpcMethod({
+  channel: Channels.CONVENE_NETWORK_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Void,
+  handler: (online) =>
+    DesktopConveneAccount.pipe(Effect.flatMap((account) => account.network(online))),
+});

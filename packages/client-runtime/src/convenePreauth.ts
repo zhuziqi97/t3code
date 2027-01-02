@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   installationSigner,
   sameKey,
+  sameBinding,
   verifyPermit,
   verifySessionProof,
   type Permit,
@@ -164,4 +165,166 @@ export async function openAuthorizedCloud(
     close,
     environmentId: EnvironmentId.make(permit.environment_id),
   };
+}
+
+const renewed = Schema.decodeUnknownSync(
+  Schema.Struct({
+    session_id: uuid,
+    expires_at: Schema.String,
+    target_proof: Schema.NonEmptyString,
+  }),
+);
+const day = 86_400_000;
+type ActivePermit = {
+  permit: Permit;
+  sessionId: string;
+  expiresAt: number;
+  transport: "CLOUD" | "P2P";
+  relayToken?: string;
+};
+export type PermitRenewal = ReturnType<typeof permitRenewal>;
+
+// One active connection owns its deadline. A new list entry alone never advances it.
+export function permitRenewal(active: ActivePermit) {
+  let { permit, expiresAt } = active;
+  const { sessionId: session_id, transport } = active;
+  let retryAt = 0;
+  let failures = 0;
+  let inFlight: Promise<boolean> | undefined;
+  let stopped = false;
+  const windowStart = () =>
+    expiresAt - Math.min(day, Math.floor(((permit.exp - permit.iat) * 1000) / 3));
+  const next = () => Math.max(retryAt, expiresAt - day);
+  const due = (now: number) => !stopped && now < expiresAt && now >= next();
+  function defer(now: number, random: number) {
+    if (!due(now)) return;
+    const remaining = expiresAt - now;
+    const minutes = [1, 5, 15, 30][failures++] ?? 60;
+    const wait = Math.min(minutes * 60_000, Math.max(60_000, remaining / 3));
+    retryAt = Math.min(expiresAt, now + Math.min(3_600_000, wait * (1 + random * 0.1)));
+  }
+  const stop = () => {
+    stopped = true;
+    return false;
+  };
+  function check(
+    auth: Authorization,
+    deviceToken: string,
+    post: (url: string, body: object, bearer: string) => Promise<unknown>,
+    current: () => boolean,
+    apply: (until: number) => boolean | Promise<boolean>,
+    now: () => number,
+    random: () => number,
+  ) {
+    const fresh = auth.permit;
+    if (
+      fresh.exp < permit.exp ||
+      !sameBinding(permit, fresh) ||
+      !fresh.routes.includes(transport) ||
+      stopped
+    )
+      return Promise.resolve(stop());
+    const start = now();
+    if (start >= expiresAt) return Promise.resolve(stop());
+    if (inFlight) return inFlight;
+    if (retryAt === expiresAt && !failures && fresh.exp * 1000 > expiresAt) retryAt = 0;
+    if (!due(start) || fresh.exp * 1000 <= expiresAt) {
+      // A device deadline can prevent the issuer from extending this grant.
+      if (due(start) && fresh.exp * 1000 === expiresAt)
+        retryAt = windowStart() > start ? windowStart() : expiresAt;
+      return Promise.resolve(true);
+    }
+    if (!current()) return Promise.resolve(stop());
+    const cloud = transport === "CLOUD";
+    const root = cloud
+      ? permit.relay_url + "/_convene/preauth"
+      : permit.iss + "/api/v1/" + permit.access.toLowerCase() + "/p2p";
+    const bearer = cloud ? active.relayToken : deviceToken;
+    if (!bearer) {
+      defer(start, random());
+      return Promise.resolve(true);
+    }
+    const binding = { session_id, grant_id: permit.grant_id, exp: fresh.exp };
+    const proof = auth.signer.sign({ ...binding, kind: "renew", iat: Math.floor(start / 1000) });
+    inFlight = (async () => {
+      let data;
+      try {
+        data = await post(root + "/renew", { session_id, permit: auth.token, proof }, bearer);
+      } catch (error) {
+        const status =
+          typeof error === "object" && error !== null && "status" in error
+            ? error.status
+            : undefined;
+        if (
+          typeof status === "number" &&
+          status >= 400 &&
+          status < 500 &&
+          status !== 408 &&
+          status !== 429
+        )
+          return stop();
+        defer(now(), random());
+        return !stopped && current() && now() < expiresAt;
+      }
+      try {
+        const reply = renewed(data);
+        const until = Date.parse(reply.expires_at);
+        verifySessionProof(
+          reply.target_proof,
+          fresh,
+          { kind: "renewed", session_id, exp: fresh.exp },
+          Math.floor(now() / 1000),
+        );
+        if (
+          stopped ||
+          !current() ||
+          now() >= expiresAt ||
+          reply.session_id !== session_id ||
+          until !== fresh.exp * 1000 ||
+          !(await apply(until)) ||
+          !current() ||
+          stopped
+        )
+          return stop();
+        permit = fresh;
+        expiresAt = until;
+        failures = 0;
+        retryAt = windowStart();
+        return true;
+      } catch {
+        return stop();
+      }
+    })().finally(() => {
+      inFlight = undefined;
+    });
+    return inFlight;
+  }
+  return {
+    due,
+    defer,
+    check,
+    stop,
+    get expiresAt() {
+      return expiresAt;
+    },
+    wakeAt: (now: number) =>
+      stopped || now >= expiresAt || inFlight || next() >= expiresAt ? Infinity : next(),
+  };
+}
+
+export function permitTimer(wake: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function clear() {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+  function arm(sessions: Iterable<{ renewal?: PermitRenewal }>, now: number) {
+    clear();
+    let earliest = Infinity;
+    for (const { renewal } of sessions)
+      if (renewal) earliest = Math.min(earliest, renewal.wakeAt(now));
+    // oxlint-disable-next-line effecttsgo/global-timers -- Expo and Electron share this one-shot timer outside an Effect fiber.
+    if (Number.isFinite(earliest)) timer = setTimeout(wake, Math.max(0, earliest - now));
+  }
+  return { clear, arm };
 }

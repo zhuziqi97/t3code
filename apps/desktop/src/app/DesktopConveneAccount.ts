@@ -2,6 +2,9 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Base64Url from "effect/encoding/Base64Url";
 import {
   findAuthorization,
+  permitTimer,
+  permitRenewal,
+  type PermitRenewal,
   updateDirectory,
   type Authorization,
 } from "@t3tools/client-runtime/convene-preauth";
@@ -15,6 +18,7 @@ import {
   type DesktopConveneOpenComputer,
 } from "@t3tools/contracts/ipc";
 import { ConvenePeerUnavailable, openConvenePeer } from "@t3tools/shared/convenePeer";
+import * as Random from "effect/Random";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -57,6 +61,7 @@ export class DesktopConveneAccountError extends Schema.TaggedError<DesktopConven
 export class DesktopConveneAccount extends Context.Service<
   DesktopConveneAccount,
   {
+    readonly network: (online: boolean) => Effect.Effect<void>;
     readonly liveConnections: Effect.Effect<ReadonlyMap<string, string>>;
     readonly get: Effect.Effect<Account | null, DesktopConveneAccountError>;
     readonly cancelSignIn: Effect.Effect<void>;
@@ -147,6 +152,7 @@ const decodeAccount = Schema.decodeUnknownEffect(StoredAccountJson);
 const encodeAccount = Schema.encodeEffect(StoredAccountJson);
 type Lease = {
   readonly sessionId: string;
+  readonly accessToken: string;
   readonly expiresAt: number;
   readonly close?: () => Promise<void>;
 };
@@ -170,12 +176,36 @@ const make = Effect.gen(function* () {
     string,
     {
       readonly grantId?: string;
+      readonly renewal?: PermitRenewal;
       readonly lease: Lease | undefined;
       readonly connectionId: string;
       readonly local: LocalSession;
     }
   >();
   let access: AccountAccess | null = null;
+  const clock = yield* Clock.Clock;
+  const random = yield* Random.Random;
+  const nowMs = () => clock.currentTimeMillisUnsafe();
+  const jitter = () => random.nextDoubleUnsafe();
+  let online = true;
+  const timer = permitTimer(() => {
+    void runPromise(recheck()).catch(() => {});
+  });
+  function schedule() {
+    if (!online) return timer.clear();
+    timer.arm(
+      [...sessions.values()].filter((s) => s.local.isOpen()),
+      nowMs(),
+    );
+  }
+  function recheck() {
+    return run(async () => {
+      if (!online) return;
+      if ([...sessions.values()].some((s) => s.local.isOpen() && s.renewal?.due(nowMs())))
+        await listComputers();
+      else schedule();
+    }).pipe(Effect.ignore);
+  }
 
   const readAccount = fs.readFile(accountPath).pipe(
     Effect.catchIf(
@@ -205,7 +235,11 @@ const make = Effect.gen(function* () {
   });
 
   const clearLocalSessions = () => {
-    for (const session of sessions.values()) session.local.close();
+    timer.clear();
+    for (const session of sessions.values()) {
+      session.renewal?.stop();
+      session.local.close();
+    }
     sessions.clear();
     access = null;
   };
@@ -275,7 +309,9 @@ const make = Effect.gen(function* () {
   function retire(runnerId: string) {
     const session = sessions.get(runnerId);
     sessions.delete(runnerId);
+    session?.renewal?.stop();
     session?.local.close();
+    schedule();
     void session?.lease?.close?.().catch(() => {});
   }
   async function directory(account: StoredConveneAccount, token: string) {
@@ -288,18 +324,37 @@ const make = Effect.gen(function* () {
     if (!owner) throw new Error("Convene device owner missing.");
     const bound = { ...account, userId: owner };
     const now = await seconds();
-    for (const [runnerId, session] of sessions) {
+    const allowed = new Map<string, Authorization>();
+    for (const [id, session] of sessions) {
       try {
-        if (
-          findAuthorization(source(bound), next, runnerId, now).permit.grant_id === session.grantId
-        )
+        const auth = findAuthorization(source(bound), next, id, now);
+        if (session.local.isOpen() && auth.permit.grant_id === session.grantId) {
+          allowed.set(id, auth);
           continue;
+        }
       } catch {
         /* A missing or expired grant also retires the old session. */
       }
-      retire(runnerId);
+      retire(id);
     }
     await runPromise(saveAccount({ ...bound, directory: next }));
+    if (online)
+      await Promise.all(
+        [...allowed].map(async ([id, auth]) => {
+          const session = sessions.get(id);
+          if (!session?.renewal) return;
+          const valid = await session.renewal.check(
+            auth,
+            token,
+            conveneDesktopApi(account.base).renew,
+            () => sessions.get(id) === session && session.local.isOpen(),
+            session.local.extend,
+            nowMs,
+            jitter,
+          );
+          if (!valid && sessions.get(id) === session) retire(id);
+        }),
+      );
     return next.runners;
   }
   let offline = false;
@@ -309,11 +364,14 @@ const make = Effect.gen(function* () {
       offline = false;
       return runners;
     } catch (error) {
+      for (const session of sessions.values()) session.renewal?.defer(nowMs(), jitter());
       const cached = (await requireAccount()).directory;
       if (!cached || isHttpError(error)) throw error;
       retryRecovery(error);
       offline = true;
       return cached.runners;
+    } finally {
+      schedule();
     }
   }
   async function withComputer<A>(
@@ -350,16 +408,22 @@ const make = Effect.gen(function* () {
 
   let pendingConsent: AbortController | undefined;
   return DesktopConveneAccount.of({
-    liveConnections: Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      return new Map(
-        [...sessions.values()].flatMap(({ connectionId, lease, local }) =>
-          local.isOpen() && (!lease || lease.expiresAt > now)
-            ? [[connectionId, local.httpBaseUrl]]
-            : [],
+    network: Effect.fn("DesktopConveneAccount.network")((connected: boolean) =>
+      Effect.suspend(() => {
+        online = connected;
+        if (connected) return recheck();
+        timer.clear();
+        return Effect.void;
+      }),
+    ),
+    liveConnections: Effect.sync(
+      () =>
+        new Map(
+          [...sessions.values()].flatMap(({ connectionId, local }) =>
+            local.isOpen() ? [[connectionId, local.httpBaseUrl] as const] : [],
+          ),
         ),
-      );
-    }),
+    ),
     get: run(async () => publicAccount(await runPromise(readAccount))),
     // The pending sign-in holds the account lock until the browser returns.
     cancelSignIn: Effect.sync(() => pendingConsent?.abort()),
@@ -414,22 +478,29 @@ const make = Effect.gen(function* () {
         }
       }),
     ),
-    signOut: run(async () => {
-      const account = await requireAccount();
-      await Promise.all(
-        [...sessions.values()].map(async ({ local, lease }) => {
-          await local.drain();
-          await lease?.close?.().catch(() => {});
+    signOut: Effect.sync(() => {
+      for (const session of sessions.values()) session.renewal?.stop();
+      timer.clear();
+    }).pipe(
+      Effect.andThen(
+        run(async () => {
+          const account = await requireAccount();
+          await Promise.all(
+            [...sessions.values()].map(async ({ local, lease }) => {
+              await local.drain();
+              await lease?.close?.().catch(() => {});
+            }),
+          );
+          clearLocalSessions();
+          try {
+            await conveneDesktopApi(account.base).logout(account);
+          } catch (error) {
+            if (!isUnauthorized(error)) throw error;
+          }
+          await runPromise(fs.remove(accountPath, { force: true }));
         }),
-      );
-      clearLocalSessions();
-      try {
-        await conveneDesktopApi(account.base).logout(account);
-      } catch (error) {
-        if (!isUnauthorized(error)) throw error;
-      }
-      await runPromise(fs.remove(accountPath, { force: true }));
-    }),
+      ),
+    ),
     setGrant: Effect.fn("DesktopConveneAccount.setGrant")(
       ({
         runnerId,
@@ -440,41 +511,48 @@ const make = Effect.gen(function* () {
         expectedDeviceId: string;
         allow: boolean;
       }) =>
-        run(() =>
-          withAccount(async (account, token) => {
-            if (account.deviceId !== expectedDeviceId || !account.directory)
-              throw new Error("Account changed.");
-            if (!allow) {
-              retire(runnerId);
-              await runPromise(
-                saveAccount({
-                  ...account,
-                  directory: {
-                    ...account.directory,
-                    runners: account.directory.runners.map((r) =>
-                      r.runner_id === runnerId ? { ...r, preauth: null } : r,
-                    ),
-                  },
-                }),
-              );
-            }
-            await conveneDesktopApi(account.base).changeGrant(account, token, runnerId, allow);
-          }),
+        Effect.sync(() => {
+          const session = sessions.get(runnerId);
+          if (
+            !allow &&
+            session?.connectionId === "convene-desktop:" + expectedDeviceId + ":" + runnerId
+          )
+            retire(runnerId);
+        }).pipe(
+          Effect.andThen(
+            run(() =>
+              withAccount(async (account, token) => {
+                if (account.deviceId !== expectedDeviceId || !account.directory)
+                  throw new Error("Account changed.");
+                if (!allow) {
+                  retire(runnerId);
+                  await runPromise(
+                    saveAccount({
+                      ...account,
+                      directory: {
+                        ...account.directory,
+                        runners: account.directory.runners.map((r) =>
+                          r.runner_id === runnerId ? { ...r, preauth: null } : r,
+                        ),
+                      },
+                    }),
+                  );
+                }
+                await conveneDesktopApi(account.base).changeGrant(account, token, runnerId, allow);
+              }),
+            ),
+          ),
         ),
     ),
     list: run(async () => {
       const runners = await listComputers();
-      const now = await runPromise(Clock.currentTimeMillis);
       return runners.map(({ ice_servers: _iceServers, preauth, ...runner }) => {
         const session = sessions.get(runner.runner_id);
         return {
           ...runner,
           ...(preauth !== undefined ? { authorized: !!preauth } : {}),
           transport: runner.transport === "CLOUD" ? "CLOUD" : null,
-          sessionOpen:
-            !!session &&
-            session.local.isOpen() &&
-            (!session.lease || session.lease.expiresAt > now),
+          sessionOpen: !!session && session.local.isOpen(),
         };
       });
     }),
@@ -486,6 +564,7 @@ const make = Effect.gen(function* () {
             if (account.deviceId !== expectedDeviceId) throw new Error("Desktop account changed.");
             const prior = sessions.get(runnerId);
             if (prior) {
+              prior.renewal?.stop();
               prior.local.close();
               sessions.delete(runnerId);
               if (prior.lease?.close) await prior.lease.close();
@@ -501,8 +580,20 @@ const make = Effect.gen(function* () {
                 lease,
                 connectionId,
                 local,
-                ...(auth ? { grantId: auth.permit.grant_id } : {}),
+                ...(auth
+                  ? {
+                      grantId: auth.permit.grant_id,
+                      renewal: permitRenewal({
+                        permit: auth.permit,
+                        sessionId: lease?.sessionId ?? local.sessionId!,
+                        transport,
+                        expiresAt: local.expiresAt,
+                        ...(lease ? { relayToken: lease.accessToken } : {}),
+                      }),
+                    }
+                  : {}),
               });
+              schedule();
               return {
                 connectionId,
                 ...(auth
@@ -643,8 +734,10 @@ const make = Effect.gen(function* () {
               existing.local.httpBaseUrl !== expectedHttpBaseUrl)
           )
             return;
+          existing.renewal?.stop();
           await existing.local.drain();
           sessions.delete(runnerId);
+          schedule();
           const lease = existing.lease;
           if (lease?.close) await lease.close();
           else if (lease) {

@@ -109,6 +109,13 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
 // Toggling this setting relaunches the app; cache per window to avoid repeated sync IPC.
 let cachedLocalEnvironmentEnabled: boolean | undefined;
 
+function updateConveneNetwork() {
+  void ipcRenderer.invoke(IpcChannels.CONVENE_NETWORK_CHANNEL, navigator.onLine).catch(() => {});
+}
+window.addEventListener("online", updateConveneNetwork);
+window.addEventListener("offline", updateConveneNetwork);
+ipcRenderer.on(IpcChannels.SYSTEM_RESUME_CHANNEL, updateConveneNetwork);
+
 contextBridge.exposeInMainWorld("desktopBridge", {
   connectConfig: __T3CODE_BUILD_CONNECT_CONFIG__,
   isCustomFrontend: () => ipcRenderer.sendSync(IpcChannels.IS_CUSTOM_FRONTEND_CHANNEL) === true,
