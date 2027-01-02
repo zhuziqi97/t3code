@@ -139,12 +139,14 @@ export function ConnectionDiagnosisPanel({
   hostLabel,
   diagnosis,
   onRetry,
+  retrying,
   reloadsToRetry,
   onAddRoute,
 }: {
   readonly hostLabel: string;
   readonly diagnosis: ConnectionDiagnosis;
   readonly onRetry: () => void;
+  readonly retrying?: boolean;
   readonly reloadsToRetry: boolean;
   readonly onAddRoute: (() => void) | null;
 }) {
@@ -217,9 +219,11 @@ export function ConnectionDiagnosisPanel({
           type="button"
           size="xs"
           variant="outline"
+          disabled={!reloadsToRetry && retrying === true}
+          aria-busy={(!reloadsToRetry && retrying === true) || undefined}
           onClick={reloadsToRetry ? retryClerkLoad : onRetry}
         >
-          {reloadsToRetry ? <T>Reload</T> : <T>Retry now</T>}
+          {reloadsToRetry ? <T>Reload</T> : retrying ? <T>Retrying…</T> : <T>Retry now</T>}
         </Button>
         <Button
           type="button"

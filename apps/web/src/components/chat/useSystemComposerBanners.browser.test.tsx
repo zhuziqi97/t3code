@@ -15,7 +15,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 import { EnvironmentReconnectActions, useSystemComposerBanners } from "./useSystemComposerBanners";
 
-it("keeps the retry control mounted and rightmost as disconnect appears", async () => {
+it("keeps the retry control mounted and rightmost while distinguishing automatic wait, active retry, and disconnecting", async () => {
   const onRetry = vi.fn();
   await using screen = await render(
     <EnvironmentReconnectActions phase="reconnecting" disconnectAction={null} onRetry={onRetry} />,
@@ -28,16 +28,32 @@ it("keeps the retry control mounted and rightmost as disconnect appears", async 
 
   await screen.rerender(
     <EnvironmentReconnectActions
-      phase="connecting"
+      phase="reconnecting"
+      attempting
       disconnectAction={<button type="button">Disconnect</button>}
       onRetry={onRetry}
     />,
   );
-  await expect.element(retry).toBeDisabled();
+  const retrying = screen.getByRole("button", { name: "Retrying…", exact: true });
+  expect(retrying.element()).toBe(control);
+  await expect.element(retrying).toBeDisabled();
+  expect(retrying.element().getAttribute("aria-busy")).toBe("true");
   expect(screen.getByRole("button").elements()).toEqual([
     screen.getByRole("button", { name: "Disconnect" }).element(),
     control,
   ]);
+
+  await screen.rerender(
+    <EnvironmentReconnectActions
+      phase="reconnecting"
+      disconnecting
+      disconnectAction={<button type="button">Disconnect</button>}
+      onRetry={onRetry}
+    />,
+  );
+  const waitingWhileDisconnecting = screen.getByRole("button", { name: "Retry now", exact: true });
+  await expect.element(waitingWhileDisconnecting).toBeDisabled();
+  expect(waitingWhileDisconnecting.element().getAttribute("aria-busy")).toBeNull();
 
   await screen.rerender(
     <EnvironmentReconnectActions phase="error" disconnectAction={null} onRetry={onRetry} />,
@@ -138,7 +154,8 @@ it("replaces a stale managed route once without retrying a saved alternate", asy
   await using screen = await render(<Banner ids={[connectionId]} />);
   const retry = screen.getByRole("button", { name: "Reconnect", exact: true });
   await retry.click();
-  await expect.element(retry).toBeDisabled();
+  const retrying = screen.getByRole("button", { name: "Retrying…", exact: true });
+  await expect.element(retrying).toBeDisabled();
   drafts.setPrompt(target, "edited while reconnecting");
   pending.resolve(replacement);
   await expect.element(retry).toBeEnabled();
@@ -228,4 +245,93 @@ it("does not register a session returned after device revocation", async () => {
   expect(fixture.bridge.open).toHaveBeenCalledOnce();
   expect(register).not.toHaveBeenCalled();
   expect(fixture.bridge.close).toHaveBeenCalledExactlyOnceWith("runner", replacement.httpBaseUrl);
+});
+
+it("distinguishes automatic waiting from active retry in zh and clears the banner on connected", async () => {
+  function FullBanner({
+    connection,
+    unavailable,
+  }: {
+    connection: EnvironmentPresentation["connection"];
+    unavailable: boolean;
+  }) {
+    const activeEnvironment: EnvironmentPresentation = {
+      environmentId,
+      label: "Desk",
+      displayUrl: null,
+      relayManaged: false,
+      pinned: false,
+      entry: { ...route("saved", false), enabled: true },
+      connection,
+      serverConfig: null,
+      refusedRouteIds: [],
+    };
+    const items = useSystemComposerBanners({
+      activeEnvironment,
+      activeEnvironmentUnavailable: unavailable,
+      activeEnvironmentUnavailableState: unavailable ? activeEnvironment : null,
+      activeThreadEnvironmentId: environmentId,
+      serverConfig: null,
+      hasMultipleRegisteredEnvironments: false,
+      automaticEnvironment: false,
+      autoUpdateEnvironments: [],
+    });
+    const item = items[0];
+    return item ? (
+      <div data-testid="banner">
+        <span>{item.title}</span>
+        {item.actions}
+      </div>
+    ) : null;
+  }
+
+  const onRetry = vi.spyOn(environmentCatalog.retryNow, "run").mockReturnValue(Effect.void);
+  using _restore = { [Symbol.dispose]: () => onRetry.mockRestore() };
+  await using screen = await render(
+    <FullBanner
+      unavailable
+      connection={{ phase: "reconnecting", error: "Socket closed", traceId: null }}
+    />,
+    { locale: "zh" },
+  );
+  // Grace period suppresses warning initially; after it elapses or when error is shown:
+  // Verify waiting vs active state directly via localized EnvironmentReconnectActions too.
+  await screen.rerender(
+    <FullBanner
+      unavailable
+      connection={{
+        phase: "reconnecting",
+        attempting: true,
+        awaitingApproval: true,
+        error: "Waiting",
+        traceId: null,
+      }}
+    />,
+  );
+  const retrying = screen.getByRole("button", { name: "正在重试…", exact: true });
+  await expect.element(retrying).toBeDisabled();
+
+  await screen.rerender(
+    <FullBanner
+      unavailable
+      connection={{
+        phase: "reconnecting",
+        awaitingApproval: true,
+        error: "Waiting",
+        traceId: null,
+      }}
+    />,
+  );
+  const retryNow = screen.getByRole("button", { name: "立即重试", exact: true });
+  await expect.element(retryNow).toBeEnabled();
+  await retryNow.click();
+  expect(onRetry).toHaveBeenCalledOnce();
+
+  await screen.rerender(
+    <FullBanner
+      unavailable={false}
+      connection={{ phase: "connected", error: null, traceId: null }}
+    />,
+  );
+  await expect.element(screen.getByTestId("banner")).not.toBeInTheDocument();
 });

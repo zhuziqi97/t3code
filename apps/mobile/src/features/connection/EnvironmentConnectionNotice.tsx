@@ -4,6 +4,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ConnectionTraceId } from "./ConnectionTraceId";
 import {
   connectionErrorText,
+  isEnvironmentConnectionAttempting,
   type EnvironmentConnectionPhase,
   type EnvironmentConnectionPresentation,
 } from "@t3tools/client-runtime/connection";
@@ -17,6 +18,7 @@ function noticeTitle(
   phase: EnvironmentConnectionPhase,
   environmentLabel: string,
   awaitingApproval: boolean,
+  attempting: boolean,
   resolve: MessageResolver,
 ): string {
   const environment = environmentLabel;
@@ -27,7 +29,9 @@ function noticeTitle(
     case "connecting":
       return resolve(msg`Connecting to ${{ environment }}...`);
     case "reconnecting":
-      return resolve(msg`Reconnecting to ${{ environment }}...`);
+      return attempting
+        ? resolve(msg`Reconnecting to ${{ environment }}...`)
+        : resolve(msg`Waiting to reconnect to ${{ environment }}`);
     case "unsupported":
       return resolve(msg("Client not supported"));
     case "error":
@@ -101,13 +105,13 @@ export function EnvironmentConnectionNotice(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const isRetrying =
-    props.connection.phase === "connecting" || props.connection.phase === "reconnecting";
+  const isAttempting = isEnvironmentConnectionAttempting(props.connection);
+  const isWaiting = props.connection.phase === "reconnecting" && !isAttempting;
 
   return (
     <View className="flex-1 items-center justify-center px-8">
       <View className="max-w-[320px] items-center gap-3">
-        {isRetrying ? (
+        {isAttempting ? (
           <AppActivityIndicator size="small" colorClassName={"accent-icon-muted"} />
         ) : (
           <SymbolView
@@ -123,6 +127,7 @@ export function EnvironmentConnectionNotice(props: {
             props.connection.phase,
             props.environmentLabel,
             props.connection.awaitingApproval === true,
+            isAttempting,
             m,
           )}
         </Text>
@@ -141,7 +146,12 @@ export function EnvironmentConnectionNotice(props: {
 
         {props.connection.phase !== "offline" && props.connection.phase !== "unsupported" ? (
           <View className="mt-1">
-            <Button label={gt`Retry now`} tone="secondary" onPress={props.onRetry} />
+            <Button
+              label={isAttempting ? gt`Retrying…` : isWaiting ? gt`Retry now` : gt`Reconnect`}
+              disabled={isAttempting}
+              tone="secondary"
+              onPress={props.onRetry}
+            />
           </View>
         ) : null}
       </View>

@@ -2,6 +2,7 @@ import {
   connectionRouteId,
   connectionRoutes,
   desktopTxyMode,
+  isEnvironmentConnectionAttempting,
 } from "@t3tools/client-runtime/connection";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useTranslate } from "../../i18n";
@@ -63,21 +64,32 @@ export type EnvironmentUnavailableState = {
 
 export function EnvironmentReconnectActions({
   phase,
+  attempting,
+  retrying,
+  disconnecting,
   disconnectAction,
   onRetry,
-  busy,
 }: {
-  readonly busy?: boolean;
+  readonly attempting?: boolean;
+  readonly retrying?: boolean;
+  readonly disconnecting?: boolean;
   readonly phase: EnvironmentConnectionPresentation["phase"];
   readonly disconnectAction: ReactNode;
   readonly onRetry: () => void;
 }) {
   const gt = useGT();
+  const isRetrying = retrying === true || attempting === true || phase === "connecting";
   return (
     <>
       {disconnectAction}
-      <Button size="xs" variant="ghost" disabled={busy || phase === "connecting"} onClick={onRetry}>
-        {phase === "reconnecting" || phase === "connecting" ? gt`Retry now` : gt`Reconnect`}
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={isRetrying || disconnecting === true}
+        aria-busy={isRetrying || undefined}
+        onClick={onRetry}
+      >
+        {isRetrying ? gt`Retrying…` : phase === "reconnecting" ? gt`Retry now` : gt`Reconnect`}
       </Button>
     </>
   );
@@ -119,6 +131,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const register = useAtomCommand(connectConveneComputer, { reportFailure: false });
   const revoked = useAtomValue(revokedDesktopEnvironments);
   const [openingComputer, setOpeningComputer] = useState(false);
+  const [retryingEnvironment, setRetryingEnvironment] = useState(false);
   const [disconnectingEnvironment, setDisconnectingEnvironment] = useState(false);
   const closeComputer = useAtomCommand(closeConveneComputer, { reportFailure: false });
   const setEnvironmentEnabled = useAtomCommand(environmentCatalog.setEnabled, {
@@ -145,8 +158,10 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const handleReconnectActiveEnvironment = async (environmentId: EnvironmentId) => {
     if (
       openingComputer ||
+      retryingEnvironment ||
       disconnectingEnvironment ||
-      activeEnvironment?.environmentId !== environmentId
+      activeEnvironment?.environmentId !== environmentId ||
+      isEnvironmentConnectionAttempting(activeEnvironment.connection)
     )
       return;
     if (managedRoutes.length || revoked.has(environmentId)) {
@@ -182,10 +197,11 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
       return;
     }
     // A retry does nothing while the environment is switched off.
-    const result =
-      activeEnvironment?.entry.enabled === false
-        ? await setEnvironmentEnabled({ environmentId, enabled: true })
-        : await retryEnvironment(environmentId);
+    setRetryingEnvironment(true);
+    const result = await (activeEnvironment?.entry.enabled === false
+      ? setEnvironmentEnabled({ environmentId, enabled: true })
+      : retryEnvironment(environmentId));
+    setRetryingEnvironment(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       toastManager.add(
@@ -291,7 +307,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         <Button
           size="xs"
           variant="ghost"
-          disabled={disconnectingEnvironment || openingComputer}
+          disabled={disconnectingEnvironment || openingComputer || retryingEnvironment}
           title={
             managedRoutes.length
               ? gt`Disconnect`
@@ -310,6 +326,10 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
       unavailableConnection !== null &&
       (unavailableConnection.phase === "connecting" ||
         unavailableConnection.phase === "reconnecting");
+    const environmentAttempting =
+      openingComputer ||
+      retryingEnvironment ||
+      isEnvironmentConnectionAttempting(unavailableConnection);
     const awaitingApproval = unavailableConnection?.awaitingApproval === true;
     const signInMissing = unavailableConnection?.signInMissing === true;
     const suppressUnavailableBanner =
@@ -331,7 +351,9 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
           : signInMissing
             ? gt`T3 Connect sign-in did not load`
             : environmentReconnecting
-              ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
+              ? environmentAttempting
+                ? gt`${{ environment: activeEnvironmentUnavailableState.label }} is reconnecting`
+                : gt`Waiting to reconnect ${{ environment: activeEnvironmentUnavailableState.label }}`
               : gt`${{ environment: activeEnvironmentUnavailableState.label }} is offline`,
         description: awaitingApproval ? (
           (unavailableConnection.error ?? undefined)
@@ -345,25 +367,16 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         actions: signInMissing ? (
           <>
             {disconnectAction}
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={!signInMissing && unavailableConnection.phase === "connecting"}
-              onClick={() =>
-                signInMissing
-                  ? retryClerkLoad()
-                  : void handleReconnectActiveEnvironmentStable(
-                      activeEnvironmentUnavailableState.environmentId,
-                    )
-              }
-            >
-              {signInMissing ? gt`Reload` : environmentReconnecting ? gt`Retry now` : gt`Reconnect`}
+            <Button size="xs" variant="ghost" onClick={retryClerkLoad}>
+              {gt`Reload`}
             </Button>
           </>
         ) : (
           <EnvironmentReconnectActions
             phase={unavailableConnection.phase}
-            busy={openingComputer || disconnectingEnvironment}
+            attempting={isEnvironmentConnectionAttempting(unavailableConnection)}
+            retrying={openingComputer || retryingEnvironment}
+            disconnecting={disconnectingEnvironment}
             disconnectAction={disconnectAction}
             onRetry={() =>
               void handleReconnectActiveEnvironmentStable(

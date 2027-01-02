@@ -1,5 +1,6 @@
 import {
   connectionErrorText,
+  isEnvironmentConnectionAttempting,
   type EnvironmentConnectionPhase,
   type EnvironmentConnectionPresentation,
 } from "@t3tools/client-runtime/connection";
@@ -19,6 +20,7 @@ function noticeTitle(
   phase: EnvironmentConnectionPhase,
   environment: string,
   awaitingApproval: boolean,
+  attempting: boolean,
   resolve: MessageResolver,
 ): string {
   if (awaitingApproval) return resolve(msg`Waiting for ${{ environment }} to approve this device`);
@@ -28,7 +30,9 @@ function noticeTitle(
     case "connecting":
       return resolve(msg`Connecting to ${{ environment }}...`);
     case "reconnecting":
-      return resolve(msg`Reconnecting to ${{ environment }}...`);
+      return attempting
+        ? resolve(msg`Reconnecting to ${{ environment }}...`)
+        : resolve(msg`Waiting to reconnect to ${{ environment }}`);
     case "unsupported":
       return resolve(msg("Client not supported"));
     case "error":
@@ -107,7 +111,8 @@ export function EnvironmentConnectionNotice(props: {
   const insets = useSafeArea("left", "right");
   const { connection } = props;
   const awaitingApproval = connection.awaitingApproval === true;
-  const retrying = connection.phase === "connecting" || connection.phase === "reconnecting";
+  const attempting = isEnvironmentConnectionAttempting(connection);
+  const waiting = connection.phase === "reconnecting" && !attempting;
   const traceId = connection.traceId;
   return (
     <View
@@ -122,7 +127,7 @@ export function EnvironmentConnectionNotice(props: {
       <View layout={{ maxWidth: 320, alignItems: "center", gap: 12 }}>
         <Icon
           name={
-            retrying
+            attempting
               ? "arrow.triangle.2.circlepath"
               : connection.phase === "offline"
                 ? "wifi.slash"
@@ -132,7 +137,7 @@ export function EnvironmentConnectionNotice(props: {
           color={theme.iconMuted}
         />
         <Text fontSize={18} fontWeight="bold" color={theme.foreground} numberOfLines={0}>
-          {noticeTitle(connection.phase, props.environmentLabel, awaitingApproval, m)}
+          {noticeTitle(connection.phase, props.environmentLabel, awaitingApproval, attempting, m)}
         </Text>
         <Text fontSize={14} lineHeight={20} color={theme.secondary} numberOfLines={0}>
           {noticeDetail(
@@ -152,6 +157,7 @@ export function EnvironmentConnectionNotice(props: {
         )}
         {connection.phase !== "offline" && connection.phase !== "unsupported" ? (
           <Pressable
+            disabled={attempting}
             onPress={props.onRetry}
             layout={{
               marginTop: 4,
@@ -160,10 +166,14 @@ export function EnvironmentConnectionNotice(props: {
               paddingRight: 16,
               justifyContent: "center",
             }}
-            style={{ background: theme.subtle, cornerRadius: 14 }}
+            style={{ background: theme.subtle, cornerRadius: 14, opacity: attempting ? 0.5 : 1 }}
           >
             <Text fontSize={15} fontWeight="semibold" color={theme.foreground}>
-              {m(msg("Retry now"))}
+              {attempting
+                ? m(msg("Retrying…"))
+                : waiting
+                  ? m(msg("Retry now"))
+                  : m(msg("Reconnect"))}
             </Text>
           </Pressable>
         ) : null}

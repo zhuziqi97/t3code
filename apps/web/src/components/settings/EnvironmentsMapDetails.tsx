@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
+import {
+  connectionStatusTitle,
+  isEnvironmentConnectionAttempting,
+} from "@t3tools/client-runtime/connection";
 import type { PeerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -622,16 +625,24 @@ function Reconnect({ environment }: { readonly environment: EnvironmentPresentat
   const retryNow = useAtomCommand(environmentCatalog.retryNow);
   const { phase, signInMissing } = environment.connection;
   if (!environment.entry.enabled || phase === "connected" || phase === "unsupported") return null;
+  const retrying = !signInMissing && isEnvironmentConnectionAttempting(environment.connection);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-muted-foreground">{savedBackendStatus(environment, m).text}</span>
       <Button
         size="xs"
         variant="outline"
-        disabled={phase === "connecting"}
+        disabled={retrying}
+        aria-busy={retrying || undefined}
         onClick={signInMissing ? retryClerkLoad : () => void retryNow(environment.environmentId)}
       >
-        {signInMissing ? gt`Reload` : gt`Reconnect`}
+        {signInMissing
+          ? gt`Reload`
+          : retrying
+            ? gt`Retrying…`
+            : phase === "reconnecting"
+              ? gt`Retry now`
+              : gt`Reconnect`}
       </Button>
     </div>
   );

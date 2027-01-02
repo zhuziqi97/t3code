@@ -3,7 +3,10 @@ import { useRevokedConveneEnvironment } from "../connection/conveneAccount";
 import { openSettings } from "../settings/settings-navigation";
 import { useConveneIdeAction } from "./useConveneIdeAction";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
-import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import {
+  isEnvironmentConnectionAttempting,
+  type EnvironmentConnectionPhase,
+} from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { recordThreadListReveal } from "./thread-list-reveal";
@@ -748,7 +751,10 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
         environment={
           routeEnvironmentPresentation?.entry.target.label.trim() || gt`Unknown computer`
         }
-        connecting={connectionWait === "connecting"}
+        connecting={
+          connectionWait === "connecting" ||
+          isEnvironmentConnectionAttempting(routeEnvironmentPresentation?.connection)
+        }
         onRetry={() => onReconnectEnvironment(environmentId)}
         onOpenConnections={() => {
           void navigation.navigate("Connections");

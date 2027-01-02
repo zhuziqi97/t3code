@@ -104,8 +104,10 @@ function sameConnection(
 ): boolean {
   return (
     left.phase === right.phase &&
+    left.attempting === right.attempting &&
     left.error === right.error &&
     left.traceId === right.traceId &&
+    left.awaitingApproval === right.awaitingApproval &&
     left.signInMissing === right.signInMissing
   );
 }

@@ -21,6 +21,7 @@ import {
   connectionStatusText,
   connectionStatusTitle,
   formatConnectionErrorMessage,
+  isEnvironmentConnectionAttempting,
   presentConnectionState,
 } from "./presentation.ts";
 import {
@@ -156,47 +157,54 @@ describe("connection presentation", () => {
     ).toBe("https://tunnel.example.test/mcp");
   });
 
-  it("distinguishes initial connection, reconnect, and retry errors", () => {
-    expect(presentConnectionState(supervisorState({ phase: "connecting", attempt: 1 }))).toEqual({
+  it("distinguishes initial connection, active reconnect attempt, automatic backoff wait, and retry errors", () => {
+    const initial = presentConnectionState(supervisorState({ phase: "connecting", attempt: 1 }));
+    expect(initial).toEqual({
       phase: "connecting",
+      attempting: true,
       error: null,
       traceId: null,
     });
-    expect(
-      presentConnectionState(
-        supervisorState({
-          phase: "connecting",
-          attempt: 2,
-          lastFailure: new ConnectionTransientError({
-            reason: "transport",
-            detail: "Socket closed.",
-            traceId: "trace-previous",
-          }),
+    expect(isEnvironmentConnectionAttempting(initial)).toBe(true);
+
+    const activeReconnect = presentConnectionState(
+      supervisorState({
+        phase: "connecting",
+        attempt: 2,
+        lastFailure: new ConnectionTransientError({
+          reason: "transport",
+          detail: "Socket closed.",
+          traceId: "trace-previous",
         }),
-      ),
-    ).toEqual({
+      }),
+    );
+    expect(activeReconnect).toEqual({
       phase: "reconnecting",
+      attempting: true,
       error: "Socket closed.",
       traceId: "trace-previous",
     });
-    expect(
-      presentConnectionState(
-        supervisorState({
-          phase: "backoff",
-          attempt: 2,
-          retryAt: 1,
-          lastFailure: new ConnectionTransientError({
-            reason: "transport",
-            detail: "Disconnected.",
-            traceId: "trace-1",
-          }),
+    expect(isEnvironmentConnectionAttempting(activeReconnect)).toBe(true);
+
+    const waitingBackoff = presentConnectionState(
+      supervisorState({
+        phase: "backoff",
+        attempt: 2,
+        retryAt: 1,
+        lastFailure: new ConnectionTransientError({
+          reason: "transport",
+          detail: "Disconnected.",
+          traceId: "trace-1",
         }),
-      ),
-    ).toEqual({
+      }),
+    );
+    expect(waitingBackoff).toEqual({
       phase: "reconnecting",
       error: "Disconnected.",
       traceId: "trace-1",
     });
+    expect(isEnvironmentConnectionAttempting(waitingBackoff)).toBe(false);
+
     const awaitingApproval = presentConnectionState(
       supervisorState({
         phase: "backoff",
@@ -211,6 +219,26 @@ describe("connection presentation", () => {
     );
     expect(awaitingApproval).toEqual({
       phase: "reconnecting",
+      error: "Approve this device on Mac mini. It shows code K7QM-2XFD.",
+      traceId: "trace-2",
+      awaitingApproval: true,
+    });
+    expect(isEnvironmentConnectionAttempting(awaitingApproval)).toBe(false);
+    expect(
+      presentConnectionState(
+        supervisorState({
+          phase: "connecting",
+          attempt: 2,
+          lastFailure: new ConnectionTransientError({
+            reason: "approval-pending",
+            detail: "Approve this device on Mac mini. It shows code K7QM-2XFD.",
+            traceId: "trace-2",
+          }),
+        }),
+      ),
+    ).toEqual({
+      phase: "reconnecting",
+      attempting: true,
       error: "Approve this device on Mac mini. It shows code K7QM-2XFD.",
       traceId: "trace-2",
       awaitingApproval: true,

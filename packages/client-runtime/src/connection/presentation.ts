@@ -23,6 +23,8 @@ export type EnvironmentConnectionPhase =
 
 export interface EnvironmentConnectionPresentation {
   readonly phase: EnvironmentConnectionPhase;
+  /** True only while a connect/reconnect attempt is actively running (`state.phase === "connecting"`), not while waiting in automatic backoff. */
+  readonly attempting?: true;
   readonly error: string | null;
   /** `error` as marked text, when the failure carries it. Read both through `connectionErrorText`. */
   readonly i18nError?: MarkedText;
@@ -33,6 +35,16 @@ export interface EnvironmentConnectionPresentation {
    */
   readonly awaitingApproval?: true;
   readonly signInMissing?: true;
+}
+
+export function isEnvironmentConnectionAttempting(
+  connection: Pick<EnvironmentConnectionPresentation, "phase" | "attempting"> | null | undefined,
+): boolean {
+  return (
+    connection !== null &&
+    connection !== undefined &&
+    (connection.attempting === true || connection.phase === "connecting")
+  );
 }
 
 /**
@@ -292,6 +304,7 @@ export function presentConnectionState(
   ) {
     return {
       phase: "reconnecting",
+      ...(state.phase === "connecting" ? { attempting: true as const } : {}),
       ...failureError(state.lastFailure),
       awaitingApproval: true,
     };
@@ -304,6 +317,7 @@ export function presentConnectionState(
     case "connecting":
       return {
         phase: state.attempt <= 1 && state.lastFailure === null ? "connecting" : "reconnecting",
+        attempting: true,
         ...failureError(state.lastFailure),
       };
     case "connected":
