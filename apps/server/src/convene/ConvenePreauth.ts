@@ -42,6 +42,7 @@ export function makePreauth(runnerId: string, environmentId: string) {
     revision = next;
   }
   return {
+    hasGrants: () => !!identity && !syncing && grants.size > 0,
     begin() {
       syncing = true;
     },

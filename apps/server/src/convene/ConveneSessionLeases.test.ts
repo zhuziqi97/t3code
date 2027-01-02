@@ -250,7 +250,7 @@ it.effect(
   "requires a synchronized grant and ends CLOUD and P2P when only the platform sees revocation",
   () =>
     Effect.gen(function* () {
-      const { connection, preauth, started, stopped, sent, upsert } = yield* fixture;
+      const { leases, connection, preauth, started, stopped, sent, upsert } = yield* fixture;
       const key = (n: number) => Base64Url.encode(new Uint8Array(32).fill(n));
       const issuer = installationSigner(key(1)),
         source = installationSigner(key(2)),
@@ -329,6 +329,7 @@ it.effect(
         nextConnection,
       );
       assert.isTrue(peer?.signal.aborted);
+      assert.isFalse(yield* leases.hasLiveLease);
       assert.equal(yield* Queue.take(stopped), "active");
       yield* handle(sync);
       yield* handle(lease);

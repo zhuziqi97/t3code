@@ -26,10 +26,20 @@ type Lease = {
 
 export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
   const clock = yield* Clock.Clock;
-  const known = new Map<string, Lease | "revoked">();
+  const known = new Map<string, Lease>();
+  // A later revision of a terminal lease must never revive it after reconnect.
+  const terminal = new Set<string>();
+  const forget = (id: string) => {
+    known.delete(id);
+    terminal.add(id);
+  };
   const hasLiveLease = Effect.sync(() => {
     const now = clock.monotonicTimeNanosUnsafe();
-    return [...known.values()].some((lease) => lease !== "revoked" && lease.deadline > now);
+    for (const [id, lease] of known) {
+      if (lease.deadline > now && !lease.signal?.aborted) return true;
+      forget(id);
+    }
+    return false;
   });
 
   const connect = Effect.fn("ConveneSessionLeases.connect")(function* <R>(options: {
@@ -78,7 +88,6 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         if (
           !scope ||
           !prior ||
-          prior === "revoked" ||
           prior.deadline <= now ||
           prior.signal?.aborted ||
           prior.session !== frame.REMOTE_SESSION_ID ||
@@ -110,9 +119,19 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         streams.set(frame.REQUEST_ID, fiber);
         return;
       }
-      if (prior === "revoked" || (prior && frame.REVISION < prior.revision)) return;
+      if (terminal.has(id) || (prior && frame.REVISION < prior.revision)) {
+        if (terminal.has(id) && frame.TYPE === "LEASE_UPSERT" && frame.PREAUTH)
+          yield* options.send({
+            TYPE: "LEASE_ACK",
+            CONNECTION_ID: options.connectionId,
+            LEASE_ID: id,
+            REVISION: frame.REVISION,
+            PREAUTH_DENIED: true,
+          });
+        return;
+      }
       if (frame.TYPE === "LEASE_REVOKE") {
-        known.set(id, "revoked");
+        forget(id);
         yield* retire(id).pipe(Effect.forkIn(owner, { startImmediately: true }));
         yield* FiberMap.remove(timers, id).pipe(Effect.forkIn(owner));
         return;
@@ -167,6 +186,7 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
       if (duplicate && active.has(id)) return;
       known.set(id, lease);
       if (lease.deadline <= now) {
+        forget(id);
         yield* retire(id).pipe(Effect.forkIn(owner, { startImmediately: true }));
         return;
       }
@@ -192,7 +212,10 @@ export const make = Effect.fn("ConveneSessionLeases.make")(function* () {
         Effect.suspend(() =>
           untilClosed.pipe(
             Effect.andThen(
-              Effect.suspend(() => (known.get(id) === lease ? retire(id) : Effect.void)),
+              Effect.suspend(() => {
+                if (known.get(id) === lease) forget(id);
+                return terminal.has(id) ? retire(id) : Effect.void;
+              }),
             ),
           ),
         ),

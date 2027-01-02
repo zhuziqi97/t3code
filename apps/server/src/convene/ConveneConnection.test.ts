@@ -85,6 +85,7 @@ const withRetryFixture = <A, E, R>(
 interface RetryFixtureOptions {
   readonly minor?: 2 | 4;
   readonly relay?: boolean;
+  readonly preauth?: boolean;
   readonly initialMode?: RetryPeer;
 }
 
@@ -128,6 +129,7 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
                   HEARTBEAT_INTERVAL_SECONDS: 15,
                   CONNECTION_ID: "10000000-0000-4000-8000-000000000001",
                   SELECTED_PROTOCOL: { MAJOR: 1, MINOR: options?.minor ?? 4 },
+                  ...(options?.preauth ? { CAPABILITIES: ["PREAUTH_V1"] } : {}),
                 },
               });
             }
@@ -150,13 +152,16 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
     ),
     HttpRouter.add(
       "GET",
-      "/runner/control",
+      "/_convene/runner/control",
       Effect.gen(function* () {
         const socket = yield* (yield* HttpServerRequest.HttpServerRequest).upgrade;
         const reader = yield* socket.reader;
         const writer = yield* socket.writer;
         const [first] = yield* reader.pull;
-        assert.equal((yield* decode(first)).TYPE, "RUNNER_HELLO");
+        const hello = yield* decode(first);
+        assert.equal(hello.TYPE, "RUNNER_HELLO");
+        if (options?.preauth && platformMode === "reject")
+          assert.equal(hello.RESUME_TOKEN, "local-resume");
         yield* writer.write(
           JSON.stringify({
             TYPE: "RUNNER_READY",
@@ -166,7 +171,9 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
             RESUME_TOKEN: "local-resume",
             HEARTBEAT_INTERVAL_SECONDS: 15,
             HEARTBEAT_TIMEOUT_SECONDS: 35,
-            CAPABILITIES: ["NO_HEARTBEAT_V1"],
+            CAPABILITIES: options?.preauth
+              ? ["NO_HEARTBEAT_V1", "SESSION_LEASE_V1", "LONG_SESSION_LEASE_V1", "PREAUTH_V1"]
+              : ["NO_HEARTBEAT_V1"],
           }),
         );
         yield* Queue.offer(relayReady, undefined);
@@ -197,6 +204,7 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
           : Option.none(),
       ),
       changes: platformChanges,
+      installationKey: Effect.succeed("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"),
       accessToken: Effect.gen(function* () {
         if ((yield* Clock.currentTimeMillis) < refreshFailureAt) return "access";
         yield* Queue.offer(requests, "refresh");
@@ -207,6 +215,14 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
       }),
       request: (path) =>
         Effect.gen(function* () {
+          if (options?.preauth && path === "execution-runners/preauth/register")
+            return {
+              issuer: baseUrl,
+              runner_id: "runner",
+              issuer_jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+              revision: 1,
+              grant_ids: ["30000000-0000-4000-8000-000000000003"],
+            } as never;
           assert.equal(path, "execution-runners/relay-control/handoff");
           handoffs++;
           if (!options?.relay) {
@@ -217,7 +233,7 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
           }
           // The fixture bypasses the HTTP handoff decoder to use a loopback WS peer.
           return {
-            relay_url: baseUrl.replace(/^http:/, "ws:") + "/runner/control",
+            relay_url: baseUrl.replace(/^http:/, "ws:") + "/_convene/runner/control",
             token: "local-handoff",
             expires_at: DateTime.add(yield* DateTime.now, { seconds: 30 }),
           } as never;
@@ -293,6 +309,24 @@ const retryFixture = Effect.fnUntraced(function* (options?: RetryFixtureOptions)
     handoffs: Effect.sync(() => handoffs),
   };
 });
+
+it.live("resumes the authorized relay before the first lease while the platform is offline", () =>
+  withRetryFixture(
+    (fixture) =>
+      Effect.gen(function* () {
+        yield* fixture.phase("online");
+        yield* fixture.relayReady;
+        yield* fixture.platformMode("reject");
+        yield* fixture.platformClose(1012);
+        yield* fixture.phase("offline");
+        yield* fixture.relayClose(1012);
+        yield* TestClock.adjust("3 seconds");
+        yield* fixture.relayReady;
+        assert.equal(yield* fixture.handoffs, 1);
+      }),
+    { relay: true, preauth: true },
+  ),
+);
 
 it.live("bounds fast platform failures across a 905-second disconnect", () =>
   withRetryFixture((fixture) =>

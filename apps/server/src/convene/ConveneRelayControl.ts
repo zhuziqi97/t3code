@@ -109,13 +109,14 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   url: string,
   credential: Credential,
   leases: Effect.Success<ReturnType<typeof ConveneSessionLeases.make>>,
-  recordResume: (token: string, leaseCapable: boolean) => void,
+  canResumeGrant: () => boolean,
+  recordResume: (token: string, leaseCapable: boolean, preauth: boolean) => void,
 ) {
   const crypto = yield* Crypto.SecureRandom;
   const requireSource = Effect.gen(function* () {
     const current = yield* SubscriptionRef.get(pairing.source);
     if (current !== null && (sourceId === null || current === sourceId)) return;
-    if ("RESUME_TOKEN" in credential && (yield* leases.hasLiveLease)) return;
+    if ("RESUME_TOKEN" in credential && (canResumeGrant() || (yield* leases.hasLiveLease))) return;
     return yield* new ConveneIntegrationError({
       operation: "relay-control",
       code: "SOURCE_CHANGED",
@@ -169,8 +170,18 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
   const leaseCapable = negotiated(CONVENE_SESSION_LEASE_CAPABILITY);
   const noHeartbeat = negotiated(CONVENE_NO_HEARTBEAT_CAPABILITY);
   const preauth =
-    noHeartbeat && negotiated(CONVENE_PREAUTH_CAPABILITY) ? pairing.preauth : undefined;
-  recordResume(ready.RESUME_TOKEN, leaseCapable);
+    leaseCapable &&
+    noHeartbeat &&
+    negotiated(CONVENE_LONG_SESSION_LEASE_CAPABILITY) &&
+    negotiated(CONVENE_PREAUTH_CAPABILITY)
+      ? pairing.preauth
+      : undefined;
+  if (sourceId === null && !preauth && !(yield* leases.hasLiveLease))
+    return yield* new ConveneIntegrationError({
+      operation: "relay-control",
+      code: "INVALID_READY",
+    });
+  recordResume(ready.RESUME_TOKEN, leaseCapable, !!preauth);
   yield* Effect.logInfo("Convene relay control ready", {
     sourceConnectionId: sourceId,
     relayConnectionId: ready.CONNECTION_ID,
@@ -244,7 +255,13 @@ const connect = Effect.fn("ConveneRelayControl.connect")(function* (
 const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing: Pairing) {
   const platform = yield* ConvenePlatform.ConvenePlatform;
   const leases = yield* ConveneSessionLeases.make();
-  let resume: { url: string; token: string; leaseCapable: boolean } | undefined;
+  const clock = yield* Clock.Clock;
+  let resume: { url: string; token: string; leaseCapable: boolean; preauth: boolean } | undefined;
+  let resumeUntil = 0n;
+  const canResumeGrant = () =>
+    !!resume?.preauth &&
+    pairing.preauth.hasGrants() &&
+    clock.monotonicTimeNanosUnsafe() < resumeUntil;
   let blockedSource: string | null | undefined;
   let retrySource: string | null | undefined;
   let retrySeconds = 3;
@@ -263,7 +280,7 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
       blockedSource !== null &&
       resume?.leaseCapable &&
       (yield* SubscriptionRef.get(pairing.source)) === null &&
-      (yield* leases.hasLiveLease);
+      (canResumeGrant() || (yield* leases.hasLiveLease));
     const current = offline
       ? Option.some(null)
       : yield* SubscriptionRef.changes(pairing.source).pipe(
@@ -330,13 +347,23 @@ const supervise = Effect.fn("ConveneRelayControl.supervise")(function* (pairing:
 
     let ready = false;
     const result = yield* Effect.result(
-      connect(pairing, connectionId, offer.url, offer.credential, leases, (token, leaseCapable) => {
-        ready = true;
-        retrySeconds = 3;
-        resume = { url: offer.url, token, leaseCapable };
-      }).pipe(Effect.scoped, Effect.withTracerEnabled(false)),
+      connect(
+        pairing,
+        connectionId,
+        offer.url,
+        offer.credential,
+        leases,
+        canResumeGrant,
+        (token, leaseCapable, preauth) => {
+          ready = true;
+          retrySeconds = 3;
+          resume = { url: offer.url, token, leaseCapable, preauth };
+        },
+      ).pipe(Effect.scoped, Effect.withTracerEnabled(false)),
     );
     if (result._tag === "Success") return;
+    // Only a previously established control channel gets the relay's 35s resume window.
+    if (ready) resumeUntil = clock.monotonicTimeNanosUnsafe() + 35_000_000_000n;
     const code = closeCode(result.failure);
     if (code === 4003 || code === 4009) {
       yield* stop(pairing, code === 4003 ? "revoked" : "replaced");
