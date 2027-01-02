@@ -4,12 +4,11 @@ Connect external agents (Claude Code or Codex in your terminal, ChatGPT, or any 
 
 ## Quick setup
 
-Open the command palette (`Cmd/Ctrl+K`) and run **Use T3 Code in another app (MCP)** (or open **Settings → Sharing & access**), pick your app, and follow the prompts.
+For an agent running on the same computer, copy **MCP URL** from **Settings → Sharing & access** or run `c3-code mcp url` on the host. For a saved remote environment, use **Settings → Environments → Copy MCP URL** when its endpoint is reachable from the MCP client.
 
-- Cloud assistants (like ChatGPT or Claude) require **T3 Connect** enabled on the environment.
-- To also reach other machines through the same connection, [link them](./remote-access.md#link-another-environment).
-- On a headless host, run `t3 mcp url` to print the running server's MCP endpoint. Use `t3 mcp url --json` to also see whether the URL uses T3 Connect.
-- To copy the raw MCP endpoint (`https://<environment-address>/mcp`) of the machine you are on, use **MCP URL** in **Settings → Sharing & access**: it is the T3 Connect address when the tunnel is on, otherwise a `localhost` or `https://` address. For a saved remote environment, open its menu in **Settings → Environments → Copy MCP URL**. OAuth requires `https://` or `localhost` (plain `http://` LAN/Tailscale addresses cannot complete OAuth).
+OAuth requires HTTPS or localhost. For a remote MCP client, provide an HTTPS endpoint it can reach. Use `c3-code mcp url --json` for command output that includes the endpoint and whether it uses T3 Connect. Builds configured for T3 Connect also provide **Use C3 Code in another app (MCP)** in the command palette and under **Sharing & access**.
+
+To let the agent reach other machines through this environment, [link them separately](./remote-access.md#link-another-environment).
 
 ### CLI clients and ChatGPT
 
@@ -27,7 +26,7 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Use T3 Code in another app (MC
 
 ## Approve access and permissions
 
-The first time an outside agent connects, approve its sign-in page (via your T3 Connect account, an already-authorized browser, or a one-time pairing code from **Settings → Sharing & access** / `t3 auth pairing create`).
+The first time an outside agent connects, approve its sign-in from an already-authorized browser or use a one-time code from **Settings → Sharing & access** or `c3-code auth pairing create`. If the host uses T3 Connect, its hosted approval page is also available.
 
 - **Read only**: Inspect projects, threads, providers, and models.
 - **Supervised → Full access**: Also launch, message, and stop threads up to the granted permission mode. Managing [workflow runs](./workflows.md) or using approval-skipping agent modes requires **Full access** (or your policy's maximum mode).

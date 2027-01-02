@@ -56,7 +56,7 @@ import {
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
-import { relayUrlConfig } from "../cloud/publicConfig.ts";
+import { hasCloudPublicConfig, relayUrlConfig } from "../cloud/publicConfig.ts";
 import * as RelayTracing from "../cloud/relayTracing.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -737,6 +737,7 @@ const mcpUrlCommand = Command.make("url", {
       );
       const local = new URL(origin);
       const connect =
+        hasCloudPublicConfig &&
         connectTunnel !== undefined &&
         isProcessAlive(connectTunnel.pid) &&
         (yield* hasManagedLink().pipe(
@@ -746,12 +747,16 @@ const mcpUrlCommand = Command.make("url", {
       if (!connect && local.protocol !== "https:" && !loopback) {
         return yield* new CliError.UserError({
           cause: "no-mcp-url",
-          userMessage: "MCP sign-in requires HTTPS or localhost. Turn on T3 Connect and retry.",
+          userMessage: hasCloudPublicConfig
+            ? "MCP sign-in requires HTTPS or localhost. Turn on T3 Connect and retry."
+            : "MCP sign-in requires HTTPS or localhost. Use localhost on this machine or set up an HTTPS endpoint for the server.",
         });
       }
       if (!connect && loopback) {
         yield* Console.error(
-          "Only agents on this machine can reach this URL. Turn on T3 Connect for hosted agents.",
+          hasCloudPublicConfig
+            ? "Only agents on this machine can reach this URL. Turn on T3 Connect for hosted agents."
+            : "Only agents on this machine can reach this URL. Set up a reachable HTTPS endpoint to connect from another machine.",
         );
       } else if (connect && connectTunnel.unreachable) {
         yield* Console.error("T3 Connect is unreachable. This URL will work when it recovers.");

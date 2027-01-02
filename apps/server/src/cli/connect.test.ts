@@ -5,6 +5,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NetService from "@t3tools/shared/Net";
 import * as RelayClient from "@t3tools/shared/relayClient";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
 import { assert, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
@@ -63,7 +64,7 @@ it.effect("does not install the relay client when the user declines the managed 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))(
   "t3 connect unlink and status",
   (it) => {
-    const runConnect = (recordedPid: number, command: "unlink" | "status" = "unlink") =>
+    const runConnect = (recordedPid: number, command: "unlink" | "status" | "mcp-url" = "unlink") =>
       Effect.gen(function* () {
         const requests: Array<string> = [];
         const warnings: Array<string> = [];
@@ -72,7 +73,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
             const listening = NodeHttp.createServer((request, response) => {
               requests.push(`${request.method} ${request.url}`);
               response.writeHead(200, { "content-type": "application/json" });
-              response.end(JSON.stringify({ ok: true, endpointRuntimeStatus: null }));
+              response.end(
+                JSON.stringify(
+                  request.url === "/.well-known/t3/environment"
+                    ? {
+                        environmentId: "mcp-url-test",
+                        label: "MCP test",
+                        platform: { os: "linux", arch: "x64" },
+                        serverVersion: "0.0.1",
+                        orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
+                        capabilities: { repositoryIdentity: true },
+                      }
+                    : { ok: true, endpointRuntimeStatus: null },
+                ),
+              );
             });
             listening.listen(0, "127.0.0.1", () => resume(Effect.succeed(listening)));
           }),
@@ -102,9 +116,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           );
         }
 
-        yield* runCliWith(["connect", command, "--base-dir", baseDir], {
+        const args = command === "mcp-url" ? ["mcp", "url"] : ["connect", command];
+        yield* runCliWith([...args, "--base-dir", baseDir], {
           version: "0.0.0",
-          cloudEnabled: true,
+          cloudEnabled: command !== "mcp-url",
         }).pipe(
           // TestConsole has no reader for Console.warn.
           Effect.updateService(Console.Console, (console) => ({
@@ -115,7 +130,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           })),
         );
 
-        return { baseDir, requests, warnings, printed: (yield* TestConsole.logLines).join("\n") };
+        return {
+          baseDir,
+          requests,
+          warnings,
+          printed: (yield* TestConsole.logLines).join("\n"),
+          errors: (yield* TestConsole.errorLines).join("\n"),
+        };
       }).pipe(
         Effect.scoped,
         Effect.provide(
@@ -163,6 +184,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         assert.notInclude(warnings.join("\n"), "cloudflared process");
         const { command } = yield* resolveHostCliCommand("connect login", ["--base-dir", baseDir]);
         assert.include(warnings.join("\n"), command);
+      }),
+    );
+
+    it.effect("prints the local MCP URL with HTTPS guidance in a build without Connect", () =>
+      Effect.gen(function* () {
+        const { requests, printed, errors } = yield* runConnect(process.pid, "mcp-url");
+
+        assert.deepEqual(requests, ["GET /.well-known/t3/environment"]);
+        assert.match(printed, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/m);
+        assert.include(errors, "Set up a reachable HTTPS endpoint");
+        assert.notInclude(errors, "Turn on T3 Connect");
       }),
     );
   },
