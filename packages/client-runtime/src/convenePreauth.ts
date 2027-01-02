@@ -13,7 +13,7 @@ import { Runner, type ConveneRunner } from "./conveneComputerDirectory.ts";
 type Source = {
   base: string;
   deviceId: string;
-  userId?: string;
+  userId: string | undefined;
   access: Permit["access"];
   secret: string;
 };
@@ -25,10 +25,15 @@ export function updateDirectory(
   runners: readonly ConveneRunner[],
   key: () => string,
 ): Directory | undefined {
-  if (!previous && !runners.some((r) => r.preauth !== undefined)) return;
+  if (!previous && !runners.some((r) => r.preauth !== undefined || r.preauth_status !== undefined))
+    return;
   return {
     secret: previous?.secret ?? key(),
-    runners: runners.map((runner) => ({ ...runner, preauth: runner.preauth ?? null })),
+    runners: runners.map((runner) =>
+      runner.preauth === undefined
+        ? { ...runner, preauth: null, preauth_status: "NOT_READY" as const }
+        : runner,
+    ),
   };
 }
 export function findAuthorization(
@@ -62,7 +67,7 @@ export function authorization(
   if (
     permit.access !== source.access ||
     permit.device_id !== source.deviceId ||
-    (source.userId !== undefined && source.userId !== permit.owner_user_id) ||
+    source.userId !== permit.owner_user_id ||
     !sameKey(permit.source_jwk, signer.jwk) ||
     (expectedEnvironmentId !== undefined && expectedEnvironmentId !== permit.environment_id)
   )
@@ -70,8 +75,16 @@ export function authorization(
   return { permit, token: certificate.permit, signer };
 }
 
-export function grantRequest(secret: string, device_id: string, runner_id: string, iat: number) {
-  const signer = installationSigner(secret);
+export function grantRequest(
+  directory: Directory,
+  device_id: string,
+  runner_id: string,
+  iat: number,
+) {
+  const runner = directory.runners.find((item) => item.runner_id === runner_id);
+  if (runner?.preauth !== null || runner.preauth_status !== "READY")
+    throw new Error("Computer is not ready for authorization.");
+  const signer = installationSigner(directory.secret);
   return { proof: signer.sign({ kind: "grant", device_id, runner_id, jwk: signer.jwk, iat }) };
 }
 

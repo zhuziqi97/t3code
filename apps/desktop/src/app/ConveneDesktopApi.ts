@@ -188,7 +188,7 @@ export function conveneDesktopApi(base: string) {
         token,
         body: allow
           ? grantRequest(
-              account.directory.secret,
+              account.directory,
               account.deviceId,
               runner_id,
               Math.floor(Date.now() / 1000),

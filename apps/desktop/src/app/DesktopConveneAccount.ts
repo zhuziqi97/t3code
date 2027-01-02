@@ -269,7 +269,7 @@ const make = Effect.gen(function* () {
   const source = (account: StoredConveneAccount) => ({
     base: account.base,
     deviceId: account.deviceId,
-    ...(account.userId ? { userId: account.userId } : {}),
+    userId: account.userId,
     access: "DESKTOP" as const,
   });
   function retire(runnerId: string) {

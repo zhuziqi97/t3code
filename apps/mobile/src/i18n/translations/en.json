@@ -6138,6 +6138,8 @@
   "c1a091053504de74": "Link a computer to this Convene account from C3 Code on that computer.",
   "6c3452a025a6450e": "No matching computers.",
   "6d8506d2e4992e6b": "Authorization required",
+  "883da201361919e6": "Update C3 Code on this computer to allow access.",
+  "a3a3884f15a0d3eb": "Reconnect this computer to Convene, then refresh.",
   "e6e9659840937d15": "Access denied. Select Reconnect to try again.",
   "c9575c67c7ceabbb": "Network connection failed",
   "b700919b0b439148": "Online",

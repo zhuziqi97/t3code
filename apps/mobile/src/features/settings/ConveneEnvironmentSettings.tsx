@@ -157,7 +157,11 @@ export function ConveneEnvironmentSettings() {
                 diagnosis === "disabled"
                   ? off
                   : runner.preauth === null
-                    ? gt`Authorization required`
+                    ? runner.preauth_status === "READY"
+                      ? gt`Authorization required`
+                      : runner.preauth_status === "UNSUPPORTED"
+                        ? gt`Update C3 Code on this computer to allow access.`
+                        : gt`Reconnect this computer to Convene, then refresh.`
                     : diagnosis === "not-connected" || diagnosis === "alternate"
                       ? gt`Not connected`
                       : diagnosis === "denied"
@@ -201,7 +205,8 @@ export function ConveneEnvironmentSettings() {
                           : "bg-subtle"
                       }
                     >
-                      {runner.preauth !== undefined && (
+                      {(runner.preauth ||
+                        (runner.preauth === null && runner.preauth_status === "READY")) && (
                         <ConveneSettingsRow
                           label={runner.preauth ? gt`Revoke access` : gt`Allow access`}
                           divider

@@ -935,7 +935,7 @@ export async function setConveneRunnerGrant(runnerId: string, allow: boolean) {
       allow,
       allow
         ? grantRequest(
-            directory.secret,
+            directory,
             account.identity.device_id,
             runnerId,
             Math.floor(Date.now() / 1000),

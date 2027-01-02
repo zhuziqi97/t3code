@@ -1,4 +1,8 @@
-import { findAuthorization, updateDirectory } from "@t3tools/client-runtime/convene-preauth";
+import {
+  findAuthorization,
+  grantRequest,
+  updateDirectory,
+} from "@t3tools/client-runtime/convene-preauth";
 import { installationSigner, verifySignature } from "@t3tools/shared/convenePreauth";
 import * as Base64Url from "effect/encoding/Base64Url";
 import { expect, it, vi } from "vite-plus/test";
@@ -257,6 +261,29 @@ it("uses a listed desktop permit only at the signed relay and checks both ends b
   const key = () => secret(2);
   expect(updateDirectory(undefined, [old], key)).toBeUndefined();
   const directory = updateDirectory(undefined, await api.list("device"), key)!;
+  const ready = { ...old, preauth: null, preauth_status: "READY" as const };
+  const grant = (entry: (typeof directory.runners)[number]) =>
+    grantRequest(updateDirectory(directory, [entry], key)!, deviceId, runner_id, now);
+  for (const entry of [
+    { ...old, preauth: null },
+    { ...ready, preauth_status: "NOT_READY" as const },
+    { ...ready, preauth_status: "UNSUPPORTED" as const },
+    { ...old, preauth_status: "READY" as const },
+    old,
+  ]) {
+    expect(() => grant(entry)).toThrow("not ready");
+  }
+  expect(verifySignature(grant(ready).proof, desktop.jwk)).toMatchObject({
+    kind: "grant",
+    runner_id,
+    device_id: deviceId,
+  });
+  const offline = updateDirectory(
+    directory,
+    [{ ...directory.runners[0]!, online: false, preauth_status: "NOT_READY" }],
+    key,
+  )!;
+  expect(findAuthorization(source, offline, runner_id, now).token).toBe(permit);
   expect(updateDirectory(directory, [old], key)?.runners[0]?.preauth).toBeNull();
   expect(() =>
     findAuthorization(

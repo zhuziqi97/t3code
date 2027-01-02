@@ -446,11 +446,17 @@ export function DesktopConveneComputers({
                   : undefined;
                 const reason = rowError?.runnerId === runner.runner_id ? rowError.reason : null;
                 const status =
-                  connection && (computer.sessionOpen || connection.phase === "error")
-                    ? connectionStatusTitle({ ...connection, error: null }, messages)
-                    : runner.online
-                      ? gt`Available`
-                      : gt`Offline`;
+                  computer.authorized === false
+                    ? computer.preauth_status === "READY"
+                      ? gt`Authorization required`
+                      : computer.preauth_status === "UNSUPPORTED"
+                        ? gt`Update C3 Code on this computer to allow access.`
+                        : gt`Reconnect this computer to Convene, then refresh.`
+                    : connection && (computer.sessionOpen || connection.phase === "error")
+                      ? connectionStatusTitle({ ...connection, error: null }, messages)
+                      : runner.online
+                        ? gt`Available`
+                        : gt`Offline`;
                 return (
                   <li
                     key={runner.runner_id}
@@ -472,31 +478,33 @@ export function DesktopConveneComputers({
                         </p>
                       )}
                     </div>
-                    {computer.authorized !== undefined && bridge.setGrant && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy || confirmSignOut}
-                        onClick={() =>
-                          void run(
-                            { runnerId: runner.runner_id, action: "authorization" },
-                            async () => {
-                              const runtime = verifiedConnections.get(runner.runner_id);
-                              await bridge.setGrant?.({
-                                runnerId: runner.runner_id,
-                                expectedDeviceId: account.deviceId,
-                                allow: !computer.authorized,
-                              });
-                              if (computer.authorized && runtime)
-                                await removeLocalConnection(runtime);
-                              setRunners(await bridge.list());
-                            },
-                          )
-                        }
-                      >
-                        {computer.authorized ? gt`Revoke access` : gt`Allow access`}
-                      </Button>
-                    )}
+                    {(computer.authorized ||
+                      (computer.authorized === false && computer.preauth_status === "READY")) &&
+                      bridge.setGrant && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy || confirmSignOut}
+                          onClick={() =>
+                            void run(
+                              { runnerId: runner.runner_id, action: "authorization" },
+                              async () => {
+                                const runtime = verifiedConnections.get(runner.runner_id);
+                                await bridge.setGrant?.({
+                                  runnerId: runner.runner_id,
+                                  expectedDeviceId: account.deviceId,
+                                  allow: !computer.authorized,
+                                });
+                                if (computer.authorized && runtime)
+                                  await removeLocalConnection(runtime);
+                                setRunners(await bridge.list());
+                              },
+                            )
+                          }
+                        >
+                          {computer.authorized ? gt`Revoke access` : gt`Allow access`}
+                        </Button>
+                      )}
                     <Button
                       variant="outline"
                       size="sm"

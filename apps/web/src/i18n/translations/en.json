@@ -11517,6 +11517,9 @@
   "276e88c62073914f": "Reopen browser",
   "15f15a19a0241bc1": "Sign in with Convene",
   "edc051572ea9a7a0": "No computers are linked to this Convene account.",
+  "6d8506d2e4992e6b": "Authorization required",
+  "883da201361919e6": "Update C3 Code on this computer to allow access.",
+  "a3a3884f15a0d3eb": "Reconnect this computer to Convene, then refresh.",
   "4a13faf9059c88a7": "Revoke access",
   "3330584eefd3391c": "Allow access"
 }

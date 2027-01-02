@@ -3,7 +3,12 @@ import type { DatabaseMigrationProgress } from "./server.ts";
 import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
 
 import { SnapShotSource } from "./chatAttachment.ts";
-import { EnvironmentId, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  ConvenePreauthStatus,
+  EnvironmentId,
+  PortSchema,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
 import type {
   BrowserImportResult,
@@ -1203,6 +1208,7 @@ export const DesktopConveneComputerSchema = Schema.Struct({
   transport: Schema.NullOr(Schema.Literal("CLOUD")),
   sessionOpen: Schema.Boolean,
   authorized: Schema.optionalKey(Schema.Boolean),
+  preauth_status: Schema.optionalKey(ConvenePreauthStatus),
 });
 export type DesktopConveneComputer = typeof DesktopConveneComputerSchema.Type;
 

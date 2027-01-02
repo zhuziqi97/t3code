@@ -1,5 +1,5 @@
 import { ConveneIceServers, ConvenePreauth } from "@t3tools/contracts/convene";
-import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ConvenePreauthStatus, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -11,6 +11,7 @@ export const Runner = Schema.Struct({
   client_version: Schema.NullOr(Schema.String),
   last_seen_at: Schema.NullOr(Schema.String),
   transport: Schema.NullOr(Schema.Literals(["PLATFORM", "CLOUD"])),
+  preauth_status: Schema.optionalKey(ConvenePreauthStatus),
   preauth: Schema.optionalKey(Schema.NullOr(ConvenePreauth)),
   ice_servers: Schema.optionalKey(ConveneIceServers),
   capabilities: Schema.optionalKey(Schema.Array(Schema.String)),
