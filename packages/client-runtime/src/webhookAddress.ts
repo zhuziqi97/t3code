@@ -5,6 +5,7 @@ import type { M } from "gt-i18n";
 import type { ConnectionCatalogEntry } from "./connection/catalog.ts";
 import type { PreparedConnection } from "./connection/model.ts";
 import { isPreparedConveneRoute } from "./connection/routes.ts";
+import { environmentEndpointUrl } from "./environment/endpoint.ts";
 
 export interface WebhookAddress {
   readonly address: string;
@@ -34,11 +35,10 @@ export function webhookAddress(
       note: resolve(msg("Use this path with a direct server address or your own reverse proxy.")),
     };
   }
-  const url = new URL(endpoint.path, httpBaseUrl);
   return {
-    address: url.href,
+    address: environmentEndpointUrl(httpBaseUrl, endpoint.path),
     copyable: true,
-    note: isLocalLoopbackHost(url.hostname)
+    note: isLocalLoopbackHost(new URL(httpBaseUrl).hostname)
       ? resolve(msg("Only this computer can call this address."))
       : resolve(
           msg(

@@ -217,6 +217,18 @@ describe("connectedPairingEndpoints", () => {
     });
   });
 
+  it("keeps the configured reverse proxy prefix in a webhook address", () => {
+    const httpBaseUrl = "https://host.example/c3/";
+    const route = bearer(httpBaseUrl);
+    const hook = { path: "/api/hooks/task/fixture", url: null, hasSecret: false };
+    expect(
+      webhookAddress(hook, { target: route.target, httpBaseUrl }, { ...route, enabled: true }),
+    ).toMatchObject({
+      address: "https://host.example/c3/api/hooks/task/fixture",
+      copyable: true,
+    });
+  });
+
   it("offers nothing when the environment is only known by a loopback address", () => {
     const saved = bearer("http://127.0.0.1:3773/");
     expect(
