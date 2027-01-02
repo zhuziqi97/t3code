@@ -260,6 +260,7 @@ export function createConveneAccess(
       access = value;
     },
     checkAccount,
+    obtainAccess,
     listRunners,
     withConvenePlatformAccess,
   };

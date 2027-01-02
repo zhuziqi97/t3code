@@ -1,8 +1,10 @@
+import { openAuthorizedCloud, type Authorization } from "@t3tools/client-runtime/convene-preauth";
+import { peerProof, verifyAnswer } from "@t3tools/shared/convenePreauth";
 import * as Schema from "effect/Schema";
 import { ConnectionBlockedError } from "@t3tools/client-runtime/connection";
 import type { ConveneRunner } from "@t3tools/client-runtime/convene-computer-directory";
 import { isConveneHttpError, type PeerState } from "./conveneAccess";
-import type { conveneApi } from "./conveneAccountApi";
+import { type conveneApi, fetchConvene } from "./conveneAccountApi";
 
 export interface MobilePeer {
   offer(id: string, servers: readonly string[], trickle: boolean): Promise<string>;
@@ -28,6 +30,7 @@ function blocked(detail: string) {
 }
 
 export async function openMobileRoute(input: {
+  authorization?: Authorization;
   runner: ConveneRunner;
   environmentId: string | undefined;
   api: PeerApi;
@@ -39,11 +42,29 @@ export async function openMobileRoute(input: {
 }) {
   const { runner, environmentId, api, token, peer, signal } = input;
   const current = () => !signal.aborted && input.current();
+  const auth = input.authorization;
+  const now = () => Math.floor(Date.now() / 1000);
   const cloud = () => {
+    if (auth)
+      return openAuthorizedCloud(
+        auth,
+        (url, body, bearer) => fetchConvene(url, body, bearer),
+        current,
+        now,
+      );
     if (!current()) throw new Error("Connection cancelled");
-    return api.openStrictCloud(runner.runner_id, token, current, signal);
+    return api
+      .openStrictCloud(runner.runner_id, token, current, signal)
+      .then((session) => ({ ...session, close: undefined }));
   };
-  if (!peer || !environmentId || !runner.online || !runner.capabilities?.includes("P2P_V1"))
+  if (
+    !token ||
+    (auth && !auth.permit.routes.includes("P2P")) ||
+    !peer ||
+    !environmentId ||
+    !runner.online ||
+    !runner.capabilities?.includes("P2P_V1")
+  )
     return cloud();
 
   const session_id = input.uuid();
@@ -109,6 +130,7 @@ export async function openMobileRoute(input: {
           environment_id: environmentId,
           session_id,
           sdp,
+          ...(auth ? { preauth: peerProof(auth, session_id, sdp, now()) } : {}),
           ...(connection_id ? { trickle: true, connection_id } : {}),
         },
         token,
@@ -126,6 +148,10 @@ export async function openMobileRoute(input: {
       });
     if (typeof answer !== "symbol") {
       deadline = Date.parse(answer.expires_at);
+      if (auth) {
+        verifyAnswer(auth, session_id, answer.sdp, answer.target_proof, now());
+        deadline = Math.min(deadline, auth.permit.exp * 1000);
+      }
       if (
         answer.session_id !== session_id ||
         typeof answer.sdp !== "string" ||
@@ -163,7 +189,7 @@ export async function openMobileRoute(input: {
           http_base_url,
           access_token,
           session_id,
-          expires_at: answer.expires_at,
+          expires_at: new Date(deadline).toISOString(),
           closePeer: () => closePeer().catch(() => {}),
           peerState,
         };

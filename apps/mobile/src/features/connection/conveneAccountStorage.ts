@@ -1,3 +1,4 @@
+import type { Directory } from "@t3tools/client-runtime/convene-preauth";
 import type { ConveneRunnerPreference } from "@t3tools/client-runtime/convene-computer-directory";
 
 import type { ConveneIdentity } from "./conveneAccountApi";
@@ -66,6 +67,7 @@ export function platformAccountKey(account: SavedConveneAccount) {
 }
 
 export type ConveneAccountStorage = {
+  readonly directory?: Directory;
   readonly preferredBase?: string;
   readonly account?: SavedConveneAccount;
   readonly revoking?: ReadonlyArray<DeviceGrant>;

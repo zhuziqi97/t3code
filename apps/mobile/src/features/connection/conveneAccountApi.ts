@@ -335,6 +335,7 @@ export function conveneApi(base: string) {
         environment_id: string;
         session_id: string;
         sdp: string;
+        preauth?: { permit: string; proof: string };
         trickle?: true;
         connection_id?: string;
       },
@@ -345,6 +346,7 @@ export function conveneApi(base: string) {
         session_id: string;
         sdp: string;
         expires_at: string;
+        target_proof?: string;
         trickle?: true;
         connection_id?: string;
       }>(root + "/p2p/offer", body, token, undefined, 18_000, signal),
@@ -367,10 +369,15 @@ export function conveneApi(base: string) {
       );
       if (!result?.message) throw new Error("Missing cancellation confirmation");
     },
+    changeGrant: (token: string, allow: boolean, body: object) =>
+      fetchConvene(root + "/runners/preauth/" + (allow ? "grant" : "revoke"), body, token),
     list: async (token: string, capabilities = false) =>
       decodeConveneRunners(
         await fetchConvene<unknown>(
-          root + (capabilities ? "/runners?capabilities=true&trickle=true" : "/runners"),
+          root +
+            (capabilities
+              ? "/runners?capabilities=true&trickle=true&preauth=1"
+              : "/runners?preauth=1"),
           undefined,
           token,
         ),

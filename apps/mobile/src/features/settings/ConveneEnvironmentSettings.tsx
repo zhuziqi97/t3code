@@ -26,6 +26,7 @@ import {
   refreshConvene,
   retryConveneRunner,
   setConveneRunnerPreference,
+  setConveneRunnerGrant,
   useConveneAccount,
 } from "../connection/conveneAccount";
 import { conveneComputerStatus } from "../connection/conveneComputers";
@@ -155,21 +156,23 @@ export function ConveneEnvironmentSettings() {
               const status =
                 diagnosis === "disabled"
                   ? off
-                  : diagnosis === "not-connected" || diagnosis === "alternate"
-                    ? gt`Not connected`
-                    : diagnosis === "denied"
-                      ? gt`Access denied. Select Reconnect to try again.`
-                      : diagnosis === "network"
-                        ? gt`Network connection failed`
-                        : typeof diagnosis === "number"
-                          ? gt`Connection unavailable (HTTP ${{ status: diagnosis }})`
-                          : diagnosis === "unavailable"
-                            ? gt`Connection unavailable`
-                            : diagnosis === "online"
-                              ? gt`Online`
-                              : diagnosis === "reconnecting"
-                                ? gt`Reconnecting…`
-                                : gt`Connecting…`;
+                  : runner.preauth === null
+                    ? gt`Authorization required`
+                    : diagnosis === "not-connected" || diagnosis === "alternate"
+                      ? gt`Not connected`
+                      : diagnosis === "denied"
+                        ? gt`Access denied. Select Reconnect to try again.`
+                        : diagnosis === "network"
+                          ? gt`Network connection failed`
+                          : typeof diagnosis === "number"
+                            ? gt`Connection unavailable (HTTP ${{ status: diagnosis }})`
+                            : diagnosis === "unavailable"
+                              ? gt`Connection unavailable`
+                              : diagnosis === "online"
+                                ? gt`Online`
+                                : diagnosis === "reconnecting"
+                                  ? gt`Reconnecting…`
+                                  : gt`Connecting…`;
               const degraded =
                 diagnosis === "denied" ||
                 diagnosis === "network" ||
@@ -198,7 +201,22 @@ export function ConveneEnvironmentSettings() {
                           : "bg-subtle"
                       }
                     >
-                      {enabled && diagnosis !== "online" && (
+                      {runner.preauth !== undefined && (
+                        <ConveneSettingsRow
+                          label={runner.preauth ? gt`Revoke access` : gt`Allow access`}
+                          divider
+                          directAction
+                          disabled={state.refreshing || updating !== null}
+                          onPress={() => {
+                            setUpdating(runnerId);
+                            setFailed(false);
+                            void setConveneRunnerGrant(runnerId, !runner.preauth)
+                              .catch(() => setFailed(true))
+                              .finally(() => setUpdating(null));
+                          }}
+                        />
+                      )}
+                      {enabled && runner.preauth !== null && diagnosis !== "online" && (
                         <ConveneSettingsRow
                           label={gt`Reconnect`}
                           divider

@@ -1,3 +1,9 @@
+import {
+  findAuthorization,
+  grantRequest,
+  updateDirectory,
+  type Directory,
+} from "@t3tools/client-runtime/convene-preauth";
 import { revokeMobileAiSharing } from "@t3tools/client-runtime/mobile-ai-sharing";
 import {
   connectionRouteId,
@@ -7,7 +13,7 @@ import {
 import type { ConveneRunnerPreference } from "@t3tools/client-runtime/convene-computer-directory";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { ConveneMobileInboxSummary } from "@t3tools/contracts/conveneMobile";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Base64Url from "effect/encoding/Base64Url";
 import {
   createConveneAccess,
@@ -81,7 +87,8 @@ type Relay = {
   sessionId: string;
   connectionId: string | null;
   transport: "CLOUD" | "PLATFORM" | "P2P";
-  closePeer?: () => Promise<void>;
+  closeSession?: () => Promise<void>;
+  grantId?: string;
   peerState?: () => PeerState;
   expiresAt: number;
   cloudStatus?: ConveneCloudStatus;
@@ -218,18 +225,27 @@ async function readyCatalog() {
   });
 }
 
-async function removeRoutes(matches: (routeId: string) => boolean, closeSession = false) {
+async function removeRoutes(matches: (routeId: string) => boolean, retiring = false) {
   const { entries } = await readyCatalog();
   let failure: unknown;
   for (const [environmentId, entry] of entries) {
-    for (const route of connectionRoutes(entry)) {
+    const routes = connectionRoutes(entry);
+    for (const route of routes) {
       const routeId = connectionRouteId(route.target);
       if (!matches(routeId)) continue;
+      // Revocation must not silently dial another saved address on the same computer.
+      if (retiring && routes.length > 1 && entry.enabled) {
+        const disabled = await runAtomCommand(
+          appAtomRegistry,
+          environmentCatalog.setEnabled,
+          { environmentId, enabled: false },
+          { reportFailure: false },
+        );
+        if (disabled._tag === "Failure") failure ??= Cause.squash(disabled.cause);
+      }
       const result = await runAtomCommand(
         appAtomRegistry,
-        closeSession && strictTxyMode(route)
-          ? closeConveneConnection
-          : environmentCatalog.removeRoute,
+        strictTxyMode(route) ? closeConveneConnection : environmentCatalog.removeRoute,
         { environmentId, routeId },
         { reportFailure: false },
       );
@@ -251,7 +267,7 @@ async function removeRoutes(matches: (routeId: string) => boolean, closeSession 
 async function retryRetiredRoutes() {
   const results = await Promise.allSettled(
     [...retiredRoutes].map(async (prefix) => {
-      await removeRoutes((routeId) => routeId.startsWith(prefix));
+      await removeRoutes((routeId) => routeId.startsWith(prefix), true);
       retiredRoutes.delete(prefix);
     }),
   );
@@ -275,7 +291,7 @@ function setAccount(
   if (issue !== "revoked") revokedEnvironments.clear();
   access.credential = null;
   inboxSummary.setAccount(account);
-  for (const relay of view.relays.values()) void relay.closePeer?.();
+  for (const relay of view.relays.values()) void relay.closeSession?.();
   for (const stop of routeSubscriptions.values()) stop();
   routeSubscriptions.clear();
   cloudChecks.clear();
@@ -557,7 +573,7 @@ function removeRunnerRelay(account: SavedConveneAccount, runnerId: string, token
   const pending = runnerRemovals.get(routeId);
   if (pending) return pending;
   const relay = view.relays.get(runnerId);
-  const work = removeRoutes((id) => id === routeId, true)
+  const work = removeRoutes((id) => id === routeId)
     .then(() => {
       if (!relay || view.relays.get(runnerId)?.sessionId !== relay.sessionId) return;
       const relays = new Map(view.relays);
@@ -568,7 +584,7 @@ function removeRunnerRelay(account: SavedConveneAccount, runnerId: string, token
       cloudChecks.delete(runnerId);
       publish({ relays });
       scheduleRelayExpiry();
-      if (relay.closePeer) void relay.closePeer();
+      if (relay.closeSession) void relay.closeSession();
       else if (token)
         void conveneApi(account.base)
           .close(relay.sessionId, token)
@@ -677,12 +693,17 @@ async function connectRunner(
   const api = conveneApi(account.base);
   const expectedEnvironmentId =
     prior?.environmentId ?? account.preferences[runner.runner_id]?.environmentId;
+  const auth = saved.directory
+    ? runnerAuthorization(account, saved.directory, runner.runner_id, expectedEnvironmentId)
+    : undefined;
+  const target = auth ? EnvironmentId.make(auth.permit.environment_id) : expectedEnvironmentId;
   const attempt = new AbortController();
   opening.set(runner.runner_id, attempt);
   const route = await openMobileRoute({
     signal: attempt.signal,
     runner,
-    environmentId: expectedEnvironmentId,
+    environmentId: target,
+    ...(auth ? { authorization: auth } : {}),
     api,
     token,
     peer,
@@ -701,8 +722,12 @@ async function connectRunner(
         connectionId: routeId,
         label: runner.name,
         transport: route.transport,
-        mobile: { base: account.base, runnerId: runner.runner_id, sessionId: route.session_id },
-        ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
+        mobile: {
+          base: auth?.permit.relay_url ?? account.base,
+          runnerId: runner.runner_id,
+          sessionId: route.session_id,
+        },
+        ...(target === undefined ? {} : { expectedEnvironmentId: target }),
       },
       { reportFailure: false },
     );
@@ -726,9 +751,12 @@ async function connectRunner(
         connectionId: runner.connection_id,
         transport: route.transport,
         expiresAt: Date.parse(route.expires_at),
+        ...(auth ? { grantId: auth.permit.grant_id } : {}),
         ...(route.transport === "P2P"
-          ? { closePeer: route.closePeer, peerState: route.peerState }
-          : {}),
+          ? { closeSession: route.closePeer, peerState: route.peerState }
+          : route.close
+            ? { closeSession: () => route.close!().catch(() => {}) }
+            : {}),
         cloudStatus: "connecting",
       }),
     });
@@ -786,10 +814,14 @@ async function connectRunner(
     );
   } finally {
     if (installed && prior)
-      await (prior.closePeer?.() ?? api.close(prior.sessionId, token)).catch(() => {});
+      await (prior.closeSession?.() ?? api.close(prior.sessionId, token)).catch(() => {});
     if (!installed || version !== epoch)
       await (
-        route.transport === "P2P" ? route.closePeer() : api.close(route.session_id, token)
+        route.transport === "P2P"
+          ? route.closePeer()
+          : route.close
+            ? route.close()
+            : api.close(route.session_id, token)
       ).catch(() => {});
   }
 }
@@ -800,6 +832,109 @@ function requestAccountRefresh() {
 
 export function refreshConvene() {
   return refreshAccount();
+}
+
+function runnerAuthorization(
+  account: SavedConveneAccount,
+  directory: Directory,
+  runnerId: string,
+  environmentId?: string,
+) {
+  return findAuthorization(
+    {
+      base: account.base,
+      deviceId: account.identity.device_id,
+      userId: account.identity.user_id,
+      access: "MOBILE",
+    },
+    directory,
+    runnerId,
+    Math.floor(Date.now() / 1000),
+    environmentId,
+  );
+}
+
+async function loadDirectory(
+  account: SavedConveneAccount,
+  version: number,
+  retryRunnerId?: string,
+) {
+  const cached = saved.directory;
+  if (
+    cached &&
+    retryRunnerId &&
+    cached.runners.some((r) => r.runner_id === retryRunnerId && r.preauth)
+  ) {
+    const credential = access.credential;
+    return {
+      runners: cached.runners,
+      token:
+        credential && Date.parse(credential.expires_at) > Date.now() + 5000
+          ? credential.access_token
+          : "",
+    };
+  }
+  let result;
+  try {
+    result = await access.listRunners(account, version);
+  } catch (error) {
+    if (!cached || connectionFailure(error) !== "network") throw error;
+    return { runners: cached.runners, token: "" };
+  }
+  checkAccount(account, version);
+  const directory = updateDirectory(cached, result.runners, () =>
+    Base64Url.encode(Crypto.getRandomBytes(32)),
+  );
+  if (!directory) return result;
+  for (const [id, relay] of view.relays) {
+    try {
+      if (
+        runnerAuthorization(account, directory, id, relay.environmentId).permit.grant_id ===
+        relay.grantId
+      )
+        continue;
+    } catch {
+      /* Missing, expired or changed grant. */
+    }
+    await removeRunnerRelay(account, id, result.token);
+  }
+  checkAccount(account, version);
+  await store({ ...saved, directory });
+  return { runners: directory.runners, token: result.token };
+}
+
+export async function setConveneRunnerGrant(runnerId: string, allow: boolean) {
+  const version = epoch;
+  if (!allow) opening.get(runnerId)?.abort();
+  await serialize(async () => {
+    const { account, directory } = saved;
+    if (!account || !directory?.runners.some((r) => r.runner_id === runnerId))
+      throw new Error("Unknown computer");
+    checkAccount(account, version);
+    if (!allow) {
+      await removeRunnerRelay(account, runnerId, access.credential?.access_token ?? null);
+      const runners = directory.runners.map((r) =>
+        r.runner_id === runnerId ? { ...r, preauth: null } : r,
+      );
+      await store({ ...saved, directory: { ...directory, runners } });
+      publish({ runners });
+    }
+    const token = await access.obtainAccess(account, version);
+    await conveneApi(account.base).changeGrant(
+      token.access_token,
+      allow,
+      allow
+        ? grantRequest(
+            directory.secret,
+            account.identity.device_id,
+            runnerId,
+            Math.floor(Date.now() / 1000),
+          )
+        : { runner_id: runnerId },
+    );
+    manualRetryRunners.delete(runnerId);
+  });
+  await refreshConvene();
 }
 
 function refreshAccount(retryRunnerId?: string): Promise<void> {
@@ -832,7 +967,7 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
       await Promise.all([retryRetiredRoutes(), flushRevocations()]);
       if (!account || version !== epoch) return;
       const checking = checkFailedCloudRelays(account, version).catch(() => {});
-      const { runners, token } = await access.listRunners(account, version);
+      const { runners, token } = await loadDirectory(account, version, retryRunnerId);
       if (version !== epoch) return;
       const known = new Set(runners.map((runner) => runner.runner_id));
       await clearUnavailableRelays(account, token, known);
@@ -843,7 +978,9 @@ function refreshAccount(retryRunnerId?: string): Promise<void> {
           failedRoutes.add(runner.runner_id);
       }
       const usable = runners.filter(
-        (runner) => runner.online && !account.preferences[runner.runner_id]?.disabled,
+        (runner) =>
+          (runner.preauth === undefined ? runner.online : !!runner.preauth) &&
+          !account.preferences[runner.runner_id]?.disabled,
       );
       const observedOnlineAt = rememberObservedComputers(view.observedOnlineAt, runners);
       await refreshRunnerConnections(
@@ -969,7 +1106,11 @@ export async function setConveneRunnerPreference(
 
 export function retryConveneRunner(runnerId: string) {
   if (!view.account || view.account.preferences[runnerId]?.disabled) return;
-  if (manualRetryRunners.has(runnerId)) return refreshAccount(runnerId);
+  if (
+    manualRetryRunners.has(runnerId) ||
+    saved.directory?.runners.some((r) => r.runner_id === runnerId && r.preauth)
+  )
+    return refreshAccount(runnerId);
   const relay = view.relays.get(runnerId);
   if (relay?.transport === "CLOUD") {
     if (relay.sessionEnded === true) return refreshConvene();
